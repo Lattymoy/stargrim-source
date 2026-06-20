@@ -271,6 +271,23 @@ function bedSetFor(sceneKey, opts) {
 }
 
 /**
+ * Fade the active bed out without bringing in a replacement -- used as a warp lands,
+ * before onScene swaps the destination bed in, so the outgoing music clears while the
+ * warp finishes and the new bed then fades into a clean space. Clears the set + the
+ * rotation so nothing restarts; a following onScene starts fresh.
+ * @param {number} [fadeSec]
+ */
+export function fadeOutBed(fadeSec) {
+  if (_rotTimer) {
+    clearTimeout(_rotTimer);
+    _rotTimer = null;
+  }
+  for (const o of _voices.slice()) fadeOutVoice(o, fadeSec != null ? fadeSec : FADE_OUT);
+  _set = null;
+  _idx = -1;
+}
+
+/**
  * Play / evolve the bed mapped to a scene (or fade out if the scene has none).
  * Called by the runtime on every scene change. For the surface scene, the bed is
  * chosen by the landed body's biome, passed in opts.

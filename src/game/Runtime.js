@@ -41,7 +41,12 @@ import {
   descentDone,
 } from '../space/descentTransition.js';
 import { startAscent, tickAscent, renderAscent, ascentDone } from '../space/ascentTransition.js';
-import { onScene as setAmbienceScene, resumeAmbience, setMovement } from '../audio/ambience.js';
+import {
+  onScene as setAmbienceScene,
+  resumeAmbience,
+  setMovement,
+  fadeOutBed,
+} from '../audio/ambience.js';
 
 export const RUNTIME_TUNING = {
   VIRTUAL_H: 568, // fixed virtual height (matches flight/combat); width tracks aspect
@@ -201,6 +206,7 @@ export class Runtime {
         toLoc: warpToHud
           ? { icon: warpToHud.level, name: warpToHud.name, sub: warpToHud.sub }
           : null,
+        onArrive: (sec) => fadeOutBed(sec), // outgoing bed (e.g. Wonder) fades out as the warp settles
         onComplete: () => {
           this._warpModule = false;
           swapBed(); // destination bed (e.g. the galaxy music) fades in now the warp has landed

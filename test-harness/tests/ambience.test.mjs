@@ -161,7 +161,9 @@ async function advance(sec) {
   await flush();
 }
 
-const { onScene, resumeAmbience, setMovement } = await import('../../src/audio/ambience.js');
+const { onScene, resumeAmbience, setMovement, fadeOutBed } = await import(
+  '../../src/audio/ambience.js'
+);
 
 // ---- 1. enter a music-bed scene: flight plays the Wonder pad ----
 onScene('flight');
@@ -299,6 +301,21 @@ assert(
 setMovement(null, false);
 await advance(2);
 assert(voiceCount() === 0, 'a scene with no ship fades the drive out');
+
+// ---- 14. fadeOutBed: drop the active bed (the warp hand-off), then a scene starts fresh ----
+onScene('flight');
+await advance(1);
+assert(voiceCount() === 1, 'a bed is playing before fadeOutBed');
+fadeOutBed(0.5);
+await advance(2); // the fade completes and the voice releases
+assert(voiceCount() === 0, 'fadeOutBed drops the bed to no voices');
+assert(timers.length === 0, 'fadeOutBed clears any rotation timer');
+onScene('map');
+await advance(1);
+assert(
+  voiceCount() === 1 && playOrder[playOrder.length - 1] === 'map-lonely',
+  'onScene after fadeOutBed starts the new bed fresh',
+);
 
 console.log(`\nambience: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

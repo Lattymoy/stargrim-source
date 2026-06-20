@@ -98,7 +98,7 @@ const TUNE = {
 
   // AUDIO
   aiAudio: 1, // use the AI-generated warp.mp3 for the jump (0/1)
-  volume: 0.25,
+  volume: 0.4, // warp SFX master (bumped from 0.25 for more presence)
 };
 
 const STATE = {
@@ -134,6 +134,7 @@ let _injStars = null; // origin star positions [{x,y,b}] for the warp lines
 let _injBodies = null; // origin body positions [{x,y,r}] streaks mask off
 let _mode = 'full'; // 'full' | 'condensed'
 let _onComplete = null;
+let _onArrive = null; // fired once when the warp reaches its final 'settle' phase (arrival)
 let _fromLoc = null; // origin location label {icon,name,sub} for the chrome (early phase)
 let _shipStart = null; // origin ship screen pose {x,y,heading} so the ship eases from it, not a snap
 let _toLoc = null; // destination location label (arrival phase)
@@ -1466,6 +1467,11 @@ function onEnterPhase(p) {
     else arrivalHit();
     stopVoice(_transit, 0.2);
     _transit = null;
+    if (_onArrive) {
+      const cb = _onArrive;
+      _onArrive = null;
+      cb(TUNE.settleDur / 1000); // hand back the settle duration (s) so the caller can time a fade
+    }
   }
 }
 
@@ -1606,6 +1612,7 @@ export function startWarp(opts = {}) {
   _injBodies = opts.bodies || null;
   _mode = opts.mode === 'condensed' ? 'condensed' : 'full';
   _onComplete = typeof opts.onComplete === 'function' ? opts.onComplete : null;
+  _onArrive = typeof opts.onArrive === 'function' ? opts.onArrive : null;
   _fromLoc = opts.fromLoc || null;
   _toLoc = opts.toLoc || null;
   _chromeScale = opts.chromeScale || 1;
