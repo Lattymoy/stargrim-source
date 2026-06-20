@@ -3673,7 +3673,6 @@ function updateMorph(dt, joy) {
           aimX: 0, // ranged: locked lane direction (set at charge start)
           aimY: 0,
           volleyCd: ranged ? 0.8 + Math.random() * 0.8 : 0, // ranged: reload before charging
-          strafeSign: Math.random() < 0.5 ? -1 : 1, // ranged: strafe direction
         });
         spawnEventMarker(ex, ey, '255,70,60', 0.85, 30); // wave-spawn beacon
       }
@@ -3815,12 +3814,16 @@ function updateMorph(dt, joy) {
             oy = o.y - e.y;
           if (Math.hypot(ox, oy) < ENEMY_R * 2.2) {
             const on = Math.hypot(ox, oy) || 1;
-            o.vx += (ox / on) * 90 + e.vx * 0.4;
-            o.vy += (oy / on) * 90 + e.vy * 0.4;
-            o.launched = 0.7;
-            o.vz = 28;
             o.hp -= 8;
             o.hitT = 0.15;
+            // ranged Lancers hold their ground: the chain damages but only LAUNCHES them on a
+            // kill; melee bodies always join the pinball chain
+            if (o.kind !== 'ranged' || o.hp <= 0) {
+              o.vx += (ox / on) * 90 + e.vx * 0.4;
+              o.vy += (oy / on) * 90 + e.vy * 0.4;
+              o.launched = 0.7;
+              o.vz = 28;
+            }
             e.vx *= 0.6;
             e.vy *= 0.6;
             if (o.hp <= 0 && !o.dead) {
@@ -3908,20 +3911,18 @@ function updateMorph(dt, joy) {
           mvy = (dy / d) * 30;
         }
       } else if (e.kind === 'ranged') {
-        // RANGED Lancer: booster-hop to HOLD a mid-range band, then ROOT, charge the bore, and
-        // fire a 3-round volley down a LOCKED aim-lane at your spot. Keep moving to dodge; the
-        // rooted charge is the punish window. It faces you the whole time. (proto 3078)
+        // RANGED Lancer: STATIONARY turret. Roots where it spawned, charges the bore, fires a
+        // 3-round volley down a LOCKED aim-lane at your spot, reloads in place, repeats. It never
+        // repositions -- only the bore tracks you. (proto 3078)
         if (e.muzzleT > 0) e.muzzleT -= dt;
-        const KMIN = arena.radius * 0.62, // crowded -> hop away
-          KMAX = arena.radius * 0.95; // too far -> hop in
         if (e.chargeT > 0) {
-          e.chargeT -= dt; // CHARGE: rooted, the bore winds up (telegraph)
+          e.chargeT -= dt; // CHARGE: the bore winds up (telegraph)
           if (e.chargeT <= 0) {
             e.shotsLeft = 3; // volley begins
             e.fireT = 0;
           }
         } else if (e.shotsLeft > 0) {
-          e.fireT -= dt; // FIRING: rooted, one round per gap, straight down the locked lane
+          e.fireT -= dt; // FIRING: one round per gap, straight down the locked lane
           if (e.fireT <= 0) {
             const ox = e.x + e.aimX * 8, // leave the bore along the telegraphed lane
               oy = e.y + e.aimY * 8,
@@ -3932,40 +3933,10 @@ function updateMorph(dt, joy) {
             e.fireT = 0.16; // gap between rounds
             if (e.shotsLeft <= 0) e.volleyCd = 1.7 + Math.random() * 0.6; // reload
           }
-        } else if (e.z > 0 || e.vz > 0) {
-          // airborne kite-hop arc
-          e.x += e.vx * dt;
-          e.y += e.vy * dt;
-          e.z += e.vz * dt;
-          e.vz -= GRAV * dt;
-          if (e.z <= 0) {
-            e.z = 0;
-            e.vz = 0;
-            e.vx = 0;
-            e.vy = 0;
-          }
         } else if (e.volleyCd > 0) {
-          e.volleyCd -= dt; // RELOADING: kite the band, holding distance
-          e.hopCd -= dt;
-          if (e.hopCd <= 0) {
-            let hx, hy;
-            if (d < KMIN) {
-              hx = -dx / d; // retreat
-              hy = -dy / d;
-            } else if (d > KMAX) {
-              hx = dx / d; // close in
-              hy = dy / d;
-            } else {
-              hx = (-dy / d) * e.strafeSign; // strafe across
-              hy = (dx / d) * e.strafeSign;
-            }
-            e.vx = hx * 44;
-            e.vy = hy * 44;
-            e.vz = 52; // booster leap
-            e.hopCd = 0.55 + Math.random() * 0.4;
-          }
+          e.volleyCd -= dt; // RELOADING in place -- the Lancer holds its ground, no kite
         } else {
-          // reloaded + grounded: LOCK the aim lane onto your spot, then charge the volley
+          // reloaded: LOCK the aim lane onto your spot, then charge the next volley
           const ld = Math.hypot(dx, dy) || 1;
           e.aimX = dx / ld;
           e.aimY = dy / ld;
@@ -3973,8 +3944,9 @@ function updateMorph(dt, joy) {
           spawnEventMarker(e.x, e.y, '255,150,60', 0.6, 12); // charge ignition at the bore
         }
       }
-      // separation so a grounded pack fans out instead of stacking
-      if (e.z <= 0.5) {
+      // separation so a grounded pack fans out instead of stacking. Ranged Lancers are EXCLUDED
+      // -- they hold their ground; other enemies still avoid them via their own separation.
+      if (e.z <= 0.5 && e.kind !== 'ranged') {
         for (const o of enemies) {
           if (o === e || o.dead) continue;
           const ox = e.x - o.x,
