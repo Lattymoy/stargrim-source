@@ -87,8 +87,10 @@ function randomOuterRimStart(universeSeed) {
   const nodes = generateGalaxy(gal.galaxySeed >>> 0, null).nodes;
   if (!nodes.length) return universeLocation(universeSeed);
   const ranked = nodes
+    .filter((n) => n.starClass !== 'neutron_star') // never spawn IN a neutron (return-valve) system
     .map((n) => ({ seed: n.systemSeed >>> 0, r: Math.hypot(n.x, n.y) }))
     .sort((a, b) => b.r - a.r);
+  if (!ranked.length) return universeLocation(universeSeed); // all-neutron galaxy (impossible at 2%)
   const rim = ranked.slice(0, Math.max(1, Math.ceil(ranked.length * 0.25)));
   const pick = rim[Math.floor(Math.random() * rim.length)];
   return withSystem(

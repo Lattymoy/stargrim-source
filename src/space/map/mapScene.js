@@ -184,6 +184,7 @@ export class MapScene extends Scene {
     let rim = 0,
       rimR = -1;
     for (let i = 0; i < ns.length; i++) {
+      if (ns[i].starClass === 'neutron_star') continue; // never ARRIVE in a neutron (return-valve) system
       const r = Math.hypot(ns[i].x, ns[i].y);
       if (r > rimR) {
         rimR = r;
