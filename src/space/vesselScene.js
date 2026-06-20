@@ -597,14 +597,14 @@ export class VesselScene extends Scene {
 
     // orbit rings (faint) — drawn under the bodies for legibility of the layout
     ctx.save();
-    ctx.strokeStyle = `rgba(${AMBER}, 0.12)`;
+    ctx.strokeStyle = `rgba(${AMBER}, 0.18)`;
     ctx.lineWidth = 1;
     for (const p of this._sys.planets) {
       this._strokeOrbit(ctx, this._sys.center.x, this._sys.center.y, p.orbitRadius);
     }
     // moon orbit rings — around each planet's CURRENT position (the moon orbits
     // the planet, not the star). Visible but a touch fainter than planet rings.
-    ctx.strokeStyle = `rgba(${AMBER}, 0.18)`;
+    ctx.strokeStyle = `rgba(${AMBER}, 0.26)`;
     for (const p of this._sys.planets) {
       if (!p.moon) continue;
       const pos = (this._objs || []).find((o) => o.id === p.id);
