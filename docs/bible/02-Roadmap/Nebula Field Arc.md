@@ -102,6 +102,42 @@ at every scale; neighbouring systems show neighbouring patches. The magnificatio
 spine) → `game.location.galaxyX/Y` → `mapScene.setHomeBySeed` → `home.wx/wy` → the galaxy render spec;
 and is persisted on `mapScene.exit`, so the system scene's `location.galaxyX/Y` carries it.
 
+## Per-galaxy colour (added 2026-06-19)
+
+**Problem:** one master field + one locked palette → every galaxy read the same abyss purple (reflect
+only showed a different region of the same gas). **Fix:** rotate the locked abyss ramp by a
+seeded hue per galaxy, so each galaxy reads as a distinct colour while keeping the locked value/flow
+STRUCTURE. A system then jitters a few degrees off its galaxy's hue, so systems read as individual
+while staying in their galaxy's colour family.
+
+This intentionally drops the pure _colour_ reflect (a system no longer inherits its galaxy's exact
+hue). The FIELD reflect is untouched: same anchors, same gas, same magnification (above). Mac's call,
+for per-system character.
+
+**LOCKED tuning** (Mac, `nebula-colors.html` harness): `GAL_HUE = { SPREAD 0.99, BASE 0°, SAT ×0.68,
+VAL ×0.54, JITTER ±12° }`. VAL ×0.54 is the dark/moody look; an earlier bright pass (×1.6, base 182°)
+was retuned down. SPREAD ~1 = galaxies span the full wheel.
+
+**Architecture:**
+
+- `cloudPalette` gained a dormant override: `if (T.palStops) return T.palStops;` (an explicit 3-stop
+  `[r,g,b]` palette). Byte-identical when absent, so the default-tuning callers (and the dead universe
+  view) are unchanged; it is purely an opt-in hook.
+- `nebulaField` exports `galaxyPalette(galaxySeed)` = `_paletteForShift(_galaxyShift(seed))`, and
+  `systemPalette(galaxySeed, systemSeed)` = `_paletteForShift(_galaxyShift(galaxySeed) + seeded ±JITTER)`.
+  `_galaxyShift(s) = (BASE + randSeed(s,7)·SPREAD·360) % 360`; `_paletteForShift` rotates each abyss stop
+  in HSL by the shift, ×SAT, ×VAL. HSL helpers `_rgb2hsl`/`_hsl2rgb` are local. This is the exact math
+  the harness previews, so in-game == harness.
+- Wired ONCE per render (hoisted before the pixel loop, never per-pixel): galaxyRender
+  `palStops = galaxyPalette(g.seed)` (galaxy view, no jitter); vesselScene `_ensureNebula`
+  `palStops = systemPalette(gSeed, this._seed)` (in-system view, jittered). The vessel cache key keys on
+  both the system seed and the galaxy seed.
+- **Seed sameness (why a system matches its galaxy):** `galaxyMap.seed` feeds BOTH the galaxy render
+  spec AND `locationOf → withGalaxy(…, this.seed, …)`, and `generateGalaxy(seed).seed === seed`, so the
+  galaxy view's `g.seed` and the system's `loc.galaxySeed` are the same value. The system's base hue
+  therefore equals its galaxy's by construction; only the ±12° jitter differs. (Descended galaxies bind
+  `this.seed = gs` and stamp the same seed into the rim location, so they share too.)
+
 ## Performance (pass 2026-06-19)
 
 **Cost model:** `vnoise` = 4 `hash2`; `fbm(N)` = N `vnoise`; a full `sampleNebula` = 41 `vnoise`
@@ -144,6 +180,22 @@ inertia, so `_drag.active` is the complete motion signal. Both res values tunabl
 - **Clean** of scatter remnants in the game tree (`shadeCloud`/`cellSeed`/scatter params all gone).
 - **Dead code (removal candidates, NOT yet removed — await Mac's OK):** `celestial/backdrop.js`
   `renderBackdrop` (no importers); the old scatter harness `prototypes/nebula-field.html`.
+
+**Per-galaxy colour audit (2026-06-19):**
+
+- **Hook is byte-safe:** `palStops` is a single early return in `cloudPalette`, taken only when present;
+  absent → the original abyss path runs unchanged (verified by reading the fn).
+- **Both palettes match the harness math EXACTLY** (headless, vs an independent re-implementation, to
+  1e-9) under the locked tuning, and feed the same `sampleNebula` ramp the harness uses → in-game ==
+  preview.
+- **Deterministic:** same galaxy seed → same galaxy palette; same (galaxy, system) seeds → same system
+  palette. Re-render / re-entry is stable.
+- **Galaxy ↔ system seed sameness verified** (`generateGalaxy(seed).seed === seed`; `withGalaxy` stamps
+  the seed), so a system's hue is its galaxy's ±jitter; measured jitter stays within ±12°.
+- **Every in-game sampler is themed:** the two call sites (galaxyRender, vesselScene) both feed
+  `palStops`; the only un-themed `sampleNebula` is `universeRender` (class-editor tuning panel only,
+  removed from the game), intentionally left on abyss.
+- **Hoisted, no per-pixel cost:** palette built once per render, not inside the loop.
 
 ## Open items
 
