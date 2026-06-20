@@ -309,78 +309,11 @@ export function renderFloatingStick(ctx, cfg, ox, oy, jx, jy) {
   ctx.globalAlpha = 1;
 }
 
-// Mount/dismount glyph for the action button's idle state: a MAKO-style buggy --
-// a low armored hull on six wheels (three read in profile) under a bubble canopy
-// -- with a bold arrow above the canopy. onFoot means the next tap climbs IN, so
-// the arrow points DOWN into the cockpit; in the morph it points UP (climb out).
-function drawMorphIcon(ctx, onFoot, cx, cy, s, P) {
-  const X = (x) => cx + x * s;
-  const Y = (y) => cy + y * s;
-  ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  // wheels: three bold tyres with a dark hub, so the body reads as a rover
-  for (const wx of [-0.3, 0, 0.3]) {
-    ctx.fillStyle = P.accent;
-    ctx.beginPath();
-    ctx.arc(X(wx), Y(0.32), 0.115 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = P.panelTop;
-    ctx.beginPath();
-    ctx.arc(X(wx), Y(0.32), 0.045 * s, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = P.accent;
-  // hull: a rounded slab + a skirt bevelling down into the wheels
-  const hx = X(-0.44);
-  const hy = Y(0.08);
-  const hw = 0.88 * s;
-  const hh = 0.24 * s;
-  const hr = 0.1 * s;
-  ctx.beginPath();
-  ctx.moveTo(hx + hr, hy);
-  ctx.arcTo(hx + hw, hy, hx + hw, hy + hr, hr);
-  ctx.arcTo(hx + hw, hy + hh, hx + hw - hr, hy + hh, hr);
-  ctx.arcTo(hx, hy + hh, hx, hy + hh - hr, hr);
-  ctx.arcTo(hx, hy, hx + hr, hy, hr);
-  ctx.closePath();
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(X(-0.44), Y(0.12));
-  ctx.lineTo(X(-0.36), Y(0.32));
-  ctx.lineTo(X(0.36), Y(0.32));
-  ctx.lineTo(X(0.44), Y(0.12));
-  ctx.closePath();
-  ctx.fill();
-  // canopy: the cockpit bubble (top half of an ellipse seated on the hull)
-  ctx.beginPath();
-  ctx.ellipse(X(0), Y(0.08), 0.25 * s, 0.27 * s, 0, Math.PI, Math.PI * 2);
-  ctx.fill();
-  // arrow above the canopy: DOWN to climb in (onFoot), UP to climb out
-  const aw = 0.06 * s;
-  ctx.beginPath();
-  if (onFoot) {
-    ctx.rect(X(0) - aw, Y(-0.5), aw * 2, 0.16 * s);
-    ctx.moveTo(X(-0.165), Y(-0.38));
-    ctx.lineTo(X(0.165), Y(-0.38));
-    ctx.lineTo(X(0), Y(-0.24));
-    ctx.closePath();
-  } else {
-    ctx.rect(X(0) - aw, Y(-0.4), aw * 2, 0.16 * s);
-    ctx.moveTo(X(-0.165), Y(-0.36));
-    ctx.lineTo(X(0.165), Y(-0.36));
-    ctx.lineTo(X(0), Y(-0.5));
-    ctx.closePath();
-  }
-  ctx.fill();
-  ctx.restore();
-}
-
 /**
  * Action button (bottom-right). Dual purpose:
  *  - in combat: a charge meter that fills as the player lands hits; a fire core
  *    sits in the middle and the rim glows when the charge is full (ready).
- *  - out of combat: the morph toggle (a buggy glyph, no charge ring).
+ *  - out of combat: the morph toggle (a figure / vehicle glyph, no charge ring).
  * The fill level and mode are caller-supplied; wiring hits -> charge and taps ->
  * fire / open-inventory lives with the combat + inventory systems.
  *
@@ -388,7 +321,7 @@ function drawMorphIcon(ctx, onFoot, cx, cy, s, P) {
  * @param {object} cfg one profile of SURFACE_HUD_CFG
  * @param {number} cx button center x
  * @param {number} cy button center y
- * @param {{ mode?: 'combat' | 'idle', charge?: number, weapon?: string, onFoot?: boolean }} opts
+ * @param {{ mode?: 'combat' | 'idle', charge?: number, weapon?: string }} opts
  */
 export function renderActionButton(ctx, cfg, cx, cy, opts) {
   const P = PALETTE;
@@ -454,10 +387,6 @@ export function renderActionButton(ctx, cfg, cx, cy, opts) {
       ctx.arc(cx, cy, R * 0.4, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else {
-    // idle: the morph mount/dismount glyph -- arrow down to climb in, up to climb out
-    ctx.globalAlpha = 1;
-    drawMorphIcon(ctx, opts && opts.onFoot, cx, cy, R * 1.5, P);
   }
   ctx.globalAlpha = 1;
 }
