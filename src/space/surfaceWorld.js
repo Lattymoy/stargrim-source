@@ -330,6 +330,9 @@ const aoeRings = []; // blast shock rings: { x, y, age }
 const sparks = []; // combat hit / bounce particles (screen-space): { x, y, vx, vy, life, c, sz }
 const floaters = []; // floating damage numbers (world-space): { x, y, z, vy, age, life, text, c, big }
 const slashes = []; // swing-arc crescents (world-space): { x, y, face, arc, range, age, life, heavy }
+const drops = []; // combat loot on the ground (world-space): { x, y, z, kind:'glint'|'core', amt, age, vx, vy, vz, vac, tx, ty }
+const GLINT_PER_KILL = 8; // glint blob value per enemy kill (tunable; see Economy & Loot)
+const CORE_DROP_CHANCE = 0.08; // chance an enemy kill also drops a Warp Core (rare; tunable)
 const bladeTrail = []; // greatsword blade-smear ribbon (screen-space): { tx, ty, bx, by, g, age }
 const impactFlashes = []; // hot pops where a round lands (world-space): { x, y, z, age, life }
 const eventMarkers = []; // glowing-tip telegraph beacons (world-space): { x, y, color, age, life, peakH }
@@ -2735,7 +2738,7 @@ function renderMorph() {
   }
   // ── combat sparks (screen-space, over the bodies) + floating DAMAGE NUMBERS (world-space, rising
   //    + fading). Both ride dtReal so they animate through the hitstop freeze. (proto 4787-4858) ──
-  if (arena || sparks.length || floaters.length || slashes.length) {
+  if (arena || sparks.length || floaters.length || slashes.length || drops.length) {
     for (let i = sparks.length - 1; i >= 0; i--) {
       const p = sparks[i];
       p.life -= dtReal;
@@ -2801,6 +2804,59 @@ function renderMorph() {
       gctx.strokeText(f.text, fx, fy);
       gctx.fillStyle = 'rgb(' + f.c + ')';
       gctx.fillText(f.text, fx, fy);
+      gctx.restore();
+    }
+    // LOOT DROPS: pop off the body + settle on the ground, then (after the wave clears) vacuum
+    //   toward the player. Glint = amber fleck, Core = cyan singularity orb. Placeholder art --
+    //   the real Core sprite comes later. Vacuum + bank are added in the clear hook (updateMorph).
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const d = drops[i];
+      d.age += dtReal;
+      if (d.z > 0 || d.vz !== 0) {
+        d.x += d.vx * dtReal;
+        d.y += d.vy * dtReal;
+        d.z += d.vz * dtReal;
+        d.vz -= 150 * dtReal;
+        if (d.z <= 0) {
+          d.z = 0;
+          d.vz = 0;
+          d.vx = 0;
+          d.vy = 0;
+        }
+      }
+      const bob = d.z === 0 ? Math.sin((d.age + d.x) * 3) * 1.5 : 0;
+      const ddx = projX(d.x),
+        ddy = projY(d.y, elevAt(d.x, d.y)) - d.z * ZV - bob;
+      gctx.save();
+      if (d.kind === 'core') {
+        gctx.globalAlpha = 0.95;
+        gctx.fillStyle = '#7ad0ff';
+        gctx.beginPath();
+        gctx.arc(ddx, ddy, 4, 0, Math.PI * 2);
+        gctx.fill();
+        gctx.fillStyle = '#ffffff';
+        gctx.beginPath();
+        gctx.arc(ddx, ddy, 1.6, 0, Math.PI * 2);
+        gctx.fill();
+        gctx.globalAlpha = 0.5;
+        gctx.strokeStyle = '#7ad0ff';
+        gctx.lineWidth = 1;
+        gctx.beginPath();
+        gctx.arc(ddx, ddy, 6, 0, Math.PI * 2);
+        gctx.stroke();
+      } else {
+        gctx.globalAlpha = 0.92;
+        gctx.fillStyle = '#ffd24a';
+        gctx.beginPath();
+        gctx.moveTo(ddx, ddy - 4);
+        gctx.lineTo(ddx + 3, ddy);
+        gctx.lineTo(ddx, ddy + 4);
+        gctx.lineTo(ddx - 3, ddy);
+        gctx.closePath();
+        gctx.fill();
+        gctx.fillStyle = '#fff6d8';
+        gctx.fillRect(ddx - 1, ddy - 1, 2, 2);
+      }
       gctx.restore();
     }
     gctx.textAlign = 'left';
@@ -3827,9 +3883,7 @@ function updateMorph(dt, joy) {
             e.vx *= 0.6;
             e.vy *= 0.6;
             if (o.hp <= 0 && !o.dead) {
-              o.dead = true;
-              o.deadT = 0;
-              smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+              killEnemy(o);
             }
           }
         }
@@ -4164,9 +4218,7 @@ function updateMorph(dt, joy) {
             big: w.heavy,
           });
           if (e.hp <= 0 && !e.dead) {
-            e.dead = true;
-            e.deadT = 0;
-            smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+            killEnemy(e);
             // pinball launch on ANY kill; survivors -- including the finisher's -- hold position
             e.launched = 1.3;
             e.vz = 64;
@@ -4220,9 +4272,7 @@ function updateMorph(dt, joy) {
         big: false,
       });
       if (hit.hp <= 0 && !hit.dead) {
-        hit.dead = true;
-        hit.deadT = 0;
-        smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+        killEnemy(hit);
         // pinball launch on a lethal round (the killing hit imparted the knock)
         hit.launched = 1.3;
         hit.vz = 64;
@@ -4335,9 +4385,7 @@ function updateMorph(dt, joy) {
           big: true,
         });
         if (e.hp <= 0 && !e.dead) {
-          e.dead = true;
-          e.deadT = 0;
-          smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+          killEnemy(e);
           // pinball launch only on a killed enemy; survivors in the blast hold position
           const nm = nd || 1;
           e.vx += (dx / nm) * 240 * fall;
@@ -4404,8 +4452,7 @@ function updateMorph(dt, joy) {
         e.launched = 1.8;
         e.vz = 92;
         if (e.hp <= 0 && !e.dead) {
-          e.dead = true;
-          e.deadT = 0;
+          killEnemy(e, false);
         }
       }
     }
@@ -4714,6 +4761,7 @@ function resetMorphState() {
   sparks.length = 0;
   floaters.length = 0;
   slashes.length = 0;
+  drops.length = 0;
   bladeTrail.length = 0;
   impactFlashes.length = 0;
   muzzleFlashT = 0;
@@ -4917,6 +4965,39 @@ function setPlayerWeapon(w) {
 // the SMASH button: requests the coup-de-grace, consumed next update if the meter is full
 function requestSmash() {
   wantSmash = true;
+}
+// loot: an enemy kill drops a Glint blob (always) + a Warp Core (rare roll). Drops pop off the
+// body and settle on the ground; the arena clear vacuums them to the player (see updateMorph).
+function makeDrop(x, y, kind, amt) {
+  const a = Math.random() * Math.PI * 2;
+  const s = 12 + Math.random() * 10;
+  return {
+    x,
+    y,
+    z: 6 + Math.random() * 4,
+    kind,
+    amt,
+    age: 0,
+    vx: Math.cos(a) * s,
+    vy: Math.sin(a) * s,
+    vz: 38 + Math.random() * 28,
+    vac: false,
+    tx: 0,
+    ty: 0,
+  };
+}
+function spawnDrop(x, y) {
+  drops.push(makeDrop(x, y, 'glint', GLINT_PER_KILL));
+  if (Math.random() < CORE_DROP_CHANCE) drops.push(makeDrop(x, y, 'core', 1));
+}
+// the shared kill consequence: mark dead, charge the smash meter, drop loot. The site-specific
+// pinball launch stays at each call site (it differs per kill type).
+function killEnemy(e, charge = true) {
+  e.dead = true;
+  e.deadT = 0;
+  // the smash coup-de-grace passes charge=false -- it must not recharge the meter off its own kills
+  if (charge) smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+  spawnDrop(e.x, e.y);
 }
 export function createSurface(biome, variant, arrival = true) {
   const gas = biome === 'GAS';
