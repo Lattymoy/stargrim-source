@@ -120,6 +120,17 @@ class Ctx {
   createBufferSource() {
     return new Src();
   }
+  createDynamicsCompressor() {
+    return {
+      threshold: { value: 0 },
+      knee: { value: 0 },
+      ratio: { value: 0 },
+      attack: { value: 0 },
+      release: { value: 0 },
+      connect() {},
+      disconnect() {},
+    };
+  }
   decodeAudioData(b) {
     return Promise.resolve({ _file: dec.decode(b), duration: 22 });
   }

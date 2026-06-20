@@ -84,7 +84,18 @@ function ensureCtx() {
     _ctx = new AC();
     _master = _ctx.createGain();
     _master.gain.value = 1;
-    _master.connect(_ctx.destination);
+    // Brick-wall-ish limiter on the bus so stacked voices (e.g. a bed + the movement
+    // drive) can't sum past 0 dBFS and crackle. Threshold sits just under full scale with
+    // a hard knee + fast attack, so it only shaves the rare overshoot peaks -- anything
+    // below it passes through clean, so levels/character are unchanged.
+    const limiter = _ctx.createDynamicsCompressor();
+    limiter.threshold.value = -1.5;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.12;
+    _master.connect(limiter);
+    limiter.connect(_ctx.destination);
     // iOS Safari opens new contexts suspended even inside a user gesture.
     if (_ctx.state === 'suspended' && _ctx.resume) _ctx.resume();
   } else if (_ctx.state === 'suspended' && _ctx.resume) {
