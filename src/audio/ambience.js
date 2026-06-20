@@ -108,6 +108,9 @@ function ensureCtx() {
 /** Resume the audio context on a user gesture (the runtime's pointerdown). */
 export function resumeAmbience() {
   if (_ctx && _ctx.state === 'suspended' && _ctx.resume) _ctx.resume();
+  // Warm the one-shot SFX cache on the first interaction so the first hit (e.g. the
+  // pod-fire on a descent) is not delayed by a fetch + decode at trigger time.
+  preloadSfx(Object.keys(SFX_GAIN));
 }
 
 // Trim leading/trailing near-silence (an mp3's encoder-delay pad plus any baked
@@ -307,6 +310,29 @@ export function fadeOutBed(fadeSec) {
 const _sfxCache = new Map();
 const SFX_GAIN = { 'pod-fire': 0.45 };
 
+// Fetch + decode a one-shot into the cache (or return the cached buffer). Awaiting
+// this is the slow path; preloadSfx() warms it ahead of time so playSfx is instant.
+async function _loadSfx(name) {
+  const cached = _sfxCache.get(name);
+  if (cached) return cached;
+  const c = ensureCtx();
+  if (!c) return null;
+  try {
+    const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
+    const res = await fetch(`${base}audio/sfx/${name}.mp3`);
+    const buf = await c.decodeAudioData(await res.arrayBuffer());
+    _sfxCache.set(name, buf);
+    return buf;
+  } catch {
+    return null; // a missing / undecodable sfx must never break a transition
+  }
+}
+
+/** Decode SFX into the cache ahead of need so the first play is not late. */
+export function preloadSfx(names) {
+  for (const n of names) _loadSfx(n);
+}
+
 /**
  * Fire a one-shot SFX by its file stem under audio/sfx/ (mp3).
  * @param {string} name
@@ -315,22 +341,14 @@ const SFX_GAIN = { 'pod-fire': 0.45 };
 export async function playSfx(name, gain) {
   const c = ensureCtx();
   if (!c) return;
+  // Cache hit -> start synchronously (no await), so a preloaded sfx fires this frame.
   let buf = _sfxCache.get(name);
-  if (!buf) {
-    try {
-      const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
-      const res = await fetch(`${base}audio/sfx/${name}.mp3`);
-      buf = await c.decodeAudioData(await res.arrayBuffer());
-      _sfxCache.set(name, buf);
-    } catch {
-      return; // missing / undecodable sfx must never break a transition
-    }
-  }
-  const dflt = SFX_GAIN[name] ?? 1;
+  if (!buf) buf = await _loadSfx(name);
+  if (!buf) return;
   const src = c.createBufferSource();
   src.buffer = buf;
   const g = c.createGain();
-  g.gain.value = gain ?? dflt;
+  g.gain.value = gain ?? SFX_GAIN[name] ?? 1;
   src.connect(g);
   g.connect(_master);
   src.start();
