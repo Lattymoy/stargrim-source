@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
-    <title>Pod SFX · Audition</title>
+    <title>Pod-fire POW · Audition</title>
     <style>
       :root {
         --bg: #070a10;
@@ -114,8 +114,8 @@
   </head>
   <body>
     <header>
-      <h1>POD SFX · AUDITION</h1>
-      <div class="sub">Tap to fire each pod-launch one-shot. Peaks are matched so you judge character.</div>
+      <h1>POD-FIRE POW · AUDITION</h1>
+      <div class="sub">Tap to fire each. Same burn you picked -- the difference is the POW impact layered on the front.</div>
     </header>
     <main>
       <div id="root"></div>
@@ -124,18 +124,16 @@
         <input id="vol" type="range" min="0" max="1" step="0.01" value="0.7" />
       </div>
       <div class="note">
-        The pod-fire is ~0.85s with a 0.5s flash after. These are 2.5s one-shots (instant onset, tail carries
-        into the flash). Pick one and I'll wire it to the descent pod-fire, then move on to atmospheric entry,
-        the descent, the starship drive, and the pod return.
+        Each is the burn with a distinct POW hit at the very start (the impact leads, the burn trails
+        behind it). Pick the POW and I will bake it into the wired pod-fire. Playback gain is 0.6.
       </div>
     </main>
 
     <script type="module">
       const TRACKS = [
-        { id: 'pod-burn', name: 'Burn', path: '../audio/candidates/pod-burn.mp3', desc: 'rocket ignition + burning trail' },
-        { id: 'pod-thrust', name: 'Thrust', path: '../audio/candidates/pod-thrust.mp3', desc: 'sharp thruster burst + whoosh' },
-        { id: 'pod-electric', name: 'Electric', path: '../audio/candidates/pod-electric.mp3', desc: 'electric charge + swoop' },
-        { id: 'pod-air', name: 'Air', path: '../audio/candidates/pod-air.mp3', desc: 'pressurized whoosh + tail' },
+        { id: 'pod-fire-deep', name: 'Deep POW', path: '../audio/candidates/pod-fire-deep.mp3', desc: 'burn + deep impact pow' },
+        { id: 'pod-fire-crack', name: 'Crack POW', path: '../audio/candidates/pod-fire-crack.mp3', desc: 'burn + sharp metallic pow' },
+        { id: 'pod-fire-boom', name: 'Boom POW', path: '../audio/candidates/pod-fire-boom.mp3', desc: 'burn + heavy low pow' },
       ];
       const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
       const STOP = '<svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>';
