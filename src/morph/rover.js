@@ -1206,7 +1206,7 @@ export function mkAnatomy(d) {
     footL: d.footL || 1,
     footW: d.footW || 1,
     hipW,
-    legSpread: d.legSpread || 1,
+    legSpread: d.legSpread || 0.74, // baked: legs sit at 0.74x the base lateral (Mac's spec); the leg-wheels follow it
     armL: d.armL || 1,
     armT: d.armT || 1,
     shoW,
@@ -1747,10 +1747,14 @@ export function buildWalker(C, pose, dims, topo) {
       );
     }
     // FRONT wheel -> heel hub (rides the foot joint)
-    const wf = LP([8, side * 6, 2.7], [foot[0] - 1.3, side * 3.05, foot[2] + 0.5], wWFront);
+    const wf = LP(
+      [8, side * 6, 2.7],
+      [foot[0] - 1.3, side * 3.05 * (A ? A.legSpread : 1), foot[2] + 0.5],
+      wWFront,
+    );
     wheelP(wf[0], wf[1], wf[2], L(2.7, 1.4, wWFront), L(1.35, 0.6, wWFront), side, wWFront * 7);
     // MID wheel -> hip hub
-    const wm = LP([0, side * 6, 2.7], [0, side * 2.95, 8.0 + bob], wWMid);
+    const wm = LP([0, side * 6, 2.7], [0, side * 2.95 * (A ? A.legSpread : 1), 8.0 + bob], wWMid);
     wheelP(wm[0], wm[1], wm[2], L(2.7, 1.5, wWMid), L(1.35, 0.62, wWMid), side, wWMid * 6);
     // REAR wheel -> shoulder hub
     const wr = LP([-8, side * 6, 2.7], [-1.1, side * 4.7, 13.4 + bob], wWRear);
