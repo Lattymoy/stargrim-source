@@ -41,7 +41,6 @@ export const NEUTRON_TUNING = {
   HOTSPOT: 0.95, // pole-hotspot intensity
   QUAKE: 0.8, // magnetar starquake flare intensity
   HALO: 1.2, // redshift-halo intensity
-  COLORWAY: 'ice', // default ramp (spec.variant overrides for previews)
 };
 
 const NEUTRON_COLORS = Object.keys(NEUTRON_RAMP_RGB);
@@ -60,8 +59,8 @@ function addC(acc, c, w) {
 }
 
 /**
- * Discrete per-neutron-star picks (pure, deterministic). Kept for callers/tests;
- * the renderer uses the locked COLORWAY (or spec.variant) directly.
+ * Discrete per-neutron-star picks (pure, deterministic). The renderer uses `color`
+ * for the per-seed colorway (ice/violet/white); `spec.variant` overrides it for previews.
  * @param {number} seed
  * @param {number} [ringChance]
  * @returns {{ color: string, hasRing: boolean }}
@@ -112,9 +111,7 @@ export function renderNeutronStar(spec) {
   const color =
     spec.variant != null
       ? NEUTRON_COLORS[spec.variant % NEUTRON_COLORS.length]
-      : T.COLORWAY && NEUTRON_RAMP_RGB[T.COLORWAY]
-        ? T.COLORWAY
-        : NEUTRON_COLORS[0];
+      : neutronConfig(seed).color; // per-seed colorway (ice/violet/white) — random generation
 
   const cap = Math.max(N_MIN, Math.round(T.NATIVE));
   const N = pickN(spec.drawPx, cap);
