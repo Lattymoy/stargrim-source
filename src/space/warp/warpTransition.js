@@ -312,18 +312,55 @@ function tickBeep(hz, strong) {
   if (!c || STATE.muted) return;
   audioResume();
   const t = c.currentTime;
+  const dur = strong ? 0.5 : 0.18;
+  const peak = strong ? 0.26 : 0.15;
+
   const g = c.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(strong ? 0.22 : 0.14, t + 0.008);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + (strong ? 0.4 : 0.16));
+  g.gain.exponentialRampToValueAtTime(peak, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   g.connect(_master);
-  const o = c.createOscillator();
-  o.type = strong ? 'triangle' : 'square';
-  o.frequency.setValueAtTime(hz, t);
-  if (strong) o.frequency.exponentialRampToValueAtTime(hz * 1.5, t + 0.08);
-  o.connect(g);
-  o.start(t);
-  o.stop(t + 0.5);
+
+  // gently rolled off so the square edge has presence without harshness
+  const lp = c.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = hz * 4;
+  lp.Q.value = 0.8;
+  lp.connect(g);
+
+  // warm body + a square edge, both lifted in pitch -- a small inflection on the
+  // ticks, a big chirp on the strong "go"
+  const lift = strong ? 1.5 : 1.05;
+  const liftT = strong ? 0.09 : 0.03;
+  const o1 = c.createOscillator();
+  o1.type = 'triangle';
+  o1.frequency.setValueAtTime(hz, t);
+  o1.frequency.exponentialRampToValueAtTime(hz * lift, t + liftT);
+  o1.connect(lp);
+  const o2 = c.createOscillator();
+  o2.type = 'square';
+  o2.detune.value = 5;
+  o2.frequency.setValueAtTime(hz, t);
+  o2.frequency.exponentialRampToValueAtTime(hz * lift, t + liftT);
+  const o2g = c.createGain();
+  o2g.gain.value = 0.22;
+  o2.connect(o2g).connect(lp);
+  o1.start(t);
+  o2.start(t);
+  o1.stop(t + dur + 0.05);
+  o2.stop(t + dur + 0.05);
+
+  // a crisp highpassed click at the attack for tick definition
+  const n = noiseSource(c, 0.05);
+  const nf = c.createBiquadFilter();
+  nf.type = 'highpass';
+  nf.frequency.value = 2600;
+  const ng = c.createGain();
+  ng.gain.setValueAtTime(strong ? 0.16 : 0.1, t);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.018);
+  n.connect(nf).connect(ng).connect(_master);
+  n.start(t);
+  n.stop(t + 0.05);
 }
 // the rip: sub-bass drop + a downsweeping bandpassed noise burst.
 function tearHit() {
@@ -1445,7 +1482,8 @@ function advance(dt) {
     if (digit >= 1 && digit !== STATE.lastDigit) {
       STATE.lastDigit = digit;
       STATE.ringPulse = 0;
-      tickBeep(660, false);
+      // 3 -> 2 -> 1 climbs in pitch, tightening into the launch "go"
+      tickBeep(digit === 3 ? 520 : digit === 2 ? 620 : 730, false);
     }
   }
 
