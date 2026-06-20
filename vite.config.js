@@ -56,6 +56,7 @@ export default defineConfig({
         nebulaFlow: resolve(__dirname, 'prototypes/nebula-flow.html'),
         nebulaReflect: resolve(__dirname, 'prototypes/nebula-reflect.html'),
         nebulaColors: resolve(__dirname, 'prototypes/nebula-colors.html'),
+        neutronStar: resolve(__dirname, 'prototypes/neutron-star.html'),
         surfaceCombat: resolve(__dirname, 'prototypes/surface-combat.html'),
         buggyModeler: resolve(__dirname, 'prototypes/buggy-modeler.html'),
         shell: resolve(__dirname, 'prototypes/shell.html'),

@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Neutron star — redesign tuner</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        background: #030305;
+        color: #cdd6ec;
+        font:
+          13px/1.4 system-ui,
+          sans-serif;
+        -webkit-text-size-adjust: 100%;
+      }
+      header {
+        padding: 8px 10px 4px;
+      }
+      header h1 {
+        margin: 0;
+        font-size: 14px;
+        letter-spacing: 0.3px;
+      }
+      header p {
+        margin: 3px 0 0;
+        color: #7d8aa8;
+        font-size: 11px;
+      }
+      .stage {
+        padding: 6px 10px;
+      }
+      .lbl {
+        font-size: 11px;
+        letter-spacing: 0.5px;
+        color: #8a96b4;
+        margin: 8px 0 3px;
+        display: flex;
+        justify-content: space-between;
+      }
+      .lbl b {
+        color: #cdd6ec;
+        font-variant-numeric: tabular-nums;
+      }
+      canvas {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 1px solid #161c2e;
+        border-radius: 6px;
+        background: #000;
+        image-rendering: pixelated;
+      }
+      #mainCv {
+        aspect-ratio: 1/1;
+        cursor: pointer;
+      }
+      #stripCv {
+        aspect-ratio: 6/1;
+      }
+      .controls {
+        position: sticky;
+        bottom: 0;
+        background: #06080f;
+        border-top: 1px solid #131a2c;
+        padding: 8px 10px 12px;
+        max-height: 52vh;
+        overflow-y: auto;
+      }
+      .row {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding-bottom: 6px;
+        -webkit-overflow-scrolling: touch;
+      }
+      button {
+        min-height: 44px;
+        flex: 0 0 auto;
+        background: #111c34;
+        color: #cdd6ec;
+        border: 1px solid #243757;
+        border-radius: 6px;
+        padding: 0 12px;
+        font-size: 13px;
+      }
+      button:active {
+        background: #1b2d50;
+      }
+      .grp {
+        font-size: 10px;
+        letter-spacing: 1px;
+        color: #5f6c8a;
+        margin: 10px 0 2px;
+        text-transform: uppercase;
+      }
+      .slider {
+        margin: 5px 0;
+      }
+      .slider label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        color: #8a96b4;
+        margin-bottom: 2px;
+      }
+      .slider label b {
+        color: #cdd6ec;
+        font-variant-numeric: tabular-nums;
+      }
+      input[type='range'] {
+        width: 100%;
+        height: 26px;
+        -webkit-appearance: none;
+        background: transparent;
+      }
+      input[type='range']::-webkit-slider-runnable-track {
+        height: 4px;
+        background: #243757;
+        border-radius: 3px;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 26px;
+        height: 26px;
+        margin-top: -11px;
+        border-radius: 50%;
+        background: #6aa0e0;
+        border: 2px solid #cdd6ec;
+      }
+      input[type='range']::-moz-range-track {
+        height: 4px;
+        background: #243757;
+        border-radius: 3px;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #6aa0e0;
+        border: 2px solid #cdd6ec;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Neutron star — redesign tuner</h1>
+      <p>
+        High-fidelity dread pass: blinding core, gravitational-lensing photon ring, warped
+        Doppler-beamed accretion disk, tangled magnetosphere, swept pulsar beams, pole hotspots,
+        magnetar starquakes, redshift halo. Tap the main view to reseed. COPY TUNING emits a JS
+        literal to drop into NEUTRON_TUNING.
+      </p>
+    </header>
+    <div class="stage">
+      <div class="lbl"><span>NEUTRON STAR (tap to reseed)</span><b id="seedLbl">—</b></div>
+      <canvas id="mainCv"></canvas>
+      <div class="lbl"><span>SEED VARIANTS</span></div>
+      <canvas id="stripCv"></canvas>
+    </div>
+    <div class="controls">
+      <div class="row">
+        <button id="reseed">Reseed</button>
+        <button id="pause">Pause</button>
+        <button id="colorway">Colour: ice</button>
+        <button id="copy">Copy tuning</button>
+      </div>
+
+      <div class="grp">Core &amp; ring</div>
+      <div class="slider">
+        <label>NATIVE RES<b id="nativeV">160</b></label>
+        <input type="range" id="native" min="96" max="240" step="4" value="160" />
+      </div>
+      <div class="slider">
+        <label>CORE<b id="coreV">0.05</b></label>
+        <input type="range" id="core" min="0.02" max="0.12" step="0.005" value="0.05" />
+      </div>
+      <div class="slider">
+        <label>CORE GLOW<b id="glowV">0.8</b></label>
+        <input type="range" id="glow" min="0" max="1.6" step="0.05" value="0.8" />
+      </div>
+      <div class="slider">
+        <label>PHOTON RING R<b id="ringRV">0.22</b></label>
+        <input type="range" id="ringR" min="0.1" max="0.42" step="0.005" value="0.22" />
+      </div>
+      <div class="slider">
+        <label>PHOTON RING INT<b id="ringIV">1</b></label>
+        <input type="range" id="ringI" min="0" max="2" step="0.05" value="1" />
+      </div>
+
+      <div class="grp">Accretion disk</div>
+      <div class="slider">
+        <label>DISK INNER<b id="diskInV">0.28</b></label>
+        <input type="range" id="diskIn" min="0.18" max="0.55" step="0.005" value="0.28" />
+      </div>
+      <div class="slider">
+        <label>DISK OUTER<b id="diskOutV">0.82</b></label>
+        <input type="range" id="diskOut" min="0.4" max="0.98" step="0.005" value="0.82" />
+      </div>
+      <div class="slider">
+        <label>DISK TILT (edge-on→flat)<b id="tiltV">0.22</b></label>
+        <input type="range" id="tilt" min="0.06" max="0.7" step="0.01" value="0.22" />
+      </div>
+      <div class="slider">
+        <label>DISK BRIGHT<b id="diskBV">0.9</b></label>
+        <input type="range" id="diskB" min="0" max="2" step="0.05" value="0.9" />
+      </div>
+      <div class="slider">
+        <label>DOPPLER BEAM<b id="dopV">0.7</b></label>
+        <input type="range" id="dop" min="0" max="1.5" step="0.05" value="0.7" />
+      </div>
+      <div class="slider">
+        <label>LENS LIFT (back-arc halo)<b id="liftV">0.6</b></label>
+        <input type="range" id="lift" min="0" max="1.5" step="0.05" value="0.6" />
+      </div>
+
+      <div class="grp">Magnetosphere &amp; beams</div>
+      <div class="slider">
+        <label>FIELD TANGLE<b id="fieldV">0.7</b></label>
+        <input type="range" id="field" min="0" max="1.6" step="0.05" value="0.7" />
+      </div>
+      <div class="slider">
+        <label>BEAM INT<b id="beamV">1</b></label>
+        <input type="range" id="beam" min="0" max="2" step="0.05" value="1" />
+      </div>
+      <div class="slider">
+        <label>BEAM WIDTH<b id="beamWV">0.05</b></label>
+        <input type="range" id="beamW" min="0.02" max="0.14" step="0.005" value="0.05" />
+      </div>
+      <div class="slider">
+        <label>MAG TILT°<b id="magV">62</b></label>
+        <input type="range" id="mag" min="0" max="90" step="1" value="62" />
+      </div>
+      <div class="slider">
+        <label>SWEEP RATE<b id="sweepV">5</b></label>
+        <input type="range" id="sweep" min="1" max="10" step="0.5" value="5" />
+      </div>
+      <div class="slider">
+        <label>SPIN<b id="spinV">2.5</b></label>
+        <input type="range" id="spin" min="0" max="8" step="0.25" value="2.5" />
+      </div>
+      <div class="slider">
+        <label>POLE HOTSPOT<b id="hotV">1</b></label>
+        <input type="range" id="hot" min="0" max="2" step="0.05" value="1" />
+      </div>
+
+      <div class="grp">Dread</div>
+      <div class="slider">
+        <label>STARQUAKE<b id="quakeV">0.7</b></label>
+        <input type="range" id="quake" min="0" max="1.5" step="0.05" value="0.7" />
+      </div>
+      <div class="slider">
+        <label>REDSHIFT HALO<b id="haloV">0.6</b></label>
+        <input type="range" id="halo" min="0" max="1.5" step="0.05" value="0.6" />
+      </div>
+    </div>
+
+    <script type="module">
+      import { fbm, hash2, randSeed } from '../src/space/celestial/noise.js';
+      import { NEUTRON_RAMP_RGB } from '../src/space/celestial/palette.js';
+
+      const $ = (id) => document.getElementById(id);
+      const COLORWAYS = Object.keys(NEUTRON_RAMP_RGB); // ['ice','violet','white']
+
+      // ── tuning (defaults = harness slider values) ──
+      const D = {
+        native: 160,
+        core: 0.05,
+        glow: 0.8,
+        ringR: 0.22,
+        ringI: 1,
+        diskIn: 0.28,
+        diskOut: 0.82,
+        tilt: 0.22,
+        diskB: 0.9,
+        dop: 0.7,
+        lift: 0.6,
+        field: 0.7,
+        beam: 1,
+        beamW: 0.05,
+        mag: 62,
+        sweep: 5,
+        spin: 2.5,
+        hot: 1,
+        quake: 0.7,
+        halo: 0.6,
+        cw: 0, // colorway index
+        seed: (Math.random() * 0xffffffff) >>> 0,
+      };
+
+      const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+      const mix = (a, b, t) => a + (b - a) * t;
+      // additive colour into acc[3]
+      function add(acc, c, w) {
+        acc[0] += c[0] * w;
+        acc[1] += c[1] * w;
+        acc[2] += c[2] * w;
+      }
+      function lerpC(a, b, t) {
+        return [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+      }
+
+      // ── render the neutron star into an N×N ImageData (emissive, additive over black) ──
+      function renderNeutron(N, seed, rot, ramp) {
+        const img = new ImageData(N, N);
+        const data = img.data;
+        const cx = (N - 1) / 2;
+        const cy = (N - 1) / 2;
+        const half = N / 2;
+
+        const coreR = half * D.core;
+        const ringR = half * D.ringR;
+        const ringTh = Math.max(1.2, half * 0.018);
+        const diskIn = half * D.diskIn;
+        const diskOut = half * D.diskOut;
+        const squash = D.tilt; // vertical compression of the inclined disk
+
+        // palette stops (cool→hot)
+        const dark = ramp[0],
+          deep = ramp[1],
+          cool = ramp[2],
+          mid = ramp[3],
+          bright = ramp[4],
+          hot = ramp[5];
+        const violet = [120, 90, 200]; // redshift-halo tint (sickly)
+
+        // pulsar beam geometry: fixed spin axis S (lean psi), magnetic axis M tilted by
+        // alpha and precessing around S with the spin phase → cone sweep (lighthouse).
+        const psi = -40 * (Math.PI / 180);
+        const alpha = D.mag * (Math.PI / 180);
+        const phi = rot * D.sweep;
+        const Sx = Math.sin(psi),
+          Sy = -Math.cos(psi);
+        const Ux = Math.cos(psi),
+          Uy = Math.sin(psi);
+        const Mx = Math.cos(alpha) * Sx + Math.sin(alpha) * Math.cos(phi) * Ux;
+        const My = Math.cos(alpha) * Sy + Math.sin(alpha) * Math.cos(phi) * Uy;
+        const Mz = Math.sin(alpha) * Math.sin(phi);
+        const fPlane = Math.max(0.0001, Math.hypot(Mx, My));
+        const jx = Mx / fPlane,
+          jy = My / fPlane; // projected unit beam dir
+        const beamLen = half * 1.05 * fPlane;
+        const beamFlash = Math.pow(Math.abs(Mz), 1.4); // ~1 when a beam aims at us
+        const beamGain = (0.35 + 0.65 * (1 - beamFlash)) * D.beam;
+        const coreFlash = 0.6 + 0.7 * beamFlash;
+
+        // pole hotspots: roots of the beams on the core surface
+        const poleR = coreR * 0.85;
+        const polA = [poleR * jx, poleR * jy];
+        const polB = [-poleR * jx, -poleR * jy];
+        const poleW = Math.max(1.4, coreR * 0.7);
+
+        // starquake: a brief violent flash each cycle + a crack at a seeded angle
+        const qPhase = rot * 0.37 + randSeed(seed, 71) * 6.283;
+        const qSpike = Math.max(0, Math.sin(qPhase) - 0.93) / 0.07; // 0 most of the time, →1 briefly
+        const quake = qSpike * D.quake;
+        const crackAng = randSeed(seed, 72) * Math.PI;
+        const cca = Math.cos(crackAng),
+          csa = Math.sin(crackAng);
+
+        for (let py = 0; py < N; py++) {
+          for (let px = 0; px < N; px++) {
+            const dx = px - cx;
+            const dy = py - cy;
+            const distC = Math.sqrt(dx * dx + dy * dy);
+            const o = (py * N + px) * 4;
+            const acc = [0, 0, 0];
+
+            // ── 1. accretion disk (behind the star): inclined ellipse annulus ──
+            const ey = dy / squash;
+            const rho = Math.sqrt(dx * dx + ey * ey);
+            if (rho > diskIn * 0.9 && rho < diskOut * 1.05) {
+              const band =
+                clamp01((rho - diskIn) / Math.max(1, diskIn * 0.25)) *
+                clamp01((diskOut - rho) / Math.max(1, diskOut * 0.3));
+              if (band > 0.001) {
+                const tt = clamp01((rho - diskIn) / Math.max(1, diskOut - diskIn)); // 0 hot inner
+                const az = dx / (rho + 0.001); // azimuthal cos (Doppler axis)
+                const dopp = Math.max(0, 1 + D.dop * az); // approaching side brighter
+                const liftF = dy < 0 ? 1 + D.lift : 1; // lensed back-arc lifted over the top
+                const tex =
+                  0.45 + 0.85 * fbm(rho * 0.16, Math.atan2(ey, dx) * 2.4 - rot * 0.6, seed + 11, 3);
+                const dv = band * D.diskB * dopp * liftF * tex * (1 - tt * 0.65);
+                // hot inner (blue-white) → cool outer
+                const dc = lerpC(bright, deep, Math.min(1, tt * 1.2));
+                add(acc, dc, dv);
+              }
+            }
+
+            // ── 2. gravitational-lensing photon ring ──
+            if (D.ringI > 0) {
+              const rr = (distC - ringR) / ringTh;
+              const ringB = Math.exp(-rr * rr) * D.ringI;
+              add(acc, lerpC(bright, hot, 0.5), ringB);
+            }
+
+            // ── 3. tangled magnetosphere shell (chaotic field haze) ──
+            if (D.field > 0 && distC > coreR && distC < diskIn * 1.1) {
+              const shell = Math.exp(-(distC - coreR) / Math.max(1, coreR * 2.6));
+              const fil = 0.3 + 0.9 * fbm(dx * 0.14, dy * 0.14 + rot * 0.4, seed + 23, 4);
+              const ang = Math.atan2(dy, dx);
+              const strand = 0.5 + 0.5 * Math.cos(ang * 5 + 3 * fil); // field-aligned striations
+              add(acc, lerpC(cool, violet, 0.4), shell * fil * strand * D.field * 0.9);
+            }
+
+            // ── 4. twin pulsar beams (cone-swept lighthouse) ──
+            const along = dx * jx + dy * jy;
+            const perp = -dx * jy + dy * jx;
+            const aalong = Math.abs(along);
+            if (beamGain > 0 && aalong > coreR * 0.5 && aalong <= beamLen) {
+              const width = half * D.beamW * (0.5 + 0.7 * (aalong / beamLen));
+              if (Math.abs(perp) <= width) {
+                const spine = 1 - Math.abs(perp) / width;
+                const taper = clamp01(1 - aalong / beamLen);
+                const knot = clamp01(
+                  (fbm(aalong * 0.3 - rot * 2.6, perp * 0.3 + (seed % 7), seed + 7, 3) - 0.05) *
+                    2.3,
+                );
+                const dv = spine * spine * taper * beamGain * (0.4 + 0.9 * knot);
+                add(acc, lerpC(bright, hot, spine), dv);
+              }
+            }
+
+            // ── 5. tiny dense core: blinding, textured, spin hotspots ──
+            if (distC <= coreR) {
+              const nz = Math.sqrt(Math.max(0, 1 - (distC / coreR) ** 2));
+              const sang = Math.atan2(dy, dx);
+              const spot =
+                Math.pow(Math.max(0, Math.cos(sang - rot * D.spin)), 7) +
+                Math.pow(Math.max(0, Math.cos(sang - rot * D.spin + Math.PI)), 7);
+              const g = fbm(dx * 0.6, dy * 0.6, seed + 3, 2) - 0.24;
+              const b = clamp01(0.78 + 0.3 * nz + 0.25 * spot + 0.45 * g + 0.25 * coreFlash);
+              add(acc, lerpC(bright, hot, clamp01(b)), 1.7 * b);
+            } else {
+              // core bloom (outside the core) — compact, pulses with the beam
+              const glow =
+                D.glow * (0.55 + 0.65 * beamFlash) * Math.exp(-distC / Math.max(1, coreR * 2.3));
+              if (glow > 0.01) add(acc, lerpC(bright, hot, 0.4), glow);
+            }
+
+            // ── 6. pole hotspots ──
+            if (D.hot > 0) {
+              for (const p of [polA, polB]) {
+                const hx = dx - p[0],
+                  hy = dy - p[1];
+                const hd2 = hx * hx + hy * hy;
+                const h = Math.exp(-hd2 / (poleW * poleW)) * D.hot * (0.5 + 0.8 * beamFlash);
+                if (h > 0.01) add(acc, hot, h);
+              }
+            }
+
+            // ── 7. redshift halo (outside the ring) bleeding into oppressive black ──
+            if (D.halo > 0) {
+              const hr = distC - ringR * 1.15;
+              if (hr > 0) {
+                const h = Math.exp(-hr / Math.max(1, half * 0.32)) * D.halo * 0.5;
+                add(acc, violet, h * (0.6 + 0.4 * Math.sin(Math.atan2(dy, dx) * 2)));
+              }
+            }
+
+            // ── 8. starquake: global flash + a bright crack ──
+            if (quake > 0) {
+              acc[0] *= 1 + quake * 1.4;
+              acc[1] *= 1 + quake * 1.4;
+              acc[2] *= 1 + quake * 1.4;
+              const cl = Math.abs(dx * csa - dy * cca); // distance to the crack line
+              if (distC < coreR * 4 && cl < 1.6) {
+                const cb = quake * (1 - distC / (coreR * 4)) * 2;
+                add(acc, hot, cb);
+              }
+            }
+
+            // dither + write; alpha from luminance so the glow fades into space
+            const dith = (hash2(px, py, seed + 5) - 0.5) * 10;
+            const r = acc[0] + dith,
+              gg = acc[1] + dith,
+              bb = acc[2] + dith;
+            const lum = Math.max(r, gg, bb);
+            data[o] = Math.max(0, Math.min(255, r));
+            data[o + 1] = Math.max(0, Math.min(255, gg));
+            data[o + 2] = Math.max(0, Math.min(255, bb));
+            data[o + 3] = Math.max(0, Math.min(255, lum * 1.7));
+          }
+        }
+        return img;
+      }
+
+      // ── draw an ImageData scaled (pixelated) into a display canvas ──
+      const buf = document.createElement('canvas');
+      const bctx = buf.getContext('2d');
+      function blit(cv, img) {
+        const W = (cv.width = cv.clientWidth || 320);
+        const H = (cv.height = Math.round(W * (cv.clientHeight / cv.clientWidth || 1)));
+        buf.width = img.width;
+        buf.height = img.height;
+        bctx.putImageData(img, 0, 0);
+        const ctx = cv.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.clearRect(0, 0, W, H);
+        const s = Math.min(W, H);
+        ctx.drawImage(buf, (W - s) / 2, (H - s) / 2, s, s);
+      }
+
+      // ── main animated view ──
+      let rot = 0;
+      let paused = false;
+      let last = 0;
+      function frame(t) {
+        const dt = last ? Math.min(50, t - last) : 16;
+        last = t;
+        if (!paused) rot += dt * 0.0012;
+        const N = D.native | 0;
+        const ramp = NEUTRON_RAMP_RGB[COLORWAYS[D.cw]];
+        blit($('mainCv'), renderNeutron(N, D.seed, rot, ramp));
+        requestAnimationFrame(frame);
+      }
+
+      // ── seed-variant strip (static, current tuning, 6 seeds) ──
+      let stripSeeds = Array.from({ length: 6 }, () => (Math.random() * 0xffffffff) >>> 0);
+      function renderStrip() {
+        const cv = $('stripCv');
+        const W = (cv.width = cv.clientWidth || 360);
+        const H = (cv.height = Math.round(W / 6));
+        const ctx = cv.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.clearRect(0, 0, W, H);
+        const cell = W / 6;
+        const ramp = NEUTRON_RAMP_RGB[COLORWAYS[D.cw]];
+        const n = 96;
+        for (let i = 0; i < 6; i++) {
+          const img = renderNeutron(n, stripSeeds[i], 0.7 + i, ramp);
+          buf.width = n;
+          buf.height = n;
+          bctx.putImageData(img, 0, 0);
+          const s = Math.min(cell, H);
+          ctx.drawImage(buf, i * cell + (cell - s) / 2, (H - s) / 2, s, s);
+        }
+      }
+
+      // ── controls ──
+      function bind(id, key, fmt) {
+        $(id).addEventListener('input', (e) => {
+          D[key] = parseFloat(e.target.value);
+          $(id + 'V').textContent = fmt(D[key]);
+          renderStrip();
+        });
+      }
+      bind('native', 'native', (v) => String(v | 0));
+      bind('core', 'core', (v) => v.toFixed(3));
+      bind('glow', 'glow', (v) => v.toFixed(2));
+      bind('ringR', 'ringR', (v) => v.toFixed(3));
+      bind('ringI', 'ringI', (v) => v.toFixed(2));
+      bind('diskIn', 'diskIn', (v) => v.toFixed(3));
+      bind('diskOut', 'diskOut', (v) => v.toFixed(3));
+      bind('tilt', 'tilt', (v) => v.toFixed(2));
+      bind('diskB', 'diskB', (v) => v.toFixed(2));
+      bind('dop', 'dop', (v) => v.toFixed(2));
+      bind('lift', 'lift', (v) => v.toFixed(2));
+      bind('field', 'field', (v) => v.toFixed(2));
+      bind('beam', 'beam', (v) => v.toFixed(2));
+      bind('beamW', 'beamW', (v) => v.toFixed(3));
+      bind('mag', 'mag', (v) => String(v | 0));
+      bind('sweep', 'sweep', (v) => v.toFixed(1));
+      bind('spin', 'spin', (v) => v.toFixed(2));
+      bind('hot', 'hot', (v) => v.toFixed(2));
+      bind('quake', 'quake', (v) => v.toFixed(2));
+      bind('halo', 'halo', (v) => v.toFixed(2));
+
+      $('reseed').addEventListener('click', () => {
+        D.seed = (Math.random() * 0xffffffff) >>> 0;
+        $('seedLbl').textContent = '#' + D.seed.toString(36);
+      });
+      $('mainCv').addEventListener('click', () => {
+        D.seed = (Math.random() * 0xffffffff) >>> 0;
+        $('seedLbl').textContent = '#' + D.seed.toString(36);
+      });
+      $('pause').addEventListener('click', (e) => {
+        paused = !paused;
+        e.target.textContent = paused ? 'Play' : 'Pause';
+      });
+      $('colorway').addEventListener('click', (e) => {
+        D.cw = (D.cw + 1) % COLORWAYS.length;
+        e.target.textContent = 'Colour: ' + COLORWAYS[D.cw];
+        renderStrip();
+      });
+      $('copy').addEventListener('click', () => {
+        const t =
+          'NEUTRON_TUNING = {\n' +
+          `  NATIVE: ${D.native | 0},\n` +
+          `  CORE: ${D.core},\n` +
+          `  GLOW: ${D.glow},\n` +
+          `  RING_R: ${D.ringR},\n` +
+          `  RING_INT: ${D.ringI},\n` +
+          `  DISK_IN: ${D.diskIn},\n` +
+          `  DISK_OUT: ${D.diskOut},\n` +
+          `  DISK_TILT: ${D.tilt},\n` +
+          `  DISK_BRIGHT: ${D.diskB},\n` +
+          `  DOPPLER: ${D.dop},\n` +
+          `  LENS_LIFT: ${D.lift},\n` +
+          `  FIELD: ${D.field},\n` +
+          `  BEAM_INT: ${D.beam},\n` +
+          `  BEAM_W: ${D.beamW},\n` +
+          `  MAG_TILT: ${D.mag | 0},\n` +
+          `  SWEEP: ${D.sweep},\n` +
+          `  SPIN: ${D.spin},\n` +
+          `  HOTSPOT: ${D.hot},\n` +
+          `  QUAKE: ${D.quake},\n` +
+          `  HALO: ${D.halo},\n` +
+          `  COLORWAY: '${COLORWAYS[D.cw]}',\n` +
+          '};';
+        if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => prompt('tuning', t));
+        else prompt('tuning', t);
+      });
+
+      window.addEventListener('resize', renderStrip);
+      $('seedLbl').textContent = '#' + D.seed.toString(36);
+      renderStrip();
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
