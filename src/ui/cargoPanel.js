@@ -34,6 +34,7 @@ const KIND_TIER = {
   ammo: 0.6,
   consumable: 0.6,
   material: 0.46,
+  warpcore: 0.9,
 };
 const KIND_LABEL = {
   weapon: 'WEAPON',
@@ -44,6 +45,7 @@ const KIND_LABEL = {
   consumable: 'CONSUMABLE',
   material: 'MATERIAL',
   morph: 'MORPH',
+  warpcore: 'WARP CORE',
 };
 // stub flavour copy (placeholder — real descriptions come later)
 const STUB_DESC = {
@@ -54,6 +56,7 @@ const STUB_DESC = {
   ammo: 'Munitions feed for compatible weapons. Pulled from the magazine on reload.',
   consumable: 'Single-use field item with an immediate effect when applied.',
   material: 'Salvage stock — traded at outposts or refined into components.',
+  warpcore: 'Charged singularity cell. Folds space between linked systems; one core per jump.',
   morph: 'Combat chassis defining your frame, armour and gait in the field.',
 };
 const STAT_LABELS = {

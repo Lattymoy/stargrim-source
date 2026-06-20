@@ -81,6 +81,17 @@ const LIST = [
     range: 95,
   },
 
+  // ── resources ──
+  {
+    id: 'warpcore',
+    name: 'Warp Core',
+    kind: 'warpcore',
+    w: 1,
+    h: 1,
+    stack: 99,
+    value: 0,
+  },
+
   // ── ammo (itemized, stacks high; ammoType links to a weapon) ──
   {
     id: 'ammo_light',
