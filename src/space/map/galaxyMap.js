@@ -22,6 +22,7 @@ import { queryUniverse, CHUNK } from './universeGen.js';
 import { universeLocation, withGalaxy, withSystem } from './cosmosSpine.js';
 import { drawGalaxyBackdrop } from './mapBackdrop.js';
 import { STAR_RAMPS, hexRgb } from '../celestial/palette.js';
+import { renderBody } from '../celestial/index.js';
 import { drawText } from '../../ui/pixelText.js';
 
 export const GALAXY_MAP_TUNING = {
@@ -35,7 +36,38 @@ export const GALAXY_MAP_TUNING = {
   // sets the sprite sizes.
   UZK: 33,
   HAZE_N: 96, // low-res unified-field resolution (height); upscaled smooth
+  // Neutron-star map feature: neutron-system nodes render as a large prominent sprite
+  // (the redesigned neutron render) like the black-hole core -- not a plain dot. Sized
+  // off the view scale (zoom-aware, consistent with the core), cranked large.
+  NEUTRON_SIZE: 0.5, // sprite diameter as a fraction of viewScale
+  NEUTRON_CAP: 190, // px cap so high zoom doesn't blow it up
 };
+
+// Neutron-star map sprites are STATIC (rendered once per seed at the cap size, then
+// reused) so a galaxy with several neutron nodes never thrashes the live throttled
+// render -- and, crucially, continuous pinch/wheel zoom never re-renders them (the
+// caller scales the cached sprite to the live zoom size on draw). Cached module-wide,
+// keyed by system seed; LRU-evicted.
+const _neutronMapCache = new Map();
+function neutronMapSprite(seed) {
+  let c = _neutronMapCache.get(seed);
+  if (!c) {
+    const res = renderBody({
+      type: 'star',
+      classId: 'neutron_star',
+      seed,
+      rotation: 0.35,
+      drawPx: GALAXY_MAP_TUNING.NEUTRON_CAP,
+    });
+    c = document.createElement('canvas');
+    c.width = res.canvas.width;
+    c.height = res.canvas.height;
+    c.getContext('2d').drawImage(res.canvas, 0, 0);
+    _neutronMapCache.set(seed, c);
+    if (_neutronMapCache.size > 24) _neutronMapCache.delete(_neutronMapCache.keys().next().value);
+  }
+  return c;
+}
 
 export class GalaxyMap {
   /**
@@ -441,6 +473,23 @@ export class GalaxyMap {
     for (const n of this.galaxy.nodes) {
       if (n === coreNode) continue; // the core renders as its black hole, drawn below
       const [px, py] = this.project(n.x, n.y);
+      // neutron-star systems render as a large prominent sprite (the redesigned render),
+      // like the black-hole core -- a findable feature, not a plain dot.
+      if (n.starClass === 'neutron_star') {
+        const npx = Math.min(
+          GALAXY_MAP_TUNING.NEUTRON_CAP,
+          Math.round(GALAXY_MAP_TUNING.NEUTRON_SIZE * this._viewScale()),
+        );
+        if (px >= -npx && px <= W + npx && py >= -npx && py <= H + npx) {
+          const spr = neutronMapSprite(n.systemSeed >>> 0); // rendered once; scaled here
+          ctx.globalCompositeOperation = 'source-over'; // sprite carries its own alpha
+          ctx.imageSmoothingEnabled = true; // smooth the scale to the live zoom size
+          ctx.drawImage(spr, px - npx / 2, py - npx / 2, npx, npx);
+          ctx.imageSmoothingEnabled = false;
+          ctx.globalCompositeOperation = 'lighter'; // restore additive for the dots
+        }
+        continue;
+      }
       const glow = baseGlow * (0.7 + 0.6 * n.mag);
       if (px < -glow || px > W + glow || py < -glow || py > H + glow) continue;
       const ramp = STAR_RAMPS[n.starClass];
