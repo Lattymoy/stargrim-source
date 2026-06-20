@@ -152,6 +152,7 @@ export class SurfaceScene extends Scene {
     this._exitProg = 0;
     this._wasExiting = false;
     this._wasDowned = false;
+    if (game) game.surfaceInv = []; // each excursion starts with an empty on-person stash
     this._hudClaimed.clear();
     this._arrFade = 0; // HUD held back until the arrival descent completes
     this._resolved = this._resolveBody(game);

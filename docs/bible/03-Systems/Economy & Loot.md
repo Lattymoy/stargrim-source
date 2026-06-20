@@ -57,10 +57,13 @@ The shared **drop -> collect -> bank** pipeline, in the surface combat
 
 ### Store + lose (the two-tier inventory)
 
+The ground stash is **transient -- one excursion's haul.** It is reset to empty on
+every surface-enter (the invariant: a fresh excursion always starts empty), and
+drained by the two exits:
+
 - **Store at the vessel.** [BUILT] Returning to the vessel (the take-off ascent
-  completing, `surfaceScene` line ~197) merges the whole `surfaceInv` into
-  `ship.cargo` (stacks merge) and clears it. The ground stash is transient -- one
-  excursion's haul.
+  completing -- the `isExiting()` falling edge) merges the whole `surfaceInv` into
+  `ship.cargo` (stacks merge) and clears it.
 - **Lose on death.** [PARTIAL] Going down drops the on-person `surfaceInv` (the
   rising edge of `getCombatHud().dead`). The rest of the death penalty -- losing the
   equipped weapon + the morph, which also flips today's knockout ("a sandbox
