@@ -166,7 +166,12 @@ export class Runtime {
     // warp-capable scenes (those exposing warpContext) can warp out; preload the
     // warp audio now so the first warp's charge buildup is not silent.
     if (next.warpContext) preloadWarpAudio();
-    setAmbienceScene(key, { biome: next.ambienceBiome ? next.ambienceBiome() : null }); // swap the atmosphere bed for the new scene
+    // swap the atmosphere bed for the new scene. On the cinematic warp, defer this to
+    // the warp's onComplete (below) so the destination music -- e.g. the galaxy map's
+    // -- fades in AFTER the warp lands, not under it. Every other swap is immediate.
+    const swapBed = () =>
+      setAmbienceScene(key, { biome: next.ambienceBiome ? next.ambienceBiome() : null });
+    if (!warpCtx) swapBed();
 
     if (warpCtx) {
       // capture the destination frame (live size; the module scales it uniformly,
@@ -198,6 +203,7 @@ export class Runtime {
           : null,
         onComplete: () => {
           this._warpModule = false;
+          swapBed(); // destination bed (e.g. the galaxy music) fades in now the warp has landed
         },
       });
       this._warpModule = true;

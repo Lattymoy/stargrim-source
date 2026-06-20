@@ -33,16 +33,17 @@ const _SPACE_SET = [
 // Music beds are full-length tracks, not the short WAV loops: they fetch .mp3 and
 // get their encoder-delay pad + any baked edge silence trimmed after decode so the
 // exact content loops gaplessly (see loadBed / trimEdgeSilence).
-const MUSIC_FILES = new Set(['map-solar', 'map-galaxy']);
+const MUSIC_FILES = new Set(['map-wonder', 'map-lonely']);
 
-// scene key -> bed set (an array). Both space scenes now play a single full-length
-// music bed in place of the old SPACE drone, each level-matched to it: 'flight'
-// (inside a solar system) the solar track, 'map' (the galaxy map) the galaxy track.
+// scene key -> bed set (an array). Both space scenes play a single full-length music
+// bed in place of the old SPACE drone: 'flight' (inside a solar system) the "Wonder"
+// pad, 'map' (the galaxy map) the "Lonely" pad. These are gentle/quiet sources, so the
+// gain trims run high (the void drone they replaced was ~-17 dBFS; the pads ~-26/-21).
 // Scenes not listed fade the bed out. A single-bed scene is a 1-element set.
 /** @type {Record<string, {file:string,gain:number}[]>} */
 const SCENE_BED = {
-  flight: [{ file: 'map-solar', gain: 0.67 }], // in-system score; replaces the drone, level-matched
-  map: [{ file: 'map-galaxy', gain: 0.55 }], // galaxy-map score; replaces the drone, level-matched
+  flight: [{ file: 'map-wonder', gain: 5.0 }], // in-system pad (quiet source; trim leaves engine-drive headroom)
+  map: [{ file: 'map-lonely', gain: 4.6 }], // galaxy-map pad; fades in after the warp (see Runtime.goto)
 };
 
 // Surface beds: one per biome. On landing, the surface scene resolves the body's
