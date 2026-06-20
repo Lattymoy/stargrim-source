@@ -305,7 +305,7 @@ export function fadeOutBed(fadeSec) {
 // swallowed so it can never break a transition.
 // ─────────────────────────────────────────────────────────────
 const _sfxCache = new Map();
-const SFX_GAIN = { 'pod-fire': 0.6 };
+const SFX_GAIN = { 'pod-fire': 0.45 };
 
 /**
  * Fire a one-shot SFX by its file stem under audio/sfx/ (mp3).
@@ -383,8 +383,8 @@ export function onScene(sceneKey, opts) {
 // never rides into a landing. One voice, crossfaded only when the FILE changes.
 // ─────────────────────────────────────────────────────────────
 const MOVE_TRACKS = { vessel: 'travel-vessel', starship: null }; // starship: own sound; never the turbine
-const MOVE_GAIN_IDLE = 0.15; // parked / hovering -- the drive idling quiet
-const MOVE_GAIN_FULL = 0.5; // in transit / flying -- full
+const MOVE_GAIN_IDLE = 0.18; // parked / hovering -- the drive idling quiet
+const MOVE_GAIN_FULL = 0.6; // in transit / flying -- full
 const MOVE_RAMP = 0.7; // seconds, the gain swells between idle and full
 const MOVE_XFADE = 0.8; // seconds, swap the drive when the file changes / fade out
 
