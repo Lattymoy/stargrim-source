@@ -1,12 +1,14 @@
 // ─────────────────────────────────────────────────────────────
 // ambience — the looping atmosphere bed tied to the active scene.
 //
-// The SPACE bed (between the stars: flight + map) is not one loop but a SET that
-// evolves: it plays one bed, then equal-power crossfades to a random different one
-// every ~ROTATE_DWELL seconds (jittered), so it never feels cyclic and no single
-// loop is ever clocked -- deep space never sounds the same twice. Other scenes fade
-// the bed out. Owns its own AudioContext + master gain (the warpTransition idiom);
-// the rest of the mixer engine (sfx voices, danger swell, buses) grows from here.
+// Each scene maps to a bed. The space scenes (flight = in a solar system, map = the
+// galaxy map) play a single full-length music track; surface scenes play a per-biome
+// loop. The machinery also supports an evolving SET -- equal-power crossfades to a
+// random different bed every ~ROTATE_DWELL seconds (jittered) so a multi-bed scene
+// never feels cyclic -- but no scene uses one right now (the old rotating SPACE
+// drone, _SPACE_SET below, is retained but dormant). Other scenes fade the bed out.
+// Owns its own AudioContext + master gain (the warpTransition idiom); the rest of
+// the mixer engine (sfx voices, danger swell, buses) grows from here.
 //
 // The runtime drives it: Runtime.goto() calls onScene(key) on every scene swap (the
 // bed); Runtime._tick calls setMovement(ship, moving) each frame (the ship-drive layer
@@ -16,9 +18,11 @@
 // See docs/bible/03-Systems/Sound.md (Atmosphere beds), src/game/Runtime.js.
 // ─────────────────────────────────────────────────────────────
 
-// SPACE bed set. Each file is mastered to ~-18 LUFS; `gain` is the final loudness
-// trim that matches them exactly so a crossfade never jumps in level.
-const SPACE_SET = [
+// The old rotating SPACE drone set: each file mastered to ~-18 LUFS, `gain` the trim
+// that matched them for seamless crossfades. Retained but UNUSED -- flight + map now
+// play music beds (above). Kept with its WAVs so the drone can be restored or a
+// multi-bed set re-introduced without rebuilding; the `_` marks it intentionally idle.
+const _SPACE_SET = [
   { file: 'bed-space-void', gain: 1.0 },
   { file: 'bed-space-hull', gain: 1.18 },
   { file: 'bed-space-awe', gain: 1.0 },
@@ -29,15 +33,16 @@ const SPACE_SET = [
 // Music beds are full-length tracks, not the short WAV loops: they fetch .mp3 and
 // get their encoder-delay pad + any baked edge silence trimmed after decode so the
 // exact content loops gaplessly (see loadBed / trimEdgeSilence).
-const MUSIC_FILES = new Set(['map-galaxy']);
+const MUSIC_FILES = new Set(['map-solar', 'map-galaxy']);
 
-// scene key -> bed set (an array). 'flight' (inside a solar system) is "between the
-// stars" -> the SPACE drone set; 'map' (the galaxy map) plays a single music bed.
+// scene key -> bed set (an array). Both space scenes now play a single full-length
+// music bed in place of the old SPACE drone, each level-matched to it: 'flight'
+// (inside a solar system) the solar track, 'map' (the galaxy map) the galaxy track.
 // Scenes not listed fade the bed out. A single-bed scene is a 1-element set.
 /** @type {Record<string, {file:string,gain:number}[]>} */
 const SCENE_BED = {
-  flight: SPACE_SET,
-  map: [{ file: 'map-galaxy', gain: 0.55 }], // galaxy-map score; replaces the drone, level-matched to it
+  flight: [{ file: 'map-solar', gain: 0.67 }], // in-system score; replaces the drone, level-matched
+  map: [{ file: 'map-galaxy', gain: 0.55 }], // galaxy-map score; replaces the drone, level-matched
 };
 
 // Surface beds: one per biome. On landing, the surface scene resolves the body's

@@ -163,53 +163,46 @@ async function advance(sec) {
 
 const { onScene, resumeAmbience, setMovement } = await import('../../src/audio/ambience.js');
 
-// ---- 1. enter SPACE ----
+// ---- 1. enter a music-bed scene: flight plays the solar track ----
 onScene('flight');
-await flush();
+await advance(1); // the solar music bed loads + fades in
 assert(voiceCount() === 1, 'entering flight starts exactly one voice');
 assert(liveSources.size === 1, 'one source is playing');
 assert(resumeCount >= 1, 'iOS: a suspended context is resumed on create');
+assert(playOrder[playOrder.length - 1] === 'map-solar', 'flight plays the solar music track');
 const g0 = [...connected].find((g) => g._dest instanceof Gain);
 assert(
   g0.gain.calls.some((c) => c[0] === 'curve' && c[1] === 0 && c[2] > 0),
   'the first voice fades in (0 -> target curve)',
 );
-assert(timers.length === 1, 'a rotation is scheduled');
+assert(timers.length === 0, 'a single music bed schedules no rotation');
 
-// ---- 2. flight -> map swaps the SPACE drone for the galaxy music bed ----
+// ---- 2. flight <-> map: each scene swaps to its own single music bed ----
 onScene('map');
-await advance(3); // the SPACE drone fades out, the galaxy music bed fades in
+await advance(3); // the solar bed fades out, the galaxy bed fades in
 assert(voiceCount() === 1, 'entering map plays exactly one voice (the galaxy music bed)');
 assert(playOrder[playOrder.length - 1] === 'map-galaxy', 'the map plays the galaxy music track');
 assert(timers.length === 0, 'a single music bed schedules no rotation');
 onScene('flight');
-await advance(3); // the music fades out, the SPACE drone fades back in
-assert(voiceCount() === 1 && timers.length === 1, 'back in flight: the SPACE drone + rotation resume');
+await advance(3); // the galaxy bed fades out, the solar bed fades back in
+assert(voiceCount() === 1, 'back in flight settles to exactly one voice');
+assert(playOrder[playOrder.length - 1] === 'map-solar', 'flight plays the solar music track again');
+assert(timers.length === 0, 'the solar bed also schedules no rotation');
 
-// ---- 3 + 4. long session: crossfades, no immediate repeat, no node leak ----
-let maxVoices = voiceCount();
-for (let k = 0; k < 40; k++) {
-  await advance(40);
-  const vc = voiceCount();
-  maxVoices = Math.max(maxVoices, vc);
-  assert(vc >= 1 && vc <= 2, `step ${k}: voices in [1,2] (no silence, no leak)`);
-}
-let immediateRepeats = 0;
-for (let i = 1; i < playOrder.length; i++)
-  if (playOrder[i] === playOrder[i - 1]) immediateRepeats++;
-assert(playOrder.length >= 20, 'many crossfades occurred over the session');
-assert(immediateRepeats === 0, 'never crossfades to the same bed twice running');
-assert(maxVoices <= 2, 'at most two voices ever overlap (no accumulation)');
-assert(new Set(playOrder).size >= 4, 'the rotation visits at least four of the five beds');
+// ---- 3. a music bed loops without rotating or leaking voices ----
+const playsAfterFlight = playOrder.length;
+await advance(400); // a long stay on the flight (solar) bed
+assert(playOrder.length === playsAfterFlight, 'the music bed never rotates -- it just loops');
+assert(voiceCount() === 1, 'still exactly one voice after a long stay');
 
-// ---- 5. leave the set, then re-enter ----
+// ---- 4. leave to a no-bed scene, then re-enter ----
 onScene('title'); // not a bed scene
-await advance(22); // past FADE_OUT and any in-flight ROTATE_XFADE tail, so every node releases
-assert(voiceCount() === 0, 'leaving SPACE fades every voice out and releases it');
-assert(timers.length === 0, 'the rotation timer is cleared on leave');
+await advance(3); // the music fades out and releases
+assert(voiceCount() === 0, 'leaving a bed scene fades the voice out and releases it');
+assert(timers.length === 0, 'no timer lingers after leaving');
 onScene('flight');
-await flush();
-assert(voiceCount() === 1 && timers.length === 1, 're-entering SPACE restarts cleanly');
+await advance(1);
+assert(voiceCount() === 1, 're-entering a bed scene restarts cleanly');
 resumeAmbience(); // must not throw
 assert(true, 'resumeAmbience() is safe to call');
 
@@ -233,10 +226,10 @@ await advance(3);
 assert(voiceCount() === 1, 'switching biome settles to one voice');
 assert(playOrder[playOrder.length - 1] === 'bed-surface-ice', 'now the ICE bed plays');
 
-// ---- 9. surface <-> space ----
+// ---- 9. surface <-> flight ----
 onScene('flight');
 await advance(3);
-assert(voiceCount() === 1 && timers.length === 1, 'back in space: one voice, rotation resumes');
+assert(voiceCount() === 1 && timers.length === 0, 'back in flight: one voice (solar music), no rotation');
 onScene('surface', { biome: 'VERDANT' });
 await advance(3);
 assert(voiceCount() === 1 && timers.length === 0, 'landing on VERDANT plays its bed, no rotation');
