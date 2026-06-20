@@ -167,7 +167,11 @@ called out lives here, so future roster work builds on it, not beside it):
   the chain only launches it if that chip damage KILLS it (then the
   death-pinball fires). It **settles** (grounded + speed < 9) and the AI
   resumes.
-- **Death → the fade:** `dead = true` starts `deadT`; **corpses run no AI
+- **Death → the fade:** every kill path routes through one
+  `killEnemy(e, charge = true)` helper (2026-06-20) -- it sets `dead = true` +
+  `deadT`, charges the SMASH meter, and drops loot ([[Economy & Loot]]); the
+  **coup passes `charge = false`** so it cannot recharge its own meter.
+  **Corpses run no AI
   and no separation** (they hold position — the depth probe exploits this).
   The fade **waits for the body to land**: `fadeT` only accrues while
   `launched ≤ 0`, so a body killed mid-flight completes its full arc and

@@ -1,9 +1,9 @@
 # Economy & Loot (Stargrim)
 
-**Status:** DESIGN -- Glint (the soft currency) and the combat loot loop are LOCKED
-(2026-06-20) and being built. Warp Cores (the travel currency) are owned by
-[[Warp & Travel]]; this doc owns **Glint** and the **drop -> collect -> bank** loop
-that feeds both.
+**Status:** BUILDING (2026-06-20). Pieces **1a (data model)** + **1b (drops on
+kill)** are shipped; the **collect -> bank** (1c) is designed + harness-previewed,
+not yet wired. Warp Cores (the travel currency) are owned by [[Warp & Travel]];
+this doc owns **Glint** and the **drop -> collect -> bank** loop that feeds both.
 
 Modeled on **Dragon Quest Smash/Grow** (Square Enix's mobile roguelite, released
 2026-04-21 -- the same combat reference [[Ground Combat]] is built on). In DQ S/G,
@@ -28,17 +28,24 @@ and skill upgrades. Stargrim mirrors that loop, per sealed arena.
 The shared **drop -> collect -> bank** pipeline, in the surface combat
 ([[Ground Combat]]):
 
-1. **Drop on kill.** When an enemy dies (the shared kill path in `surfaceWorld.js`),
-   it spawns a **2D-sprite drop** at its position: **Glint always**, a **Warp Core
-   on a rare roll**. Drops are world-space billboards (the `floaters` / `slashes`
-   pattern), sitting in the sealed arena.
-2. **Bulk-collect at the clear.** When the wave clears -- the arena unseals
-   (`alive === 0`, all corpses faded) -- every drop is **swept at once**: Glint
-   summed into `gameState.glint`, Cores added to `ship.cargo`, with a brief floating
-   tally (`+N GLINT  +1 CORE`). This is DQ S/G's end-of-run payout, applied per arena.
-3. **Bank via the scene.** `surfaceWorld` owns no gameState, so it buffers the swept
-   loot and `surfaceScene` drains it into `gameState` -- the reverse of the weapon
-   seed ([[Inventory]]).
+1. **Drop on kill.** [BUILT -- 1b] When an enemy dies, it spawns a drop at its
+   position: **Glint always** (`GLINT_PER_KILL = 8`), a **Warp Core on a rare roll**
+   (`CORE_DROP_CHANCE = 0.08`). Drops are world-space billboards (the `floaters` /
+   `slashes` pattern); they pop off the body (scatter + gravity) and settle in the
+   sealed arena. All five enemy-kill sites in `surfaceWorld.js` were consolidated
+   into one `killEnemy(e, charge = true)` helper that does this (the SMASH coup
+   passes `charge = false` so it does not recharge its own meter). Art is
+   **placeholder** for now -- an amber Glint diamond + a cyan Core orb; the real
+   generated Core sprite is piece 4.
+2. **Bulk-collect at the clear.** [PENDING -- 1c] When the wave clears -- the arena
+   unseals (`alive === 0`, all corpses faded) -- every drop **vacuums to the player
+   over ~0.6s on a curved path** (not an instant sweep): Glint summed into
+   `gameState.glint`, Cores added to `ship.cargo`, with a brief floating tally
+   (`+N GLINT  +1 CORE`) reading off as loot lands. Designed + tuned in the
+   loot-drops harness (below).
+3. **Bank via the scene.** [PENDING -- 1c] `surfaceWorld` owns no gameState, so it
+   buffers the swept loot and `surfaceScene` drains it into `gameState` -- the
+   reverse of the weapon seed ([[Inventory]]).
 
 **Win only.** Loot banks on a CLEARED arena. The defeat path (a knockout -- "a
 sandbox knockout, not a run-end") banks nothing. Standard roguelite.
@@ -55,16 +62,44 @@ plumbed and shown so the sink work has a live balance to draw on.
 
 ## Tuning knobs (OPEN -- set by feel)
 
-Glint-per-kill, the Core drop rate, starting Core stock, any carry cap. Kept
-**forgiving** while combat drops are Cores' only source (crafted / bought are unbuilt
--- see [[Warp & Travel]]), so a dry streak can't strand the player.
+Current values: `GLINT_PER_KILL = 8`, `CORE_DROP_CHANCE = 0.08`, starting Core
+stock = 3. Plus (1c) the vacuum feel -- duration ~0.6s, curve/arc, ease, z-lift.
+Kept **forgiving** while combat drops are Cores' only source (crafted / bought are
+unbuilt -- see [[Warp & Travel]]), so a dry streak can't strand the player.
+
+---
+
+## Harness
+
+`prototypes/loot-drops-prototype.html` (deploy: `/project-pace/prototypes/loot-drops-prototype.html`)
+mirrors the live 1b fleck art + pop/settle and previews the 1c curved vacuum
+(bezier arc + ease + z-lift) with live banking + tally. Sliders for fleck size,
+pop/scatter, gravity, drop rates, and the full vacuum feel; additive-blend +
+bright-ground toggles approximate the live additive-over-terrain look (the known
+tuner-vs-game fidelity gap). COPY TUNING emits the values to port into the game.
+
+---
+
+## Notes
+
+- **Naming overload:** `glint` is already a codebase term -- the "catches the light"
+  sparkle flag on backdrop stars + surface particles (`surf.glint`, `pd.glint`,
+  star-layer `.glint`). The currency (`gameState.glint`, a number) + the drop kind
+  `'glint'` overload it. No functional collision (different objects/scopes), but a
+  readability overlap to keep in mind.
 
 ---
 
 ## Build order
 
-1. The shared **drop -> collect -> bank** pipeline (the foundation) + Glint.
-2. Glint HUD readout (surface top bar + cockpit).
-3. Warp Core cost on lateral warps (see [[Warp & Travel]] -- 1 core per solar
-   system->system and galaxy->galaxy jump, blocked at 0).
-4. The real Core drop sprite (placeholder -> generated).
+- **1a** [DONE -- c72fdcc] Data model: `gameState.glint` wallet, the `warpcore`
+  item (kind `'warpcore'`), 3 starting Cores, cargo-panel rendering.
+- **1b** [DONE -- 7b7ccce] Drops on kill: Glint always + a Core on a ~8% roll,
+  popping off the body + settling; placeholder flecks; the 5-site `killEnemy`
+  consolidation.
+- **1c** [NEXT] Collect + bank: the ~0.6s curved vacuum to the player + the tally;
+  designed + harness-tuned, not yet wired.
+- **2** Glint HUD readout (surface top bar + cockpit).
+- **3** Warp Core cost on lateral warps (see [[Warp & Travel]] -- 1 core per solar
+  system->system and galaxy->galaxy jump, blocked at 0).
+- **4** The real Core drop sprite (placeholder -> generated).
