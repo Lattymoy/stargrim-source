@@ -466,10 +466,19 @@ const COMBAT_EXHAUST = [
   [-10, -118, -8, 4.6],
   [10, -118, -8, 4.6],
 ];
+// the compact Trek hull is authored small; enlarge it uniformly toward the
+// fleet's size. ONE factor scales the geometry (in buildCompact) AND its
+// exhaust, so the boosters stay fitted at any size. Tune this one number.
+const COMPACT_SCALE = 2.2;
 const COMPACT_EXHAUST = [
   [-22, -48, 14, 4],
   [22, -48, 14, 4],
-];
+].map(([x, y, z, r]) => [
+  x * COMPACT_SCALE,
+  y * COMPACT_SCALE,
+  z * COMPACT_SCALE,
+  r * COMPACT_SCALE,
+]);
 let curExhaust = FREIGHTER_EXHAUST;
 for (const [nx, nz, nr] of NOZ) {
   prismY(nx, nz, nr * 0.8, -146, -126, 10, DARK, 0); // housing
@@ -1313,6 +1322,15 @@ export function buildCompact() {
       gx1 = nx + side * 4.8;
     box(Math.min(gx0, gx1), -36, nz - 1.4, Math.max(gx0, gx1), -4, nz + 1.4, NGLOW, 1); // warp grille
     prismY(nx, nz, 3.4, -48, -46, 10, DARK); // aft cap
+  }
+
+  // enlarge uniformly toward the fleet's size (the hull is authored small).
+  // Build NEW scaled vertex arrays -- vertices are shared across faces, so
+  // mutating in place would scale a shared vertex once per face. Normals are
+  // scale-invariant so they stay.
+  for (const f of faces) {
+    f.p = f.p.map((v) => [v[0] * COMPACT_SCALE, v[1] * COMPACT_SCALE, v[2] * COMPACT_SCALE]);
+    f.cy *= COMPACT_SCALE;
   }
 
   curExhaust = COMPACT_EXHAUST;
