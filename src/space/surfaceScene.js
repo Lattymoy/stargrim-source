@@ -151,6 +151,7 @@ export class SurfaceScene extends Scene {
     this._exitConfirm = false;
     this._exitProg = 0;
     this._wasExiting = false;
+    this._wasDowned = false;
     this._hudClaimed.clear();
     this._arrFade = 0; // HUD held back until the arrival descent completes
     this._resolved = this._resolveBody(game);
@@ -181,6 +182,10 @@ export class SurfaceScene extends Scene {
         if (loot.glint) addStack(inv, 'glint', loot.glint);
         if (loot.cores) addStack(inv, 'warpcore', loot.cores);
       }
+      // going down drops the loot carried on your person -- the on-person stash is lost
+      const downed = getCombatHud().dead;
+      if (downed && !this._wasDowned && this._game) this._game.surfaceInv = [];
+      this._wasDowned = downed;
     }
     // the surface HUD is held back through the arrival descent AND the exit ascent, then fades in
     this._arrFade = isArriving() || isExiting() ? 0 : Math.min(1, (this._arrFade || 0) + dts / 0.5);
