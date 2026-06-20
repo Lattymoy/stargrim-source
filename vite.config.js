@@ -27,6 +27,7 @@ export default defineConfig({
         vesselDriveLab: resolve(__dirname, 'prototypes/vessel-drive-lab.html'),
         podSfxLab: resolve(__dirname, 'prototypes/pod-sfx-lab.html'),
         atmosEntryLab: resolve(__dirname, 'prototypes/atmos-entry-lab.html'),
+        descentLab: resolve(__dirname, 'prototypes/descent-lab.html'),
         surfaceBedLab: resolve(__dirname, 'prototypes/surface-bed-lab.html'),
         flightAudioLab: resolve(__dirname, 'prototypes/flight-audio-lab.html'),
         galaxyRedesign: resolve(__dirname, 'prototypes/galaxy-redesign.html'),

@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Descent · Audition</title>
+    <style>
+      :root {
+        --bg: #070a10;
+        --panel: #0e141d;
+        --line: #1b2533;
+        --amber: #e0a94a;
+        --text: #d7e0ec;
+        --dim: #8593a6;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 15px/1.5 system-ui, -apple-system, sans-serif;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        padding: 14px 16px 12px;
+        background: linear-gradient(var(--bg), rgba(7, 10, 16, 0.92));
+        border-bottom: 1px solid var(--line);
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 15px;
+        letter-spacing: 0.12em;
+        color: var(--amber);
+      }
+      .sub {
+        font-size: 13px;
+        color: var(--dim);
+      }
+      main {
+        padding: 14px 16px 40px;
+        max-width: 560px;
+        margin: 0 auto;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 14px;
+        margin: 10px 0;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      .play {
+        flex: 0 0 auto;
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        border: 1px solid var(--amber);
+        background: transparent;
+        color: var(--amber);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+      .play svg {
+        width: 22px;
+        height: 22px;
+        fill: currentColor;
+      }
+      .play.active {
+        background: var(--amber);
+        color: #0a0d12;
+      }
+      .meta {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      .name {
+        font-size: 15px;
+        color: var(--text);
+      }
+      .desc {
+        font-size: 12px;
+        color: var(--dim);
+      }
+      .vol {
+        margin: 18px 0 6px;
+      }
+      .vol label {
+        display: block;
+        font-size: 12px;
+        color: var(--dim);
+        margin-bottom: 8px;
+      }
+      input[type='range'] {
+        width: 100%;
+        height: 26px;
+        accent-color: var(--amber);
+      }
+      .note {
+        margin-top: 22px;
+        font-size: 12px;
+        color: var(--dim);
+        line-height: 1.6;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>DESCENT · AUDITION</h1>
+      <div class="sub">Tap to play each. The ~6s descent glide -- pulled-back roar with particles on the cockpit, easing to landing.</div>
+    </header>
+    <main>
+      <div id="root"></div>
+      <div class="vol">
+        <label>Volume</label>
+        <input id="vol" type="range" min="0" max="1" step="0.01" value="0.7" />
+      </div>
+      <div class="note">
+        Sized to the 5.5s arrival glide. Pick the closest and I will wire it to the descent, then tune the
+        level and the particle balance (these are first-pass; I can pull the roar back further or add more particles).
+      </div>
+    </main>
+
+    <script type="module">
+      const TRACKS = [
+        { id: 'descent-glide', name: 'Glide', path: '../audio/candidates/descent-glide.mp3', desc: 'whoosh in, settles to landing' },
+        { id: 'descent-soft', name: 'Soft', path: '../audio/candidates/descent-soft.mp3', desc: 'muffled airy roar + grit' },
+        { id: 'descent-grit', name: 'Grit', path: '../audio/candidates/descent-grit.mp3', desc: 'sparse debris on the glass' },
+        { id: 'descent-windy', name: 'Windy', path: '../audio/candidates/descent-windy.mp3', desc: 'airy wind + particle taps' },
+      ];
+      const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+      const STOP = '<svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>';
+      const TARGET_PEAK = 0.89; // ~ -1 dBFS, matched so A/B is about character not loudness
+
+      let ctx = null;
+      let master = null;
+      let current = null; // { id, src }
+      const buffers = {};
+      const gains = {};
+
+      function ensure() {
+        if (!ctx) {
+          ctx = new (window.AudioContext || window.webkitAudioContext)();
+          master = ctx.createGain();
+          master.gain.value = parseFloat(document.getElementById('vol').value);
+          master.connect(ctx.destination);
+        }
+        if (ctx.state === 'suspended') ctx.resume();
+      }
+
+      function peakOf(buf) {
+        let p = 0;
+        for (let c = 0; c < buf.numberOfChannels; c++) {
+          const d = buf.getChannelData(c);
+          for (let i = 0; i < d.length; i++) {
+            const a = Math.abs(d[i]);
+            if (a > p) p = a;
+          }
+        }
+        return p || 1;
+      }
+
+      async function load(t) {
+        const res = await fetch(t.path);
+        const buf = await ctx.decodeAudioData(await res.arrayBuffer());
+        buffers[t.id] = buf;
+        gains[t.id] = TARGET_PEAK / peakOf(buf);
+      }
+
+      function stop() {
+        if (current) {
+          try {
+            current.src.stop();
+          } catch (e) {
+            /* already ended */
+          }
+          const b = document.querySelector(`[data-btn="${current.id}"]`);
+          if (b) {
+            b.classList.remove('active');
+            b.innerHTML = PLAY;
+          }
+          current = null;
+        }
+      }
+
+      async function play(t) {
+        ensure();
+        if (current && current.id === t.id) {
+          stop();
+          return;
+        }
+        stop();
+        if (!buffers[t.id]) await load(t);
+        const src = ctx.createBufferSource();
+        src.buffer = buffers[t.id];
+        src.loop = false;
+        const g = ctx.createGain();
+        g.gain.value = gains[t.id];
+        src.connect(g);
+        g.connect(master);
+        const btn = document.querySelector(`[data-btn="${t.id}"]`);
+        src.onended = () => {
+          if (current && current.id === t.id) stop();
+        };
+        src.start();
+        current = { id: t.id, src };
+        if (btn) {
+          btn.classList.add('active');
+          btn.innerHTML = STOP;
+        }
+      }
+
+      const root = document.getElementById('root');
+      for (const t of TRACKS) {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.innerHTML =
+          `<button class="play" data-btn="${t.id}">${PLAY}</button>` +
+          `<div class="meta"><div class="name">${t.name}</div><div class="desc">${t.desc}</div></div>`;
+        row.querySelector('button').addEventListener('click', () => play(t));
+        root.appendChild(row);
+      }
+      document.getElementById('vol').addEventListener('input', (e) => {
+        if (master) master.gain.value = parseFloat(e.target.value);
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && ctx && ctx.state === 'suspended') ctx.resume();
+      });
+    </script>
+  </body>
+</html>
