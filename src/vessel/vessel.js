@@ -105,6 +105,13 @@ const C_RED = [
   [140, 70, 58],
   [178, 100, 84],
 ];
+const NGLOW = [
+  [20, 38, 78],
+  [38, 74, 150],
+  [70, 120, 215],
+  [120, 170, 250],
+  [195, 220, 255],
+];
 
 // ── GEOMETRY HELPERS ─────────────────────────────────────────────────────
 export const faces = [];
@@ -1119,4 +1126,156 @@ export function buildCombat() {
     [18, -14],
   ])
     box(sx - 1.5, -74, sz - 1.5, sx + 1.5, -70, sz + 1.5, EGLOW, 1); // maneuvering thruster
+}
+
+// ════════════════════════════════════════════════════════════════════════
+// COMPACT VESSEL -- a Trek-style cruiser, an alternate player hull. Saucer
+// primary hull, a small engineering hull with a glowing deflector, and two
+// warp nacelles on swept pylons. Built into the shared `faces` via
+// buildCompact(); same paint pipeline. saucer()/pylon() are local helpers.
+// ════════════════════════════════════════════════════════════════════════
+function saucer(cx, cy, rx, ry, zc, segs, ramp) {
+  const eH = 1.4,
+    tC = 4.2,
+    bC = 2.6;
+  // true geometric normal per facet (cross product), oriented to the wanted Z
+  // sign. The dome is shallow, so hand-set normals read as facet lumps; the
+  // real normal shades the curve smoothly.
+  const norm = (a, b, c, up) => {
+    const ux = b[0] - a[0],
+      uy = b[1] - a[1],
+      uz = b[2] - a[2];
+    const vx = c[0] - a[0],
+      vy = c[1] - a[1],
+      vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy,
+      ny = uz * vx - ux * vz,
+      nz = ux * vy - uy * vx;
+    const m = Math.hypot(nx, ny, nz) || 1;
+    nx /= m;
+    ny /= m;
+    nz /= m;
+    if ((up && nz < 0) || (!up && nz > 0)) {
+      nx = -nx;
+      ny = -ny;
+      nz = -nz;
+    }
+    return [nx, ny, nz];
+  };
+  for (let s = 0; s < segs; s++) {
+    const a0 = (s / segs) * Math.PI * 2,
+      a1 = ((s + 1) / segs) * Math.PI * 2;
+    const c0 = Math.cos(a0),
+      n0 = Math.sin(a0),
+      c1 = Math.cos(a1),
+      n1 = Math.sin(a1);
+    const x0 = cx + c0 * rx,
+      y0 = cy + n0 * ry,
+      x1 = cx + c1 * rx,
+      y1 = cy + n1 * ry;
+    const aT = [cx, cy, zc + tC],
+      r0T = [x0, y0, zc + eH],
+      r1T = [x1, y1, zc + eH];
+    F([aT, r0T, r1T], norm(aT, r0T, r1T, true), ramp); // top
+    const aB = [cx, cy, zc - bC],
+      r0B = [x0, y0, zc - eH],
+      r1B = [x1, y1, zc - eH];
+    F([aB, r1B, r0B], norm(aB, r1B, r0B, false), ramp); // bottom
+    F([r0B, r1B, [x1, y1, zc + eH], [x0, y0, zc + eH]], [c0 + c1, n0 + n1, 0], ramp); // rim
+  }
+}
+function pylon(hx, nx, hz, nz, y0, y1, ramp) {
+  const dx = nx - hx,
+    dz = nz - hz,
+    m = Math.hypot(dx, dz) || 1;
+  const n = [dz / m, 0, -dx / m];
+  F(
+    [
+      [hx, y0, hz],
+      [hx, y1, hz],
+      [nx, y1, nz],
+      [nx, y0, nz],
+    ],
+    n,
+    ramp,
+  );
+  F(
+    [
+      [hx, y1, hz],
+      [hx, y0, hz],
+      [nx, y0, nz],
+      [nx, y1, nz],
+    ],
+    [-n[0], 0, -n[2]],
+    ramp,
+  );
+}
+
+export function buildCompact() {
+  faces.length = 0; // replace the freighter geometry in the shared buffer
+
+  // ── SAUCER (primary hull) ──
+  saucer(0, 28, 25, 28, 3, 28, STEEL);
+  for (let s = 0; s < 22; s++) {
+    const a = (s / 22) * Math.PI * 2;
+    const x = Math.cos(a) * 24.5,
+      y = 28 + Math.sin(a) * 27.5;
+    box(x - 0.7, y - 0.7, 2.4, x + 0.7, y + 0.7, 4.2, WINDOW, 1); // rim window
+  }
+  saucer(0, 28, 6, 6, 7.2, 14, STEEL); // bridge dome
+  box(-3, 31, 8.2, 3, 33, 9.4, WINDOW, 1); // bridge window
+  box(-0.5, 30, 9, 0.5, 30.8, 13, DARK); // bridge mast
+  saucer(0, 28, 5, 5, 0.2, 12, DARK); // ventral sensor dome
+
+  // ── NECK + ENGINEERING HULL ──
+  box(-4, 2, -6, 4, 12, 2, STEEL); // neck
+  pbox(-9, -40, -12, 9, 8, -2, STEEL, 201, 4, 3); // engineering hull
+  box(-9.3, -16, -12.3, 9.3, -12, -2.3, RUST); // rust band
+  for (let i = 0; i < 4; i++) {
+    box(-9.5, -28 + i * 6, -9, -9.1, -26.5 + i * 6, -5, WINDOW, 1); // eng window port
+    box(9.1, -28 + i * 6, -9, 9.5, -26.5 + i * 6, -5, WINDOW, 1); // eng window stbd
+  }
+  prismY(0, -7, 5.5, 8, 11, 14, DARK); // deflector housing
+  for (let s = 0; s < 14; s++) {
+    const a0 = (s / 14) * Math.PI * 2,
+      a1 = ((s + 1) / 14) * Math.PI * 2;
+    F(
+      [
+        [0, 11.5, -7],
+        [Math.cos(a0) * 4.6, 11, -7 + Math.sin(a0) * 4.6],
+        [Math.cos(a1) * 4.6, 11, -7 + Math.sin(a1) * 4.6],
+      ],
+      [0, 1, 0.2],
+      EGLOW,
+      1,
+    ); // deflector glow
+  }
+
+  // ── WARP NACELLES (port/stbd, raised + aft, on swept pylons) ──
+  for (const side of [-1, 1]) {
+    const nx = side * 22,
+      nz = 14;
+    pylon(side * 7, nx, -2, nz - 2, -26, -14, STEEL); // swept pylon
+    prismY(nx, nz, 4.2, -46, 4, 12, STEEL); // nacelle body
+    for (let s = 0; s < 12; s++) {
+      const a0 = (s / 12) * Math.PI * 2,
+        a1 = ((s + 1) / 12) * Math.PI * 2;
+      F(
+        [
+          [nx, 6, nz],
+          [nx + Math.cos(a0) * 4, 4, nz + Math.sin(a0) * 4],
+          [nx + Math.cos(a1) * 4, 4, nz + Math.sin(a1) * 4],
+        ],
+        [0, 1, 0],
+        EGLOW,
+        1,
+      ); // bussard collector
+    }
+    const gx0 = nx + side * 3.6,
+      gx1 = nx + side * 4.8;
+    box(Math.min(gx0, gx1), -36, nz - 1.4, Math.max(gx0, gx1), -4, nz + 1.4, NGLOW, 1); // warp grille
+    prismY(nx, nz, 3.4, -48, -46, 10, DARK); // aft cap
+  }
+
+  applyPaint(0);
 }

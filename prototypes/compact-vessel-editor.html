@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Stargrim — Compact Vessel Editor</title>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        height: 100%; background: #05060a; overflow: hidden;
+        font: 11px/1.4 ui-monospace, Menlo, monospace;
+        color: #cdd6e2; -webkit-user-select: none; user-select: none;
+      }
+      canvas#stage {
+        position: fixed; inset: 0; width: 100%; height: 100%;
+        display: block; image-rendering: pixelated; touch-action: none;
+      }
+      #ui { position: fixed; bottom: 0; left: 0; right: 0; pointer-events: none; z-index: 10; }
+      #toolbar {
+        display: flex; align-items: center; gap: 6px;
+        padding: 6px 10px; background: rgba(5,6,10,0.88);
+        border-top: 1px solid #1a2030; pointer-events: all; flex-wrap: wrap;
+      }
+      .lbl { color: #6a7d96; font-size: 10px; letter-spacing: 0.06em; }
+      .val { color: #ffd27a; min-width: 28px; text-align: right; }
+      input[type=range] {
+        -webkit-appearance: none; appearance: none;
+        width: 80px; height: 3px; background: #1e2a3a;
+        border-radius: 2px; outline: none; cursor: pointer; flex-shrink: 0;
+      }
+      input[type=range]::-webkit-slider-thumb {
+        -webkit-appearance: none; width: 14px; height: 14px;
+        border-radius: 50%; background: #4a8fc4; cursor: pointer;
+      }
+      button {
+        background: #0f1a28; border: 1px solid #243044;
+        color: #cdd6e2; padding: 5px 10px; border-radius: 4px;
+        cursor: pointer; font: inherit; letter-spacing: 0.05em;
+        font-size: 10px; pointer-events: all;
+      }
+      button:active { background: #1a2a3e; }
+      #copyBtn { color: #ffd27a; border-color: #4a3a10; }
+      #hint {
+        position: fixed; top: 10px; left: 0; right: 0;
+        text-align: center; pointer-events: none; z-index: 5;
+        font-size: 10px; color: #3a4a5a; letter-spacing: 0.08em;
+      }
+      .sep { width: 1px; height: 18px; background: #1e2a3a; flex-shrink: 0; }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+    <div id="hint">THE COMPACT VESSEL &nbsp;&middot;&nbsp; DRAG TO ORBIT &nbsp;&middot;&nbsp; PINCH TO ZOOM</div>
+    <div id="ui">
+      <div id="toolbar">
+        <span class="lbl">YAW</span>
+        <input type="range" id="sYaw" min="0" max="360" value="35" step="1" />
+        <span class="val" id="vYaw">35&deg;</span>
+        <div class="sep"></div>
+        <span class="lbl">PITCH</span>
+        <input type="range" id="sPitch" min="-60" max="60" value="14" step="1" />
+        <span class="val" id="vPitch">14&deg;</span>
+        <div class="sep"></div>
+        <span class="lbl">ZOOM</span>
+        <input type="range" id="sZoom" min="2" max="40" value="6" step="1" />
+        <span class="val" id="vZoom">0.6</span>
+        <div class="sep"></div>
+        <span class="lbl">SUN</span>
+        <input type="range" id="sSun" min="0" max="360" value="50" step="1" />
+        <span class="val" id="vSun">50&deg;</span>
+        <div class="sep"></div>
+        <span class="lbl">PAINT</span>
+        <input type="range" id="sPaint" min="0" max="999" value="0" step="1" />
+        <span class="val" id="vPaint">0</span>
+        <div class="sep"></div>
+        <button id="burnBtn">IDLE</button>
+        <div class="sep"></div>
+        <button id="copyBtn">COPY SPEC</button>
+      </div>
+    </div>
+
+    <script type="module">
+    import {
+      renderVesselInto,
+      applyPaint,
+      paintInfo,
+      buildCompact,
+    } from '../src/vessel/vessel.js';
+
+    buildCompact(); // swap the shared faces buffer to the compact hull
+
+    // ── thin shell: canvas + buffers + background + input. The vessel itself
+    // (geometry, paint genome, plumes, renderer) lives in src/vessel/vessel.js,
+    // shared with the runtime VesselScene. ──
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    const RS = 2;
+    let BW = 0, BH = 0, buf, bctx, id, zbuf;
+    function resize() {
+      BW = Math.ceil(window.innerWidth / RS);
+      BH = Math.ceil(window.innerHeight / RS);
+      canvas.width = BW * RS; canvas.height = BH * RS;
+      buf = document.createElement('canvas');
+      buf.width = BW; buf.height = BH;
+      bctx = buf.getContext('2d');
+      bctx.imageSmoothingEnabled = false;
+      id = bctx.createImageData(BW, BH);
+      zbuf = new Float32Array(BW * BH);
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    function mulberry32(seed) {
+      return function() {
+        seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+        let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+    }
+    function drawBackground() {
+      ctx.fillStyle = '#05060a';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      const rng = mulberry32(42);
+      for (let i=0;i<200;i++) {
+        const sx=rng()*canvas.width, sy=rng()*canvas.height;
+        const b=40+rng()*140, sz=rng()<0.15?2:1;
+        ctx.fillStyle=`rgb(${b|0},${b|0},${(b*1.1)|0})`;
+        ctx.fillRect(sx|0,sy|0,sz,sz);
+      }
+    }
+
+    let cam = { yawRad: 35*Math.PI/180, pitchRad: 14*Math.PI/180, scale: 0.6, sunAngleDeg: 50 };
+    const st = { burn: false, paintSeed: 0 };
+    let burnT = 0, lastT = 0;
+    applyPaint(0);
+    function frame() {
+      const now = performance.now() / 1000;
+      const dt = Math.min(0.05, lastT ? now - lastT : 0.016);
+      lastT = now;
+      burnT += ((st.burn ? 1 : 0) - burnT) * Math.min(1, dt * 5);
+      drawBackground();
+      renderVesselInto(
+        { bctx, id, zbuf, BW, BH },
+        { ...cam, cx: BW/2, cy: BH*0.52 },
+        now, burnT,
+      );
+      ctx.drawImage(buf, 0,0,BW,BH, 0,0,BW*RS,BH*RS);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    const stage = canvas;
+    const pointers = new Map();
+    stage.addEventListener('pointerdown', e => {
+      pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
+      try { stage.setPointerCapture(e.pointerId); } catch(_) {}
+    });
+    stage.addEventListener('pointermove', e => {
+      if (!pointers.has(e.pointerId)) return;
+      const prev = pointers.get(e.pointerId);
+      if (pointers.size === 1) {
+        cam.yawRad = (cam.yawRad + (e.clientX-prev.x)*0.008) % (Math.PI*2);
+        cam.pitchRad = Math.max(-Math.PI*0.45, Math.min(Math.PI*0.45, cam.pitchRad + (e.clientY-prev.y)*0.006));
+        $('sYaw').value = ((cam.yawRad*180/Math.PI+360)%360).toFixed(0);
+        $('sPitch').value = (cam.pitchRad*180/Math.PI).toFixed(0);
+        $('vYaw').textContent = Math.round((cam.yawRad*180/Math.PI+360)%360)+'°';
+        $('vPitch').textContent = Math.round(cam.pitchRad*180/Math.PI)+'°';
+      } else if (pointers.size === 2) {
+        const ids=[...pointers.keys()];
+        const other = pointers.get(ids[0]===e.pointerId ? ids[1] : ids[0]);
+        const dPrev = Math.hypot(prev.x-other.x, prev.y-other.y);
+        const dNow = Math.hypot(e.clientX-other.x, e.clientY-other.y);
+        if (dPrev > 8) {
+          cam.scale = Math.max(0.2, Math.min(4, cam.scale * (dNow/dPrev)));
+          $('sZoom').value = (cam.scale*10).toFixed(0);
+          $('vZoom').textContent = cam.scale.toFixed(1);
+        }
+      }
+      pointers.set(e.pointerId, { x:e.clientX, y:e.clientY });
+    });
+    const up = e => pointers.delete(e.pointerId);
+    stage.addEventListener('pointerup', up);
+    stage.addEventListener('pointercancel', up);
+    stage.addEventListener('wheel', e => {
+      e.preventDefault();
+      cam.scale = Math.max(0.2, Math.min(4, cam.scale * (e.deltaY>0?0.93:1.07)));
+      $('sZoom').value = (cam.scale*10).toFixed(0);
+      $('vZoom').textContent = cam.scale.toFixed(1);
+    }, { passive:false });
+
+    const $ = id => document.getElementById(id);
+    $('sYaw').oninput = e => { cam.yawRad = +e.target.value*Math.PI/180; $('vYaw').textContent = e.target.value+'°'; };
+    $('sPitch').oninput = e => { cam.pitchRad = +e.target.value*Math.PI/180; $('vPitch').textContent = e.target.value+'°'; };
+    $('sZoom').oninput = e => { cam.scale = +e.target.value/10; $('vZoom').textContent = cam.scale.toFixed(1); };
+    $('sSun').oninput = e => { cam.sunAngleDeg = +e.target.value; $('vSun').textContent = e.target.value+'°'; };
+    $('sPaint').oninput = e => {
+      st.paintSeed = +e.target.value;
+      $('vPaint').textContent = e.target.value;
+      applyPaint(st.paintSeed);
+    };
+    $('burnBtn').addEventListener('click', () => {
+      st.burn = !st.burn;
+      $('burnBtn').textContent = st.burn ? 'BURN' : 'IDLE';
+    });
+    $('copyBtn').addEventListener('click', () => {
+      const spec = {
+        yaw: Math.round((cam.yawRad*180/Math.PI+360)%360),
+        pitch: Math.round(cam.pitchRad*180/Math.PI),
+        scale: +cam.scale.toFixed(2),
+        sun: cam.sunAngleDeg,
+        paint: st.paintSeed,
+        hullClass: paintInfo.cls,
+        layout: paintInfo.layout,
+        flame: paintInfo.flame,
+        burn: st.burn,
+      };
+      const txt = JSON.stringify(spec, null, 2);
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(txt).then(() => {
+          $('copyBtn').textContent = 'COPIED!';
+          setTimeout(()=>{ $('copyBtn').textContent = 'COPY SPEC'; }, 1200);
+        });
+      } else prompt('COPY SPEC', txt);
+    });
+    </script>
+  </body>
+</html>
