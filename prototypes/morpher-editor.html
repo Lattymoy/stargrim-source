@@ -253,6 +253,21 @@
           </div>
         </div>
         <div class="panel">
+          <h3>BOT LEGS <small>// scales the rolled leg dims, 1.00 = unchanged</small></h3>
+          <div class="sl">
+            <label><span>LEG LENGTH ×</span><b id="vLegL">1.00</b></label>
+            <input id="sLegL" type="range" min="50" max="160" value="100" />
+          </div>
+          <div class="sl">
+            <label><span>LEG THICKNESS ×</span><b id="vLegT">1.00</b></label>
+            <input id="sLegT" type="range" min="50" max="160" value="100" />
+          </div>
+          <div class="sl">
+            <label><span>HIP WIDTH ×</span><b id="vLegHipW">1.00</b></label>
+            <input id="sLegHipW" type="range" min="50" max="160" value="100" />
+          </div>
+        </div>
+        <div class="panel">
           <h3>STANCE</h3>
           <div class="sl">
             <label><span>IDLE HAND FWD</span><b id="vStIX">1.3</b></label>
@@ -472,6 +487,7 @@
         zoom: 7.0,
         sunDeg: 50,
         walkPh: 0,
+        legDims: { legL: 1, legT: 1, hipW: 1 }, // BOT LEG tuner: multiplies the rolled leg dims (1 = unchanged)
         z: 0, // pad height (jump)
         hoverZ: 0, // ship hover altitude (eased)
         gear: 1, // landing gear 0 up .. 1 down (eased by taxi speed)
@@ -889,6 +905,16 @@
         else prompt('Copy stance tuning:', t);
       };
       $('sSun').oninput = (e) => (st.sunDeg = +e.target.value);
+      // BOT LEG tuner: each slider multiplies the rolled (or default) leg dim; 1.00 = unchanged
+      for (const [sid, vid, key] of [
+        ['sLegL', 'vLegL', 'legL'],
+        ['sLegT', 'vLegT', 'legT'],
+        ['sLegHipW', 'vLegHipW', 'hipW'],
+      ])
+        $(sid).oninput = (e) => {
+          st.legDims[key] = +e.target.value / 100;
+          $(vid).textContent = st.legDims[key].toFixed(2);
+        };
       st.carryPitch = 21; // MAC'S LOCK (2026-06-11): low-forward carry, eye-tuned
       st.carryYaw = 9; // MAC'S LOCK
       st.handX = 2.3; // MAC'S LOCK
@@ -1706,6 +1732,15 @@
           for (const d of drones) if (d.respT <= 0 && d.y < st.wy) drawDrone(d);
         }
         const pose = posePayload(tSec);
+        // BOT LEG tuner: overlay the leg-dim multipliers onto the rolled (or default) bot dims
+        const baseBotDims = st.proc && st.proc.body.bot ? st.proc.body.bot.dims : null;
+        const bd = baseBotDims || {};
+        const tunedBotDims = {
+          ...bd,
+          legL: (bd.legL || 1) * st.legDims.legL,
+          legT: (bd.legT || 1) * st.legDims.legT,
+          hipW: (bd.hipW || 1) * st.legDims.hipW,
+        };
         const shipP = {
           s: st.mS,
           t: tSec,
@@ -1724,7 +1759,7 @@
               ? buildWalker(
                   RC,
                   pose,
-                  st.proc && st.proc.body.bot ? st.proc.body.bot.dims : undefined,
+                  tunedBotDims,
                   st.proc && st.proc.body.bot ? st.proc.body.bot.topo : undefined,
                 )
               : roverFaces; // MIRROR threshold
