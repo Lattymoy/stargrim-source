@@ -21,8 +21,9 @@ function weaponSub(item) {
 }
 
 export class CargoPanelController {
-  constructor(game) {
+  constructor(game, opts = {}) {
     this.game = game; // the live persistent gameState (ship.weapon + ship.cargo)
+    this._surface = !!opts.surface; // surface mode: show the on-person stash (surfaceInv), read-only
     this._open = false; // target state (toggled by the CARGO bay)
     this._progress = 0; // eased 0..1 open amount
     this._t = 0; // animation clock (seconds)
@@ -56,8 +57,8 @@ export class CargoPanelController {
     const ship = (this.game && this.game.ship) || {};
     const equippedId = ship.weapon || 'greatsword';
     const equipped = getItem(equippedId);
-    const cargo = ship.cargo || [];
-    const items = cargo
+    const source = this._surface ? (this.game && this.game.surfaceInv) || [] : ship.cargo || [];
+    const items = source
       .filter((e) => e.id !== equippedId)
       .map((e) => ({ item: getItem(e.id), count: e.qty || 1 }))
       .filter((e) => e.item);
@@ -112,8 +113,15 @@ export class CargoPanelController {
     if (!hit || !hit.key || hit.key.indexOf('item:') !== 0) return;
     const idx = +hit.key.slice(5);
     const entry = inv.items[idx];
-    // EQUIP: tapping a stash weapon moves it into the WEAPON slot
-    if (entry && entry.item && entry.item.kind === 'weapon' && this.game && this.game.ship) {
+    // EQUIP: tapping a stash weapon moves it into the WEAPON slot (vessel only, not on the surface)
+    if (
+      !this._surface &&
+      entry &&
+      entry.item &&
+      entry.item.kind === 'weapon' &&
+      this.game &&
+      this.game.ship
+    ) {
       this.game.ship.weapon = entry.item.id;
     }
   }

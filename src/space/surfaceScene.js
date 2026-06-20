@@ -53,6 +53,7 @@ import {
   renderSettingsMenu,
   renderExitConfirm,
 } from '../ui/surfaceHud.js';
+import { CargoPanelController } from '../ui/cargoPanelController.js';
 
 const STACK_CAP = 9999; // universal max per stack
 // merge a stack into an inventory list ([{ id, qty }]): bump the qty if present (capped), else push
@@ -154,6 +155,7 @@ export class SurfaceScene extends Scene {
     this._wasExiting = false;
     this._wasDowned = false;
     if (game) game.surfaceInv = []; // each excursion starts with an empty on-person stash
+    this._cargo = new CargoPanelController(game, { surface: true }); // INVENTORY panel (on-person stash)
     this._hudClaimed.clear();
     this._arrFade = 0; // HUD held back until the arrival descent completes
     this._resolved = this._resolveBody(game);
@@ -240,6 +242,13 @@ export class SurfaceScene extends Scene {
       this._hudClaimed.add(id);
       return;
     }
+    if (this._cargo && this._cargo.active) {
+      // the INVENTORY panel owns input while open; a tap on the top bar dismisses it
+      if (inRect(this._barHit)) this._cargo.close();
+      else this._cargo.pointerDown(bx, by);
+      this._hudClaimed.add(id);
+      return;
+    }
     if (this._menuOpen) {
       // a tap on a row selects it; any tap closes the menu
       const hit = (this._menuItems || []).find(
@@ -272,6 +281,11 @@ export class SurfaceScene extends Scene {
 
   pointerMove(id, x, y) {
     if (isArriving() || isExiting()) return;
+    if (this._cargo && this._cargo.active) {
+      const d = this._dpr || 1;
+      this._cargo.pointerMove(x * d, y * d);
+      return;
+    }
     if (this._hudClaimed.has(id)) return;
     const sw = this._swipes.get(id);
     if (sw) {
@@ -300,6 +314,11 @@ export class SurfaceScene extends Scene {
 
   pointerUp(id) {
     if (isArriving() || isExiting()) return; // no flick-to-morph mid-descent or mid-exit
+    if (this._cargo && this._cargo.active) {
+      this._cargo.pointerUp();
+      this._hudClaimed.delete(id);
+      return;
+    }
     if (this._hudClaimed.has(id)) {
       this._hudClaimed.delete(id);
       return;
@@ -422,6 +441,7 @@ export class SurfaceScene extends Scene {
     } else {
       this._menuItems = null;
     }
+    if (this._cargo) this._cargo.render(ctx, W, H, cfg); // INVENTORY panel draws on top of the HUD
   }
 
   // action button: in a fight, request the coup (consumed when the smash meter is
@@ -437,8 +457,8 @@ export class SurfaceScene extends Scene {
     else exitMorph();
   }
 
-  // settings rows — INVENTORY (not built yet), SETTINGS + EXIT GAME (deferred stubs).
+  // settings rows — INVENTORY opens the on-person inventory panel; SETTINGS + EXIT GAME are deferred stubs.
   _onMenuItem(id) {
-    void id;
+    if (id === 'inventory' && this._cargo) this._cargo.open();
   }
 }
