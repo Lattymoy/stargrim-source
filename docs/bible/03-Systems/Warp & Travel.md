@@ -75,7 +75,27 @@ linked to, and can **see** (fog of war, below).
 
 **OPEN economy knobs** (settle when we build it): base cost per hop, found drop rate,
 the crafting recipe, the vendor price, the carry limit. Only the economy's **shape**
-(mixed sources, precious-but-not-blocking) is locked — the numbers are all OPEN.
+(mixed sources, precious-but-not-blocking) is locked -- the numbers are all OPEN.
+
+---
+
+## As-built (MVP -- 2026-06-20, building)
+
+The first build slice simplifies the locked model **additively** -- the full economy
+drops in later, never a teardown:
+
+- **Item:** a Warp Core is a `kind:'warpcore'` cargo item (the [[Inventory]] slot
+  panel), held in `ship.cargo`.
+- **Cost:** a **flat 1 core per lateral jump** -- both **solar** (system->system) and
+  **galaxy** (galaxy->galaxy, the black-hole-core descent `mapScene._descendThroughCore`).
+  Deducted on the jump, **blocked at 0** with feedback. The hop-scaling and the
+  REACTOR / Engineering cost factor are **deferred**.
+- **Source:** **combat drops only** for now -- a rare roll on an enemy kill, swept up
+  at the arena clear (the loot loop in [[Economy & Loot]]). Crafted + bought stay unbuilt.
+- **Stock:** starts with a small stash (~3) so a first warp is possible before any
+  find. Tunable.
+- **Vertical stays free** (orbit star -> WARP -> map; the core descent's tier-ascent
+  role), per the two-axes model above.
 
 ---
 
@@ -115,7 +135,7 @@ Engineering (REACTOR) = how cheaply you can cross it** — where you *can* go vs
 | Universe galaxy↔galaxy link web                  | **IN-RUNTIME** (`linkGraph.rngEdges` RNG, hyperlane look) |
 | Galaxy system↔system link-graph + lines          | **IN-RUNTIME** (`linkGraph.js`, MST + loops + 4 core spokes) |
 | Galaxy → universe gate (galactic core)           | **WIRED** (instant `enterUniverse` switch); cinematic gate **OPEN** |
-| Warp Cores (item, sources, cost, carry)          | **OPEN — design locked, unbuilt**           |
+| Warp Cores (item, sources, cost, carry)          | **BUILDING** (2026-06-20): cargo item, flat 1/lateral jump (solar + galaxy), combat-drop source; scaling + Engineering deferred |
 | Fog of war + Piloting reveal                     | **OPEN**                                    |
 | Engineering cost factor                          | **OPEN**                                    |
 

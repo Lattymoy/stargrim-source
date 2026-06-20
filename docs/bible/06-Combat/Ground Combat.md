@@ -39,6 +39,11 @@ body into **pinball** off the wall (survivors hold position -- knockback is a
 kill effect now, not a per-hit shove); kills charge the **SMASH meter** for a
 screen-clearing coup de grâce; HP 0 is a DOWNED beat that releases the seal.
 
+> **Reference + loot.** DRAGON QUEST Smash/Grow is Square Enix's mobile roguelite
+> (released 2026-04-21) -- the live reference for this combat. As of 2026-06-20 a
+> **killing blow also drops loot** (Glint always, a rare Warp Core), swept up when
+> the arena clears; the drop -> collect -> bank loop lives in [[Economy & Loot]].
+
 ### The string contract (`src/space/combatCore.js`)
 
 A weapon is an ordered **string of steps**, each a full swing with its own
