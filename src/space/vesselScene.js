@@ -668,7 +668,7 @@ export class VesselScene extends Scene {
         // route beam then show when it is the transit target, like any other body.
         if (o.id === targetId) this._targetSil = { x: sx, y: sy, r: d * VOID_FRAC };
       } else {
-        const res = renderBody(this._bodySpec(o, lightAngle));
+        const res = renderBody(this._bodySpec(o, lightAngle, d));
         if (res && res.canvas) {
           ctx.drawImage(res.canvas, Math.round(sx - d / 2), Math.round(sy - d / 2), d, d);
           // the target's true silhouette radius on screen: surfaceR scaled by the
@@ -893,7 +893,7 @@ export class VesselScene extends Scene {
     }
   }
 
-  _bodySpec(obj, lightAngle) {
+  _bodySpec(obj, lightAngle, drawPx) {
     const spec = {
       type: obj.type,
       seed: hashStr(`${this._seed >>> 0}|${obj.id || obj.type}`),
@@ -901,6 +901,7 @@ export class VesselScene extends Scene {
     };
     spec.time = (spec.rotation || 0) * 30;
     if (lightAngle != null) spec.lightAngle = lightAngle;
+    if (drawPx) spec.drawPx = drawPx; // on-screen diameter → matched render resolution (neutron star)
     if (obj.type === 'planet') spec.planetType = obj.planetType;
     if (obj.type === 'star') spec.classId = obj.class;
     return spec;
