@@ -305,7 +305,7 @@ export function fadeOutBed(fadeSec) {
 // swallowed so it can never break a transition.
 // ─────────────────────────────────────────────────────────────
 const _sfxCache = new Map();
-const SFX_GAIN = { 'pod-fire': 0.7 };
+const SFX_GAIN = { 'pod-fire': 0.6 };
 
 /**
  * Fire a one-shot SFX by its file stem under audio/sfx/ (mp3).
