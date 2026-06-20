@@ -1,8 +1,8 @@
 # Economy & Loot (Stargrim)
 
-**Status:** BUILDING (2026-06-20). Pieces **1a (data model)** + **1b (drops on
-kill)** + **1c (vacuum collect + bank)** are shipped -- the full **drop -> collect
--> bank** loop works in-game. Remaining: the Glint HUD readout (2), the Warp Core
+**Status:** BUILDING (2026-06-20, loop audited end-to-end). Pieces **1a (data
+model)** + **1b (drops on kill)** + **1c (vacuum collect + bank)** are shipped --
+the full **drop -> collect -> bank** loop works in-game. Remaining: the Glint HUD readout (2), the Warp Core
 cost (3), the real Core sprite (4). Warp Cores (the travel currency) are owned by
 [[Warp & Travel]]; this doc owns **Glint** and the loop that feeds both.
 
@@ -88,6 +88,18 @@ tuner-vs-game fidelity gap). COPY TUNING emits the values to port into the game.
   star-layer `.glint`). The currency (`gameState.glint`, a number) + the drop kind
   `'glint'` overload it. No functional collision (different objects/scopes), but a
   readability overlap to keep in mind.
+- **Audit (1c, 2026-06-20):** the full loop verified end-to-end -- kill -> drop ->
+  vacuum -> bank -> drain into `gameState`. The vacuum fires only on the WIN clear
+  (the defeat knockout clears unswept loot, banks nothing); the trigger is
+  idempotent; `createSurface` -> `resetMorphState` clears `drops` + `pendingLoot`
+  on entry (no carryover); the bank is a benign 1-frame lag (the drops loop fills
+  the buffer in render, surfaceScene drains it the next update); the drop-on-player
+  `L = 0` divide is guarded (`|| 1`). Tests: zero new failures. Two notes for the
+  eye (not bugs): all drops share `VAC_DUR`, so they converge + bank together
+  (~0.6s, the harness feel) and the per-drop tally floaters stack at the player --
+  consolidate to one `+N` or stagger arrivals if it reads cluttered live; and the
+  in-game arc is world-space then projected (the terrain tilt), so it differs
+  slightly from the flat harness -- retune via the harness if needed.
 
 ---
 
