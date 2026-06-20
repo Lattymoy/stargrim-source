@@ -267,6 +267,10 @@
             <input id="sLegHipW" type="range" min="50" max="160" value="100" />
           </div>
           <div class="sl">
+            <label><span>LEG SPACING ×</span><b id="vLegSpread">1.00</b></label>
+            <input id="sLegSpread" type="range" min="40" max="160" value="100" />
+          </div>
+          <div class="sl">
             <label><span>THIGH LENGTH ×</span><b id="vLegThighL">1.00</b></label>
             <input id="sLegThighL" type="range" min="50" max="160" value="100" />
           </div>
@@ -503,7 +507,7 @@
         zoom: 7.0,
         sunDeg: 50,
         walkPh: 0,
-        legDims: { legL: 1, legT: 1, hipW: 1, thighL: 1, shinL: 1, footL: 1, footW: 1 }, // BOT LEG tuner: multiplies the leg dims (1 = unchanged)
+        legDims: { legL: 1, legT: 1, hipW: 1, legSpread: 1, thighL: 1, shinL: 1, footL: 1, footW: 1 }, // BOT LEG tuner: multiplies the leg dims (1 = unchanged)
         z: 0, // pad height (jump)
         hoverZ: 0, // ship hover altitude (eased)
         gear: 1, // landing gear 0 up .. 1 down (eased by taxi speed)
@@ -926,6 +930,7 @@
         ['sLegL', 'vLegL', 'legL'],
         ['sLegT', 'vLegT', 'legT'],
         ['sLegHipW', 'vLegHipW', 'hipW'],
+        ['sLegSpread', 'vLegSpread', 'legSpread'],
         ['sLegThighL', 'vLegThighL', 'thighL'],
         ['sLegShinL', 'vLegShinL', 'shinL'],
         ['sLegFootL', 'vLegFootL', 'footL'],
@@ -1760,6 +1765,7 @@
           legL: (bd.legL || 1) * st.legDims.legL,
           legT: (bd.legT || 1) * st.legDims.legT,
           hipW: (bd.hipW || 1) * st.legDims.hipW,
+          legSpread: (bd.legSpread || 1) * st.legDims.legSpread,
           thighL: (bd.thighL || 1) * st.legDims.thighL,
           shinL: (bd.shinL || 1) * st.legDims.shinL,
           footL: (bd.footL || 1) * st.legDims.footL,

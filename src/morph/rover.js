@@ -1206,6 +1206,7 @@ export function mkAnatomy(d) {
     footL: d.footL || 1,
     footW: d.footW || 1,
     hipW,
+    legSpread: d.legSpread || 1,
     armL: d.armL || 1,
     armT: d.armT || 1,
     shoW,
@@ -1602,7 +1603,7 @@ export function buildWalker(C, pose, dims, topo) {
   for (const side of [1, -1]) {
     const phl = ph + (side > 0 ? 0 : Math.PI);
     // wider hip spacing: real daylight between the legs from any angle
-    const hipD = [0, side * 1.95 * (A ? A.hipW : 1), (A ? A.hipZ : 8.0) + bob]; // a tad narrower (Mac's call)
+    const hipD = [0, side * 1.95 * (A ? A.hipW * A.legSpread : 1), (A ? A.hipZ : 8.0) + bob]; // a tad narrower (Mac's call)
     const stanceX = (side > 0 ? 1.5 : -1.1) * rdy; // staggered ready stance
     // ── RECTIFIED GAIT: no foot sliding, ever ──
     // During STANCE (62% of the cycle) the foot sweeps backward LINEARLY -- paired with the
@@ -1625,7 +1626,7 @@ export function buildWalker(C, pose, dims, topo) {
       footX = Shalf * (2 * u - 1); // swing: return forward
       lift = Math.pow(Math.sin(u * Math.PI), 0.8) * (3.0 + 1.7 * runW) * gm; // arc of lift, quick up
     }
-    const footD = [footX + 0.3 + stanceX, side * 2.6, 0.55 + lift]; // a tad narrower (Mac's call)
+    const footD = [footX + 0.3 + stanceX, side * 2.6 * (A ? A.legSpread : 1), 0.55 + lift]; // a tad narrower (Mac's call)
     if (airW > 0.001) {
       // ascent: knees tucked high; descent: legs extend down, feet reaching for the landing
       footD[0] = L(footD[0], -0.9 * tuck + 0.5 * reach, airW);
@@ -1648,9 +1649,9 @@ export function buildWalker(C, pose, dims, topo) {
       1,
     ); // knee bends forward
     // folded: thigh points back under the hull, shin folds forward (Z-fold), foot tucked mid
-    const hip = LP([-2.6, side * 2.0, 2.5], hipD, wLegs);
-    const knee = LP([-8.2, side * 2.0, 2.3], kneeD, wLegs);
-    const foot = LP([-2.2, side * 2.45, 1.5], footD, wLegs);
+    const hip = LP([-2.6, side * 2.0 * (A ? A.legSpread : 1), 2.5], hipD, wLegs);
+    const knee = LP([-8.2, side * 2.0 * (A ? A.legSpread : 1), 2.3], kneeD, wLegs);
+    const foot = LP([-2.2, side * 2.45 * (A ? A.legSpread : 1), 1.5], footD, wLegs);
     walkerPose.feet[side > 0 ? 0 : 1] = foot;
     // hip pivot block: the articulation visibly hangs off a joint piece, not bare geometry
     box(

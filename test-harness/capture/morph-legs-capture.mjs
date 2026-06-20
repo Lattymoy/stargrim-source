@@ -69,12 +69,23 @@ await page.$eval('#sLegFootW', (el) => {
 await page.waitForTimeout(900);
 await page.screenshot({ path: 'test-harness/output/morph-legs-segments.png' });
 
+// reset, then bring the legs together with LEG SPACING (0.50)
+for (const id of ['sLegThighL', 'sLegShinL', 'sLegFootL', 'sLegFootW']) {
+  await page.$eval(`#${id}`, (el) => {
+    el.value = '100';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+await page.$eval('#sLegSpread', (el) => {
+  el.value = '50';
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+await page.waitForTimeout(900);
+await page.screenshot({ path: 'test-harness/output/morph-legs-spacing.png' });
+
 const vals = await page.evaluate(() => ({
-  legL: document.getElementById('vLegL').textContent,
-  legT: document.getElementById('vLegT').textContent,
-  hipW: document.getElementById('vLegHipW').textContent,
+  legSpread: document.getElementById('vLegSpread').textContent,
   thighL: document.getElementById('vLegThighL').textContent,
-  shinL: document.getElementById('vLegShinL').textContent,
   footL: document.getElementById('vLegFootL').textContent,
   footW: document.getElementById('vLegFootW').textContent,
 }));
