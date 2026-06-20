@@ -214,9 +214,9 @@
     <header>
       <h1>STARSHIP DRIVE · AUDITION</h1>
       <div class="sub">
-        The surface vessel's engine, in the grim + cinematic + weighty direction. Each is a heavy low body
-        with a metallic presence layer (the vessel-drive recipe), spanning heaviest to most aggressive. Tap
-        to loop, ride the throttle for hover vs full. Levels normalized so you judge character.
+        The surface vessel's engine -- pure deep engines, no high pitch, no presence layer (all energy below
+        200Hz). Four characters within the low end. Tap to loop, ride the throttle for hover vs full. Levels
+        normalized so you judge character.
       </div>
     </header>
 
@@ -228,30 +228,37 @@
 
     <div id="root"></div>
     <div class="note">
-      High-pitch grinding removed -- these are now the heavy body plus a warm low-mid presence only (no
-      screech above 2kHz). Three points heaviest to most-present. Tell me which, or steer me -- "heavier",
-      "less metal", "darker" -- and I'll re-blend from the same parts.
+      All four are pure low end -- nothing above 200Hz, so no high pitch anywhere. They differ in character:
+      ominous is darkest, drive is a steady driving body, reactor pulses, gunship is the most aggressive.
+      Note these are deep enough that a phone speaker plays them quiet; they will be fuller on the actual
+      device. Tell me which, or "deeper"/"more aggressive", and I'll adjust or wire it.
     </div>
 
     <script type="module">
       const TRACKS = [
         {
-          id: 'starship-ominous-metal',
-          name: 'Ominous · heaviest',
-          path: '../audio/candidates/starship-ominous-metal.mp3',
-          desc: 'dark heavy body + warm low-mid · 60% low, no high screech',
+          id: 'starship-ominous-deep',
+          name: 'Ominous · dark',
+          path: '../audio/candidates/starship-ominous-deep.mp3',
+          desc: 'deep dark rumble · 100% low, zero high pitch',
         },
         {
-          id: 'starship-reactor-metal',
+          id: 'starship-drive-deep',
+          name: 'Drive · driving',
+          path: '../audio/candidates/starship-drive-deep.mp3',
+          desc: 'deep driving body · 100% low',
+        },
+        {
+          id: 'starship-reactor-deep',
           name: 'Reactor · pulsing',
-          path: '../audio/candidates/starship-reactor-metal.mp3',
-          desc: 'pulsing core + warm low-mid body · 39% low',
+          path: '../audio/candidates/starship-reactor-deep.mp3',
+          desc: 'deep pulsing core · 100% low',
         },
         {
-          id: 'starship-gunship-metal',
-          name: 'Gunship · most present',
-          path: '../audio/candidates/starship-gunship-metal.mp3',
-          desc: 'driving turbine + full low-mid · 29% low',
+          id: 'starship-gunship-deep',
+          name: 'Gunship · aggressive',
+          path: '../audio/candidates/starship-gunship-deep.mp3',
+          desc: 'deep aggressive turbine · 100% low',
         },
       ];
 
