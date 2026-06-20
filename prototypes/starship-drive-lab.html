@@ -214,9 +214,9 @@
     <header>
       <h1>STARSHIP DRIVE · AUDITION</h1>
       <div class="sub">
-        Deeper starship engines -- lower and more massive than the wired surge, but still moving (not
-        monotone). These live mostly below 120Hz, so judge them on desktop or headphones; your phone speaker
-        will barely play this depth (the mobile EQ comes next). Surge is kept in to compare.
+        Deeper than the wired surge, but not the pure sub-bass that was too deep -- these keep a little of the
+        fighter roar so there is still substance. Three points on a depth dial, plus surge to compare. Best
+        judged on desktop or headphones; the phone will not show the low end until the mobile EQ.
       </div>
     </header>
 
@@ -228,38 +228,37 @@
 
     <div id="root"></div>
     <div class="note">
-      All three are much deeper than the wired surge -- massive and guttural sit ~95% under 120Hz, cavern is
-      the deepest at 81% under 60Hz -- and they keep a strong throb (CV ~0.25) so they are not monotone.
-      Heads-up: this much sub-bass needs a desktop speaker or headphones to hear; on a phone it will sound
-      thin until the mobile EQ is in. Pick one (or "deeper still" / "a bit more body") and I will wire it
-      over the surge.
+      Last set went too deep -- all sub-bass, no body. These step down from surge in measured amounts: deep-a
+      adds a little low weight and keeps most of the roar, deep-c is the deepest while still holding some
+      substance (none go to the pure-rumble extreme). Pick the depth that sits right, or "between a and b" /
+      "a hair deeper", and I will wire it over the surge.
     </div>
 
     <script type="module">
       const TRACKS = [
         {
-          id: 'starship-massive',
-          name: 'Massive · deep + throb',
-          path: '../audio/candidates/starship-massive.mp3',
-          desc: 'colossal low roar, strong throb · 95% under 120Hz',
+          id: 'starship-deep-a',
+          name: 'Deeper · a little',
+          path: '../audio/candidates/starship-deep-a.mp3',
+          desc: 'a touch deeper than surge, keeps the roar · 73% under 120Hz',
         },
         {
-          id: 'starship-guttural',
-          name: 'Guttural · deep growl',
-          path: '../audio/candidates/starship-guttural.mp3',
-          desc: 'low rumbling growl, most movement · a touch of 120-250 body',
+          id: 'starship-deep-b',
+          name: 'Deeper · moderate',
+          path: '../audio/candidates/starship-deep-b.mp3',
+          desc: 'deeper, a little less roar · 81% under 120Hz',
         },
         {
-          id: 'starship-cavern',
-          name: 'Cavern · deepest',
-          path: '../audio/candidates/starship-cavern.mp3',
-          desc: 'vast sub-bass roar with big swells · 81% under 60Hz',
+          id: 'starship-deep-c',
+          name: 'Deeper · most',
+          path: '../audio/candidates/starship-deep-c.mp3',
+          desc: 'deepest of the dial, still some roar · 87% under 120Hz',
         },
         {
           id: 'starship-surge',
           name: 'Surge · current (compare)',
           path: '../audio/candidates/starship-surge.mp3',
-          desc: 'the wired drive, for reference · less deep, more roar',
+          desc: 'the wired drive · 65% under 120Hz',
         },
       ];
 
