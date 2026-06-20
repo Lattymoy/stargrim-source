@@ -67,7 +67,7 @@ export class CargoPanelController {
         ? { name: equipped.name, sub: weaponSub(equipped), item: equipped }
         : { name: 'NONE' },
       items,
-      capacity: 24,
+      capacity: Math.max(24, items.length), // grow to fit -- never hide overflow past a fixed count
     };
   }
 

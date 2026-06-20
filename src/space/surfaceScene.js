@@ -54,11 +54,12 @@ import {
   renderExitConfirm,
 } from '../ui/surfaceHud.js';
 
-// merge a stack into an inventory list ([{ id, qty }]): bump the qty if present, else push
+const STACK_CAP = 9999; // universal max per stack
+// merge a stack into an inventory list ([{ id, qty }]): bump the qty if present (capped), else push
 function addStack(inv, id, qty) {
   const slot = inv.find((s) => s.id === id);
-  if (slot) slot.qty += qty;
-  else inv.push({ id, qty });
+  if (slot) slot.qty = Math.min(slot.qty + qty, STACK_CAP);
+  else inv.push({ id, qty: Math.min(qty, STACK_CAP) });
 }
 
 export class SurfaceScene extends Scene {

@@ -88,7 +88,7 @@ const LIST = [
     kind: 'warpcore',
     w: 1,
     h: 1,
-    stack: 99,
+    stack: 9999,
     value: 0,
   },
   {
