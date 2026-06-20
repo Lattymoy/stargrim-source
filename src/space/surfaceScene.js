@@ -85,6 +85,7 @@ export class SurfaceScene extends Scene {
     this._menuProg = 0;
     this._invOpen = false; // inventory dropdown (on-person stash)
     this._invProg = 0;
+    this._invPending = false; // INVENTORY selected: open after the menu finishes closing
     this._hudClaimed = new Set();
     this._barHit = null;
     this._btnHit = null;
@@ -154,6 +155,7 @@ export class SurfaceScene extends Scene {
     this._menuProg = 0;
     this._invOpen = false;
     this._invProg = 0;
+    this._invPending = false;
     this._exitConfirm = false;
     this._exitProg = 0;
     this._wasExiting = false;
@@ -197,8 +199,17 @@ export class SurfaceScene extends Scene {
     // the surface HUD is held back through the arrival descent AND the exit ascent, then fades in
     this._arrFade = isArriving() || isExiting() ? 0 : Math.min(1, (this._arrFade || 0) + dts / 0.5);
     const target = this._menuOpen ? 1 : 0;
-    this._menuProg += (target - this._menuProg) * Math.min(1, dts * 12);
+    // when a selection has queued the inventory, tuck the menu away fast so the
+    // dropdown follows promptly -- no dead pause between the two
+    const menuRate = this._invPending ? dts * 24 : dts * 12;
+    this._menuProg += (target - this._menuProg) * Math.min(1, menuRate);
     if (Math.abs(target - this._menuProg) < 0.01) this._menuProg = target;
+    // a menu selection that opens the inventory waits for the menu to finish
+    // closing first, so the two top-bar dropdowns never render over each other
+    if (this._invPending && this._menuProg <= 0.001) {
+      this._invOpen = true;
+      this._invPending = false;
+    }
     const itgt = this._invOpen ? 1 : 0;
     this._invProg += (itgt - this._invProg) * Math.min(1, dts * 12);
     if (Math.abs(itgt - this._invProg) < 0.01) this._invProg = itgt;
@@ -266,6 +277,7 @@ export class SurfaceScene extends Scene {
     }
     if (inRect(this._barHit)) {
       this._menuOpen = true;
+      this._invPending = false; // reopening the menu cancels a deferred inventory open
       this._hudClaimed.add(id);
       return;
     }
@@ -459,6 +471,7 @@ export class SurfaceScene extends Scene {
 
   // settings rows — INVENTORY opens the on-person inventory dropdown; SETTINGS + EXIT GAME are deferred stubs.
   _onMenuItem(id) {
-    if (id === 'inventory') this._invOpen = true;
+    // defer the open until the menu has animated closed (see update)
+    if (id === 'inventory') this._invPending = true;
   }
 }
