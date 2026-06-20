@@ -214,9 +214,9 @@
     <header>
       <h1>STARSHIP DRIVE · AUDITION</h1>
       <div class="sub">
-        The surge weighty throb, now wired as the starship surface drive (travel-starship). Baked at the
-        vessel drive's level so it is not overpowering at the shared movement gain. Fly the starship on a
-        surface to hear it in-game; the throttle there idles it at hover and swells it when flying.
+        Deeper starship engines -- lower and more massive than the wired surge, but still moving (not
+        monotone). These live mostly below 120Hz, so judge them on desktop or headphones; your phone speaker
+        will barely play this depth (the mobile EQ comes next). Surge is kept in to compare.
       </div>
     </header>
 
@@ -228,18 +228,38 @@
 
     <div id="root"></div>
     <div class="note">
-      You liked the surge weighty throb but it was overpowering. Dialed back the throb (the heavy low pulse)
-      so the weight and movement stay but the fighter roar is no longer buried. Soft is closer to the
-      original, pulled-back-more leans toward the roar. Name the level, or "even less throb", and I wire it.
+      All three are much deeper than the wired surge -- massive and guttural sit ~95% under 120Hz, cavern is
+      the deepest at 81% under 60Hz -- and they keep a strong throb (CV ~0.25) so they are not monotone.
+      Heads-up: this much sub-bass needs a desktop speaker or headphones to hear; on a phone it will sound
+      thin until the mobile EQ is in. Pick one (or "deeper still" / "a bit more body") and I will wire it
+      over the surge.
     </div>
 
     <script type="module">
       const TRACKS = [
         {
+          id: 'starship-massive',
+          name: 'Massive · deep + throb',
+          path: '../audio/candidates/starship-massive.mp3',
+          desc: 'colossal low roar, strong throb · 95% under 120Hz',
+        },
+        {
+          id: 'starship-guttural',
+          name: 'Guttural · deep growl',
+          path: '../audio/candidates/starship-guttural.mp3',
+          desc: 'low rumbling growl, most movement · a touch of 120-250 body',
+        },
+        {
+          id: 'starship-cavern',
+          name: 'Cavern · deepest',
+          path: '../audio/candidates/starship-cavern.mp3',
+          desc: 'vast sub-bass roar with big swells · 81% under 60Hz',
+        },
+        {
           id: 'starship-surge',
-          name: 'Surge · WIRED (starship drive)',
+          name: 'Surge · current (compare)',
           path: '../audio/candidates/starship-surge.mp3',
-          desc: 'the weighty throb, live in-game as travel-starship at the vessel drive level',
+          desc: 'the wired drive, for reference · less deep, more roar',
         },
       ];
 
