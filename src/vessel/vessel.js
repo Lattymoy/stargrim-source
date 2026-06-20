@@ -1020,3 +1020,103 @@ export function renderVesselInto(target, cam, tSec, burnT) {
     }
   }
 }
+
+// ════════════════════════════════════════════════════════════════════════
+// COMBAT VESSEL -- a destroyer-class warship, an alternate player hull. Built
+// into the shared `faces` buffer on demand via buildCombat() (the freighter
+// occupies it by default at load). Same toolkit + paint pipeline. Solid armored
+// hull, spinal cannon, dorsal + ventral main turrets, side sponsons, a stepped
+// command tower, a dorsal fin, and a heavy four-nozzle drive.
+// ════════════════════════════════════════════════════════════════════════
+export function buildCombat() {
+  faces.length = 0; // replace the freighter geometry in the shared buffer
+
+  // ── A. SPINAL CANNON: signature forward gun, on the centerline ──
+  box(-6.5, 68, -6.5, 6.5, 88, 6.5, DARK); // breech base / gun mount
+  prismY(0, 0, 6.6, 76, 92, 12, DARK); // breech housing
+  for (let i = 0; i < 3; i++) box(-6.9, 79 + i * 3.4, -7, 6.9, 80.4 + i * 3.4, 7, STEEL); // breech bands
+  prismY(0, 0, 4.7, 90, 120, 12, STEEL); // barrel
+  prismY(0, 0, 5.6, 116, 124, 12, DARK); // muzzle brake
+  box(-2.4, 122, -2.4, 2.4, 130, 2.4, EGLOW, 1); // muzzle glow
+  box(-11, 82, -1.5, -8.4, 102, 1.5, DARK); // port secondary barrel
+  box(8.4, 82, -1.5, 11, 102, 1.5, DARK); // stbd secondary barrel
+
+  // ── B. WEDGE PROW: armored nose stepping narrower, with a ventral ram ──
+  pbox(-16, 48, -11, 16, 70, 11, STEEL, 101, 4, 3); // prow base (widest)
+  pbox(-12, 64, -9, 12, 82, 9, STEEL, 107, 3, 2); // mid prow
+  pbox(-8, 78, -7, 8, 92, 7, STEEL, 111, 2, 2); // fore prow (around the gun)
+  box(-16.4, 52, -11.3, 16.4, 56, 11.3, RUST); // rust band
+  box(-16.7, 58, -8, -15.6, 67, 6, STEEL); // port armor plate
+  box(15.6, 58, -8, 16.7, 67, 6, STEEL); // stbd armor plate
+  box(-5, 58, -15, 5, 80, -10, DARK); // ventral ram block
+  box(-2.6, 74, -16, 2.6, 88, -11.5, STEEL); // ram tip
+
+  // ── C. FORWARD HULL + COMMAND TOWER ──
+  pbox(-18, 10, -13, 18, 50, 14, STEEL, 115, 4, 3); // forward hull
+  box(-18.4, 16, -13.3, 18.4, 20, 14.3, RUST); // rust band
+  for (let i = 0; i < 4; i++) {
+    box(-18.6, 28 + i * 5, 3, -18.0, 29.6 + i * 5, 5.4, WINDOW, 1); // port portholes
+    box(18.0, 28 + i * 5, 3, 18.6, 29.6 + i * 5, 5.4, WINDOW, 1); // stbd portholes
+  }
+  pbox(-9, 18, 14, 9, 42, 21, STEEL, 119, 3, 2); // tower base
+  pbox(-6, 22, 21, 6, 38, 27, STEEL, 123, 2, 2); // tower upper
+  box(-5, 32, 27, 5, 37, 28.2, WINDOW, 1); // bridge window strip
+  box(-12, 24, 14, -7, 26, 19, DARK); // dorsal sensor block
+  box(-0.8, 28, 27, 0.8, 28.8, 37, DARK); // main sensor mast
+  box(-1.3, 35.6, 27, 1.3, 36.6, 38.4, WINDOW, 1); // mast beacon
+  dish(-4, 35, 24, 3, '+z', STEEL); // dorsal dish
+  box(3.5, 24, 27, 4.5, 25, 33, DARK); // dorsal antenna
+
+  // ── D. MID HULL CORE + MAIN BATTERY ──
+  pbox(-20, -28, -15, 20, 10, 16, STEEL, 127, 5, 3); // mid hull core (widest/tallest)
+  box(-20.4, -10, -15.3, 20.4, -4, 16.3, RUST); // rust band
+  box(-6.5, -6, 16, 6.5, 4, 23, STEEL); // dorsal turret housing
+  box(-6.5, 2, 18, 6.5, 6, 22, DARK); // dorsal mantlet
+  box(-3.6, 4, 19, -1.4, 16, 21, DARK); // dorsal barrel A
+  box(1.4, 4, 19, 3.6, 16, 21, DARK); // dorsal barrel B
+  box(-6.5, -6, -23, 6.5, 4, -15.3, STEEL); // ventral turret housing
+  box(-3.6, 4, -21, -1.4, 16, -19, DARK); // ventral barrel A
+  box(1.4, 4, -21, 3.6, 16, -19, DARK); // ventral barrel B
+  box(-27, -8, -7, -20, 6, 7, STEEL); // port sponson pod
+  box(-25, 6, -3, -22, 18, -1, DARK); // port sponson barrel A
+  box(-25, 6, 1, -22, 18, 3, DARK); // port sponson barrel B
+  box(20, -8, -7, 27, 6, 7, STEEL); // stbd sponson pod
+  box(22, 6, -3, 25, 18, -1, DARK); // stbd sponson barrel A
+  box(22, 6, 1, 25, 18, 3, DARK); // stbd sponson barrel B
+  for (let r = 0; r < 2; r++)
+    for (let c = 0; c < 3; c++)
+      box(-6 + c * 4, -22 + r * 5, 16, -3.2 + c * 4, -18 + r * 5, 18.5, DARK); // VLS cell
+  box(-6.5, -23, 15.6, 6.5, -10, 16.4, DARK); // missile rack base
+
+  // ── E. DORSAL FIN: vertical stabilizer aft (silhouette) ──
+  box(-0.9, -52, 16, 0.9, -30, 31, STEEL); // fin
+  box(-0.9, -52, 28, 0.9, -44, 31, DARK); // fin trailing tip
+  box(-1.1, -50, 30, 1.1, -47, 31.4, WINDOW, 1); // fin beacon
+
+  // ── F. AFT HULL + ENGINEERING ──
+  pbox(-17, -68, -13, 17, -28, 14, STEEL, 131, 4, 3); // aft hull
+  for (let i = 0; i < 5; i++) box(-14 + i * 6, -50, 14, -10 + i * 6, -36, 15.4, DARK); // dorsal heat-vent slats
+  box(-17.4, -44, -13.3, 17.4, -40, 14.3, RUST); // rust band
+  box(-19, -56, -3, -17, -34, 5, DARK); // port pipe run
+  box(17, -56, -3, 19, -34, 5, DARK); // stbd pipe run
+
+  // ── G. ENGINE CLUSTER + NOZZLES: heavy warship drives ──
+  pbox(-19, -100, -15, 19, -68, 16, DARK, 135, 4, 3); // engine block
+  box(-19.3, -96, -15.3, 19.3, -90, 16.3, RUST); // rust band
+  for (const [nx, nz] of [
+    [-10, 8],
+    [10, 8],
+    [-10, -8],
+    [10, -8],
+  ]) {
+    prismY(nx, nz, 5.2, -114, -100, 10, DARK); // nozzle bell
+    prismY(nx, nz, 3.6, -117, -109, 10, EGLOW, 1); // nozzle glow
+  }
+  for (const [sx, sz] of [
+    [-18, 14],
+    [18, 14],
+    [-18, -14],
+    [18, -14],
+  ])
+    box(sx - 1.5, -74, sz - 1.5, sx + 1.5, -70, sz + 1.5, EGLOW, 1); // maneuvering thruster
+}

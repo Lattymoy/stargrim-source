@@ -75,6 +75,7 @@ export default defineConfig({
         systemSchematic: resolve(__dirname, 'prototypes/system-schematic.html'),
         galaxyOverworld: resolve(__dirname, 'prototypes/galaxy-overworld.html'),
         vesselEditor: resolve(__dirname, 'prototypes/vessel-editor.html'),
+        combatVesselEditor: resolve(__dirname, 'prototypes/combat-vessel-editor.html'),
         npcEditor: resolve(__dirname, 'prototypes/npc-editor.html'),
         shipPanel: resolve(__dirname, 'prototypes/ship-panel.html'),
         cargoPanel: resolve(__dirname, 'prototypes/cargo-panel.html'),
