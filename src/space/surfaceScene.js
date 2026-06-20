@@ -440,6 +440,7 @@ export class SurfaceScene extends Scene {
       mode: c.inCombat ? 'combat' : 'idle',
       charge: c.smash,
       weapon: c.weapon,
+      onFoot: isOnFoot(),
     });
 
     if (this._menuProg > 0.001) {

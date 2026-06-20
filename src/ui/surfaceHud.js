@@ -309,11 +309,49 @@ export function renderFloatingStick(ctx, cfg, ox, oy, jx, jy) {
   ctx.globalAlpha = 1;
 }
 
+// Mount/dismount glyph for the action button's idle state: a bold arrow --
+// down to climb into the morph (on foot), up to climb out (in the morph).
+function drawMorphIcon(ctx, onFoot, cx, cy, s, P) {
+  const X = (x) => cx + x * s;
+  const Y = (y) => cy + y * s;
+  const hsw = 0.085 * s; // half shaft width
+  ctx.save();
+  ctx.fillStyle = P.accent;
+  // shaft: a rounded bar above the head (mount) or below it (dismount)
+  const left = X(0) - hsw;
+  const width = hsw * 2;
+  const top = onFoot ? Y(-0.3) : Y(-0.04);
+  const height = (onFoot ? Y(0.04) : Y(0.3)) - top;
+  const r = hsw;
+  ctx.beginPath();
+  ctx.moveTo(left + r, top);
+  ctx.arcTo(left + width, top, left + width, top + height, r);
+  ctx.arcTo(left + width, top + height, left, top + height, r);
+  ctx.arcTo(left, top + height, left, top, r);
+  ctx.arcTo(left, top, left + width, top, r);
+  ctx.closePath();
+  ctx.fill();
+  // arrowhead
+  ctx.beginPath();
+  if (onFoot) {
+    ctx.moveTo(X(-0.2), Y(0.04));
+    ctx.lineTo(X(0.2), Y(0.04));
+    ctx.lineTo(X(0), Y(0.32));
+  } else {
+    ctx.moveTo(X(-0.2), Y(-0.04));
+    ctx.lineTo(X(0.2), Y(-0.04));
+    ctx.lineTo(X(0), Y(-0.32));
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 /**
  * Action button (bottom-right). Dual purpose:
  *  - in combat: a charge meter that fills as the player lands hits; a fire core
  *    sits in the middle and the rim glows when the charge is full (ready).
- *  - out of combat: the morph toggle (a figure / vehicle glyph, no charge ring).
+ *  - out of combat: the morph toggle (a mount/dismount arrow, no charge ring).
  * The fill level and mode are caller-supplied; wiring hits -> charge and taps ->
  * fire / open-inventory lives with the combat + inventory systems.
  *
@@ -321,7 +359,7 @@ export function renderFloatingStick(ctx, cfg, ox, oy, jx, jy) {
  * @param {object} cfg one profile of SURFACE_HUD_CFG
  * @param {number} cx button center x
  * @param {number} cy button center y
- * @param {{ mode?: 'combat' | 'idle', charge?: number, weapon?: string }} opts
+ * @param {{ mode?: 'combat' | 'idle', charge?: number, weapon?: string, onFoot?: boolean }} opts
  */
 export function renderActionButton(ctx, cfg, cx, cy, opts) {
   const P = PALETTE;
@@ -387,6 +425,10 @@ export function renderActionButton(ctx, cfg, cx, cy, opts) {
       ctx.arc(cx, cy, R * 0.4, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else {
+    // idle: the morph mount/dismount arrow (down = climb in, up = climb out)
+    ctx.globalAlpha = 1;
+    drawMorphIcon(ctx, opts && opts.onFoot, cx, cy, R * 1.25, P);
   }
   ctx.globalAlpha = 1;
 }
