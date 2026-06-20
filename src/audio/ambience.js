@@ -333,8 +333,8 @@ export function onScene(sceneKey, opts) {
 // the FILE changes -- it never accumulates.
 // ─────────────────────────────────────────────────────────────
 const MOVE_TRACKS = { vessel: 'travel-vessel', starship: 'travel-vessel' };
-const MOVE_GAIN_IDLE = 0.12; // parked / hovering -- the drive idling quiet
-const MOVE_GAIN_FULL = 0.4; // in transit / flying -- full
+const MOVE_GAIN_IDLE = 0.15; // parked / hovering -- the drive idling quiet
+const MOVE_GAIN_FULL = 0.5; // in transit / flying -- full
 const MOVE_RAMP = 0.7; // seconds, the gain swells between idle and full
 const MOVE_XFADE = 0.8; // seconds, swap the drive when the file changes / fade out
 
