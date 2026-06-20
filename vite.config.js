@@ -1,12 +1,12 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'path';
 
-// IMPORTANT: base path matches gh-pages deploy URL https://lattymoy.github.io/project-pace/
+// IMPORTANT: base path matches gh-pages deploy URL https://lattymoy.github.io/stargrim-source/
 // Prototype HTMLs at repo root MUST be added to rollupOptions.input or they 404 on gh-pages.
 // See NEW-PROJECT-INSTRUCTIONS.md → "Standalone prototypes".
 
 export default defineConfig({
-  base: '/project-pace/',
+  base: '/stargrim-source/',
   build: {
     target: 'es2020',
     rollupOptions: {
