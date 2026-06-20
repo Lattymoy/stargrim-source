@@ -256,13 +256,17 @@ new hull needs only its geometry pushed; the others stay untouched):
   VLS missile rack, a stepped command tower (sensor mast + dish), a dorsal fin,
   a four-nozzle drive + corner maneuvering thrusters. Authored in
   `prototypes/combat-vessel-editor.html`.
-- **Compact Trek cruiser (#3)** -- `buildCompact()`, ~666 faces. A genuinely
-  small Star-Trek-style cruiser: an elliptical saucer (amber rim windows, a
-  bridge dome, a ventral sensor dome; geometric cross-product face normals so
-  the shallow dome shades smooth instead of faceted), a small engineering hull
-  with a glowing deflector dish, and two warp nacelles on swept pylons (orange
+- **Compact Trek cruiser (#3)** -- `buildCompact()`, ~666 faces. A
+  Star-Trek-style cruiser: an elliptical saucer (amber rim windows, a bridge
+  dome, a ventral sensor dome; geometric cross-product face normals so the
+  shallow dome shades smooth instead of faceted), a small engineering hull with
+  a glowing deflector dish, and two warp nacelles on swept pylons (orange
   bussard collectors + blue warp grilles via the new `NGLOW` ramp). New local
-  helpers `saucer()` + `pylon()`. Authored in
+  helpers `saucer()` + `pylon()`. **Authored compact (~104 long) then enlarged
+  uniformly 2.2x** (a single `COMPACT_SCALE`, applied to the geometry's vertices
+  + the `COMPACT_EXHAUST` table) so it sits at fleet size (~229 long / 118 wide /
+  67 high, comparable to the destroyer 247 / freighter 305) with the Trek
+  proportions preserved -- Mac-locked at 2.2x. Authored in
   `prototypes/compact-vessel-editor.html`.
 
 **The dispatch.** `selectDesign(id)` (`DESIGNS = ['freighter', 'combat',
