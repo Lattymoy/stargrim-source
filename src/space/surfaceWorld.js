@@ -2642,7 +2642,7 @@ function renderMorph() {
         py = dx; // perpendicular (plume width)
       const flick = 0.82 + Math.random() * 0.36;
       const len = (17 * tt + 7) * flick * ZV;
-      const wid = (2.4 * tt + 1.2) * ZV;
+      const wid = (1.2 * tt + 1.2) * ZV;
       const tipX = pN[0] + dx * len,
         tipY = pN[1] + dy * len;
       gctx.save();
