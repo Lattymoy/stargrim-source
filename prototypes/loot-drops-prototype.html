@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Loot Drops — Stargrim</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        background: #0a0d12;
+        color: #cdd6e2;
+        font:
+          12px/1.4 ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      #view {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+      #hud {
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        align-items: center;
+        pointer-events: none;
+        z-index: 5;
+      }
+      #hud .tag {
+        background: rgba(10, 14, 20, 0.7);
+        border: 1px solid #243044;
+        border-radius: 4px;
+        padding: 3px 7px;
+      }
+      #hud .tag b {
+        color: #ffd27a;
+      }
+      #hud .tag b.cy {
+        color: #7ad0ff;
+      }
+      .btnrow {
+        position: fixed;
+        left: 8px;
+        right: 64px;
+        bottom: 8px;
+        display: flex;
+        gap: 6px;
+        z-index: 6;
+      }
+      .btnrow button {
+        flex: 1;
+        min-height: 46px;
+        background: #18222f;
+        color: #cdd6e2;
+        border: 1px solid #2c3a4f;
+        border-radius: 6px;
+        font: inherit;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      .btnrow button:active {
+        background: #243246;
+      }
+      #gear {
+        position: fixed;
+        right: 8px;
+        bottom: 8px;
+        width: 48px;
+        height: 46px;
+        z-index: 6;
+        background: #18222f;
+        color: #cdd6e2;
+        border: 1px solid #2c3a4f;
+        border-radius: 6px;
+        font-size: 20px;
+      }
+      #panel {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: 64%;
+        background: rgba(8, 11, 16, 0.96);
+        border-top: 1px solid #2c3a4f;
+        padding: 10px 12px 70px;
+        overflow-y: auto;
+        z-index: 7;
+        transform: translateY(100%);
+        transition: transform 0.18s ease;
+        touch-action: pan-y;
+      }
+      #panel.open {
+        transform: translateY(0);
+      }
+      #panel h3 {
+        color: #7f93ab;
+        font-size: 10px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        margin: 12px 0 4px;
+        border-bottom: 1px solid #1b2533;
+        padding-bottom: 3px;
+      }
+      #panel h3:first-child {
+        margin-top: 0;
+      }
+      .note {
+        color: #6b7a8d;
+        font-size: 10px;
+        line-height: 1.5;
+        margin: 6px 0 2px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 6px 0;
+      }
+      .row label {
+        flex: 0 0 44%;
+        color: #9fb0c4;
+        font-size: 11px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .row .val {
+        flex: 0 0 46px;
+        text-align: right;
+        color: #ffd27a;
+        font-size: 11px;
+      }
+      .row input[type='range'] {
+        flex: 1;
+        -webkit-appearance: none;
+        appearance: none;
+        height: 4px;
+        background: #2c3a4f;
+        border-radius: 3px;
+      }
+      .row input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #ffd27a;
+        border: 2px solid #0a0d12;
+      }
+      .row input[type='range']::-moz-range-thumb {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #ffd27a;
+        border: 2px solid #0a0d12;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 6px 0;
+      }
+      .chips button {
+        background: #18222f;
+        color: #cdd6e2;
+        border: 1px solid #2c3a4f;
+        border-radius: 5px;
+        min-height: 38px;
+        padding: 0 12px;
+        font: inherit;
+        flex: 1;
+      }
+      .chips button.on {
+        background: #2a4a3a;
+        border-color: #3f7a5a;
+        color: #b6f0cf;
+      }
+      #copyBtn {
+        width: 100%;
+        min-height: 46px;
+        margin-top: 12px;
+        background: #243246;
+        color: #cdd6e2;
+        border: 1px solid #3a5070;
+        border-radius: 6px;
+        font: inherit;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud">
+      <span class="tag">GLINT <b id="hGlint">0</b></span>
+      <span class="tag">CORES <b class="cy" id="hCores">0</b></span>
+      <span class="tag">drops <b id="hDrops">0</b></span>
+      <span class="tag">tap = kill</span>
+    </div>
+    <button id="gear">⚙</button>
+    <div class="btnrow">
+      <button id="bKill">KILL ×6</button>
+      <button id="bVac">VACUUM</button>
+      <button id="bClear">CLEAR</button>
+    </div>
+    <div id="panel">
+      <div class="note">
+        Mirrors the in-game drop flecks + pop/settle (piece 1b) and previews the vacuum collect
+        (piece 1c). Tap the canvas to drop loot from a kill; KILL ×6 scatters a wave; VACUUM pulls
+        it all to the player. Heads-up: the live game projects drops over bright terrain with
+        additive blend at ~1.25 zoom -- use the toggles below to approximate that. Values here will
+        likely need a small re-tune once they hit the real scene.
+      </div>
+      <div id="rows"></div>
+      <h3>Preview (harness only -- not copied)</h3>
+      <div class="chips">
+        <button id="tAdd">ADDITIVE</button>
+        <button id="tBright">BRIGHT GROUND</button>
+      </div>
+      <button id="copyBtn">COPY TUNING</button>
+    </div>
+    <script>
+      const cv = document.getElementById('view');
+      const g = cv.getContext('2d');
+      let W = 0,
+        H = 0,
+        DPR = 1;
+      function resize() {
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        W = window.innerWidth;
+        H = window.innerHeight;
+        cv.width = W * DPR;
+        cv.height = H * DPR;
+        cv.style.width = W + 'px';
+        cv.style.height = H + 'px';
+        g.setTransform(DPR, 0, 0, DPR, 0, 0);
+      }
+      window.addEventListener('resize', resize);
+
+      // game-side values (these get copied + ported into surfaceWorld)
+      const TUNING = {
+        glintSize: 4, // amber diamond half-height (px; game = 4)
+        coreSize: 4, // cyan orb radius (px; game = 4)
+        popSpeed: 17, // outward scatter speed (game 12..22)
+        popVz: 52, // upward pop velocity (game 38..66)
+        popZ: 8, // spawn height z (game 6..10)
+        gravity: 150, // settle gravity (game 150)
+        glintPerKill: 8, // GLINT_PER_KILL (game 8)
+        coreChance: 0.08, // CORE_DROP_CHANCE (game 0.08)
+        vacDur: 0.6, // vacuum duration s
+        vacArc: 1.0, // perpendicular bow of the curved path (0 = straight)
+        vacEase: 1.6, // ease exponent (1 = linear, >1 = accelerate into the player)
+        vacZpeak: 26, // mid-flight z lift for a floaty arc
+      };
+      let additive = false,
+        brightBg = false;
+
+      const px = () => W / 2;
+      const py = () => H * 0.6;
+      const drops = [];
+      const floaters = [];
+      let glintTotal = 0,
+        coreTotal = 0;
+
+      const rnd = (a, b) => a + Math.random() * (b - a);
+      function makeDrop(x, y, kind, amt) {
+        const a = Math.random() * Math.PI * 2,
+          s = TUNING.popSpeed * rnd(0.7, 1.3);
+        return {
+          x,
+          y,
+          z: TUNING.popZ * rnd(0.75, 1.25),
+          kind,
+          amt,
+          age: 0,
+          vx: Math.cos(a) * s,
+          vy: Math.sin(a) * s,
+          vz: TUNING.popVz * rnd(0.85, 1.15),
+          vac: false,
+          vt: 0,
+          sx: 0,
+          sy: 0,
+          sz: 0,
+          cx: 0,
+          cy: 0,
+        };
+      }
+      function spawnDrop(x, y) {
+        drops.push(makeDrop(x, y, 'glint', TUNING.glintPerKill));
+        if (Math.random() < TUNING.coreChance) drops.push(makeDrop(x, y, 'core', 1));
+      }
+      function killWave(n) {
+        for (let i = 0; i < n; i++) {
+          const a = Math.random() * Math.PI * 2,
+            r = rnd(60, Math.min(W, H) * 0.32);
+          spawnDrop(px() + Math.cos(a) * r, py() + Math.sin(a) * r * 0.62);
+        }
+      }
+      function startVacuum() {
+        const tx = px(),
+          ty = py();
+        for (const d of drops) {
+          if (d.vac) continue;
+          d.vac = true;
+          d.vt = 0;
+          d.sx = d.x;
+          d.sy = d.y;
+          d.sz = d.z;
+          const mx = (d.sx + tx) / 2,
+            my = (d.sy + ty) / 2,
+            dx = tx - d.sx,
+            dy = ty - d.sy,
+            L = Math.hypot(dx, dy) || 1;
+          const nx = -dy / L,
+            ny = dx / L,
+            side = Math.random() < 0.5 ? -1 : 1;
+          d.cx = mx + nx * L * 0.35 * TUNING.vacArc * side;
+          d.cy = my + ny * L * 0.35 * TUNING.vacArc * side;
+        }
+      }
+      function bank(d) {
+        if (d.kind === 'core') {
+          coreTotal += d.amt;
+          floaters.push({
+            x: px(),
+            y: py(),
+            z: 14,
+            age: 0,
+            life: 0.9,
+            text: '+' + d.amt + ' CORE',
+            c: '122,208,255',
+            big: true,
+          });
+        } else {
+          glintTotal += d.amt;
+          floaters.push({
+            x: px(),
+            y: py(),
+            z: 10,
+            age: 0,
+            life: 0.7,
+            text: '+' + d.amt,
+            c: '255,210,74',
+            big: false,
+          });
+        }
+      }
+
+      function update(dt) {
+        const tx = px(),
+          ty = py();
+        for (let i = drops.length - 1; i >= 0; i--) {
+          const d = drops[i];
+          d.age += dt;
+          if (d.vac) {
+            d.vt += dt;
+            const t = Math.min(1, d.vt / TUNING.vacDur),
+              te = Math.pow(t, TUNING.vacEase),
+              u = 1 - te;
+            d.x = u * u * d.sx + 2 * u * te * d.cx + te * te * tx;
+            d.y = u * u * d.sy + 2 * u * te * d.cy + te * te * ty;
+            d.z = d.sz * (1 - te) + TUNING.vacZpeak * Math.sin(Math.PI * te);
+            if (t >= 1) {
+              bank(d);
+              drops.splice(i, 1);
+            }
+          } else if (d.z > 0 || d.vz !== 0) {
+            d.x += d.vx * dt;
+            d.y += d.vy * dt;
+            d.z += d.vz * dt;
+            d.vz -= TUNING.gravity * dt;
+            if (d.z <= 0) {
+              d.z = 0;
+              d.vz = 0;
+              d.vx = 0;
+              d.vy = 0;
+            }
+          }
+        }
+        for (let i = floaters.length - 1; i >= 0; i--) {
+          const f = floaters[i];
+          f.age += dt;
+          f.z += 22 * dt;
+          if (f.age >= f.life) floaters.splice(i, 1);
+        }
+      }
+
+      function drawDrop(d) {
+        const bob = d.z === 0 && !d.vac ? Math.sin((d.age + d.x) * 3) * 1.5 : 0;
+        const ddx = d.x,
+          ddy = d.y - d.z - bob;
+        g.save();
+        if (additive) g.globalCompositeOperation = 'lighter';
+        if (d.kind === 'core') {
+          const r = TUNING.coreSize;
+          g.globalAlpha = 0.95;
+          g.fillStyle = '#7ad0ff';
+          g.beginPath();
+          g.arc(ddx, ddy, r, 0, Math.PI * 2);
+          g.fill();
+          g.fillStyle = '#ffffff';
+          g.beginPath();
+          g.arc(ddx, ddy, r * 0.4, 0, Math.PI * 2);
+          g.fill();
+          g.globalAlpha = 0.5;
+          g.strokeStyle = '#7ad0ff';
+          g.lineWidth = 1;
+          g.beginPath();
+          g.arc(ddx, ddy, r * 1.5, 0, Math.PI * 2);
+          g.stroke();
+        } else {
+          const s = TUNING.glintSize;
+          g.globalAlpha = 0.92;
+          g.fillStyle = '#ffd24a';
+          g.beginPath();
+          g.moveTo(ddx, ddy - s);
+          g.lineTo(ddx + s * 0.75, ddy);
+          g.lineTo(ddx, ddy + s);
+          g.lineTo(ddx - s * 0.75, ddy);
+          g.closePath();
+          g.fill();
+          g.fillStyle = '#fff6d8';
+          g.fillRect(ddx - 1, ddy - 1, 2, 2);
+        }
+        g.restore();
+      }
+
+      function render() {
+        g.fillStyle = brightBg ? '#7a6238' : '#0d1118';
+        g.fillRect(0, 0, W, H);
+        // faint ground streaks
+        g.strokeStyle = brightBg ? 'rgba(120,98,56,0.5)' : 'rgba(40,54,74,0.5)';
+        g.lineWidth = 1;
+        for (let y = ((py() % 40) + 40) % 40; y < H; y += 40) {
+          g.beginPath();
+          g.moveTo(0, y);
+          g.lineTo(W, y);
+          g.stroke();
+        }
+        // arena ring around the player
+        const X = px(),
+          Y = py();
+        g.strokeStyle = 'rgba(255,170,80,0.35)';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.ellipse(X, Y, Math.min(W, H) * 0.36, Math.min(W, H) * 0.36 * 0.62, 0, 0, Math.PI * 2);
+        g.stroke();
+        // player marker
+        g.fillStyle = '#dfeaf5';
+        g.beginPath();
+        g.arc(X, Y, 7, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#0a0d12';
+        g.fillRect(X - 2, Y - 2, 4, 4);
+        // drops
+        for (const d of drops) drawDrop(d);
+        // floaters
+        for (const f of floaters) {
+          const k = f.age / f.life;
+          g.save();
+          g.globalAlpha = Math.min(1, (1 - k) * 1.6);
+          g.font = (f.big ? 'bold 18px' : 'bold 13px') + ' ui-monospace, monospace';
+          g.textAlign = 'center';
+          g.lineWidth = 3;
+          g.strokeStyle = 'rgba(6,10,16,0.9)';
+          const fy = f.y - f.z;
+          g.strokeText(f.text, f.x, fy);
+          g.fillStyle = 'rgb(' + f.c + ')';
+          g.fillText(f.text, f.x, fy);
+          g.restore();
+        }
+        g.textAlign = 'left';
+        document.getElementById('hGlint').textContent = glintTotal;
+        document.getElementById('hCores').textContent = coreTotal;
+        document.getElementById('hDrops').textContent = drops.length;
+      }
+
+      let last = performance.now();
+      function loop(t) {
+        const dt = Math.min(0.05, (t - last) / 1000);
+        last = t;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      // tap to drop a kill's loot (pointer = touch + mouse)
+      cv.addEventListener('pointerdown', (e) => {
+        if (document.getElementById('panel').classList.contains('open')) return;
+        const r = cv.getBoundingClientRect();
+        spawnDrop(e.clientX - r.left, e.clientY - r.top);
+      });
+      document.getElementById('bKill').onclick = () => killWave(6);
+      document.getElementById('bVac').onclick = startVacuum;
+      document.getElementById('bClear').onclick = () => {
+        drops.length = 0;
+        floaters.length = 0;
+        glintTotal = 0;
+        coreTotal = 0;
+      };
+      document.getElementById('gear').onclick = () =>
+        document.getElementById('panel').classList.toggle('open');
+
+      // sliders
+      const SPEC = [
+        { h: 'Fleck art (fixed px)' },
+        { k: 'glintSize', label: 'Glint size', min: 2, max: 9, step: 0.5 },
+        { k: 'coreSize', label: 'Core size', min: 2, max: 9, step: 0.5 },
+        { h: 'Pop / settle' },
+        { k: 'popSpeed', label: 'Scatter speed', min: 0, max: 40, step: 1 },
+        { k: 'popVz', label: 'Pop height', min: 0, max: 120, step: 2 },
+        { k: 'popZ', label: 'Spawn z', min: 0, max: 20, step: 1 },
+        { k: 'gravity', label: 'Gravity', min: 60, max: 320, step: 10 },
+        { h: 'Drop rates' },
+        { k: 'glintPerKill', label: 'Glint / kill', min: 1, max: 30, step: 1 },
+        { k: 'coreChance', label: 'Core chance', min: 0, max: 1, step: 0.02 },
+        { h: 'Vacuum collect (piece 1c)' },
+        { k: 'vacDur', label: 'Duration (s)', min: 0.2, max: 1.5, step: 0.05 },
+        { k: 'vacArc', label: 'Curve / arc', min: 0, max: 2, step: 0.05 },
+        { k: 'vacEase', label: 'Ease (accel)', min: 1, max: 3, step: 0.1 },
+        { k: 'vacZpeak', label: 'Z lift (floaty)', min: 0, max: 60, step: 2 },
+      ];
+      const rows = document.getElementById('rows');
+      for (const d of SPEC) {
+        if (d.h) {
+          const h = document.createElement('h3');
+          h.textContent = d.h;
+          rows.appendChild(h);
+          continue;
+        }
+        const row = document.createElement('div');
+        row.className = 'row';
+        const lab = document.createElement('label');
+        lab.textContent = d.label;
+        const inp = document.createElement('input');
+        inp.type = 'range';
+        inp.min = d.min;
+        inp.max = d.max;
+        inp.step = d.step;
+        inp.value = TUNING[d.k];
+        const val = document.createElement('span');
+        val.className = 'val';
+        val.textContent = TUNING[d.k];
+        inp.oninput = () => {
+          TUNING[d.k] = +inp.value;
+          val.textContent = +inp.value;
+        };
+        row.appendChild(lab);
+        row.appendChild(inp);
+        row.appendChild(val);
+        rows.appendChild(row);
+      }
+      document.getElementById('tAdd').onclick = (e) => {
+        additive = !additive;
+        e.target.classList.toggle('on', additive);
+      };
+      document.getElementById('tBright').onclick = (e) => {
+        brightBg = !brightBg;
+        e.target.classList.toggle('on', brightBg);
+      };
+      document.getElementById('copyBtn').onclick = () => {
+        const out =
+          '// loot-drops tuning -> surfaceWorld.js\nconst LOOT_TUNING = ' +
+          JSON.stringify(TUNING, null, 2) +
+          ';';
+        const b = document.getElementById('copyBtn');
+        const done = () => {
+          b.textContent = 'COPIED ✓';
+          setTimeout(() => (b.textContent = 'COPY TUNING'), 1200);
+        };
+        if (navigator.clipboard)
+          navigator.clipboard.writeText(out).then(done, () => window.prompt('Tuning:', out));
+        else window.prompt('Tuning:', out);
+      };
+
+      resize();
+      requestAnimationFrame(loop);
+    </script>
+  </body>
+</html>
