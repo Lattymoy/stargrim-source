@@ -12,6 +12,7 @@ Universal rules — proven across project-fist, starfire, vestige-gps. These are
 - Tier/rarity colors come from `CONFIG.tiers[...].color` — never hardcode hex.
 - Never remove comments/notes — they're intentional documentation.
 - **The game renders the LOCKED bot, not the anatomy mapper.** The player, enemies, and ship-room bot all call `buildWalker(pal, pose)` with NO dims, so they take the null-`A` path = the base lateral constants, not `mkAnatomy`. Tuning a dim in the morpher editor previews the mapper (`A`-present) path ONLY; the game does not move. To ship a dim value to players, BAKE it into the base constants (as `legSpread` 0.74 was, 2026-06-20). Same trap for `mkShipFrame`/the ship. If a geometry change "looks perfect in the editor" but the morph tests pass unchanged, suspect this.
+- **`morphgen.js` + `morphbody.js` are DUPLICATED.** The morpher editor imports the `prototypes/` copies; the tests (`morphgen.test.mjs`) import the `src/morph/` copies. The hook lints `src/` only, so the `prototypes/` copies drift on lint cosmetics (currently the only divergence -- they are functionally identical). Keep them in sync on any LOGIC edit, or de-duplicate. `rover.js` is NOT duplicated -- only `src/morph/rover.js`, shared by editor, game, and tests.
 
 ---
 
