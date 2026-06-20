@@ -86,6 +86,7 @@ function flowVec(x, y, f, seed) {
 
 /** Resolve the palette (optionally blended by region). */
 function cloudPalette(x, y, T, seed) {
+  if (T.palStops) return T.palStops; // explicit 3-stop [r,g,b] override (per-galaxy hue)
   if (!T.palRand) return NEBULA_PALETTES[T.palette];
   const k = fbm(x * 0.05, y * 0.05, seed + 200, 2);
   return NEBULA_PALETTES[PAL_KEYS[Math.min(PAL_KEYS.length - 1, (k * PAL_KEYS.length) | 0)]];

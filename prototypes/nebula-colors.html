@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Nebula per-galaxy colours — preview</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        background: #04050a;
+        color: #cfe;
+        font:
+          13px/1.4 system-ui,
+          sans-serif;
+        -webkit-text-size-adjust: 100%;
+      }
+      header {
+        padding: 8px 10px 4px;
+      }
+      header h1 {
+        margin: 0;
+        font-size: 14px;
+        letter-spacing: 0.3px;
+      }
+      header p {
+        margin: 3px 0 0;
+        color: #8aa;
+        font-size: 11px;
+      }
+      .stage {
+        padding: 6px 10px;
+      }
+      .lbl {
+        font-size: 11px;
+        letter-spacing: 0.5px;
+        color: #9ab;
+        margin: 8px 0 3px;
+        display: flex;
+        justify-content: space-between;
+      }
+      .lbl b {
+        color: #cfe;
+        font-variant-numeric: tabular-nums;
+      }
+      canvas {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 1px solid #1b2740;
+        border-radius: 6px;
+        background: #05060a;
+        image-rendering: auto;
+      }
+      #gridCv {
+        aspect-ratio: 4/3;
+        cursor: pointer;
+      }
+      #galCv,
+      #sysCv {
+        aspect-ratio: 16/9;
+      }
+      .pair {
+        display: flex;
+        gap: 8px;
+      }
+      .pair > div {
+        flex: 1;
+      }
+      .controls {
+        position: sticky;
+        bottom: 0;
+        background: #070a12;
+        border-top: 1px solid #16223a;
+        padding: 8px 10px 12px;
+      }
+      .row {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding-bottom: 6px;
+        -webkit-overflow-scrolling: touch;
+      }
+      button {
+        min-height: 44px;
+        flex: 0 0 auto;
+        background: #122038;
+        color: #cfe;
+        border: 1px solid #25395e;
+        border-radius: 6px;
+        padding: 0 12px;
+        font-size: 13px;
+      }
+      button:active {
+        background: #1d3358;
+      }
+      .slider {
+        margin: 6px 0;
+      }
+      .slider label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        color: #9ab;
+        margin-bottom: 2px;
+      }
+      .slider label b {
+        color: #cfe;
+        font-variant-numeric: tabular-nums;
+      }
+      input[type='range'] {
+        width: 100%;
+        height: 26px;
+        -webkit-appearance: none;
+        background: transparent;
+      }
+      input[type='range']::-webkit-slider-runnable-track {
+        height: 4px;
+        background: #25395e;
+        border-radius: 3px;
+      }
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 26px;
+        height: 26px;
+        margin-top: -11px;
+        border-radius: 50%;
+        background: #4d9fe0;
+        border: 2px solid #cfe;
+      }
+      input[type='range']::-moz-range-track {
+        height: 4px;
+        background: #25395e;
+        border-radius: 3px;
+      }
+      input[type='range']::-moz-range-thumb {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #4d9fe0;
+        border: 2px solid #cfe;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Nebula per-galaxy colours — preview</h1>
+      <p>
+        Each galaxy hue-rotates the locked abyss palette by a seeded amount (so the look stays, the
+        colour varies). The grid is 12 galaxies — tap one to inspect it. The detail galaxy + a system
+        inside it share that hue (the system jitters off it by SYS JITTER). Drives the real
+        sampleNebula via palStops.
+      </p>
+    </header>
+    <div class="stage">
+      <div class="lbl"><span>GALAXIES (tap to inspect)</span></div>
+      <canvas id="gridCv"></canvas>
+      <div class="pair">
+        <div>
+          <div class="lbl"><span>GALAXY</span><b id="galLbl">—</b></div>
+          <canvas id="galCv"></canvas>
+        </div>
+        <div>
+          <div class="lbl"><span>SYSTEM</span><b id="sysLbl">—</b></div>
+          <canvas id="sysCv"></canvas>
+        </div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="row">
+        <button id="newGal">New galaxy</button>
+        <button id="newSys">New system</button>
+        <button id="newGrid">New grid</button>
+        <button id="copy">Copy tuning</button>
+      </div>
+      <div class="slider">
+        <label>HUE SPREAD<b id="spreadV">1.00</b></label>
+        <input type="range" id="spread" min="0" max="1" step="0.01" value="1" />
+      </div>
+      <div class="slider">
+        <label>HUE BASE°<b id="baseV">0</b></label>
+        <input type="range" id="base" min="0" max="360" step="1" value="0" />
+      </div>
+      <div class="slider">
+        <label>SATURATION ×<b id="satV">1.00</b></label>
+        <input type="range" id="sat" min="0.4" max="1.6" step="0.01" value="1" />
+      </div>
+      <div class="slider">
+        <label>VALUE ×<b id="valV">1.00</b></label>
+        <input type="range" id="val" min="0.4" max="1.6" step="0.01" value="1" />
+      </div>
+      <div class="slider">
+        <label>SYS JITTER°<b id="jitV">12</b></label>
+        <input type="range" id="jit" min="0" max="90" step="1" value="12" />
+      </div>
+    </div>
+
+    <script type="module">
+      import {
+        sampleNebula,
+        NEBULA_TUNING,
+        NEB_FIELD_SEED,
+        galaxyFieldAnchor,
+      } from '../src/space/map/nebulaField.js';
+      import { randSeed } from '../src/space/celestial/noise.js';
+      import { NEBULA_PALETTES } from '../src/space/celestial/palette.js';
+
+      const ABYSS = NEBULA_PALETTES.abyss; // the locked 3-stop look we hue-rotate
+      const $ = (id) => document.getElementById(id);
+
+      // ── colour helpers ──
+      function rgb2hsl(r, g, b) {
+        r /= 255;
+        g /= 255;
+        b /= 255;
+        const mx = Math.max(r, g, b),
+          mn = Math.min(r, g, b);
+        let h = 0;
+        const l = (mx + mn) / 2;
+        const d = mx - mn;
+        const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+        if (d !== 0) {
+          if (mx === r) h = ((g - b) / d) % 6;
+          else if (mx === g) h = (b - r) / d + 2;
+          else h = (r - g) / d + 4;
+          h *= 60;
+          if (h < 0) h += 360;
+        }
+        return [h, s, l];
+      }
+      function hsl2rgb(h, s, l) {
+        h = ((h % 360) + 360) % 360;
+        const c = (1 - Math.abs(2 * l - 1)) * s;
+        const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+        const m = l - c / 2;
+        let r = 0,
+          g = 0,
+          b = 0;
+        if (h < 60) [r, g, b] = [c, x, 0];
+        else if (h < 120) [r, g, b] = [x, c, 0];
+        else if (h < 180) [r, g, b] = [0, c, x];
+        else if (h < 240) [r, g, b] = [0, x, c];
+        else if (h < 300) [r, g, b] = [x, 0, c];
+        else [r, g, b] = [c, 0, x];
+        return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
+      }
+      // rotate the abyss stops by shiftDeg, scaling sat + value — preserves the look's structure
+      function rotatePalette(shiftDeg, satMul, valMul) {
+        return ABYSS.map(([r, g, b]) => {
+          const [h, s, l] = rgb2hsl(r, g, b);
+          return hsl2rgb(h + shiftDeg, Math.min(1, s * satMul), Math.min(1, l * valMul));
+        });
+      }
+
+      // ── per-seed hue derivation ──
+      const galaxyShift = (seed) => (D.base + randSeed(seed >>> 0, 7) * D.spread * 360) % 360;
+      const systemShift = (galSeed, sysSeed) =>
+        galaxyShift(galSeed) + (randSeed(sysSeed >>> 0, 9) * 2 - 1) * D.jit;
+
+      // ── state ──
+      const rnd = () => (Math.random() * 0xffffffff) >>> 0;
+      const D = {
+        spread: 1,
+        base: 0,
+        sat: 1,
+        val: 1,
+        jit: 12,
+        galSeed: rnd(),
+        sysSeed: rnd(),
+        grid: Array.from({ length: 12 }, rnd),
+      };
+
+      // ── render a nebula patch into a canvas via the real sampleNebula ──
+      function renderPatch(cv, anchorX, anchorY, span, palStops, res) {
+        const W = cv.clientWidth || 200;
+        const H = cv.clientHeight || Math.round((W * 9) / 16);
+        cv.width = W;
+        cv.height = H;
+        const bw = res,
+          bh = Math.max(1, Math.round((res * H) / W));
+        const buf = document.createElement('canvas');
+        buf.width = bw;
+        buf.height = bh;
+        const bctx = buf.getContext('2d');
+        const T = { ...NEBULA_TUNING, palStops };
+        const img = bctx.createImageData(bw, bh);
+        const d = img.data;
+        const spanY = (span * bh) / bw;
+        for (let py = 0; py < bh; py++) {
+          const fy = anchorY + ((py + 0.5) / bh - 0.5) * spanY;
+          for (let px = 0; px < bw; px++) {
+            const fx = anchorX + ((px + 0.5) / bw - 0.5) * span;
+            const n = sampleNebula(fx, fy, NEB_FIELD_SEED, T);
+            const o = (py * bw + px) * 4;
+            d[o] = Math.min(255, 5 + n[0]);
+            d[o + 1] = Math.min(255, 6 + n[1]);
+            d[o + 2] = Math.min(255, 10 + n[2]);
+            d[o + 3] = 255;
+          }
+        }
+        bctx.putImageData(img, 0, 0);
+        const ctx = cv.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.clearRect(0, 0, W, H);
+        ctx.drawImage(buf, 0, 0, W, H);
+      }
+
+      // grid of 12 galaxy swatches (each its own seed → anchor + hue)
+      let gridCells = [];
+      function renderGrid() {
+        const cv = $('gridCv');
+        const W = (cv.width = cv.clientWidth || 320);
+        const H = (cv.height = Math.round((W * 3) / 4));
+        const ctx = cv.getContext('2d');
+        ctx.clearRect(0, 0, W, H);
+        const cols = 4,
+          rows = 3,
+          cw = W / cols,
+          ch = H / rows;
+        gridCells = [];
+        const buf = document.createElement('canvas');
+        const res = 48;
+        for (let i = 0; i < D.grid.length; i++) {
+          const seed = D.grid[i];
+          const cx = (i % cols) * cw,
+            cy = ((i / cols) | 0) * ch;
+          const [ax, ay] = galaxyFieldAnchor(seed, null, null);
+          const palStops = rotatePalette(galaxyShift(seed), D.sat, D.val);
+          const bw = res,
+            bh = Math.max(1, Math.round((res * ch) / cw));
+          buf.width = bw;
+          buf.height = bh;
+          const bctx = buf.getContext('2d');
+          const T = { ...NEBULA_TUNING, palStops };
+          const img = bctx.createImageData(bw, bh);
+          const dd = img.data;
+          const span = 2600,
+            spanY = (span * bh) / bw;
+          for (let py = 0; py < bh; py++) {
+            const fy = ay + ((py + 0.5) / bh - 0.5) * spanY;
+            for (let px = 0; px < bw; px++) {
+              const fx = ax + ((px + 0.5) / bw - 0.5) * span;
+              const n = sampleNebula(fx, fy, NEB_FIELD_SEED, T);
+              const o = (py * bw + px) * 4;
+              dd[o] = Math.min(255, 5 + n[0]);
+              dd[o + 1] = Math.min(255, 6 + n[1]);
+              dd[o + 2] = Math.min(255, 10 + n[2]);
+              dd[o + 3] = 255;
+            }
+          }
+          bctx.putImageData(img, 0, 0);
+          ctx.imageSmoothingEnabled = true;
+          ctx.drawImage(buf, cx + 1, cy + 1, cw - 2, ch - 2);
+          ctx.strokeStyle = seed === D.galSeed ? '#ffb240' : '#1b2740';
+          ctx.lineWidth = seed === D.galSeed ? 2 : 1;
+          ctx.strokeRect(cx + 1, cy + 1, cw - 2, ch - 2);
+          gridCells.push({ seed, x: cx, y: cy, w: cw, h: ch });
+        }
+      }
+
+      function renderDetail() {
+        const [gax, gay] = galaxyFieldAnchor(D.galSeed, null, null);
+        const galPal = rotatePalette(galaxyShift(D.galSeed), D.sat, D.val);
+        renderPatch($('galCv'), gax, gay, 2600, galPal, 150);
+        // a system inside the galaxy: offset anchor (seeded) + zoomed in (smaller span), hue jittered
+        const ox = (randSeed(D.sysSeed, 31) - 0.5) * 1800;
+        const oy = (randSeed(D.sysSeed, 32) - 0.5) * 1800;
+        const sysPal = rotatePalette(systemShift(D.galSeed, D.sysSeed), D.sat, D.val);
+        renderPatch($('sysCv'), gax + ox, gay + oy, 520, sysPal, 150);
+        $('galLbl').textContent = `#${D.galSeed.toString(36)} · ${Math.round(galaxyShift(D.galSeed))}°`;
+        $('sysLbl').textContent =
+          `#${D.sysSeed.toString(36)} · ${Math.round(((systemShift(D.galSeed, D.sysSeed) % 360) + 360) % 360)}°`;
+      }
+
+      let raf = 0;
+      function schedule(full) {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(() => {
+          if (full) renderGrid();
+          renderDetail();
+        });
+      }
+
+      // ── controls ──
+      function bindSlider(id, key, fmt) {
+        $(id).addEventListener('input', (e) => {
+          D[key] = parseFloat(e.target.value);
+          $(id + 'V').textContent = fmt(D[key]);
+          schedule(true);
+        });
+      }
+      bindSlider('spread', 'spread', (v) => v.toFixed(2));
+      bindSlider('base', 'base', (v) => String(v | 0));
+      bindSlider('sat', 'sat', (v) => v.toFixed(2));
+      bindSlider('val', 'val', (v) => v.toFixed(2));
+      bindSlider('jit', 'jit', (v) => String(v | 0));
+
+      $('newGal').addEventListener('click', () => {
+        D.galSeed = rnd();
+        D.sysSeed = rnd();
+        schedule(true);
+      });
+      $('newSys').addEventListener('click', () => {
+        D.sysSeed = rnd();
+        schedule(false);
+      });
+      $('newGrid').addEventListener('click', () => {
+        D.grid = Array.from({ length: 12 }, rnd);
+        schedule(true);
+      });
+      $('gridCv').addEventListener('click', (e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        const sx = ((e.clientX - r.left) / r.width) * e.currentTarget.width;
+        const sy = ((e.clientY - r.top) / r.height) * e.currentTarget.height;
+        for (const c of gridCells) {
+          if (sx >= c.x && sx < c.x + c.w && sy >= c.y && sy < c.y + c.h) {
+            D.galSeed = c.seed;
+            D.sysSeed = rnd();
+            schedule(true);
+            break;
+          }
+        }
+      });
+      $('copy').addEventListener('click', () => {
+        const t = JSON.stringify(
+          { hueSpread: D.spread, hueBase: D.base, satMul: D.sat, valMul: D.val, sysJitterDeg: D.jit },
+          null,
+          2,
+        );
+        if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => prompt('tuning', t));
+        else prompt('tuning', t);
+      });
+
+      window.addEventListener('resize', () => schedule(true));
+      schedule(true);
+    </script>
+  </body>
+</html>
