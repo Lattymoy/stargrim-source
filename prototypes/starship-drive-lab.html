@@ -214,9 +214,9 @@
     <header>
       <h1>STARSHIP DRIVE · AUDITION</h1>
       <div class="sub">
-        The surface vessel's engine: it idles quiet while hovering and swells to full while flying. Tap a
-        track to loop it, then ride the throttle to hear hover vs full. Levels are normalized so you judge
-        character, not loudness.
+        The surface vessel's engine, in the grim + cinematic + weighty direction. Each is a heavy low body
+        with a metallic presence layer (the vessel-drive recipe), spanning heaviest to most aggressive. Tap
+        to loop, ride the throttle for hover vs full. Levels normalized so you judge character.
       </div>
     </header>
 
@@ -228,37 +228,31 @@
 
     <div id="root"></div>
     <div class="note">
-      Four characters. Hover-jet is bright and cuts through; antigrav is a smooth electric hum with the
-      cleanest loop; thruster is pure sub-bass (the part a phone speaker can't reproduce cleanly, same
-      profile as the vessel turbine you passed on); ducted-fan is bass with rotor texture. Tell me which
-      and I'll wire it as the starship drive, gapless and level-matched to the idle/full swell.
+      Three points on the heavy-to-aggressive axis, all phone-safe (a metallic presence on top of the low
+      body, not pure sub-bass). Ominous is the heaviest and sits closest to the vessel's balance; gunship is
+      the most present and driving; reactor pulses in between. Tell me which, or "more/less metal" or
+      "heavier/lighter", and I'll re-blend or wire it as the starship drive.
     </div>
 
     <script type="module">
       const TRACKS = [
         {
-          id: 'starship-hoverjet',
-          name: 'Hover-jet · bright whine',
-          path: '../audio/candidates/starship-hoverjet.mp3',
-          desc: 'turbine whine + airflow · 75% high, cuts through',
+          id: 'starship-ominous-metal',
+          name: 'Ominous · heavy + metal sheen',
+          path: '../audio/candidates/starship-ominous-metal.mp3',
+          desc: 'dark heavy body + metallic edge · 66% low, closest to the vessel balance',
         },
         {
-          id: 'starship-antigrav',
-          name: 'Antigrav · smooth hum',
-          path: '../audio/candidates/starship-antigrav.mp3',
-          desc: 'electric mid drone · 99% mid, cleanest loop',
+          id: 'starship-reactor-metal',
+          name: 'Reactor · pulsing + metal',
+          path: '../audio/candidates/starship-reactor-metal.mp3',
+          desc: 'pulsing core + metallic harmonics · 45% low',
         },
         {
-          id: 'starship-thruster',
-          name: 'Thruster · deep rumble',
-          path: '../audio/candidates/starship-thruster.mp3',
-          desc: 'plasma roar · 100% sub-bass, phone may distort',
-        },
-        {
-          id: 'starship-fan',
-          name: 'Ducted fan · rotor wash',
-          path: '../audio/candidates/starship-fan.mp3',
-          desc: 'bass + rotor texture',
+          id: 'starship-gunship-metal',
+          name: 'Gunship · aggressive + bright',
+          path: '../audio/candidates/starship-gunship-metal.mp3',
+          desc: 'driving turbine + hard metal grind · 34% low, most present',
         },
       ];
 
