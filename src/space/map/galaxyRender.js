@@ -24,6 +24,7 @@ import {
   NEB_FIELD_SEED,
   FIELD_PER_GAL,
   galaxyFieldAnchor,
+  galaxyPalette,
 } from './nebulaField.js';
 
 /** Visual tuning (structure comes from the galaxy; this is the look). */
@@ -225,6 +226,8 @@ export function renderGalaxy(spec) {
   const nebOn = (T.NEB_GAIN || 0) > 0;
   const nebScale = T.NEB_SCALE || FIELD_PER_GAL;
   const [nebAnchorX, nebAnchorY] = galaxyFieldAnchor(g.seed, spec.galaxyX, spec.galaxyY);
+  // per-galaxy hue: rotate the abyss palette by this galaxy's seed (computed once)
+  const nebTuning = { ...NEBULA_TUNING, palStops: galaxyPalette(g.seed) };
 
   // ── Haze + core bloom (per pixel, in galaxy frame) ──
   for (let py = 0; py < N; py++) {
@@ -246,7 +249,7 @@ export function renderGalaxy(spec) {
           nebAnchorX + wx * nebScale,
           nebAnchorY + wy * nebScale,
           NEB_FIELD_SEED,
-          NEBULA_TUNING,
+          nebTuning,
         );
         nbR = Math.min(255, nbR + neb[0] * T.NEB_GAIN);
         nbG = Math.min(255, nbG + neb[1] * T.NEB_GAIN);

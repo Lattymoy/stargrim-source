@@ -50,6 +50,72 @@ export function galaxyFieldAnchor(galaxySeed, galaxyX, galaxyY) {
   return [randSeed(s, 101) * 1e4, randSeed(s, 102) * 1e4];
 }
 
+// ── Per-galaxy nebula colour ──────────────────────────────────────────────────
+// Each galaxy hue-rotates the locked abyss palette by a seeded amount, so galaxies
+// read as distinct colours while keeping the locked value/flow STRUCTURE. A system
+// reuses its galaxy's seed, so the in-system gas matches the galaxy view (no
+// per-system jitter). Tuning LOCKED via the nebula-colors harness (Mac, 2026-06-19).
+const GAL_HUE = { SPREAD: 1, BASE: 182, SAT: 0.66, VAL: 1.6 };
+
+function _rgb2hsl(r, g, b) {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const mx = Math.max(r, g, b),
+    mn = Math.min(r, g, b);
+  let h = 0;
+  const l = (mx + mn) / 2;
+  const d = mx - mn;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  if (d !== 0) {
+    if (mx === r) h = ((g - b) / d) % 6;
+    else if (mx === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return [h, s, l];
+}
+function _hsl2rgb(h, s, l) {
+  h = ((h % 360) + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  let r = 0,
+    g = 0,
+    b = 0;
+  if (h < 60) {
+    r = c;
+    g = x;
+  } else if (h < 120) {
+    r = x;
+    g = c;
+  } else if (h < 180) {
+    g = c;
+    b = x;
+  } else if (h < 240) {
+    g = x;
+    b = c;
+  } else if (h < 300) {
+    r = x;
+    b = c;
+  } else {
+    r = c;
+    b = x;
+  }
+  return [(r + m) * 255, (g + m) * 255, (b + m) * 255];
+}
+
+/** The 3-stop nebula palette for a galaxy (hue-rotated abyss). Pass as `T.palStops`.
+ *  Pass the GALAXY's seed for both the galaxy view and its systems so they match. */
+export function galaxyPalette(galaxySeed) {
+  const shift = (GAL_HUE.BASE + randSeed(galaxySeed >>> 0, 7) * GAL_HUE.SPREAD * 360) % 360;
+  return NEBULA_PALETTES.abyss.map(([r, g, b]) => {
+    const [h, s, l] = _rgb2hsl(r, g, b);
+    return _hsl2rgb(h + shift, Math.min(1, s * GAL_HUE.SAT), Math.min(1, l * GAL_HUE.VAL));
+  });
+}
+
 /**
  * LOCKED continuous-field tuning (Mac, 2026-06-19) — the canonical nebula look: soft
  * flowing nebulosity, abyss palette, ridged filaments + dust off (the flow + envelope +

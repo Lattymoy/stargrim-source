@@ -44,6 +44,7 @@ import {
   NEB_FIELD_SEED,
   FIELD_PER_GAL,
   galaxyFieldAnchor,
+  galaxyPalette,
 } from './map/nebulaField.js';
 import { generateGalaxy } from './map/galaxyGen.js';
 import { randSeed } from './celestial/noise.js';
@@ -534,7 +535,12 @@ export class VesselScene extends Scene {
     if (VESSEL_NEB.GAIN <= 0) return null;
     const rw = Math.max(32, Math.min(W, VESSEL_NEB.RES));
     const rh = Math.max(32, Math.round((rw * H) / W));
-    const key = `${this._seed >>> 0}:${rw}x${rh}:${VESSEL_NEB.GAIN}:${VESSEL_NEB.SPAN}`;
+    // the system inherits its galaxy's nebula hue (so the in-system gas matches the galaxy
+    // view); fall back to the system seed if the galaxy isn't known.
+    const loc = this._location;
+    const gSeed = (loc && loc.galaxySeed != null ? loc.galaxySeed : this._seed) >>> 0;
+    const nebTuning = { ...NEBULA_TUNING, palStops: galaxyPalette(gSeed) };
+    const key = `${this._seed >>> 0}:${gSeed}:${rw}x${rh}:${VESSEL_NEB.GAIN}:${VESSEL_NEB.SPAN}`;
     if (key === this._nebKey && this._nebCv) return this._nebCv;
     if (!this._nebCv) {
       this._nebCv = document.createElement('canvas');
@@ -551,7 +557,7 @@ export class VesselScene extends Scene {
       const wy = aY + ((py + 0.5) / rh - 0.5) * spanY;
       for (let px = 0; px < rw; px++) {
         const wx = aX + ((px + 0.5) / rw - 0.5) * span;
-        const neb = sampleNebula(wx, wy, NEB_FIELD_SEED, NEBULA_TUNING);
+        const neb = sampleNebula(wx, wy, NEB_FIELD_SEED, nebTuning);
         const o = (py * rw + px) * 4;
         d[o] = Math.min(255, neb[0] * VESSEL_NEB.GAIN);
         d[o + 1] = Math.min(255, neb[1] * VESSEL_NEB.GAIN);
