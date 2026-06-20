@@ -8,6 +8,15 @@ IS to the player and how its class and archetypes fold into the survival loop.
 Sources: [[Game Vision]], [[Universe Objects]] (the object model this mirrors),
 [[Ship Sprite System]] (form + code), [[Space Integration Arc]] (flight).
 
+> **Reconciliation note (2026-06-20):** the LIVE in-system ship the player flies
+> is the hand-authored `src/vessel/vessel.js` **mothership** -- now a fleet of
+> three selectable hulls (freighter / destroyer / compact; see [[Vessel
+> Integration Arc]]) -- NOT this procedural sprite ship. The two ship systems
+> (this procedural modular sprite + the authored voxel mothership) are not yet
+> reconciled: which is canonical for the player craft, and whether the sprite
+> system surfaces in-game at all, is **OPEN**. This doc + [[Ship Sprite System]]
+> describe the sprite system on its own terms.
+
 > Labels (same as [[Universe Objects]]): **CANON** = Mac's stated vision, do not
 > contradict. **PROPOSED** = a framework drafted for ratification, change
 > freely. **OPEN** = unresolved, do not invent past it.

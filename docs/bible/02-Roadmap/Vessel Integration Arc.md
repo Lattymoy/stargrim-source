@@ -4,7 +4,10 @@
 (`src/vessel/vessel.js`, extracted from the vessel editor) is **the player
 object inside a solar system**, replacing the pixel-sprite free-flight layer.
 This is the system tier of Pillar 2 made flesh: _locked traversal, never
-free-form_.
+free-form_. **FLEET (2026-06-20):** the mothership is now **three selectable
+hulls** (freighter / destroyer / compact), picked at random per save, with a
+fixed authored hull coat but seed-random booster trails and per-hull boosters --
+see _The fleet_ below.
 
 > **PIVOT (2026-06-14): take 3 → back to top-down.** The forward-perspective
 > FlightScene (take 3, "the vision") could not be made to read right: bodies
@@ -232,6 +235,72 @@ distance), **ST.ORBIT** (`_stationMul`, station orbit distance), **ST.SIZE**
 (`_stationSizeMul`, station draw size). The panel swallows its own pointer
 events. **Current defaults:** PLANETS 5.85, STAR 9.15, ORBIT 6.75, INNER 4.9,
 MOONS 10.85, ST.ORBIT 27.5, ST.SIZE 8.4.
+
+---
+
+## The fleet -- three selectable player hulls (2026-06-20)
+
+The mothership is no longer a single hull. There are now **three authored player
+hulls**, all built into the same `src/vessel/vessel.js` pipeline, and the game
+picks one at startup.
+
+**The three designs.** All Mac-locked, all built into the shared module-level
+`faces` buffer so `applyPaint` + `renderVesselInto` stay generic over `faces` (a
+new hull needs only its geometry pushed; the others stay untouched):
+
+- **Freighter (#1)** -- the original industrial hauler. Builds at module LOAD
+  (top-level geometry), ~1400 faces: exposed truss, cargo containers, a
+  four-bell drive. Authored in `prototypes/vessel-editor.html`.
+- **Destroyer (#2)** -- `buildCombat()`, ~1196 faces. A solid armored warship:
+  spinal cannon, dorsal + ventral twin-barrel turrets, sponson guns, a dorsal
+  VLS missile rack, a stepped command tower (sensor mast + dish), a dorsal fin,
+  a four-nozzle drive + corner maneuvering thrusters. Authored in
+  `prototypes/combat-vessel-editor.html`.
+- **Compact Trek cruiser (#3)** -- `buildCompact()`, ~666 faces. A genuinely
+  small Star-Trek-style cruiser: an elliptical saucer (amber rim windows, a
+  bridge dome, a ventral sensor dome; geometric cross-product face normals so
+  the shallow dome shades smooth instead of faceted), a small engineering hull
+  with a glowing deflector dish, and two warp nacelles on swept pylons (orange
+  bussard collectors + blue warp grilles via the new `NGLOW` ramp). New local
+  helpers `saucer()` + `pylon()`. Authored in
+  `prototypes/compact-vessel-editor.html`.
+
+**The dispatch.** `selectDesign(id)` (`DESIGNS = ['freighter', 'combat',
+'compact']`) swaps the shared `faces` + the active exhaust to any hull.
+`buildCombat()` / `buildCompact()` clear `faces` then build; **`buildFreighter()`
+restores the authored freighter from a load-time snapshot** (`FREIGHTER_FACES =
+faces.slice()`, taken right after the freighter geometry) so the dispatcher can
+return to it after a switch cleared the buffer.
+
+**Random pick at startup.** `src/game/startRuntime.js` picks a hull off the
+save's root seed -- `selectDesign(DESIGNS[hash(game.rootSeed) % 3])` -- so a
+given save always flies the same ship, random across saves (`rootSeed` defaults
+random per new game). "For the time being" = a plain random pick; a
+start-of-game vessel **chooser** is the next step.
+
+**Paint: fixed hull, random trails.** The game no longer rolls a random hull
+livery per system. The flight (`vesselScene`) + map (`mapScene`) views call
+**`paintBaseFlame(seed)`** instead of `applyPaint(seed)`: the hull keeps its
+**authored coat** (every non-glow face stays its `src` ramp) but the booster
+**flame** is still seed-random (`seedFlame(seed)` picks a `FLAMES` entry -> the
+`eglow` / trail ramp), so the **jet-trail colour still varies per system** while
+the hull livery is fixed (Mac: keep the coloured trails, drop the random hull
+schemes). `applyPaint` -- the full per-seed livery genome -- is **untouched**,
+so the three vessel editors still explore full liveries via the PAINT slider;
+only the game scenes switched. The warp transition stays on `applyPaint(0)`
+(base hull + classic flame).
+
+**Boosters fitted per hull.** The plume emitters were hardcoded to the
+freighter's aft Y (`-152.2`), so a new hull's trails fired from empty space
+behind it. They are now **per-design exhaust tables** `[x, y, z, r]` --
+`FREIGHTER_EXHAUST` (the four bell mouths), `COMBAT_EXHAUST` (the destroyer's
+four aft bells), `COMPACT_EXHAUST` (the compact's two nacelle mouths) -- read by
+the plume loop via `curExhaust`, which each builder sets. So every hull's
+boosters fire from its own nozzles; the freighter is unchanged. Verified firing
+in all three editors + an in-game boot (zero errors).
+
+**NEXT.** A start-of-game vessel **chooser** (replace the random pick) + per-hull
+stats / handling (the hulls are cosmetic-only today).
 
 ---
 
