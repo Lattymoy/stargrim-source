@@ -1206,7 +1206,7 @@ export function mkAnatomy(d) {
     footL: d.footL || 1,
     footW: d.footW || 1,
     hipW,
-    legSpread: d.legSpread || 0.74, // baked: legs sit at 0.74x the base lateral (Mac's spec); the leg-wheels follow it
+    legSpread: d.legSpread || 1, // leg lateral spread multiplier (1 = the rig's baked 0.74 spacing); the leg-wheels follow it
     armL: d.armL || 1,
     armT: d.armT || 1,
     shoW,
@@ -1602,8 +1602,10 @@ export function buildWalker(C, pose, dims, topo) {
   const Shalf = (5.3 + 1.0 * runW) * gm;
   for (const side of [1, -1]) {
     const phl = ph + (side > 0 ? 0 : Math.PI);
-    // wider hip spacing: real daylight between the legs from any angle
-    const hipD = [0, side * 1.95 * (A ? A.hipW * A.legSpread : 1), (A ? A.hipZ : 8.0) + bob]; // a tad narrower (Mac's call)
+    // leg lateral spacing baked to 0.74x (Mac's spec). The live game builds the walker with NO
+    // dims (A is null), so it reads these base constants directly -- the 0.74 must live HERE to
+    // reach the game. legSpread (default 1) is a neutral tuner on top, and the leg-wheels follow it.
+    const hipD = [0, side * 1.443 * (A ? A.hipW * A.legSpread : 1), (A ? A.hipZ : 8.0) + bob]; // 0.74 baked (was 1.95)
     const stanceX = (side > 0 ? 1.5 : -1.1) * rdy; // staggered ready stance
     // ── RECTIFIED GAIT: no foot sliding, ever ──
     // During STANCE (62% of the cycle) the foot sweeps backward LINEARLY -- paired with the
@@ -1626,7 +1628,7 @@ export function buildWalker(C, pose, dims, topo) {
       footX = Shalf * (2 * u - 1); // swing: return forward
       lift = Math.pow(Math.sin(u * Math.PI), 0.8) * (3.0 + 1.7 * runW) * gm; // arc of lift, quick up
     }
-    const footD = [footX + 0.3 + stanceX, side * 2.6 * (A ? A.legSpread : 1), 0.55 + lift]; // a tad narrower (Mac's call)
+    const footD = [footX + 0.3 + stanceX, side * 1.924 * (A ? A.legSpread : 1), 0.55 + lift]; // 0.74 baked (was 2.6)
     if (airW > 0.001) {
       // ascent: knees tucked high; descent: legs extend down, feet reaching for the landing
       footD[0] = L(footD[0], -0.9 * tuck + 0.5 * reach, airW);
@@ -1649,9 +1651,9 @@ export function buildWalker(C, pose, dims, topo) {
       1,
     ); // knee bends forward
     // folded: thigh points back under the hull, shin folds forward (Z-fold), foot tucked mid
-    const hip = LP([-2.6, side * 2.0 * (A ? A.legSpread : 1), 2.5], hipD, wLegs);
-    const knee = LP([-8.2, side * 2.0 * (A ? A.legSpread : 1), 2.3], kneeD, wLegs);
-    const foot = LP([-2.2, side * 2.45 * (A ? A.legSpread : 1), 1.5], footD, wLegs);
+    const hip = LP([-2.6, side * 1.48 * (A ? A.legSpread : 1), 2.5], hipD, wLegs); // 0.74 baked (was 2.0)
+    const knee = LP([-8.2, side * 1.48 * (A ? A.legSpread : 1), 2.3], kneeD, wLegs); // 0.74 baked (was 2.0)
+    const foot = LP([-2.2, side * 1.813 * (A ? A.legSpread : 1), 1.5], footD, wLegs); // 0.74 baked (was 2.45)
     walkerPose.feet[side > 0 ? 0 : 1] = foot;
     // hip pivot block: the articulation visibly hangs off a joint piece, not bare geometry
     box(
@@ -1749,12 +1751,12 @@ export function buildWalker(C, pose, dims, topo) {
     // FRONT wheel -> heel hub (rides the foot joint)
     const wf = LP(
       [8, side * 6, 2.7],
-      [foot[0] - 1.3, side * 3.05 * (A ? A.legSpread : 1), foot[2] + 0.5],
+      [foot[0] - 1.3, side * 2.257 * (A ? A.legSpread : 1), foot[2] + 0.5], // 0.74 baked (was 3.05)
       wWFront,
     );
     wheelP(wf[0], wf[1], wf[2], L(2.7, 1.4, wWFront), L(1.35, 0.6, wWFront), side, wWFront * 7);
     // MID wheel -> hip hub
-    const wm = LP([0, side * 6, 2.7], [0, side * 2.95 * (A ? A.legSpread : 1), 8.0 + bob], wWMid);
+    const wm = LP([0, side * 6, 2.7], [0, side * 2.183 * (A ? A.legSpread : 1), 8.0 + bob], wWMid); // 0.74 baked (was 2.95)
     wheelP(wm[0], wm[1], wm[2], L(2.7, 1.5, wWMid), L(1.35, 0.62, wWMid), side, wWMid * 6);
     // REAR wheel -> shoulder hub
     const wr = LP([-8, side * 6, 2.7], [-1.1, side * 4.7, 13.4 + bob], wWRear);

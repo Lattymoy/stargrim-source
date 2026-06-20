@@ -267,8 +267,8 @@
             <input id="sLegHipW" type="range" min="50" max="160" value="100" />
           </div>
           <div class="sl">
-            <label><span>LEG SPACING ×</span><b id="vLegSpread">0.74</b></label>
-            <input id="sLegSpread" type="range" min="40" max="160" value="74" />
+            <label><span>LEG SPACING ×</span><b id="vLegSpread">1.00</b></label>
+            <input id="sLegSpread" type="range" min="40" max="160" value="100" />
           </div>
           <div class="sl">
             <label><span>THIGH LENGTH ×</span><b id="vLegThighL">1.00</b></label>
@@ -507,7 +507,16 @@
         zoom: 7.0,
         sunDeg: 50,
         walkPh: 0,
-        legDims: { legL: 1, legT: 1, hipW: 1, legSpread: 0.74, thighL: 1, shinL: 1, footL: 1, footW: 1 }, // BOT LEG tuner: multiplies the leg dims (1 = unchanged; legSpread baked to 0.74)
+        legDims: {
+          legL: 1,
+          legT: 1,
+          hipW: 1,
+          legSpread: 1,
+          thighL: 1,
+          shinL: 1,
+          footL: 1,
+          footW: 1,
+        }, // BOT LEG tuner: multiplies the leg dims (1 = unchanged; 0.74 spacing is baked into the rig)
         z: 0, // pad height (jump)
         hoverZ: 0, // ship hover altitude (eased)
         gear: 1, // landing gear 0 up .. 1 down (eased by taxi speed)
