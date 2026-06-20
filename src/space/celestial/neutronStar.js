@@ -35,6 +35,7 @@ export const NEUTRON_TUNING = {
   FIELD: 0.7, // tangled-magnetosphere intensity
   BEAM_INT: 1.8, // pulsar-beam intensity
   BEAM_W: 0.055, // pulsar-beam half-width
+  BEAM_LEN: 0.75, // pulsar-beam length (fraction of the sprite radius; was a fixed 1.05)
   MAG_TILT: 22, // magnetic-axis misalignment → cone half-angle
   SWEEP: 10, // cone-sweep rate (lighthouse; multiplies the spin)
   SPIN: 8, // core hotspot spin rate
@@ -161,7 +162,7 @@ export function renderNeutronStar(spec) {
   const fPlane = Math.max(0.0001, Math.hypot(Mx, My));
   const jx = Mx / fPlane,
     jy = My / fPlane;
-  const beamLen = half * 1.05 * fPlane;
+  const beamLen = half * T.BEAM_LEN * fPlane;
   const beamFlash = Math.pow(Math.abs(Mz), 1.4);
   const beamGain = (0.35 + 0.65 * (1 - beamFlash)) * T.BEAM_INT;
   const coreFlash = 0.6 + 0.7 * beamFlash;

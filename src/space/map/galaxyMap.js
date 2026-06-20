@@ -39,7 +39,7 @@ export const GALAXY_MAP_TUNING = {
   // Neutron-star map feature: neutron-system nodes render as a large prominent sprite
   // (the redesigned neutron render) like the black-hole core -- not a plain dot. Sized
   // off the view scale (zoom-aware, consistent with the core), cranked large.
-  NEUTRON_SIZE: 0.5, // sprite diameter as a fraction of viewScale
+  NEUTRON_SIZE: 0.42, // sprite diameter as a fraction of viewScale
   NEUTRON_CAP: 190, // px cap so high zoom doesn't blow it up
 };
 

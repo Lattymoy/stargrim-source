@@ -234,6 +234,10 @@
         <input type="range" id="beamW" min="0.02" max="0.14" step="0.005" value="0.05" />
       </div>
       <div class="slider">
+        <label>BEAM LENGTH<b id="beamLenV">0.75</b></label>
+        <input type="range" id="beamLen" min="0.3" max="1.2" step="0.05" value="0.75" />
+      </div>
+      <div class="slider">
         <label>MAG TILT°<b id="magV">62</b></label>
         <input type="range" id="mag" min="0" max="90" step="1" value="62" />
       </div>
@@ -293,6 +297,7 @@
         field: 0.7,
         beam: 1,
         beamW: 0.05,
+        beamLen: 0.75,
         mag: 62,
         sweep: 5,
         spin: 2.5,
@@ -354,7 +359,7 @@
         const fPlane = Math.max(0.0001, Math.hypot(Mx, My));
         const jx = Mx / fPlane,
           jy = My / fPlane; // projected unit beam dir
-        const beamLen = half * 1.05 * fPlane;
+        const beamLen = half * D.beamLen * fPlane;
         const beamFlash = Math.pow(Math.abs(Mz), 1.4); // ~1 when a beam aims at us
         const beamGain = (0.35 + 0.65 * (1 - beamFlash)) * D.beam;
         const coreFlash = 0.6 + 0.7 * beamFlash;
@@ -574,6 +579,7 @@
       bind('field', 'field', (v) => v.toFixed(2));
       bind('beam', 'beam', (v) => v.toFixed(2));
       bind('beamW', 'beamW', (v) => v.toFixed(3));
+      bind('beamLen', 'beamLen', (v) => v.toFixed(2));
       bind('mag', 'mag', (v) => String(v | 0));
       bind('sweep', 'sweep', (v) => v.toFixed(1));
       bind('spin', 'spin', (v) => v.toFixed(2));
@@ -616,6 +622,7 @@
           `  FIELD: ${D.field},\n` +
           `  BEAM_INT: ${D.beam},\n` +
           `  BEAM_W: ${D.beamW},\n` +
+          `  BEAM_LEN: ${D.beamLen},\n` +
           `  MAG_TILT: ${D.mag | 0},\n` +
           `  SWEEP: ${D.sweep},\n` +
           `  SPIN: ${D.spin},\n` +
