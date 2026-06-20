@@ -1,9 +1,10 @@
 # Economy & Loot (Stargrim)
 
 **Status:** BUILDING (2026-06-20). Pieces **1a (data model)** + **1b (drops on
-kill)** are shipped; the **collect -> bank** (1c) is designed + harness-previewed,
-not yet wired. Warp Cores (the travel currency) are owned by [[Warp & Travel]];
-this doc owns **Glint** and the **drop -> collect -> bank** loop that feeds both.
+kill)** + **1c (vacuum collect + bank)** are shipped -- the full **drop -> collect
+-> bank** loop works in-game. Remaining: the Glint HUD readout (2), the Warp Core
+cost (3), the real Core sprite (4). Warp Cores (the travel currency) are owned by
+[[Warp & Travel]]; this doc owns **Glint** and the loop that feeds both.
 
 Modeled on **Dragon Quest Smash/Grow** (Square Enix's mobile roguelite, released
 2026-04-21 -- the same combat reference [[Ground Combat]] is built on). In DQ S/G,
@@ -37,13 +38,13 @@ The shared **drop -> collect -> bank** pipeline, in the surface combat
    passes `charge = false` so it does not recharge its own meter). Art is
    **placeholder** for now -- an amber Glint diamond + a cyan Core orb; the real
    generated Core sprite is piece 4.
-2. **Bulk-collect at the clear.** [PENDING -- 1c] When the wave clears -- the arena
+2. **Bulk-collect at the clear.** [BUILT -- 1c] When the wave clears -- the arena
    unseals (`alive === 0`, all corpses faded) -- every drop **vacuums to the player
    over ~0.6s on a curved path** (not an instant sweep): Glint summed into
    `gameState.glint`, Cores added to `ship.cargo`, with a brief floating tally
    (`+N GLINT  +1 CORE`) reading off as loot lands. Designed + tuned in the
    loot-drops harness (below).
-3. **Bank via the scene.** [PENDING -- 1c] `surfaceWorld` owns no gameState, so it
+3. **Bank via the scene.** [BUILT -- 1c] `surfaceWorld` owns no gameState, so it
    buffers the swept loot and `surfaceScene` drains it into `gameState` -- the
    reverse of the weapon seed ([[Inventory]]).
 
@@ -97,8 +98,9 @@ tuner-vs-game fidelity gap). COPY TUNING emits the values to port into the game.
 - **1b** [DONE -- 7b7ccce] Drops on kill: Glint always + a Core on a ~8% roll,
   popping off the body + settling; placeholder flecks; the 5-site `killEnemy`
   consolidation.
-- **1c** [NEXT] Collect + bank: the ~0.6s curved vacuum to the player + the tally;
-  designed + harness-tuned, not yet wired.
+- **1c** [DONE -- `8a81a4e`] Collect + bank: the ~0.6s curved vacuum (locked
+  harness tuning) + the tally floaters; banked via surfaceScene. The defeat
+  knockout clears unswept loot (banks nothing).
 - **2** Glint HUD readout (surface top bar + cockpit).
 - **3** Warp Core cost on lateral warps (see [[Warp & Travel]] -- 1 core per solar
   system->system and galaxy->galaxy jump, blocked at 0).
