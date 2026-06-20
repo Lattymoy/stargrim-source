@@ -34,6 +34,7 @@ import {
   morphInput,
   requestSmash,
   getCombatHud,
+  takePendingLoot,
   isOnFoot,
   isArriving,
   canTakeOff,
@@ -163,7 +164,20 @@ export class SurfaceScene extends Scene {
   update(dt) {
     const dts = (dt > 50 ? 50 : dt) / 1000;
     this._t += dts;
-    if (this._resolved && this._resolved.biome) updateMorph(dts, this._joy);
+    if (this._resolved && this._resolved.biome) {
+      updateMorph(dts, this._joy);
+      // bank loot the wave-clear vacuum has swept to the player (surfaceWorld buffers it)
+      const loot = takePendingLoot();
+      if (loot && this._game) {
+        this._game.glint = (this._game.glint || 0) + loot.glint;
+        if (loot.cores && this._game.ship && this._game.ship.cargo) {
+          const cargo = this._game.ship.cargo;
+          const slot = cargo.find((c) => c.id === 'warpcore');
+          if (slot) slot.qty += loot.cores;
+          else cargo.push({ id: 'warpcore', qty: loot.cores });
+        }
+      }
+    }
     // the surface HUD is held back through the arrival descent AND the exit ascent, then fades in
     this._arrFade = isArriving() || isExiting() ? 0 : Math.min(1, (this._arrFade || 0) + dts / 0.5);
     const target = this._menuOpen ? 1 : 0;

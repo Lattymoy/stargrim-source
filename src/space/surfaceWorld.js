@@ -333,6 +333,11 @@ const slashes = []; // swing-arc crescents (world-space): { x, y, face, arc, ran
 const drops = []; // combat loot on the ground (world-space): { x, y, z, kind:'glint'|'core', amt, age, vx, vy, vz, vac, tx, ty }
 const GLINT_PER_KILL = 8; // glint blob value per enemy kill (tunable; see Economy & Loot)
 const CORE_DROP_CHANCE = 0.08; // chance an enemy kill also drops a Warp Core (rare; tunable)
+const VAC_DUR = 0.6; // vacuum collect duration (s) -- the wave-clear pull to the player
+const VAC_ARC = 1.0; // perpendicular bow of the curved vacuum path (0 = straight)
+const VAC_EASE = 1.6; // vacuum ease exponent (>1 accelerates into the player)
+const VAC_ZPEAK = 26; // mid-flight z lift for a floaty arc
+const pendingLoot = { glint: 0, cores: 0 }; // loot swept by the vacuum, drained into gameState by surfaceScene
 const bladeTrail = []; // greatsword blade-smear ribbon (screen-space): { tx, ty, bx, by, g, age }
 const impactFlashes = []; // hot pops where a round lands (world-space): { x, y, z, age, life }
 const eventMarkers = []; // glowing-tip telegraph beacons (world-space): { x, y, color, age, life, peakH }
@@ -2812,7 +2817,23 @@ function renderMorph() {
     for (let i = drops.length - 1; i >= 0; i--) {
       const d = drops[i];
       d.age += dtReal;
-      if (d.z > 0 || d.vz !== 0) {
+      if (d.vac) {
+        // VACUUM: a curved bezier to the live player, ease-in + a floaty z-arc; bank on arrival
+        d.vt += dtReal;
+        const t = Math.min(1, d.vt / VAC_DUR),
+          te = Math.pow(t, VAC_EASE),
+          u = 1 - te;
+        const tx = buggy.x,
+          ty = buggy.y;
+        d.x = u * u * d.sx + 2 * u * te * d.cx + te * te * tx;
+        d.y = u * u * d.sy + 2 * u * te * d.cy + te * te * ty;
+        d.z = d.sz * (1 - te) + VAC_ZPEAK * Math.sin(Math.PI * te);
+        if (t >= 1) {
+          bankDrop(d);
+          drops.splice(i, 1);
+          continue;
+        }
+      } else if (d.z > 0 || d.vz !== 0) {
         d.x += d.vx * dtReal;
         d.y += d.vy * dtReal;
         d.z += d.vz * dtReal;
@@ -2824,7 +2845,7 @@ function renderMorph() {
           d.vy = 0;
         }
       }
-      const bob = d.z === 0 ? Math.sin((d.age + d.x) * 3) * 1.5 : 0;
+      const bob = d.z === 0 && !d.vac ? Math.sin((d.age + d.x) * 3) * 1.5 : 0;
       const ddx = projX(d.x),
         ddy = projY(d.y, elevAt(d.x, d.y)) - d.z * ZV - bob;
       gctx.save();
@@ -3746,6 +3767,7 @@ function updateMorph(dt, joy) {
       if (defeatFlash > 0) defeatFlash -= dtReal;
       if (defeatT <= 0) {
         zoneRt.clearActive();
+        drops.length = 0; // a knockout loses the unswept loot -- defeat banks nothing
         arena = null;
         enemies.length = 0;
         playerAtk = null;
@@ -4461,6 +4483,7 @@ function updateMorph(dt, joy) {
     // wave down → lift the seal, release the combat state (proto 3459-3470)
     if (alive === 0 && enemies.every((e) => e.dead && (e.fadeT || 0) > 0.4)) {
       zoneRt.clearActive();
+      vacuumDrops(); // pull all grounded loot to the player; it banks as it lands
       arena = null;
       enemies.length = 0;
       playerAtk = null;
@@ -4762,6 +4785,8 @@ function resetMorphState() {
   floaters.length = 0;
   slashes.length = 0;
   drops.length = 0;
+  pendingLoot.glint = 0;
+  pendingLoot.cores = 0;
   bladeTrail.length = 0;
   impactFlashes.length = 0;
   muzzleFlashT = 0;
@@ -4982,8 +5007,12 @@ function makeDrop(x, y, kind, amt) {
     vy: Math.sin(a) * s,
     vz: 38 + Math.random() * 28,
     vac: false,
-    tx: 0,
-    ty: 0,
+    vt: 0,
+    sx: 0,
+    sy: 0,
+    sz: 0,
+    cx: 0,
+    cy: 0,
   };
 }
 function spawnDrop(x, y) {
@@ -4998,6 +5027,71 @@ function killEnemy(e, charge = true) {
   // the smash coup-de-grace passes charge=false -- it must not recharge the meter off its own kills
   if (charge) smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
   spawnDrop(e.x, e.y);
+}
+// VACUUM: at the wave clear, every grounded drop arcs to the player and banks on arrival. Each
+// drop snapshots its start + a perpendicular bezier control point (bowed by VAC_ARC); the drops
+// loop in renderSurface eases it along the curve to the live player over VAC_DUR. Idempotent --
+// a drop already vacuuming is skipped.
+function vacuumDrops() {
+  const tx = buggy.x,
+    ty = buggy.y;
+  for (const d of drops) {
+    if (d.vac) continue;
+    d.vac = true;
+    d.vt = 0;
+    d.sx = d.x;
+    d.sy = d.y;
+    d.sz = d.z;
+    const mx = (d.sx + tx) / 2,
+      my = (d.sy + ty) / 2,
+      dx = tx - d.sx,
+      dy = ty - d.sy,
+      L = Math.hypot(dx, dy) || 1;
+    const nx = -dy / L,
+      ny = dx / L,
+      side = Math.random() < 0.5 ? -1 : 1;
+    d.cx = mx + nx * L * 0.35 * VAC_ARC * side;
+    d.cy = my + ny * L * 0.35 * VAC_ARC * side;
+  }
+}
+// an arrived drop banks into the pending buffer (surfaceScene drains it) + pops a tally floater
+function bankDrop(d) {
+  if (d.kind === 'core') {
+    pendingLoot.cores += d.amt;
+    floaters.push({
+      x: buggy.x,
+      y: buggy.y,
+      z: 16,
+      vy: 30,
+      age: 0,
+      life: 0.9,
+      text: '+' + d.amt + ' CORE',
+      c: '122,208,255',
+      big: true,
+    });
+  } else {
+    pendingLoot.glint += d.amt;
+    floaters.push({
+      x: buggy.x,
+      y: buggy.y,
+      z: 14,
+      vy: 34,
+      age: 0,
+      life: 0.7,
+      text: '+' + d.amt,
+      c: '255,210,74',
+      big: false,
+    });
+  }
+}
+// surfaceScene drains this each frame into gameState (surfaceWorld owns no gameState). Returns
+// null when empty so the caller can skip; otherwise the swept { glint, cores } and resets.
+function takePendingLoot() {
+  if (!pendingLoot.glint && !pendingLoot.cores) return null;
+  const out = { glint: pendingLoot.glint, cores: pendingLoot.cores };
+  pendingLoot.glint = 0;
+  pendingLoot.cores = 0;
+  return out;
 }
 export function createSurface(biome, variant, arrival = true) {
   const gas = biome === 'GAS';
@@ -5112,6 +5206,7 @@ export {
   setPlayerWeapon,
   requestSmash,
   getCombatHud,
+  takePendingLoot,
   isOnFoot,
   isArriving,
   flightDebug,
