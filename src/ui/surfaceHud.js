@@ -18,13 +18,13 @@
 import { PALETTE } from './cockpitHud.js';
 import { drawText, measureText, GLYPH_H } from './pixelText.js';
 import { drawWeaponIcon } from './weaponIcons.js';
+import { getItem } from '../inventory/items.js';
 
 // Tunable geometry, independent desktop / mobile profiles (mirrors the cockpit
 // HUD's DEFAULT_CFG shape so the Surface tab tunes it the same way).
 export const SURFACE_HUD_CFG = {
   desktop: {
     topPad: 16,
-    barH: 38, // inventory panel bottom margin (consoleLayout); mirrors the cockpit
     labelScale: 2,
     accentW: 1.5,
     glow: 1.6,
@@ -44,7 +44,6 @@ export const SURFACE_HUD_CFG = {
   },
   mobile: {
     topPad: 10,
-    barH: 28, // inventory panel bottom margin (consoleLayout); mirrors the cockpit
     labelScale: 1,
     accentW: 1.5,
     glow: 1.6,
@@ -488,6 +487,55 @@ function drawMenuIcon(ctx, id, cx, cy, s, P) {
   ctx.restore();
 }
 
+// Small amber item icons for the inventory rows: a gem for Glint, a hex core for
+// a Warp Core, a filled square otherwise.
+function drawItemIcon(ctx, id, cx, cy, s, P) {
+  const r = s / 2;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (id === 'glint') {
+    ctx.fillStyle = P.accent;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r * 0.9);
+    ctx.lineTo(cx + r * 0.34, cy);
+    ctx.lineTo(cx, cy + r * 0.9);
+    ctx.lineTo(cx - r * 0.34, cy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.9, cy);
+    ctx.lineTo(cx, cy - r * 0.3);
+    ctx.lineTo(cx + r * 0.9, cy);
+    ctx.lineTo(cx, cy + r * 0.3);
+    ctx.closePath();
+    ctx.fill();
+  } else if (id === 'warpcore') {
+    ctx.strokeStyle = P.accent;
+    ctx.lineWidth = Math.max(1.5, s * 0.12);
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+      const px = cx + Math.cos(a) * r * 0.82;
+      const py = cy + Math.sin(a) * r * 0.82;
+      if (i) ctx.lineTo(px, py);
+      else ctx.moveTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = P.accent;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = P.accent;
+    const q = s * 0.66;
+    ctx.fillRect(cx - q / 2, cy - q / 2, q, q);
+  }
+  ctx.restore();
+}
+
 /**
  * Settings menu — the top bar expanding downward (mirrors renderDescendPanel):
  * a full-width body growing from the visor's bracket arms over a scrim, side
@@ -637,6 +685,160 @@ export function renderSettingsMenu(ctx, W, H, cfg, opts = {}) {
   ctx.globalAlpha = 1;
   ctx.restore();
   return { x: x0, y: topY, w, h: panelBot - topY, items };
+}
+
+/**
+ * Inventory dropdown — the on-person stash in the SAME top-bar dropdown as the
+ * settings menu (renderSettingsMenu): a full-width body growing down from the
+ * visor bracket arms over a translucent inset field, side rails + a lit rounded
+ * bottom edge, item rows (icon + name + xCount) sliding down + fading in. Read
+ * only; the caller dismisses it on a tap. No hit rects to return.
+ *
+ * @param {object} cfg one profile of SURFACE_HUD_CFG
+ * @param {{ progress?: number, items?: Array<{ id: string, qty: number }> }} [opts]
+ */
+export function renderInventoryDropdown(ctx, W, H, cfg, opts = {}) {
+  const prog = opts.progress != null ? opts.progress : 1;
+  if (prog <= 0.001) return null;
+  const stash = opts.items || [];
+  const P = PALETTE;
+  const ts = cfg.labelScale || 1;
+  const cap = GLYPH_H * ts;
+  const pad = Math.max(8, Math.round(cfg.topPad || 14));
+  const aw = Math.max(1, cfg.accentW || 1.5);
+  const glow = cfg.glow != null ? cfg.glow : 1;
+  const trk = 2;
+  const eased = menuSmooth(menuClamp01(prog));
+  const rad = 9;
+
+  // align to the top-bar frame; grow from where the bracket arms end (mirrors the menu)
+  const fl = Math.max(18, Math.round(cap * 2.0));
+  const x0 = pad;
+  const w = W - pad * 2;
+  const topY = pad + fl;
+
+  // one row per stash item; a single EMPTY row when nothing is carried
+  const rowCount = stash.length || 1;
+  const fieldMargin = Math.round(cap * 0.7);
+  const fieldMarginX = Math.round(cap * 1.0);
+  const rowH = Math.max(22, Math.round(cap * 2.1));
+  const fieldPadY = Math.round(cap * 0.4);
+  const fieldH = rowH * rowCount + fieldPadY * 2;
+  const dropH = fieldMargin * 2 + fieldH;
+  const botFull = topY + dropH;
+  const fieldX = x0 + fieldMarginX;
+  const fieldW = w - fieldMarginX * 2;
+  const fieldY = topY + fieldMargin;
+  const panelBot = Math.round(topY + (botFull - topY) * eased);
+
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  ctx.save();
+  roundBottomRect(ctx, x0, topY, w, panelBot - topY, rad);
+  ctx.clip();
+  ctx.translate(0, panelBot - botFull);
+
+  // translucent inset field (the margin shows the scene, so it does not read as a slab)
+  const fg = ctx.createLinearGradient(0, fieldY, 0, fieldY + fieldH);
+  fg.addColorStop(0, P.panelTop);
+  fg.addColorStop(1, P.panelBot);
+  ctx.globalAlpha = eased * 0.72;
+  ctx.fillStyle = MENU_VOID;
+  ctx.fillRect(fieldX, fieldY, fieldW, fieldH);
+  ctx.globalAlpha = eased * 0.6;
+  ctx.fillStyle = fg;
+  ctx.fillRect(fieldX, fieldY, fieldW, fieldH);
+  ctx.globalAlpha = eased;
+  ctx.strokeStyle = P.edgeDim;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(fieldX + 0.5, fieldY + 0.5, fieldW - 1, fieldH - 1);
+
+  const ico = Math.round(cap * 1.25);
+  const padX = Math.round(cap * 1.0);
+  const gapIco = Math.round(cap * 0.9);
+  let y0 = fieldY + fieldPadY;
+  for (let i = 0; i < rowCount; i++) {
+    const item = stash[i]; // undefined when the stash is empty
+    const icy = Math.round(y0 + rowH / 2);
+    const ty = icy - Math.round(cap / 2);
+    if (!item) {
+      drawText(ctx, 'EMPTY', fieldX + padX, ty, {
+        scale: ts,
+        color: P.edgeDim,
+        align: 'left',
+        baseline: 'top',
+        tracking: trk,
+      });
+    } else {
+      const it = getItem(item.id);
+      drawItemIcon(ctx, item.id, fieldX + padX + ico / 2, icy, ico, P);
+      drawText(ctx, (it && it.name) || item.id, fieldX + padX + ico + gapIco, ty, {
+        scale: ts,
+        color: P.labelActive,
+        align: 'left',
+        baseline: 'top',
+        tracking: trk,
+      });
+      drawText(ctx, 'x' + item.qty, fieldX + fieldW - padX, ty, {
+        scale: ts,
+        color: P.accent,
+        align: 'right',
+        baseline: 'top',
+        tracking: trk,
+      });
+    }
+    if (i < rowCount - 1) {
+      ctx.strokeStyle = P.divider;
+      ctx.globalAlpha = eased * 0.4;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(fieldX + padX, y0 + rowH + 0.5);
+      ctx.lineTo(fieldX + fieldW - padX, y0 + rowH + 0.5);
+      ctx.stroke();
+      ctx.globalAlpha = eased;
+    }
+    y0 += rowH;
+  }
+  ctx.restore();
+
+  // frame: lit rounded bottom edge + side rails continuing the bracket arms down
+  const botEdge = () => {
+    ctx.beginPath();
+    ctx.moveTo(x0, panelBot - rad);
+    ctx.arcTo(x0, panelBot, x0 + rad, panelBot, rad);
+    ctx.lineTo(x0 + w - rad, panelBot);
+    ctx.arcTo(x0 + w, panelBot, x0 + w, panelBot - rad, rad);
+  };
+  if (glow > 0) {
+    ctx.strokeStyle = P.accent;
+    ctx.globalAlpha = eased * 0.14 * glow;
+    ctx.lineWidth = 7;
+    botEdge();
+    ctx.stroke();
+    ctx.globalAlpha = eased * 0.24 * glow;
+    ctx.lineWidth = 3;
+    botEdge();
+    ctx.stroke();
+  }
+  ctx.globalAlpha = eased;
+  ctx.strokeStyle = P.edge;
+  ctx.lineWidth = aw;
+  botEdge();
+  ctx.stroke();
+  ctx.strokeStyle = P.edgeDim;
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = eased;
+  ctx.beginPath();
+  ctx.moveTo(x0 + 0.5, topY);
+  ctx.lineTo(x0 + 0.5, panelBot - rad);
+  ctx.moveTo(x0 + w - 0.5, topY);
+  ctx.lineTo(x0 + w - 0.5, panelBot - rad);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.restore();
+  return { x: x0, y: topY, w, h: panelBot - topY };
 }
 
 // ── Exit confirm: a centered modal asking to confirm TAKE OFF (leave the surface, return to orbit).

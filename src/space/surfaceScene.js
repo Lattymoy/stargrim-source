@@ -51,9 +51,9 @@ import {
   renderFloatingStick,
   renderActionButton,
   renderSettingsMenu,
+  renderInventoryDropdown,
   renderExitConfirm,
 } from '../ui/surfaceHud.js';
-import { CargoPanelController } from '../ui/cargoPanelController.js';
 
 const STACK_CAP = 9999; // universal max per stack
 // merge a stack into an inventory list ([{ id, qty }]): bump the qty if present (capped), else push
@@ -83,6 +83,8 @@ export class SurfaceScene extends Scene {
     this._dpr = 1;
     this._menuOpen = false;
     this._menuProg = 0;
+    this._invOpen = false; // inventory dropdown (on-person stash)
+    this._invProg = 0;
     this._hudClaimed = new Set();
     this._barHit = null;
     this._btnHit = null;
@@ -150,12 +152,13 @@ export class SurfaceScene extends Scene {
     this._joy.y = 0;
     this._menuOpen = false;
     this._menuProg = 0;
+    this._invOpen = false;
+    this._invProg = 0;
     this._exitConfirm = false;
     this._exitProg = 0;
     this._wasExiting = false;
     this._wasDowned = false;
     if (game) game.surfaceInv = []; // each excursion starts with an empty on-person stash
-    this._cargo = new CargoPanelController(game, { surface: true }); // INVENTORY panel (on-person stash)
     this._hudClaimed.clear();
     this._arrFade = 0; // HUD held back until the arrival descent completes
     this._resolved = this._resolveBody(game);
@@ -196,6 +199,9 @@ export class SurfaceScene extends Scene {
     const target = this._menuOpen ? 1 : 0;
     this._menuProg += (target - this._menuProg) * Math.min(1, dts * 12);
     if (Math.abs(target - this._menuProg) < 0.01) this._menuProg = target;
+    const itgt = this._invOpen ? 1 : 0;
+    this._invProg += (itgt - this._invProg) * Math.min(1, dts * 12);
+    if (Math.abs(itgt - this._invProg) < 0.01) this._invProg = itgt;
     // TAKE OFF confirm modal fade
     const etgt = this._exitConfirm ? 1 : 0;
     this._exitProg += (etgt - this._exitProg) * Math.min(1, dts * 12);
@@ -242,10 +248,9 @@ export class SurfaceScene extends Scene {
       this._hudClaimed.add(id);
       return;
     }
-    if (this._cargo && this._cargo.active) {
-      // the INVENTORY panel owns input while open; a tap outside it (or on the top bar) dismisses it
-      if (!this._cargo.contains(bx, by) || inRect(this._barHit)) this._cargo.close();
-      else this._cargo.pointerDown(bx, by);
+    if (this._invOpen) {
+      // the inventory dropdown is read-only; any tap dismisses it
+      this._invOpen = false;
       this._hudClaimed.add(id);
       return;
     }
@@ -281,11 +286,6 @@ export class SurfaceScene extends Scene {
 
   pointerMove(id, x, y) {
     if (isArriving() || isExiting()) return;
-    if (this._cargo && this._cargo.active) {
-      const d = this._dpr || 1;
-      this._cargo.pointerMove(x * d, y * d);
-      return;
-    }
     if (this._hudClaimed.has(id)) return;
     const sw = this._swipes.get(id);
     if (sw) {
@@ -314,11 +314,6 @@ export class SurfaceScene extends Scene {
 
   pointerUp(id) {
     if (isArriving() || isExiting()) return; // no flick-to-morph mid-descent or mid-exit
-    if (this._cargo && this._cargo.active) {
-      this._cargo.pointerUp();
-      this._hudClaimed.delete(id);
-      return;
-    }
     if (this._hudClaimed.has(id)) {
       this._hudClaimed.delete(id);
       return;
@@ -441,7 +436,12 @@ export class SurfaceScene extends Scene {
     } else {
       this._menuItems = null;
     }
-    if (this._cargo) this._cargo.render(ctx, W, H, cfg); // INVENTORY panel draws on top of the HUD
+    if (this._invProg > 0.001) {
+      renderInventoryDropdown(ctx, W, H, cfg, {
+        progress: this._invProg,
+        items: (this._game && this._game.surfaceInv) || [],
+      });
+    }
   }
 
   // action button: in a fight, request the coup (consumed when the smash meter is
@@ -457,8 +457,8 @@ export class SurfaceScene extends Scene {
     else exitMorph();
   }
 
-  // settings rows — INVENTORY opens the on-person inventory panel; SETTINGS + EXIT GAME are deferred stubs.
+  // settings rows — INVENTORY opens the on-person inventory dropdown; SETTINGS + EXIT GAME are deferred stubs.
   _onMenuItem(id) {
-    if (id === 'inventory' && this._cargo) this._cargo.open();
+    if (id === 'inventory') this._invOpen = true;
   }
 }

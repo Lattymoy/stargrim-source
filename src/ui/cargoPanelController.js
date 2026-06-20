@@ -10,7 +10,6 @@
 // matching renderCargoPanel's W/H space, so cargoHitTest uses them directly.
 
 import { renderCargoPanel, cargoHitTest } from './cargoPanel.js';
-import { consoleLayout } from './consolePanel.js';
 import { getItem } from '../inventory/items.js';
 
 // a short stat line under the equipped weapon name (display only)
@@ -22,16 +21,15 @@ function weaponSub(item) {
 }
 
 export class CargoPanelController {
-  constructor(game, opts = {}) {
+  constructor(game) {
     this.game = game; // the live persistent gameState (ship.weapon + ship.cargo)
-    this._surface = !!opts.surface; // surface mode: show the on-person stash (surfaceInv), read-only
     this._open = false; // target state (toggled by the CARGO bay)
     this._progress = 0; // eased 0..1 open amount
     this._t = 0; // animation clock (seconds)
     this._last = 0; // perf timestamp for dt
     this.view = { x: 0, y: 0 }; // stash vertical pan
     this._press = null; // active press { x, y, sy, moved }
-    this._opts = { progress: 0, view: this.view, fromTop: this._surface }; // surface unfurls from the top
+    this._opts = { progress: 0, view: this.view };
     this._W = 0;
     this._H = 0;
     this._cfg = null;
@@ -47,14 +45,6 @@ export class CargoPanelController {
     this._open = false;
     this._press = null;
   }
-
-  // is a buffer-space point inside the panel's outer rect? used for tap-outside-to-close.
-  // returns true (assume inside) before the first render sets bounds, to avoid a spurious close.
-  contains(bx, by) {
-    if (!this._cfg) return true;
-    const L = consoleLayout(this._W, this._H, this._cfg, 1);
-    return bx >= L.x0 && bx <= L.x0 + L.w && by >= L.panelTop && by <= L.barEdge;
-  }
   toggle() {
     this._open = !this._open;
     if (!this._open) this._press = null;
@@ -66,8 +56,8 @@ export class CargoPanelController {
     const ship = (this.game && this.game.ship) || {};
     const equippedId = ship.weapon || 'greatsword';
     const equipped = getItem(equippedId);
-    const source = this._surface ? (this.game && this.game.surfaceInv) || [] : ship.cargo || [];
-    const items = source
+    const cargo = ship.cargo || [];
+    const items = cargo
       .filter((e) => e.id !== equippedId)
       .map((e) => ({ item: getItem(e.id), count: e.qty || 1 }))
       .filter((e) => e.item);
@@ -122,15 +112,8 @@ export class CargoPanelController {
     if (!hit || !hit.key || hit.key.indexOf('item:') !== 0) return;
     const idx = +hit.key.slice(5);
     const entry = inv.items[idx];
-    // EQUIP: tapping a stash weapon moves it into the WEAPON slot (vessel only, not on the surface)
-    if (
-      !this._surface &&
-      entry &&
-      entry.item &&
-      entry.item.kind === 'weapon' &&
-      this.game &&
-      this.game.ship
-    ) {
+    // EQUIP: tapping a stash weapon moves it into the WEAPON slot
+    if (entry && entry.item && entry.item.kind === 'weapon' && this.game && this.game.ship) {
       this.game.ship.weapon = entry.item.id;
     }
   }
