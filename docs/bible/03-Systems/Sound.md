@@ -326,8 +326,18 @@ Hook points mapped from surfaceWorld.js so each cue fires on a real event:
    so the gravel cuts while airborne (jump / crest launch / auto-hop), engine runs either way. A
    faster TERRAIN_TC (0.08) cuts on takeoff + returns on touchdown. MOVE_LEVEL rover-terrain 1.0
    (matched to the engine) -- BALANCE vs engine PENDING Mac's ear on device.
-2. **Booster jump** -- pending. Trigger: `doJump()` (sets air, vz=JUMP_V=30, boostHeat); the
-   auto-hop over drops. boostHeat also fires on the landing-assist retro-burn.
+2. **Booster jump** -- stage 1 (player) DONE (`d34eda2`). One procedural jet/rocket THRUST driven
+   by the live boost `boostHeat` (0..1): a bright-lowpassed noise roar (cutoff spools up on
+   ignition) over a low rumble body, sustained while firing, fading on cutoff. Dark + rumble-heavy,
+   lab-tuned in `booster-lab.html`: BOOSTER = {bright 950, rumble 1.4, rumbleF 280, sweep 0.64,
+   attack 0.05, decay 0.43, gain 0.18}. The rover's blue flame + the walker's joint boosters SHARE
+   boostHeat, so one voice covers both forms; it fires on the jump ascent (`doJump`, vz=JUMP_V=30),
+   the auto-hop, and the landing-assist retro-burn. Exposed via `shipMotion().boost` in every form;
+   `Runtime` feeds `setBoost(boost)` each frame, silenced during descent/ascent. PROCEDURAL was
+   chosen over a sample because the enemy bots fire the same boosters -- a recorded thrust
+   machine-guns on N bots leaping at once, whereas the synth varies per fire + runs cheap
+   polyphonically. Stage 2 (enemy-bot leaps -- `e.vz=56` at surfaceWorld ~3982, one short voice per
+   leap panned + leveled by screen X) reuses this graph -- PENDING.
 3. **Drift / debris** -- pending. NO built-in drift mechanic; derive from slip = angle(heading,
    velocity) x speed (a hard turn at speed). Continuous.
 4. **Liftoff** -- engine free-rev DONE (`8e30677`, tuned `205c4f3`); a dedicated liftoff WHOOSH
