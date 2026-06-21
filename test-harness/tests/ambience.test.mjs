@@ -357,10 +357,10 @@ const oscBefore = allOscs.length;
 setMovement('rover', 0); // rover idle -> the synthesized drive starts
 await advance(2); // the vessel sample fades out, the synth voice starts
 const newOscs = allOscs.slice(oscBefore);
-assert(newOscs.length >= 2, 'the rover drive synthesizes oscillators (procedural, no sample)');
+assert(newOscs.length >= 2, 'the rover engine synthesizes oscillators (procedural)');
 assert(
-  playOrder[playOrder.length - 1] !== 'travel-vessel',
-  'the rover borrows no sample track (it is synthesized)',
+  playOrder.includes('drive-rover-terrain'),
+  'the rover layers a terrain-contact sample under the synth engine',
 );
 const saws = newOscs.filter((o) => o.type === 'sawtooth');
 assert(saws.length >= 2, 'the procedural body is a detuned saw pair');
@@ -368,8 +368,17 @@ const idleF = saws[0].frequency.value; // pitch at idle
 setMovement('rover', 1); // full speed
 await flush();
 const fullF = saws[0].frequency.value; // pitch at full
-assert(fullF > idleF, 'the procedural drive revs its pitch up with speed');
-assert(voiceCount() === 1, 'the synthesized drive is one voice on the bus');
+assert(fullF > idleF, 'the procedural engine revs its pitch up with speed');
+assert(voiceCount() === 2, 'the rover runs two voices on the bus: synth engine + terrain sample');
+const terrSrc = [...liveSources].find((s) =>
+  String(s.buffer && s.buffer._file).includes('drive-rover-terrain'),
+);
+assert(terrSrc, 'the terrain sample is sounding alongside the engine');
+const terrRev = terrSrc.playbackRate.calls.filter((c) => c[0] === 'target');
+assert(
+  terrRev.length && terrRev[terrRev.length - 1][1] > terrRev[0][1],
+  'the terrain grit speeds up with the rover',
+);
 
 // returning to the vessel in space crossfades back to the vessel track
 setMovement('vessel', 1);

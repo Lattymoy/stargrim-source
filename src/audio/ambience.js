@@ -451,17 +451,27 @@ const MOVE_GAIN_FULL = 0.6; // at full speed -- the drive wide open
 const MOVE_TC = 0.16; // setTargetAtTime time constant -- how fast the drive chases speed
 const MOVE_XFADE = 0.8; // seconds, fade the drive out / swap on a ship change
 
-const MOVE_SAMPLE = { vessel: 'travel-vessel', starship: 'travel-starship' }; // sample drives
-// Per-ship playbackRate sweep idle -> full so a sample drive REVS with speed (not just
-// louder). The vessel stays flat (character fixed); the starship flight drive sweeps.
-// [idleRate, fullRate] -- tunable by ear.
-const MOVE_REV = { vessel: [1.0, 1.0], starship: [0.92, 1.12] };
+// The rover runs TWO drive layers at once: the synthesized engine (ROVER_DRIVE below) and
+// a terrain-contact sample -- the deep gravel roll under the wheels (CC0, Freesound #637162),
+// gated to silence at rest and swelling with speed. TERRAIN_KEY routes it through the sample
+// machinery as a pseudo-ship.
+const TERRAIN_KEY = 'rover-terrain';
 
-// Per-ship gain trim over the shared idle/full envelope. Two jobs: NORMALIZE the synth
-// rover down to the sample-drive level (its oscillators run ~7dB hotter than the samples
-// at the same MOVE_GAIN), and MIX the starship flight drive slightly under. Default 1.0
-// where unlisted. Effective full-speed levels land ~vessel -23, rover -23, starship -25 LUFS.
-const MOVE_LEVEL = { starship: 0.8, rover: 0.46 };
+const MOVE_SAMPLE = {
+  vessel: 'travel-vessel',
+  starship: 'travel-starship',
+  [TERRAIN_KEY]: 'drive-rover-terrain',
+}; // sample drives
+// Per-ship playbackRate sweep idle -> full so a sample drive REVS with speed (not just
+// louder). The vessel stays flat (character fixed); the starship flight drive sweeps; the
+// terrain grit speeds up gently with the rover. [idleRate, fullRate] -- tunable by ear.
+const MOVE_REV = { vessel: [1.0, 1.0], starship: [0.92, 1.12], [TERRAIN_KEY]: [0.96, 1.1] };
+
+// Per-ship gain trim over the shared idle/full envelope. NORMALIZE the synth rover down (its
+// oscillators run ~7dB hotter than the samples), MIX the starship under, and SET the terrain
+// layer's presence relative to the engine (starts matched -- tune by ear). Default 1.0 where
+// unlisted. Effective full-speed: vessel -23, rover engine -23, starship -25 LUFS.
+const MOVE_LEVEL = { starship: 0.8, rover: 0.46, [TERRAIN_KEY]: 1.0 };
 
 // The rover drive is synthesized (tuned by ear in procedural-hover.html): a detuned
 // saw pair + sub through a low lowpass, plus a little air -- dark and tonal, no throb.
@@ -470,6 +480,7 @@ const ROVER_DRIVE = { fund: 39, det: 2.8, cut: 90, sub: 0.02, body: 0.55, tr: 0.
 let _moveVoice = null; // active drive voice (sample or procedural), or null
 let _moveShip = null; // active ship key, or null
 let _moveInt = 0; // last applied motion intensity (0..1)
+let _terrainVoice = null; // the rover's terrain-contact sample layer (rover only), or null
 
 // ---- sample drives (vessel, starship): gain swells with motion; pitch revs per MOVE_REV ----
 function startSampleVoice(ship) {
@@ -478,6 +489,7 @@ function startSampleVoice(ship) {
   const buf = file && _buffers.get(file);
   if (!c || !buf) return null;
   const rev = MOVE_REV[ship] || [1, 1];
+  const fromZero = ship === TERRAIN_KEY; // terrain has no idle floor -- silent at rest
   const src = c.createBufferSource();
   src.buffer = buf;
   src.loop = true;
@@ -487,16 +499,17 @@ function startSampleVoice(ship) {
   out.connect(_master);
   out.gain.setValueAtTime(0, c.currentTime); // swells in via the first apply
   src.start();
-  return { kind: 'sample', ship, src, out, rev };
+  return { kind: 'sample', ship, src, out, rev, fromZero };
 }
 function applySample(voice, t) {
   const now = _ctx.currentTime;
   const lvl = MOVE_LEVEL[voice.ship] || 1;
-  voice.out.gain.setTargetAtTime(
-    (MOVE_GAIN_IDLE + (MOVE_GAIN_FULL - MOVE_GAIN_IDLE) * t) * lvl,
-    now,
-    MOVE_TC,
-  );
+  // engine drives hold an idle floor (they hum at rest); the terrain layer swells from
+  // silence (no rolling when stopped) -- a linear ramp from 0.
+  const base = voice.fromZero
+    ? MOVE_GAIN_FULL * t
+    : MOVE_GAIN_IDLE + (MOVE_GAIN_FULL - MOVE_GAIN_IDLE) * t;
+  voice.out.gain.setTargetAtTime(base * lvl, now, MOVE_TC);
   const rev = voice.rev;
   voice.src.playbackRate.setTargetAtTime(rev[0] + (rev[1] - rev[0]) * t, now, MOVE_TC);
 }
@@ -635,6 +648,23 @@ function fadeOutDrive(voice) {
   }
 }
 
+// The rover layers a terrain-contact sample under its synthesized engine (both fed the same
+// speed). Loads on first need, then starts alongside the engine; safe against a mid-decode
+// ship change.
+function startTerrainLayer() {
+  const file = MOVE_SAMPLE[TERRAIN_KEY];
+  const begin = () => {
+    if (_moveShip !== 'rover' || _terrainVoice) return; // ship changed / raced while decoding
+    _terrainVoice = startSampleVoice(TERRAIN_KEY);
+    applyVoice(_terrainVoice, _moveInt);
+  };
+  if (_buffers.has(file)) begin();
+  else
+    loadBed(file).then((b) => {
+      if (b) begin();
+    });
+}
+
 /**
  * Drive the movement layer from the active scene each frame.
  * @param {('vessel'|'starship'|'rover'|null)} ship  which ship's drive (null = none)
@@ -649,13 +679,18 @@ export function setMovement(ship, intensity) {
       fadeOutDrive(_moveVoice);
       _moveVoice = null;
     }
+    if (_terrainVoice) {
+      fadeOutDrive(_terrainVoice);
+      _terrainVoice = null;
+    }
     _moveShip = key;
     _moveInt = t;
     if (!key) return;
     if (key === 'rover') {
-      // synthesized -- no asset to load, starts this frame
+      // synthesized engine -- no asset to load, starts this frame -- plus the terrain layer
       _moveVoice = startProcVoice(key, ROVER_DRIVE);
       applyVoice(_moveVoice, t);
+      startTerrainLayer();
     } else {
       const file = MOVE_SAMPLE[key];
       if (!file) return; // starship has no drive yet -> silent until a sound is chosen
@@ -677,5 +712,6 @@ export function setMovement(ship, intensity) {
   if (Math.abs(t - _moveInt) > 0.01) {
     _moveInt = t;
     applyVoice(_moveVoice, t);
+    if (_terrainVoice) applyVoice(_terrainVoice, t);
   }
 }
