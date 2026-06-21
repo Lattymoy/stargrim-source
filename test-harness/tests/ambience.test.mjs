@@ -325,6 +325,14 @@ await flush();
 const fullRamp = mg.gain.calls.filter((c) => c[0] === 'target').pop();
 assert(fullRamp && fullRamp[1] > idleGain, 'speed eases the drive gain up above idle');
 assert(voiceCount() === 1, 'speed does not add a voice (same drive, louder)');
+// the vessel drive holds pitch flat (rev [1,1]) -- character unchanged
+const vesselSrc = [...liveSources].find((s) =>
+  String(s.buffer && s.buffer._file).includes('travel-vessel'),
+);
+assert(
+  vesselSrc && vesselSrc.playbackRate.calls.every((c) => c[1] === 1),
+  'the vessel drive holds pitch at 1.0 (character unchanged)',
+);
 
 // ---- 12. dropping speed eases the drive back down to idle (still the vessel) ----
 setMovement('vessel', 0); // speed -> 0, ease back to idle
@@ -370,6 +378,24 @@ assert(voiceCount() === 1, 'returning to the vessel crossfades back to one drive
 assert(
   playOrder[playOrder.length - 1] === 'travel-vessel',
   'the restarted drive is the vessel track',
+);
+
+// ---- 12c. the starship (surface flight form) drive is a SAMPLE that revs its pitch with
+// speed: gain swells AND playbackRate sweeps. switching from the vessel crossfades to it ----
+setMovement('starship', 1); // flight at full speed
+await advance(2);
+assert(voiceCount() === 1, 'the starship drive is one voice');
+assert(
+  playOrder[playOrder.length - 1] === 'travel-starship',
+  'the starship plays its own sample track',
+);
+const shipSrc = [...liveSources].find((s) =>
+  String(s.buffer && s.buffer._file).includes('travel-starship'),
+);
+const shipRev = shipSrc ? shipSrc.playbackRate.calls.filter((c) => c[0] === 'target') : [];
+assert(
+  shipRev.length && shipRev[shipRev.length - 1][1] > 1,
+  'the starship drive revs its pitch up with speed',
 );
 
 // ---- 13. no ship fades the drive out ----

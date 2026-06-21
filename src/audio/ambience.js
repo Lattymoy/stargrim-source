@@ -437,22 +437,25 @@ export function onScene(sceneKey, opts) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Movement drive -- the ship's engine OVER the bed. The VESSEL (mothership) plays a
-// looping SAMPLE whose gain swells with motion (pitch stays flat -- character fixed).
-// The ROVER (surface craft, ground form) is SYNTHESIZED procedurally instead -- no
-// sample -- a dark tonal drone; speed revs the synth directly. The STARSHIP (flight
-// form) has no drive yet -- a new sound is being chosen. The active voice keys off the
-// SHIP, so an unmapped ship (or ship === null) fades it out. The runtime calls
-// setMovement() each frame from the active scene's shipMotion(), and forces null during
-// descent/ascent so the space drive never rides into a landing. One voice, crossfaded
-// only when the ship changes.
+// Movement drive -- the ship's engine OVER the bed. The VESSEL (mothership) and the
+// STARSHIP (surface flight form) each play a looping SAMPLE; gain swells with motion and
+// pitch revs per MOVE_REV (the vessel stays flat, the starship sweeps). The ROVER
+// (surface ground form) is SYNTHESIZED procedurally instead -- no sample -- a dark tonal
+// drone whose synth revs directly. The active voice keys off the SHIP, so an unmapped
+// ship (or ship === null) fades it out. The runtime calls setMovement() each frame from
+// the active scene's shipMotion(), and forces null during descent/ascent so the space
+// drive never rides into a landing. One voice, crossfaded only when the ship changes.
 // ─────────────────────────────────────────────────────────────
 const MOVE_GAIN_IDLE = 0.18; // parked / hovering -- the drive idling quiet
 const MOVE_GAIN_FULL = 0.6; // at full speed -- the drive wide open
 const MOVE_TC = 0.16; // setTargetAtTime time constant -- how fast the drive chases speed
 const MOVE_XFADE = 0.8; // seconds, fade the drive out / swap on a ship change
 
-const MOVE_SAMPLE = { vessel: 'travel-vessel' }; // sample drives (the vessel only)
+const MOVE_SAMPLE = { vessel: 'travel-vessel', starship: 'travel-starship' }; // sample drives
+// Per-ship playbackRate sweep idle -> full so a sample drive REVS with speed (not just
+// louder). The vessel stays flat (character fixed); the starship flight drive sweeps.
+// [idleRate, fullRate] -- tunable by ear.
+const MOVE_REV = { vessel: [1.0, 1.0], starship: [0.92, 1.12] };
 
 // The rover drive is synthesized (tuned by ear in procedural-hover.html): a detuned
 // saw pair + sub through a low lowpass, plus a little air -- dark and tonal, no throb.
@@ -462,21 +465,23 @@ let _moveVoice = null; // active drive voice (sample or procedural), or null
 let _moveShip = null; // active ship key, or null
 let _moveInt = 0; // last applied motion intensity (0..1)
 
-// ---- the vessel: a looping sample, gain swells with motion (pitch stays flat) ----
+// ---- sample drives (vessel, starship): gain swells with motion; pitch revs per MOVE_REV ----
 function startSampleVoice(ship) {
   const c = _ctx;
   const file = MOVE_SAMPLE[ship];
   const buf = file && _buffers.get(file);
   if (!c || !buf) return null;
+  const rev = MOVE_REV[ship] || [1, 1];
   const src = c.createBufferSource();
   src.buffer = buf;
   src.loop = true;
+  src.playbackRate.setValueAtTime(rev[0], c.currentTime); // start at idle pitch
   const out = c.createGain();
   src.connect(out);
   out.connect(_master);
   out.gain.setValueAtTime(0, c.currentTime); // swells in via the first apply
   src.start();
-  return { kind: 'sample', ship, src, out };
+  return { kind: 'sample', ship, src, out, rev };
 }
 function applySample(voice, t) {
   const now = _ctx.currentTime;
@@ -485,6 +490,8 @@ function applySample(voice, t) {
     now,
     MOVE_TC,
   );
+  const rev = voice.rev;
+  voice.src.playbackRate.setTargetAtTime(rev[0] + (rev[1] - rev[0]) * t, now, MOVE_TC);
 }
 
 // ---- the starship: a synthesized drive (no sample) ----
