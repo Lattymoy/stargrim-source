@@ -237,15 +237,15 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
 | bed-surface-verdant | -18.3 | -7.6 | x0.285 | -29.2 |
 | bed-surface-gas | -18.2 | -4.2 | x0.285 | -29.1 |
 | map-wonder | -22.7 | -7.5 | x1.50 | -19.2 |
-| map-lonely | -19.3 | -8.0 | x1.38 | -16.5 |
+| map-lonely | -19.3 | -8.0 | x1.02 | -19.1 |
 | travel-vessel | -18.6 | -7.2 | x0.60 (full) | -23.0 |
 | travel-starship | -18.6 | -5.8 | x0.48 (full) | -25.0 |
 | rover (synth) | -16.3 | -8.0 | x0.46 lvl | -23.0 |
 | pod-fire | -13.1 | -1.2 | x0.45 | -20.0 |
 | descent | -14.0 | -1.8 | x0.13 | -31.7 |
-| warp | -6.3 | +2.8 | x0.40 | -14.3 |
+| warp | -10.1 | -1.0 | x0.62 | -14.3 |
 | warp-charge | -7.2 | -0.4 | x0.40 | -15.2 |
-| warp-arrival | -19.3 | -3.7 | x0.40 | -27.3 |
+| warp-arrival | -19.3 | -3.7 | x1.08 | -18.6 |
 
 **Effective mix (full activity), loud -> quiet:** warp/charge (-14 to -15, brief) > music
 (-17 to -19) > pod-fire (-20) > drives (vessel/rover -23, starship -25) > beds (-29 to -33)
@@ -261,13 +261,13 @@ Now vessel/rover ~-23, starship ~-25 LUFS.
 gravity -16.6) are exactly compensated by their trims (1.18 / 0.81), all true peaks safe
 after BED_GAIN; lunar is intentionally the quietest world. SFX effective levels reasonable.
 
-**Flagged for the ear (NOT changed -- Mac's tuned mix calls / judgement needed):**
-- The two music pads aren't matched: map-lonely (-16.5 eff) sits 2.7dB over map-wonder
-  (-19.2). Drop map-lonely's trim to ~3.4 to even them if intended.
-- warp-arrival (-27.3 eff) is ~13dB below warp/charge (-14/-15) -- a soft landing on purpose,
-  or too quiet. Warp has no per-sound trim, so the arrival is just quieter at source.
-- warp.mp3 source has inter-sample clipping (+2.8 dBTP); the 0.4 master tames it to -5.2 eff
-  (inaudible in-game), but the file is hot -- re-level for headroom if ever touched.
+**Resolved 2026-06-21 (`aa9d74f`) -- the 3 flagged items, fixed:**
+- map-lonely trim 4.6 -> 3.4, leveling it to match map-wonder (-19.1 eff, was -16.5 / 2.7dB over).
+- warp-arrival gain 1.0 -> 2.7 (-18.6 eff, was -27.3 / ~13dB under the jump). Now a present
+  resolution ~4dB under the jump. (Warp sounds carry per-sound gains in their `playWarp*` fns.)
+- warp.mp3 re-leveled -3.8dB for true-peak headroom (was +2.8 dBTP, with a 4-sample baked
+  flat-top that survives -- inaudible at the master); `playWarpAi` gain 1.0 -> 1.55 keeps the
+  in-game jump unchanged (-14.3 eff), file now clean at -1.0 dBTP.
 
 
 ## Anti-repetition (PROPOSED)
