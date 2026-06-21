@@ -454,6 +454,22 @@ axis eases, so it fires once per axis and the whole ~1.9s phase is covered, not 
 second axis's fire cleanly hands off from the first. MORPH_GAIN 0.4, tuned by ear. `ambience.test.mjs`
 74 pass.
 
+## Combat sound design (FOUNDATION, 2026-06-21)
+
+The anti-clash foundation under all enemy + weapon audio. `src/audio/combatAudio.js`, wired into the per-frame combat in `surfaceWorld.js`. `combatCore.js` stays audio-free (logic only); every audio hook sits at the call site in `surfaceWorld`.
+
+**Why a bus + a voice manager.** N enemies hitting the same sound on the same frame stack into a comb-filtered flam (about +6 dB per double, phase mush) and mask the sounds that matter. So every enemy sound routes through one module that bounds the chaos.
+
+**Architecture.** One AudioContext (ambience's, via the new `ensureAudioBus` export, so the submix shares the one master EQ + limiter). The ENEMY submix is `gain -> compressor (4:1) -> master`: a swarm's sum can't clip, and the whole wave ducks as a unit. PLAYER sounds (weapon, damage-taken, coup) bypass the bus straight to the master, so they never duck and always cut through. A player action ducks the enemy bus to about 55% (about -5 dB; 4 ms attack, 160 ms release).
+
+**The voice manager.** Per-type pools (hit / attack / death / leap) cap at 3-4 concurrent; a fire past the cap steals the oldest. Every instance jitters pitch (+/-6%) and start (+/-5 ms) so stacked copies never phase-align. Same-frame identical events coalesce to ONE voice (8 deaths in a frame = one death a touch louder, sub-linear, not eight) via a microtask flush at end of frame. Pan + cull come off `projX(e.x)`: pan over the canvas width, an edge attenuation, and a hard cull past the screen edge.
+
+**The API** (thin calls at the real sites): `enemyHit(pan, power)`, `enemyAttack(pan)`, `enemyDeath(pan)`, `enemyLeap(pan)` (enemy bus, coalesced); `weaponSwing(kind, heavy)`, `playerHit()`, `playerCoup()` (master, each fires the duck); `setCombatActive(bool)`. The caller computes pan via `panFromScreenX(projX(e.x), BW)`. The 12 wired sites: melee contact, the slug-bolt impact, the lob blast, the smash-chain crunch (hits); the slam wind-up (attack); the booster hop-in (leap); the shared `killEnemy` funnel (death); the melee swing + the gun muzzle (weapon); the slam-connect + the round-bit (player-hit); the coup-de-grace.
+
+**State: PLACEHOLDER.** Every sound is currently a distinct synth blip, so the routing / pan / caps / duck are audible + testable in-game now. The real weapon / hit / death / attack / leap sounds drop in later, one at a time, behind this same API: procedural-with-variation for the many-at-once (leaps, common hits), samples for the rare / signature (a death, the coup). The tuning constants (bus level, duck depth, caps, jitter, cull) are starting points, tuned by ear on-device.
+
+Tests: `ambience.test.mjs` section 19 (9 assertions): the bus builds, pan tracks screen-X, a same-frame burst coalesces to one voice, the caps hold under stealing, an off-screen fire is culled, a player action ducks the bus, and a player sound routes to the master.
+
 ## Open
 
 - Which generated takes become **final** (Mac auditions the current batch first).
