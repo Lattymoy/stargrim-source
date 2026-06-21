@@ -307,10 +307,10 @@ export class Runtime {
       s.H = this.H;
       s.update(dt, this.game);
 
-      // movement-audio drive: the active ship's engine, gain-enveloped on its
-      // motion. Cheap per-frame -- ambience only re-ramps when the state changes.
+      // movement-audio drive: the active ship's engine, tuned to its motion (gain +
+      // pitch). Cheap per-frame -- ambience only re-eases when the intensity moves.
       const sm = s.shipMotion ? s.shipMotion() : null;
-      setMovement(sm ? sm.ship : null, sm ? !!sm.moving : false);
+      setMovement(sm ? sm.ship : null, sm ? sm.intensity : 0);
 
       // honour a transition the scene requested during update()
       if (s.pendingTransition) {
@@ -336,7 +336,7 @@ export class Runtime {
     // Landing / takeoff: the space drive must not bleed into the descent cinematic
     // or onto the surface. The gate above skips the drive update while a descent or
     // ascent module owns the frame, so fade the drive out explicitly here.
-    if (this._descentModule || this._ascentModule) setMovement(null, false);
+    if (this._descentModule || this._ascentModule) setMovement(null, 0);
 
     const active = this.active;
 

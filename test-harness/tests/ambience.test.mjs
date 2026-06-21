@@ -72,6 +72,11 @@ class Param {
     this.calls.push(['ramp', v]);
     return this;
   }
+  setTargetAtTime(v) {
+    this.value = v;
+    this.calls.push(['target', v]);
+    return this;
+  }
   cancelScheduledValues() {
     return this;
   }
@@ -95,6 +100,7 @@ class Src {
     this.loop = false;
     this.onended = null;
     this._stop = Infinity;
+    this.playbackRate = new Param();
   }
   connect() {}
   start() {
@@ -265,50 +271,65 @@ assert(voiceCount() === 0, 'an unknown biome plays nothing');
 // ---- 11. movement drive: the ship's engine OVER the bed, enveloped on motion ----
 // (no bed is active after the unknown biome -- the only voice now is the drive)
 assert(voiceCount() === 0, 'no bed voice before the movement tests');
-setMovement('vessel', false);
+setMovement('vessel', 0);
 await flush();
 assert(voiceCount() === 1, 'starting the vessel drive plays one movement voice');
 assert(playOrder[playOrder.length - 1] === 'travel-vessel', 'the vessel track is the drive');
 const mg = [...connected].find((g) => g._dest instanceof Gain);
-const idleRamp = mg.gain.calls.filter((c) => c[0] === 'ramp').pop();
+const idleRamp = mg.gain.calls.filter((c) => c[0] === 'target').pop();
 assert(idleRamp && idleRamp[1] > 0, 'the drive swells in to a low idle level');
 const idleGain = idleRamp[1];
 
-setMovement('vessel', true);
+setMovement('vessel', 1);
 await flush();
-const fullRamp = mg.gain.calls.filter((c) => c[0] === 'ramp').pop();
-assert(fullRamp && fullRamp[1] > idleGain, 'moving ramps the drive up above idle');
-assert(voiceCount() === 1, 'moving does not add a voice (same drive, louder)');
+const fullRamp = mg.gain.calls.filter((c) => c[0] === 'target').pop();
+assert(fullRamp && fullRamp[1] > idleGain, 'speed eases the drive gain up above idle');
+assert(voiceCount() === 1, 'speed does not add a voice (same drive, louder)');
+// the vessel drive must NOT change pitch (its rev range is flat 1.0)
+const vesselSrc = [...liveSources].find((s) => String(s.buffer && s.buffer._file).includes('travel-vessel'));
+assert(
+  vesselSrc && vesselSrc.playbackRate.calls.every((c) => c[1] === 1),
+  'the vessel drive holds pitch at 1.0 (no rev -- character unchanged)',
+);
 
-// ---- 12. stopping ramps the drive back down to idle (still the vessel) ----
-setMovement('vessel', false); // motion flips off -> ramp back to idle
+// ---- 12. dropping speed eases the drive back down to idle (still the vessel) ----
+setMovement('vessel', 0); // speed -> 0, ease back to idle
 await flush();
-const backRamp = mg.gain.calls.filter((c) => c[0] === 'ramp').pop();
-assert(backRamp && backRamp[1] === idleGain, 'stopping ramps the drive back to the idle level');
+const backRamp = mg.gain.calls.filter((c) => c[0] === 'target').pop();
+assert(backRamp && backRamp[1] === idleGain, 'dropping speed eases the drive back to idle');
 
-// unchanged motion must not re-ramp each frame (no per-frame thrash)
+// steady speed must not re-schedule each frame (no per-frame thrash)
 const callsBefore = mg.gain.calls.length;
-setMovement('vessel', false);
-setMovement('vessel', false);
+setMovement('vessel', 0);
+setMovement('vessel', 0);
 await flush();
 assert(
   mg.gain.calls.length === callsBefore,
-  'unchanged motion adds no gain calls (no per-frame thrash)',
+  'steady speed adds no gain calls (no per-frame thrash)',
 );
 
 // ---- 12b. the starship (surface craft) has its OWN drive: switching from the
 // vessel crossfades to the starship track -- it must NEVER borrow the vessel
 // turbine (that bled into landings before the split) ----
-setMovement('starship', true); // surface craft -> its own track
+setMovement('starship', 1); // surface craft at full speed -> its own track
 await advance(2); // the vessel voice fades out, the starship voice loads + starts
 assert(voiceCount() === 1, 'switching to the starship plays its own drive (one voice)');
 assert(
   playOrder[playOrder.length - 1] === 'travel-starship',
   'the starship drive is its own track, not the vessel turbine',
 );
+// the starship drive REVS with speed: at full it pitches up past 1.0
+const starshipSrc = [...liveSources].find((s) =>
+  String(s.buffer && s.buffer._file).includes('travel-starship'),
+);
+const revTargets = starshipSrc ? starshipSrc.playbackRate.calls.filter((c) => c[0] === 'target') : [];
+assert(
+  revTargets.length && revTargets[revTargets.length - 1][1] > 1,
+  'the starship drive revs its pitch up with speed',
+);
 
 // returning to the vessel in space crossfades back to the vessel track
-setMovement('vessel', true);
+setMovement('vessel', 1);
 await advance(2);
 assert(voiceCount() === 1, 'returning to the vessel crossfades back to one drive');
 assert(
@@ -317,7 +338,7 @@ assert(
 );
 
 // ---- 13. no ship fades the drive out ----
-setMovement(null, false);
+setMovement(null, 0);
 await advance(2);
 assert(voiceCount() === 0, 'a scene with no ship fades the drive out');
 

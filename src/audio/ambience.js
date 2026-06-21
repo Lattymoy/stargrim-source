@@ -11,7 +11,7 @@
 // the mixer engine (sfx voices, danger swell, buses) grows from here.
 //
 // The runtime drives it: Runtime.goto() calls onScene(key) on every scene swap (the
-// bed); Runtime._tick calls setMovement(ship, moving) each frame (the ship-drive layer
+// bed); Runtime._tick calls setMovement(ship, intensity) each frame (the ship-drive layer
 // over the bed); and the canvas pointerdown calls resumeAmbience() so iOS unlocks the
 // context.
 //
@@ -449,35 +449,45 @@ export function onScene(sceneKey, opts) {
 // ─────────────────────────────────────────────────────────────
 const MOVE_TRACKS = { vessel: 'travel-vessel', starship: 'travel-starship' }; // each ship its own drive
 const MOVE_GAIN_IDLE = 0.18; // parked / hovering -- the drive idling quiet
-const MOVE_GAIN_FULL = 0.6; // in transit / flying -- full
-const MOVE_RAMP = 0.7; // seconds, the gain swells between idle and full
+const MOVE_GAIN_FULL = 0.6; // at full speed -- the drive wide open
+// Per-ship pitch (playbackRate) sweep from idle to full speed, so the drive REVS with
+// speed instead of only getting louder. The starship sweeps; the mothership vessel stays
+// flat (1.0) so its character is unchanged. [idleRate, fullRate] -- tunable by ear.
+const MOVE_REV = { starship: [0.88, 1.12], vessel: [1.0, 1.0] };
+const MOVE_TC = 0.16; // setTargetAtTime time constant -- how fast gain + pitch chase speed
 const MOVE_XFADE = 0.8; // seconds, swap the drive when the file changes / fade out
 
-let _moveVoice = null; // { file, src, gain } or null
+let _moveVoice = null; // { file, src, gain, rev } or null
 let _moveFile = null; // active drive file, or null
-let _moveOn = false; // last applied motion state for the active drive
+let _moveInt = 0; // last applied motion intensity (0..1) for the active drive
 
-function startMoveVoice(file) {
+function startMoveVoice(file, rev) {
   const c = _ctx;
   const buf = _buffers.get(file);
   if (!c || !buf) return null;
   const src = c.createBufferSource();
   src.buffer = buf;
   src.loop = true;
+  src.playbackRate.setValueAtTime(rev[0], c.currentTime); // start at idle pitch
   const g = c.createGain();
   src.connect(g);
   g.connect(_master);
-  g.gain.setValueAtTime(0, c.currentTime); // swells in via the first rampMove
+  g.gain.setValueAtTime(0, c.currentTime); // swells in via the first applyMove
   src.start();
-  return { file, src, gain: g };
+  return { file, src, gain: g, rev };
 }
 
-function rampMove(g, to) {
-  if (!g || !_ctx) return;
+// Track speed: ease the gain (idle -> full) and the pitch (the ship's rev range) toward
+// the live intensity. setTargetAtTime is a smooth first-order follow -- continuous on a
+// changing speed, and about a 0.8s swell on the vessel's 0/1 transit.
+function applyMove(voice, intensity) {
+  if (!voice || !_ctx) return;
+  const t = Math.max(0, Math.min(1, intensity));
   const now = _ctx.currentTime;
-  g.gain.cancelScheduledValues(now);
-  g.gain.setValueAtTime(g.gain.value, now);
-  g.gain.linearRampToValueAtTime(to, now + MOVE_RAMP);
+  const gain = MOVE_GAIN_IDLE + (MOVE_GAIN_FULL - MOVE_GAIN_IDLE) * t;
+  const rate = voice.rev[0] + (voice.rev[1] - voice.rev[0]) * t;
+  voice.gain.gain.setTargetAtTime(gain, now, MOVE_TC);
+  voice.src.playbackRate.setTargetAtTime(rate, now, MOVE_TC);
 }
 
 function fadeOutMove(voice) {
@@ -504,12 +514,13 @@ function fadeOutMove(voice) {
 /**
  * Drive the movement layer from the active scene each frame.
  * @param {('vessel'|'starship'|null)} ship  which ship's drive (null = none)
- * @param {boolean} moving  true = in motion (full gain), false = idle (low gain)
+ * @param {number} intensity  motion 0..1: 0 = idle (low gain, idle pitch), 1 = full speed
  */
-export function setMovement(ship, moving) {
+export function setMovement(ship, intensity) {
   if (!ensureCtx()) return;
-  // Resolve the ship to its drive file; key the voice off the FILE so two ships
-  // that share a track never re-voice when you switch between them.
+  const t = Math.max(0, Math.min(1, intensity || 0));
+  // Resolve the ship to its drive file; key the voice off the FILE so two ships that
+  // share a track never re-voice when you switch between them.
   const file = (ship && MOVE_TRACKS[ship]) || null;
   if (file !== _moveFile) {
     if (_moveVoice) {
@@ -517,12 +528,13 @@ export function setMovement(ship, moving) {
       _moveVoice = null;
     }
     _moveFile = file;
-    _moveOn = !!moving;
+    _moveInt = t;
     if (!file) return;
+    const rev = MOVE_REV[ship] || [1, 1];
     const begin = () => {
       if (_moveFile !== file || _moveVoice) return; // changed again while decoding
-      _moveVoice = startMoveVoice(file);
-      if (_moveVoice) rampMove(_moveVoice.gain, _moveOn ? MOVE_GAIN_FULL : MOVE_GAIN_IDLE);
+      _moveVoice = startMoveVoice(file, rev);
+      if (_moveVoice) applyMove(_moveVoice, _moveInt);
     };
     if (_buffers.has(file)) begin();
     else
@@ -531,9 +543,10 @@ export function setMovement(ship, moving) {
       });
     return;
   }
-  // same drive: only re-ramp when the motion state actually flips (no per-frame thrash)
-  if (!!moving !== _moveOn) {
-    _moveOn = !!moving;
-    if (_moveVoice) rampMove(_moveVoice.gain, _moveOn ? MOVE_GAIN_FULL : MOVE_GAIN_IDLE);
+  // same drive: ease toward the live intensity, but only when it actually moves (so we
+  // don't schedule a ramp every frame while speed is steady).
+  if (Math.abs(t - _moveInt) > 0.01) {
+    _moveInt = t;
+    if (_moveVoice) applyMove(_moveVoice, t);
   }
 }

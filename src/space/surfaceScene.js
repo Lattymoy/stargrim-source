@@ -114,12 +114,14 @@ export class SurfaceScene extends Scene {
 
   // The movement-audio motion for this scene: the Morpher's starship drive, but
   // ONLY in ship form (morphS > 0.5). In rover / on-foot there is no starship
-  // drive; hovering idles it low, flying swells it to full. Read each frame by
-  // the runtime -> ambience.setMovement. 15 world-u/s sits just above a hover.
+  // drive. The drive tunes to SPEED (gain + pitch rev), idling low when hovering and
+  // building to full as it flies. Read each frame by the runtime -> setMovement.
   shipMotion() {
     const m = shipFlightMotion();
     if (!m.flying) return null;
-    return { ship: 'starship', moving: m.speed > 15 };
+    // 0..1 drive intensity from horizontal speed. Full rev at ~200 u/s (flight cap is
+    // 235), so it tops out just before absolute max. 0 = hover idle.
+    return { ship: 'starship', intensity: Math.min(1, m.speed / 200) };
   }
 
   // the same location always yields the same biome/variant, so nothing needs persisting.

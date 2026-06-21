@@ -367,7 +367,10 @@ export class VesselScene extends Scene {
   // in orbit and swelling to full in transit. Read each frame by the runtime ->
   // ambience.setMovement.
   shipMotion() {
-    return { ship: 'vessel', moving: !!(this._transit && this._transit.mode === 'transit') };
+    return {
+      ship: 'vessel',
+      intensity: this._transit && this._transit.mode === 'transit' ? 1 : 0,
+    };
   }
 
   // the runtime pushes the buffer-px-per-client-px ratio here (GalaxyMap
