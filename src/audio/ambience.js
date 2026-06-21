@@ -30,8 +30,8 @@ const MUSIC_FILES = new Set(['map-wonder', 'map-lonely']);
 // Scenes not listed fade the bed out. A single-bed scene is a 1-element set.
 /** @type {Record<string, {file:string,gain:number}[]>} */
 const SCENE_BED = {
-  flight: [{ file: 'map-wonder', gain: 5.0 }], // in-system pad (quiet source; trim leaves engine-drive headroom)
-  map: [{ file: 'map-lonely', gain: 3.4 }], // galaxy-map pad; leveled to match map-wonder (~-19 LUFS eff)
+  flight: [{ file: 'map-wonder', gain: 3.7 }], // in-system pad (quiet source; trimmed down by request)
+  map: [{ file: 'map-lonely', gain: 2.5 }], // galaxy-map pad; leveled to match map-wonder (trimmed down by request)
 };
 
 // Surface beds: one per biome. On landing, the surface scene resolves the body's
@@ -472,7 +472,7 @@ const MOVE_REV = { vessel: [1.0, 1.0], starship: [0.92, 1.12], [TERRAIN_KEY]: [0
 // oscillators run ~7dB hotter than the samples), MIX the starship well under, and SET the terrain
 // layer under the engine (the gravel was riding too loud). Default 1.0 where unlisted. Tuned by
 // ear -- the starship flight + the terrain grit both sit well below the rover engine.
-const MOVE_LEVEL = { starship: 0.4, rover: 0.46, [TERRAIN_KEY]: 0.6 };
+const MOVE_LEVEL = { starship: 0.28, rover: 0.46, [TERRAIN_KEY]: 0.6 };
 
 // The rover drive is synthesized (tuned by ear in procedural-hover.html): a detuned
 // saw pair + sub through a low lowpass, plus a little air -- dark and tonal, no throb.
@@ -971,7 +971,7 @@ export function playMechLand(impact) {
 // once per stride. Kept quiet (it fires often) and scaled by stride speed; a touch of per-step
 // pitch variance avoids a machine-gun. Loads on first need; self-disconnects when the sample ends.
 const MECH_STEP_FILE = 'mech-step';
-const MECH_STEP_GAIN = 0.09; // low -- it fires every stride (kept quiet by request)
+const MECH_STEP_GAIN = 0.06; // low -- it fires every stride (lowered again by request)
 
 /**
  * Fire the mech (walker) footstep one-shot.
