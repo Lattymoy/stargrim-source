@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover"
+    />
     <title>Starship Drive · Audition</title>
     <style>
       :root {
@@ -214,10 +217,11 @@
     <header>
       <h1>STARSHIP DRIVE · AUDITION</h1>
       <div class="sub">
-        Warm mellow, from Freesound this time. All three are warm (body + mid, no whiney top): Warm Synth is
-        rounded with a little movement, Control Room is the smoothest + steadiest (most mellow), Hover has a
-        touch more body + churn. The AI warm you liked is in at the bottom to compare against. Tap to loop,
-        ride the throttle, toggle the EQ. Pick one and I'll wire it.
+        Hover is wired as the starship drive. It now tunes to SPEED, not just volume: ride the
+        THROTTLE and it revs -- gain and pitch both rise from a low idle to full thrust, the way an
+        engine does. The IDLE PITCH and FULL-SPEED PITCH sliders dial how far it revs; COPY TUNING
+        gives me the numbers to bake in. Toggle the EQ to hear what a phone gets. Tell me more or
+        less rev and I'll set it.
       </div>
     </header>
 
@@ -247,41 +251,50 @@
       <div class="hint" style="margin-top: 6px; justify-content: center">
         high-pass the sub a phone can't play, lift body + clarity -- what mobile gets in-game
       </div>
+      <label style="margin-top: 18px">IDLE PITCH <span id="riv">0.88x</span></label>
+      <input id="ri" type="range" min="60" max="100" value="88" />
+      <label style="margin-top: 10px">FULL-SPEED PITCH <span id="rfv">1.12x</span></label>
+      <input id="rf" type="range" min="100" max="140" value="112" />
+      <div class="hint" style="margin-top: 4px; justify-content: center">
+        how far the drive revs with speed -- idle pitch at hover, full pitch at top speed
+      </div>
+      <button
+        id="copybtn"
+        style="
+          width: 100%;
+          min-height: 44px;
+          margin-top: 12px;
+          background: #121a25;
+          border: 1.5px solid var(--amber);
+          color: var(--amber);
+          border-radius: 12px;
+          font:
+            600 13px/1 system-ui,
+            sans-serif;
+          letter-spacing: 0.1em;
+          cursor: pointer;
+        "
+      >
+        COPY TUNING
+      </button>
     </div>
 
     <div id="root"></div>
     <div class="note">
-      Sources: Warm Synth by MarkAllentheProducer (#731789, CC0). Control Room by LittleRobotSoundFactory
-      (#274186, CC-BY -- needs a credit). Hover by wmquincy101 (#333104, CC0). Two CC0, one CC-BY, none NC.
-      HQ previews. Pick one and I'll level it to the drive and wire it over the booster; if it's close but
-      wants "more body" or "even mellower", say so.
+      Source: Hover by wmquincy101 (Freesound #333104, CC0 -- no credit needed). The drive is live
+      in-game: flying the starship on a surface revs it with speed, idling low when you hover. This
+      lab previews the exact wired file so you can dial the rev: ride the throttle, set idle + full
+      pitch, COPY TUNING, send me the line. If it's close but wants "more body", "deeper idle", or
+      "re-level against the bed", say so.
     </div>
 
     <script type="module">
       const TRACKS = [
         {
-          id: 'starship-warmsynth',
-          name: 'Warm Synth · CC0',
-          path: '../audio/candidates/starship-warmsynth.mp3',
-          desc: 'warm rounded synth drone, no whine · mellow, mild movement · no credit',
-        },
-        {
-          id: 'starship-control',
-          name: 'Control Room · CC-BY',
-          path: '../audio/candidates/starship-control.mp3',
-          desc: 'smoothest + steadiest engine hum · the mellowest · needs a credit',
-        },
-        {
           id: 'starship-hover',
-          name: 'Hover · CC0',
-          path: '../audio/candidates/starship-hover.mp3',
-          desc: 'warm hover-engine, a little more body + churn · no credit',
-        },
-        {
-          id: 'starship-warm',
-          name: 'Warm · AI (compare)',
-          path: '../audio/candidates/starship-warm.mp3',
-          desc: 'the AI warm you liked · for reference',
+          name: 'Hover · CC0 · WIRED',
+          path: '../audio/signature/travel-starship.wav',
+          desc: 'the live starship drive · ride the throttle to hear it rev · tune below',
         },
       ];
 
@@ -294,6 +307,11 @@
       const thrEl = document.getElementById('thr');
       const thvEl = document.getElementById('thv');
       const throttleFactor = () => IDLE_FACTOR + (1 - IDLE_FACTOR) * (thrEl.value / 100);
+      // playbackRate rev: the drive pitches up with speed (matches the game's MOVE_REV).
+      let revIdle = 0.88; // pitch at hover / idle
+      let revFull = 1.12; // pitch at full speed
+      const throttleV = () => thrEl.value / 100;
+      const revRate = (v) => revIdle + (revFull - revIdle) * v;
 
       let ctx = null;
       let buffers = {};
@@ -429,6 +447,7 @@
         const src = c.createBufferSource();
         src.buffer = buf;
         src.loop = true;
+        src.playbackRate.setValueAtTime(revRate(throttleV()), c.currentTime);
         const gain = c.createGain();
         const base = normGain(buf);
         const now = c.currentTime;
@@ -450,6 +469,7 @@
           current.gain.gain.cancelScheduledValues(now);
           current.gain.gain.setValueAtTime(current.gain.gain.value, now);
           current.gain.gain.linearRampToValueAtTime(current.base * throttleFactor(), now + 0.12);
+          current.src.playbackRate.setTargetAtTime(revRate(v), now, 0.16);
         }
       });
 
@@ -468,6 +488,40 @@
           }
           current.gain.connect(outNode());
         }
+      });
+
+      // rev tuning: idle + full-speed pitch sliders, applied live to the playing voice
+      const riEl = document.getElementById('ri');
+      const rivEl = document.getElementById('riv');
+      const rfEl = document.getElementById('rf');
+      const rfvEl = document.getElementById('rfv');
+      rivEl.textContent = revIdle.toFixed(2) + '\u00d7';
+      rfvEl.textContent = revFull.toFixed(2) + '\u00d7';
+      function applyRev() {
+        if (!current) return;
+        const now = ensureCtx().currentTime;
+        current.src.playbackRate.setTargetAtTime(revRate(throttleV()), now, 0.16);
+      }
+      riEl.addEventListener('input', () => {
+        revIdle = riEl.value / 100;
+        rivEl.textContent = revIdle.toFixed(2) + '\u00d7';
+        applyRev();
+      });
+      rfEl.addEventListener('input', () => {
+        revFull = rfEl.value / 100;
+        rfvEl.textContent = revFull.toFixed(2) + '\u00d7';
+        applyRev();
+      });
+      const copyBtn = document.getElementById('copybtn');
+      copyBtn.addEventListener('click', () => {
+        const txt = 'MOVE_REV.starship = [' + revIdle.toFixed(2) + ', ' + revFull.toFixed(2) + '];';
+        const done = () => {
+          copyBtn.textContent = 'COPIED';
+          setTimeout(() => (copyBtn.textContent = 'COPY TUNING'), 1200);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText)
+          navigator.clipboard.writeText(txt).then(done, () => window.prompt('tuning', txt));
+        else window.prompt('tuning', txt);
       });
 
       const cards = {};
