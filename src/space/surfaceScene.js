@@ -112,16 +112,17 @@ export class SurfaceScene extends Scene {
     return this._resolved ? this._resolved.biome : null;
   }
 
-  // The movement-audio motion for this scene: the Morpher's starship drive, but
-  // ONLY in ship form (morphS > 0.5). In rover / on-foot there is no starship
-  // drive. The drive tunes to SPEED (gain + pitch rev), idling low when hovering and
-  // building to full as it flies. Read each frame by the runtime -> setMovement.
+  // The movement-audio motion for this scene. The ROVER (ground form) and the STARSHIP
+  // (flight form, morphS > 0.5) each get their own drive; the walker and on-foot have no
+  // vehicle drive. Each tunes to SPEED (gain + rev), idling low when slow. Read each
+  // frame by the runtime -> setMovement.
   shipMotion() {
     const m = shipFlightMotion();
-    if (!m.flying) return null;
-    // 0..1 drive intensity from horizontal speed. Full rev at ~200 u/s (flight cap is
-    // 235), so it tops out just before absolute max. 0 = hover idle.
-    return { ship: 'starship', intensity: Math.min(1, m.speed / 200) };
+    // flight: full rev at ~200 u/s (cap 235), so it tops out just before absolute max
+    if (m.flying) return { ship: 'starship', intensity: Math.min(1, m.speed / 200) };
+    // rover: full rev at ~130 u/s (ground cap 150); 0 = at rest
+    if (m.rover) return { ship: 'rover', intensity: Math.min(1, m.speed / 130) };
+    return null;
   }
 
   // the same location always yields the same biome/variant, so nothing needs persisting.

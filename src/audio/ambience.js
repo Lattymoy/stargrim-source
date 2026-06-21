@@ -439,12 +439,13 @@ export function onScene(sceneKey, opts) {
 // ─────────────────────────────────────────────────────────────
 // Movement drive -- the ship's engine OVER the bed. The VESSEL (mothership) plays a
 // looping SAMPLE whose gain swells with motion (pitch stays flat -- character fixed).
-// The STARSHIP (surface craft) is SYNTHESIZED procedurally instead -- no sample -- to
-// replicate the dark, tonal after-drop hover sound; speed revs the synth directly. The
-// active voice keys off the SHIP, so an unmapped ship (or ship === null) fades it out.
-// The runtime calls setMovement() each frame from the active scene's shipMotion(), and
-// forces null during descent/ascent so the space drive never rides into a landing. One
-// voice, crossfaded only when the ship changes.
+// The ROVER (surface craft, ground form) is SYNTHESIZED procedurally instead -- no
+// sample -- a dark tonal drone; speed revs the synth directly. The STARSHIP (flight
+// form) has no drive yet -- a new sound is being chosen. The active voice keys off the
+// SHIP, so an unmapped ship (or ship === null) fades it out. The runtime calls
+// setMovement() each frame from the active scene's shipMotion(), and forces null during
+// descent/ascent so the space drive never rides into a landing. One voice, crossfaded
+// only when the ship changes.
 // ─────────────────────────────────────────────────────────────
 const MOVE_GAIN_IDLE = 0.18; // parked / hovering -- the drive idling quiet
 const MOVE_GAIN_FULL = 0.6; // at full speed -- the drive wide open
@@ -453,9 +454,9 @@ const MOVE_XFADE = 0.8; // seconds, fade the drive out / swap on a ship change
 
 const MOVE_SAMPLE = { vessel: 'travel-vessel' }; // sample drives (the vessel only)
 
-// The starship drive is synthesized (tuned by ear in procedural-hover.html): a detuned
+// The rover drive is synthesized (tuned by ear in procedural-hover.html): a detuned
 // saw pair + sub through a low lowpass, plus a little air -- dark and tonal, no throb.
-const SHIP_DRIVE = { fund: 39, det: 2.8, cut: 90, sub: 0.02, body: 0.55, tr: 0.5, td: 0, n: 0.14 };
+const ROVER_DRIVE = { fund: 39, det: 2.8, cut: 90, sub: 0.02, body: 0.55, tr: 0.5, td: 0, n: 0.14 };
 
 let _moveVoice = null; // active drive voice (sample or procedural), or null
 let _moveShip = null; // active ship key, or null
@@ -621,7 +622,7 @@ function fadeOutDrive(voice) {
 
 /**
  * Drive the movement layer from the active scene each frame.
- * @param {('vessel'|'starship'|null)} ship  which ship's drive (null = none)
+ * @param {('vessel'|'starship'|'rover'|null)} ship  which ship's drive (null = none)
  * @param {number} intensity  motion 0..1: 0 = idle (low gain, idle pitch), 1 = full speed
  */
 export function setMovement(ship, intensity) {
@@ -636,13 +637,13 @@ export function setMovement(ship, intensity) {
     _moveShip = key;
     _moveInt = t;
     if (!key) return;
-    if (key === 'starship') {
+    if (key === 'rover') {
       // synthesized -- no asset to load, starts this frame
-      _moveVoice = startProcVoice(key, SHIP_DRIVE);
+      _moveVoice = startProcVoice(key, ROVER_DRIVE);
       applyVoice(_moveVoice, t);
     } else {
       const file = MOVE_SAMPLE[key];
-      if (!file) return;
+      if (!file) return; // starship has no drive yet -> silent until a sound is chosen
       const begin = () => {
         if (_moveShip !== key || _moveVoice) return; // changed again while decoding
         _moveVoice = startSampleVoice(key);

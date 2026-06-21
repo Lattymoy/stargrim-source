@@ -342,22 +342,22 @@ assert(
   'steady speed adds no gain calls (no per-frame thrash)',
 );
 
-// ---- 12b. the starship (surface craft) drive is SYNTHESIZED, not a sample. switching
-// from the vessel builds an oscillator voice -- it must borrow no sample track, and it
-// revs its pitch with speed by driving the synth directly ----
+// ---- 12b. the rover (surface craft, ground form) drive is SYNTHESIZED, not a sample.
+// switching from the vessel builds an oscillator voice -- it must borrow no sample
+// track, and it revs its pitch with speed by driving the synth directly ----
 const oscBefore = allOscs.length;
-setMovement('starship', 0); // surface craft idle -> the synthesized drive starts
+setMovement('rover', 0); // rover idle -> the synthesized drive starts
 await advance(2); // the vessel sample fades out, the synth voice starts
 const newOscs = allOscs.slice(oscBefore);
-assert(newOscs.length >= 2, 'the starship drive synthesizes oscillators (procedural, no sample)');
+assert(newOscs.length >= 2, 'the rover drive synthesizes oscillators (procedural, no sample)');
 assert(
   playOrder[playOrder.length - 1] !== 'travel-vessel',
-  'the starship borrows no sample track (it is synthesized)',
+  'the rover borrows no sample track (it is synthesized)',
 );
 const saws = newOscs.filter((o) => o.type === 'sawtooth');
 assert(saws.length >= 2, 'the procedural body is a detuned saw pair');
 const idleF = saws[0].frequency.value; // pitch at idle
-setMovement('starship', 1); // full speed
+setMovement('rover', 1); // full speed
 await flush();
 const fullF = saws[0].frequency.value; // pitch at full
 assert(fullF > idleF, 'the procedural drive revs its pitch up with speed');

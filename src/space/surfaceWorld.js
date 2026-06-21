@@ -5195,7 +5195,10 @@ function getCombatHud() {
 // `flying` once the ship axis has locked (morphS > 0.5), `speed` its horizontal
 // velocity. Read each frame by surfaceScene.shipMotion() -> ambience.setMovement.
 function shipFlightMotion() {
-  return { flying: buggy.morphS > 0.5, speed: Math.hypot(buggy.vx, buggy.vy) };
+  const flying = buggy.morphS > 0.5;
+  // the ground ROVER form (not the walker -- morph <= 0.5 -- and not on foot): its own drive
+  const rover = !onFoot && !flying && buggy.morph <= 0.5;
+  return { flying, rover, speed: Math.hypot(buggy.vx, buggy.vy) };
 }
 
 export {
