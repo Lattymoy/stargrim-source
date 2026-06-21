@@ -437,75 +437,183 @@ export function onScene(sceneKey, opts) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Movement drive -- the ship's engine OVER the bed, its gain an envelope on
-// motion: a low idle when parked / hovering that swells to full while moving.
-// Only the space vessel (the mothership) maps to a drive track. 'starship' (the
-// surface craft) has none yet: it gets its own sound, and must NOT borrow the
-// vessel turbine, which used to bleed into landings and onto the surface. The
-// voice keys off the resolved FILE, so an unmapped ship (or ship === null) fades
-// it out. The runtime calls setMovement() each frame from the active scene's
-// shipMotion(), and also forces null during descent/ascent so the space drive
-// never rides into a landing. One voice, crossfaded only when the FILE changes.
+// Movement drive -- the ship's engine OVER the bed. The VESSEL (mothership) plays a
+// looping SAMPLE whose gain swells with motion (pitch stays flat -- character fixed).
+// The STARSHIP (surface craft) is SYNTHESIZED procedurally instead -- no sample -- to
+// replicate the dark, tonal after-drop hover sound; speed revs the synth directly. The
+// active voice keys off the SHIP, so an unmapped ship (or ship === null) fades it out.
+// The runtime calls setMovement() each frame from the active scene's shipMotion(), and
+// forces null during descent/ascent so the space drive never rides into a landing. One
+// voice, crossfaded only when the ship changes.
 // ─────────────────────────────────────────────────────────────
-const MOVE_TRACKS = { vessel: 'travel-vessel', starship: 'travel-starship' }; // each ship its own drive
 const MOVE_GAIN_IDLE = 0.18; // parked / hovering -- the drive idling quiet
 const MOVE_GAIN_FULL = 0.6; // at full speed -- the drive wide open
-// Per-ship pitch (playbackRate) sweep from idle to full speed, so the drive REVS with
-// speed instead of only getting louder. The starship sweeps; the mothership vessel stays
-// flat (1.0) so its character is unchanged. [idleRate, fullRate] -- tunable by ear.
-const MOVE_REV = { starship: [0.88, 1.12], vessel: [1.0, 1.0] };
-const MOVE_TC = 0.16; // setTargetAtTime time constant -- how fast gain + pitch chase speed
-const MOVE_XFADE = 0.8; // seconds, swap the drive when the file changes / fade out
+const MOVE_TC = 0.16; // setTargetAtTime time constant -- how fast the drive chases speed
+const MOVE_XFADE = 0.8; // seconds, fade the drive out / swap on a ship change
 
-let _moveVoice = null; // { file, src, gain, rev } or null
-let _moveFile = null; // active drive file, or null
-let _moveInt = 0; // last applied motion intensity (0..1) for the active drive
+const MOVE_SAMPLE = { vessel: 'travel-vessel' }; // sample drives (the vessel only)
 
-function startMoveVoice(file, rev) {
+// The starship drive is synthesized (tuned by ear in procedural-hover.html): a detuned
+// saw pair + sub through a low lowpass, plus a little air -- dark and tonal, no throb.
+const SHIP_DRIVE = { fund: 39, det: 2.8, cut: 90, sub: 0.02, body: 0.55, tr: 0.5, td: 0, n: 0.14 };
+
+let _moveVoice = null; // active drive voice (sample or procedural), or null
+let _moveShip = null; // active ship key, or null
+let _moveInt = 0; // last applied motion intensity (0..1)
+
+// ---- the vessel: a looping sample, gain swells with motion (pitch stays flat) ----
+function startSampleVoice(ship) {
   const c = _ctx;
-  const buf = _buffers.get(file);
+  const file = MOVE_SAMPLE[ship];
+  const buf = file && _buffers.get(file);
   if (!c || !buf) return null;
   const src = c.createBufferSource();
   src.buffer = buf;
   src.loop = true;
-  src.playbackRate.setValueAtTime(rev[0], c.currentTime); // start at idle pitch
-  const g = c.createGain();
-  src.connect(g);
-  g.connect(_master);
-  g.gain.setValueAtTime(0, c.currentTime); // swells in via the first applyMove
+  const out = c.createGain();
+  src.connect(out);
+  out.connect(_master);
+  out.gain.setValueAtTime(0, c.currentTime); // swells in via the first apply
   src.start();
-  return { file, src, gain: g, rev };
+  return { kind: 'sample', ship, src, out };
+}
+function applySample(voice, t) {
+  const now = _ctx.currentTime;
+  voice.out.gain.setTargetAtTime(
+    MOVE_GAIN_IDLE + (MOVE_GAIN_FULL - MOVE_GAIN_IDLE) * t,
+    now,
+    MOVE_TC,
+  );
 }
 
-// Track speed: ease the gain (idle -> full) and the pitch (the ship's rev range) toward
-// the live intensity. setTargetAtTime is a smooth first-order follow -- continuous on a
-// changing speed, and about a 0.8s swell on the vessel's 0/1 transit.
-function applyMove(voice, intensity) {
+// ---- the starship: a synthesized drive (no sample) ----
+let _noiseBuf = null;
+function noiseBuffer(c) {
+  if (_noiseBuf) return _noiseBuf;
+  const n = Math.max(1, c.sampleRate | 0);
+  _noiseBuf = c.createBuffer(1, n, c.sampleRate || 44100);
+  const d = _noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return _noiseBuf;
+}
+function startProcVoice(ship, p) {
+  const c = _ctx;
+  if (!c) return null;
+  const out = c.createGain();
+  out.gain.setValueAtTime(0, c.currentTime); // swells in via the first apply
+  out.connect(_master);
+  const throb = c.createGain(); // amplitude throb (LFO-modulated); flat when td = 0
+  throb.gain.value = 0.7 - p.td * 0.35;
+  throb.connect(out);
+  const lp = c.createBiquadFilter(); // the dark lowpass -- the warmth
+  lp.type = 'lowpass';
+  lp.frequency.value = p.cut;
+  lp.Q.value = 0.7;
+  lp.connect(throb);
+  const bodyG = c.createGain();
+  bodyG.gain.value = p.body;
+  bodyG.connect(lp);
+  const o1 = c.createOscillator(); // detuned saw pair -> the beat / churn
+  o1.type = 'sawtooth';
+  o1.frequency.value = p.fund;
+  o1.connect(bodyG);
+  const o2 = c.createOscillator();
+  o2.type = 'sawtooth';
+  o2.frequency.value = p.fund + p.det;
+  o2.connect(bodyG);
+  const subG = c.createGain(); // sub sine for weight
+  subG.gain.value = p.sub;
+  subG.connect(throb);
+  const sub = c.createOscillator();
+  sub.type = 'sine';
+  sub.frequency.value = p.fund;
+  sub.connect(subG);
+  const ns = c.createBufferSource(); // a little air / breath
+  ns.buffer = noiseBuffer(c);
+  ns.loop = true;
+  const nlp = c.createBiquadFilter();
+  nlp.type = 'lowpass';
+  nlp.frequency.value = 500;
+  const nG = c.createGain();
+  nG.gain.value = p.n;
+  ns.connect(nlp);
+  nlp.connect(nG);
+  nG.connect(throb);
+  const lfo = c.createOscillator(); // slow throb
+  lfo.type = 'sine';
+  lfo.frequency.value = p.tr;
+  const lfoG = c.createGain();
+  lfoG.gain.value = p.td * 0.5;
+  lfo.connect(lfoG);
+  lfoG.connect(throb.gain);
+  const flu = c.createOscillator(); // faster flutter
+  flu.type = 'sine';
+  flu.frequency.value = 10;
+  const fluG = c.createGain();
+  fluG.gain.value = p.td * 0.18;
+  flu.connect(fluG);
+  fluG.connect(throb.gain);
+  const oscs = [o1, o2, sub, ns, lfo, flu];
+  oscs.forEach((o) => o.start());
+  return { kind: 'proc', ship, p, out, o1, o2, sub, lp, lfo, ns, oscs };
+}
+// Speed revs the synth: pitch up, open the lowpass, quicken the throb, lift the gain.
+function applyProc(voice, t) {
+  const now = _ctx.currentTime;
+  const p = voice.p;
+  const F = p.fund * (0.9 + 0.35 * t);
+  voice.o1.frequency.setTargetAtTime(F, now, MOVE_TC);
+  voice.o2.frequency.setTargetAtTime(F + p.det, now, MOVE_TC);
+  voice.sub.frequency.setTargetAtTime(F, now, MOVE_TC);
+  voice.lp.frequency.setTargetAtTime(p.cut * (0.8 + 0.8 * t), now, MOVE_TC);
+  voice.lfo.frequency.setTargetAtTime(p.tr * (1 + 0.5 * t), now, MOVE_TC);
+  voice.out.gain.setTargetAtTime(
+    MOVE_GAIN_IDLE + (MOVE_GAIN_FULL - MOVE_GAIN_IDLE) * t,
+    now,
+    MOVE_TC,
+  );
+}
+
+// ---- dispatch (works on either voice kind) ----
+function applyVoice(voice, intensity) {
   if (!voice || !_ctx) return;
   const t = Math.max(0, Math.min(1, intensity));
-  const now = _ctx.currentTime;
-  const gain = MOVE_GAIN_IDLE + (MOVE_GAIN_FULL - MOVE_GAIN_IDLE) * t;
-  const rate = voice.rev[0] + (voice.rev[1] - voice.rev[0]) * t;
-  voice.gain.gain.setTargetAtTime(gain, now, MOVE_TC);
-  voice.src.playbackRate.setTargetAtTime(rate, now, MOVE_TC);
+  if (voice.kind === 'proc') applyProc(voice, t);
+  else applySample(voice, t);
 }
-
-function fadeOutMove(voice) {
+function fadeOutDrive(voice) {
   if (!voice || !_ctx) return;
-  const { src, gain: g } = voice;
   const now = _ctx.currentTime;
   try {
-    g.gain.cancelScheduledValues(now);
-    g.gain.setValueAtTime(g.gain.value, now);
-    g.gain.linearRampToValueAtTime(0, now + MOVE_XFADE);
-    src.onended = () => {
-      try {
-        g.disconnect();
-      } catch (e2) {
-        void e2;
-      }
-    };
-    src.stop(now + MOVE_XFADE + 0.1);
+    voice.out.gain.cancelScheduledValues(now);
+    voice.out.gain.setValueAtTime(voice.out.gain.value, now);
+    voice.out.gain.linearRampToValueAtTime(0, now + MOVE_XFADE);
+    const stopAt = now + MOVE_XFADE + 0.1;
+    if (voice.kind === 'proc') {
+      voice.oscs.forEach((o) => {
+        try {
+          o.stop(stopAt);
+        } catch (e2) {
+          void e2;
+        }
+      });
+      voice.ns.onended = () => {
+        try {
+          voice.out.disconnect();
+        } catch (e2) {
+          void e2;
+        }
+      };
+    } else {
+      voice.src.onended = () => {
+        try {
+          voice.out.disconnect();
+        } catch (e2) {
+          void e2;
+        }
+      };
+      voice.src.stop(stopAt);
+    }
   } catch (e) {
     void e;
   }
@@ -519,34 +627,39 @@ function fadeOutMove(voice) {
 export function setMovement(ship, intensity) {
   if (!ensureCtx()) return;
   const t = Math.max(0, Math.min(1, intensity || 0));
-  // Resolve the ship to its drive file; key the voice off the FILE so two ships that
-  // share a track never re-voice when you switch between them.
-  const file = (ship && MOVE_TRACKS[ship]) || null;
-  if (file !== _moveFile) {
+  const key = ship || null;
+  if (key !== _moveShip) {
     if (_moveVoice) {
-      fadeOutMove(_moveVoice);
+      fadeOutDrive(_moveVoice);
       _moveVoice = null;
     }
-    _moveFile = file;
+    _moveShip = key;
     _moveInt = t;
-    if (!file) return;
-    const rev = MOVE_REV[ship] || [1, 1];
-    const begin = () => {
-      if (_moveFile !== file || _moveVoice) return; // changed again while decoding
-      _moveVoice = startMoveVoice(file, rev);
-      if (_moveVoice) applyMove(_moveVoice, _moveInt);
-    };
-    if (_buffers.has(file)) begin();
-    else
-      loadBed(file).then((b) => {
-        if (b) begin();
-      });
+    if (!key) return;
+    if (key === 'starship') {
+      // synthesized -- no asset to load, starts this frame
+      _moveVoice = startProcVoice(key, SHIP_DRIVE);
+      applyVoice(_moveVoice, t);
+    } else {
+      const file = MOVE_SAMPLE[key];
+      if (!file) return;
+      const begin = () => {
+        if (_moveShip !== key || _moveVoice) return; // changed again while decoding
+        _moveVoice = startSampleVoice(key);
+        applyVoice(_moveVoice, _moveInt);
+      };
+      if (_buffers.has(file)) begin();
+      else
+        loadBed(file).then((b) => {
+          if (b) begin();
+        });
+    }
     return;
   }
   // same drive: ease toward the live intensity, but only when it actually moves (so we
   // don't schedule a ramp every frame while speed is steady).
   if (Math.abs(t - _moveInt) > 0.01) {
     _moveInt = t;
-    if (_moveVoice) applyMove(_moveVoice, t);
+    applyVoice(_moveVoice, t);
   }
 }

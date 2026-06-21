@@ -32,6 +32,8 @@ let now = 0;
 let timers = [];
 let tid = 1;
 const liveSources = new Set();
+const liveOscs = new Set();
+const allOscs = [];
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -48,6 +50,7 @@ globalThis.fetch = async (url) => ({ ok: true, arrayBuffer: async () => enc.enco
 
 // ---- Web Audio mock ----
 const connected = new Set();
+let firstGain = null;
 const playOrder = [];
 let resumeCount = 0;
 let ctxStartsSuspended = true; // exercise the iOS create-resume path
@@ -85,6 +88,7 @@ class Gain {
   constructor() {
     this.gain = new Param();
     this._dest = null;
+    if (!firstGain) firstGain = this;
   }
   connect(d) {
     this._dest = d;
@@ -106,7 +110,29 @@ class Src {
   start() {
     liveSources.add(this);
     const f = this.buffer && this.buffer._file;
-    playOrder.push(f ? f.split('/').pop().replace(/\.(wav|mp3)$/, '') : '?');
+    playOrder.push(
+      f
+        ? f
+            .split('/')
+            .pop()
+            .replace(/\.(wav|mp3)$/, '')
+        : '?',
+    );
+  }
+  stop(w) {
+    this._stop = w == null ? now : w;
+  }
+}
+class Osc {
+  constructor() {
+    this.type = '';
+    this.frequency = new Param();
+    this.onended = null;
+    this._stop = Infinity;
+  }
+  connect() {}
+  start() {
+    liveOscs.add(this);
   }
   stop(w) {
     this._stop = w == null ? now : w;
@@ -116,6 +142,7 @@ class Ctx {
   constructor() {
     this.state = ctxStartsSuspended ? 'suspended' : 'running';
     this.destination = { _d: 1 };
+    this.sampleRate = 44100;
   }
   get currentTime() {
     return now;
@@ -125,6 +152,17 @@ class Ctx {
   }
   createBufferSource() {
     return new Src();
+  }
+  createOscillator() {
+    const o = new Osc();
+    allOscs.push(o);
+    return o;
+  }
+  createBiquadFilter() {
+    return { type: '', frequency: new Param(), Q: new Param(), connect() {}, disconnect() {} };
+  }
+  createBuffer(ch, len) {
+    return { getChannelData: () => new Float32Array(len || 0) };
   }
   createDynamicsCompressor() {
     return {
@@ -151,7 +189,7 @@ globalThis.window = { AudioContext: Ctx };
 // voice gains connect to the master Gain; the master connects to ctx.destination.
 // Counting only gains whose dest is a Gain gives the live voice count (no master).
 function voiceCount() {
-  return [...connected].filter((g) => g._dest instanceof Gain).length;
+  return [...connected].filter((g) => g._dest === firstGain).length;
 }
 async function flush(n = 8) {
   for (let i = 0; i < n; i++) await Promise.resolve();
@@ -178,9 +216,8 @@ async function advance(sec) {
   await flush();
 }
 
-const { onScene, resumeAmbience, setMovement, fadeOutBed } = await import(
-  '../../src/audio/ambience.js'
-);
+const { onScene, resumeAmbience, setMovement, fadeOutBed } =
+  await import('../../src/audio/ambience.js');
 
 // ---- 1. enter a music-bed scene: flight plays the Wonder pad ----
 onScene('flight');
@@ -248,7 +285,10 @@ assert(playOrder[playOrder.length - 1] === 'bed-surface-ice', 'now the ICE bed p
 // ---- 9. surface <-> flight ----
 onScene('flight');
 await advance(3);
-assert(voiceCount() === 1 && timers.length === 0, 'back in flight: one voice (Wonder pad), no rotation');
+assert(
+  voiceCount() === 1 && timers.length === 0,
+  'back in flight: one voice (Wonder pad), no rotation',
+);
 onScene('surface', { biome: 'VERDANT' });
 await advance(3);
 assert(voiceCount() === 1 && timers.length === 0, 'landing on VERDANT plays its bed, no rotation');
@@ -285,12 +325,6 @@ await flush();
 const fullRamp = mg.gain.calls.filter((c) => c[0] === 'target').pop();
 assert(fullRamp && fullRamp[1] > idleGain, 'speed eases the drive gain up above idle');
 assert(voiceCount() === 1, 'speed does not add a voice (same drive, louder)');
-// the vessel drive must NOT change pitch (its rev range is flat 1.0)
-const vesselSrc = [...liveSources].find((s) => String(s.buffer && s.buffer._file).includes('travel-vessel'));
-assert(
-  vesselSrc && vesselSrc.playbackRate.calls.every((c) => c[1] === 1),
-  'the vessel drive holds pitch at 1.0 (no rev -- character unchanged)',
-);
 
 // ---- 12. dropping speed eases the drive back down to idle (still the vessel) ----
 setMovement('vessel', 0); // speed -> 0, ease back to idle
@@ -308,25 +342,26 @@ assert(
   'steady speed adds no gain calls (no per-frame thrash)',
 );
 
-// ---- 12b. the starship (surface craft) has its OWN drive: switching from the
-// vessel crossfades to the starship track -- it must NEVER borrow the vessel
-// turbine (that bled into landings before the split) ----
-setMovement('starship', 1); // surface craft at full speed -> its own track
-await advance(2); // the vessel voice fades out, the starship voice loads + starts
-assert(voiceCount() === 1, 'switching to the starship plays its own drive (one voice)');
+// ---- 12b. the starship (surface craft) drive is SYNTHESIZED, not a sample. switching
+// from the vessel builds an oscillator voice -- it must borrow no sample track, and it
+// revs its pitch with speed by driving the synth directly ----
+const oscBefore = allOscs.length;
+setMovement('starship', 0); // surface craft idle -> the synthesized drive starts
+await advance(2); // the vessel sample fades out, the synth voice starts
+const newOscs = allOscs.slice(oscBefore);
+assert(newOscs.length >= 2, 'the starship drive synthesizes oscillators (procedural, no sample)');
 assert(
-  playOrder[playOrder.length - 1] === 'travel-starship',
-  'the starship drive is its own track, not the vessel turbine',
+  playOrder[playOrder.length - 1] !== 'travel-vessel',
+  'the starship borrows no sample track (it is synthesized)',
 );
-// the starship drive REVS with speed: at full it pitches up past 1.0
-const starshipSrc = [...liveSources].find((s) =>
-  String(s.buffer && s.buffer._file).includes('travel-starship'),
-);
-const revTargets = starshipSrc ? starshipSrc.playbackRate.calls.filter((c) => c[0] === 'target') : [];
-assert(
-  revTargets.length && revTargets[revTargets.length - 1][1] > 1,
-  'the starship drive revs its pitch up with speed',
-);
+const saws = newOscs.filter((o) => o.type === 'sawtooth');
+assert(saws.length >= 2, 'the procedural body is a detuned saw pair');
+const idleF = saws[0].frequency.value; // pitch at idle
+setMovement('starship', 1); // full speed
+await flush();
+const fullF = saws[0].frequency.value; // pitch at full
+assert(fullF > idleF, 'the procedural drive revs its pitch up with speed');
+assert(voiceCount() === 1, 'the synthesized drive is one voice on the bus');
 
 // returning to the vessel in space crossfades back to the vessel track
 setMovement('vessel', 1);
