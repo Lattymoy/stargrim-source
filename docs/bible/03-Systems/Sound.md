@@ -382,6 +382,17 @@ ear: terrain (tires-on-dust) MOVE_LEVEL 1.0 -> 0.6, starship flight 0.6 -> 0.4, 
 1<->0.97 (line 3466 sets 1, line 3628 decays it the same frame); the setBoost easing (TC 0.05)
 smooths it to a steady ~0.985, so there is no audible artifact.
 
+**Mech (walker) landing (2026-06-21, `6047c66`):** the walker had no touchdown sound -- the booster
+covers its jump thrust, but the landing itself was silent (the rover has the tyre-plant; the walker
+had nothing). Added `playMechLand(impact)` -- a procedural one-shot, heavier + more metallic than
+the tyre-plant: a deep body thump (thumpF 58 = the mass) + an inharmonic metallic clank (clankF 230
+x [1, 1.57, 2.31] = the mech feet, not a pitched tone) + a ground-debris crunch (700Hz bandpass).
+Fired from the touchdown edge in surfaceWorld (buggy.air -> ground, `walker` form, impact > 2) with
+the live impact (-vz), so it scales -- a feather landing is soft, a hard slam is louder + brighter
+(level + clank pitch ride the impact). Self-disconnects (the crunch BufferSource outlasts the thump
+
+- clank, then disconnects out). MECH_LAND.gain 0.4, tune by ear. The rover keeps its own tyre-plant.
+
 ## Open
 
 - Which generated takes become **final** (Mac auditions the current batch first).
