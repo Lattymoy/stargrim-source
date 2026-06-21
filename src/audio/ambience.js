@@ -470,10 +470,10 @@ const MOVE_SAMPLE = {
 const MOVE_REV = { vessel: [1.0, 1.0], starship: [0.92, 1.12], [TERRAIN_KEY]: [0.96, 1.1] };
 
 // Per-ship gain trim over the shared idle/full envelope. NORMALIZE the synth rover down (its
-// oscillators run ~7dB hotter than the samples), MIX the starship under, and SET the terrain
-// layer's presence relative to the engine (starts matched -- tune by ear). Default 1.0 where
-// unlisted. Effective full-speed: vessel -23, rover engine -23, starship -27 LUFS.
-const MOVE_LEVEL = { starship: 0.6, rover: 0.46, [TERRAIN_KEY]: 1.0 };
+// oscillators run ~7dB hotter than the samples), MIX the starship well under, and SET the terrain
+// layer under the engine (the gravel was riding too loud). Default 1.0 where unlisted. Tuned by
+// ear -- the starship flight + the terrain grit both sit well below the rover engine.
+const MOVE_LEVEL = { starship: 0.4, rover: 0.46, [TERRAIN_KEY]: 0.6 };
 
 // The rover drive is synthesized (tuned by ear in procedural-hover.html): a detuned
 // saw pair + sub through a low lowpass, plus a little air -- dark and tonal, no throb.
@@ -806,7 +806,7 @@ const BOOSTER = {
   sweep: 0.64,
   attack: 0.05,
   decay: 0.43,
-  gain: 0.1,
+  gain: 0.06,
 };
 
 let _boostVoice = null; // the sustained player booster voice, or null
