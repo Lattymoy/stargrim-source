@@ -393,13 +393,17 @@ the live impact (-vz), so it scales -- a feather landing is soft, a hard slam is
 
 - clank, then disconnects out). MECH_LAND.gain 0.4, tune by ear. The rover keeps its own tyre-plant.
 
-**Mech (walker) walking (2026-06-21, `28e1402`):** the walker had no locomotion sound. Added
-`playMechStep(speed)` -- a light footfall (a small foot thud thumpF 72 + a brief servo tick 520Hz
-through a bandpass + a faint highpassed ground scuff), kept quiet (gain 0.16) since it fires every
-stride. Hooked into surfaceWorld's EXISTING gait foot-plant detection (the `walkPh` half-cycle
-crossing at ~4541 -- `walker` form, !air, speed > 2) so the steps sync to the actual stride with no
-new state. Scaled by stride speed (a slow walk soft, a sprint harder + brighter; the walker caps at
-~54 u/s). Self-disconnects. Same pass dropped the rover's tyre-plant: PLANT_GAIN 0.35 -> 0.22.
+**Mech (walker) walking (2026-06-21, `28e1402` synth -> `3b004a1` sample):** the walker had no
+locomotion sound. `playMechStep(speed)` fires per gait foot-plant -- hooked into surfaceWorld's
+EXISTING detection (the `walkPh` half-cycle crossing at ~4541 -- `walker` form, !air, speed > 2) so
+the steps sync to the actual stride with no new state, scaled by stride speed (walk soft .. sprint
+louder; the walker caps at ~54 u/s). First shipped as a procedural footfall, then Mac picked a CC0
+sample off a Freesound listener: **Mech step 001** (Freesound #211957). Baked -- the 1.6s preview
+trimmed to the 0.36s impact (strike + cosine fade, reverb tail dropped so strides don't smear),
+normalized -3 dBFS -> `mech-step.wav`. Now played once per stride: lazy-loaded + cached, capped at
+0.5s, a touch of per-step playbackRate variance (no machine-gun), self-disconnects. MECH_STEP_GAIN
+0.09, kept quiet (it fires every stride). The same `28e1402` pass dropped the rover's tyre-plant:
+PLANT_GAIN 0.35 -> 0.22.
 
 ## Open
 
