@@ -224,7 +224,7 @@ async function advance(sec) {
   await flush();
 }
 
-const { onScene, resumeAmbience, setMovement, setBoost, fadeOutBed } =
+const { onScene, resumeAmbience, setMovement, setBoost, playMechLand, fadeOutBed } =
   await import('../../src/audio/ambience.js');
 
 // ---- 1. enter a music-bed scene: flight plays the Wonder pad ----
@@ -489,6 +489,14 @@ assert(boostGain && boostGain.gain.value > 0, 'the booster thrust swells with bo
 setBoost(0);
 await advance(1); // boostHeat off -> the thrust fades + stops
 assert(voiceCount() === vcPre, 'releasing the booster fades + stops the thrust');
+
+// ---- 16. the mech landing: playMechLand fires a one-shot that self-disconnects ----
+const vcMech = voiceCount();
+playMechLand(20);
+await flush();
+assert(voiceCount() === vcMech + 1, 'a mech landing raises one one-shot voice');
+await advance(1); // the thump + clank + crunch finish, then out disconnects
+assert(voiceCount() === vcMech, 'the mech landing self-disconnects after the tail');
 
 console.log(`\nambience: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

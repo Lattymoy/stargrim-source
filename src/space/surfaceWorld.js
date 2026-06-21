@@ -29,7 +29,7 @@ import {
 } from '../morph/rover.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
 import { GAS_RAMPS } from './celestial/palette.js';
-import { playSfx } from '../audio/ambience.js';
+import { playSfx, playMechLand } from '../audio/ambience.js';
 let onFoot = false; // true while piloting the starfarer on foot (out of the morph)
 let parkX = 0, // where the morph is parked while on foot, so it stays put + visible
   parkY = 0,
@@ -3471,6 +3471,7 @@ function updateMorph(dt, joy) {
       buggy.air = false;
       buggy.z = gz;
       const impact = -buggy.vz; // downward speed at touchdown (0 feather .. 30+ hard)
+      if (walker && impact > 2) playMechLand(impact); // mech foot-slam (the rover uses its tyre-plant)
       if (buggy.rollBoost) {
         buggy.rollBoost = false;
         if (buggy.morph < 0.5) {

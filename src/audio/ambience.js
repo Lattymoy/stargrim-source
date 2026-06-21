@@ -887,3 +887,81 @@ export function setBoost(intensity) {
   }
   _boostInt = t;
 }
+
+// ── MECH landing ────────────────────────────────────────────────────────────────
+// The walker (mech) foot-slam on touchdown -- heavier + more metallic than the rover's tyre-plant:
+// a deep body thump (the mass) + an inharmonic metallic clank (the mech feet) + a ground-debris
+// crunch. Scaled by the landing impact (the touchdown -vz, ~0 feather .. 28+ hard). Fire-and-forget;
+// self-disconnects. The rover keeps its own tyre-plant -- this is the walker's half.
+const MECH_LAND = {
+  thumpF: 58, // body-impact start freq (chirps down) -- deep, the mech's mass
+  thump: 1.0, // the body thump level
+  clankF: 230, // metallic clank base freq (inharmonic partials ride over it)
+  clank: 0.5, // the metallic clank level
+  crunchF: 700, // ground-debris bandpass centre
+  crunch: 0.45, // the ground crunch level
+  decay: 0.22, // overall tail
+  gain: 0.4, // overall level
+};
+const MECH_CLANK_RATIOS = [1, 1.57, 2.31]; // inharmonic -> a metallic clank, not a pitched tone
+
+/**
+ * Fire the mech (walker) landing one-shot.
+ * @param {number} impact  downward speed at touchdown (-vz): scales level + brightness
+ */
+export function playMechLand(impact) {
+  if (!ensureCtx()) return;
+  const c = _ctx;
+  const now = c.currentTime;
+  const i = Math.max(0.3, Math.min(1, (impact || 0) / 28)); // soft landing .. hard slam
+  const out = c.createGain();
+  out.gain.value = MECH_LAND.gain * i;
+  out.connect(_master);
+  // body thump: a deep sine dropping in pitch -- the mass landing
+  const thump = c.createOscillator();
+  thump.type = 'sine';
+  thump.frequency.setValueAtTime(MECH_LAND.thumpF, now);
+  thump.frequency.exponentialRampToValueAtTime(MECH_LAND.thumpF * 0.5, now + 0.13);
+  const tg = c.createGain();
+  tg.gain.setValueAtTime(MECH_LAND.thump, now);
+  tg.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+  thump.connect(tg);
+  tg.connect(out);
+  thump.start(now);
+  thump.stop(now + 0.2);
+  // metallic clank: inharmonic sine partials with a fast decay -- the mech feet hitting
+  MECH_CLANK_RATIOS.forEach((r, idx) => {
+    const o = c.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = MECH_LAND.clankF * r * (0.9 + 0.2 * i); // a touch brighter on a hard hit
+    const g = c.createGain();
+    g.gain.setValueAtTime(MECH_LAND.clank * (1 - idx * 0.28), now); // upper partials quieter
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    o.connect(g);
+    g.connect(out);
+    o.start(now);
+    o.stop(now + 0.12);
+  });
+  // ground crunch: a noise burst through a bandpass -- the debris kicked up
+  const ns = c.createBufferSource();
+  ns.buffer = noiseBuffer(c);
+  const bp = c.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = MECH_LAND.crunchF;
+  bp.Q.value = 0.6;
+  const ng = c.createGain();
+  ng.gain.setValueAtTime(MECH_LAND.crunch, now);
+  ng.gain.exponentialRampToValueAtTime(0.001, now + MECH_LAND.decay);
+  ns.connect(bp);
+  bp.connect(ng);
+  ng.connect(out);
+  ns.start(now);
+  ns.stop(now + Math.max(0.22, MECH_LAND.decay)); // outlast the thump (0.2) so out disconnects last
+  ns.onended = () => {
+    try {
+      out.disconnect();
+    } catch (e) {
+      void e;
+    }
+  };
+}
