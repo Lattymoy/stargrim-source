@@ -217,8 +217,8 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
 - Beds + music: playback gain = `BED_GAIN (0.3)` x per-bed `trim`. Bed trims compensate
   source variance + set the per-world mix; music trims run high (5.0 / 4.6) because the pad
   sources are quiet.
-- Drives: `MOVE_GAIN` (idle 0.18 -> full 0.6) x per-ship `MOVE_LEVEL` (starship 0.6, rover
-  0.46, rover-terrain 1.0). The rover runs TWO layers at once: a synth engine (MOVE_LEVEL.rover
+- Drives: `MOVE_GAIN` (idle 0.18 -> full 0.6) x per-ship `MOVE_LEVEL` (starship 0.4, rover
+  0.46, rover-terrain 0.6). The rover runs TWO layers at once: a synth engine (MOVE_LEVEL.rover
   normalizes the hot synth down; free-revs while airborne -- no wheel load -- via +0.35 intensity
   and a 1.18 pitch lift on top of the narrow speed-rev range) + a terrain-contact sample
   (drive-rover-terrain, gated to silence at rest via the fromZero gain curve and to ground contact
@@ -324,13 +324,13 @@ Hook points mapped from surfaceWorld.js so each cue fires on a real event:
    Also gated to GROUND CONTACT: `grounded = !buggy.air` threaded shipFlightMotion -> shipMotion
    -> Runtime -> `setMovement(ship, intensity, grounded)`; terrain intensity = `grounded ? t : 0`
    so the gravel cuts while airborne (jump / crest launch / auto-hop), engine runs either way. A
-   faster TERRAIN_TC (0.08) cuts on takeoff + returns on touchdown. MOVE_LEVEL rover-terrain 1.0
-   (matched to the engine) -- BALANCE vs engine PENDING Mac's ear on device.
+   faster TERRAIN_TC (0.08) cuts on takeoff + returns on touchdown. MOVE_LEVEL rover-terrain 0.6
+   (under the engine -- lowered from 1.0 on 2026-06-21, the gravel was riding too loud).
 2. **Booster jump** -- stage 1 (player) DONE (`d34eda2`). One procedural jet/rocket THRUST driven
    by the live boost `boostHeat` (0..1): a bright-lowpassed noise roar (cutoff spools up on
    ignition) over a low rumble body, sustained while firing, fading on cutoff. Dark + rumble-heavy,
    lab-tuned in `booster-lab.html`: BOOSTER = {bright 950, rumble 1.4, rumbleF 280, sweep 0.64,
-   attack 0.05, decay 0.43, gain 0.1 (lowered from 0.18 -- the lab level ran hot in the live mix)}. The rover's blue flame + the walker's joint boosters SHARE
+   attack 0.05, decay 0.43, gain 0.06 (lowered from 0.18 over two passes -- the lab level ran hot live)}. The rover's blue flame + the walker's joint boosters SHARE
    boostHeat, so one voice covers both forms; it fires on the jump ascent (`doJump`, vz=JUMP_V=30),
    the auto-hop, and the landing-assist retro-burn. Exposed via `shipMotion().boost` in every form;
    `Runtime` feeds `setBoost(boost)` each frame, silenced during descent/ascent. PROCEDURAL was
@@ -371,6 +371,16 @@ the lifecycle is right). Closed a test gap (terrain silent-at-rest, the fromZero
 plant's 95Hz thump sits below the mobile HP (130Hz), so the plant is crunch-dominant on a phone
 (full thump on desktop/headphones); likewise the free-rev reads via the saw harmonics on mobile,
 not the sub fundamental. No dead code; all symbols referenced; ambience.test.mjs 65 pass.
+
+**Comprehensive audit + level cuts (2026-06-21, `1a29761`):** full read of the movement + booster
+region (sample + proc drive voices, terrain layer, free-rev, plant, the booster). State machine,
+voice lifecycles, and cleanup all verified sound -- every voice disconnects on stop (the plant fix
+holds: crunch 0.2s outlasts thump 0.18s; the booster + drive both hang the disconnect on a
+BufferSource), no leaks, no dead code, all symbols referenced (68 pass). Three levels lowered by
+ear: terrain (tires-on-dust) MOVE_LEVEL 1.0 -> 0.6, starship flight 0.6 -> 0.4, BOOSTER.gain 0.10
+-> 0.06. One cosmetic note (not fixed, inaudible): on the rover DESCENT boostHeat sawtooths
+1<->0.97 (line 3466 sets 1, line 3628 decays it the same frame); the setBoost easing (TC 0.05)
+smooths it to a steady ~0.985, so there is no audible artifact.
 
 ## Open
 
