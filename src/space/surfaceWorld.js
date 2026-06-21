@@ -3240,6 +3240,9 @@ function updateMorph(dt, joy) {
   {
     const prevM = buggy.morph;
     const d = buggy.form - buggy.morph;
+    const mT = d !== 0;
+    if (mT && !buggy._morphSnd) playMorph(); // metallic transform spans this axis's ~0.95s ease
+    buggy._morphSnd = mT;
     if (d !== 0) {
       const step = dt / 0.95; // a beat under a second: long enough to read the staged unfold
       buggy.morph += Math.abs(d) < step ? d : Math.sign(d) * step;
@@ -3293,6 +3296,9 @@ function updateMorph(dt, joy) {
   {
     const prevS = buggy.morphS;
     const dS = buggy.formS - buggy.morphS;
+    const sT = dS !== 0;
+    if (sT && !buggy._morphSndS) playMorph(); // a sequence's 2nd axis gets its own transform sound
+    buggy._morphSndS = sT;
     if (dS !== 0) {
       const stepS = dt / 0.95;
       buggy.morphS += Math.abs(dS) < stepS ? dS : Math.sign(dS) * stepS;
@@ -4959,7 +4965,6 @@ function morphInput(dir) {
   // unfold — no part teleports). swipe DOWN toggles the ground forms or folds the ship back.
   if (dir === 'up') {
     if (buggy.formS === 1) return; // already the ship
-    playMorph(); // the transform sound: an up-swipe past here always commits a morph
     if (buggy.morph > 0.01 || buggy.form === 1) {
       buggy.form = 0; // bot folds to the buggy first...
       buggy.morphRoute = 2; // ...then the queued ship unfold fires (when both axes are folded)
@@ -4969,7 +4974,6 @@ function morphInput(dir) {
     return;
   }
   buggy.morphRoute = null; // a down-swipe cancels any queued ascent
-  playMorph(); // the transform sound: a down-swipe always commits a morph (ship-fold or ground-toggle)
   if (buggy.morphS > 0.01 || buggy.formS === 1) {
     buggy.formS = 0; // the ship folds back to the buggy (mid-air: gravity takes it)
     return;
