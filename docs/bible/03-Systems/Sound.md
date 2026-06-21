@@ -243,9 +243,9 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
 **Signal-flow gains (the mix structure):**
 
 - Beds + music: playback gain = `BED_GAIN (0.3)` x per-bed `trim`. Bed trims compensate
-  source variance + set the per-world mix; music trims run high (5.0 / 3.4) because the pad
+  source variance + set the per-world mix; music trims run high (3.7 / 2.5) because the pad
   sources are quiet.
-- Drives: `MOVE_GAIN` (idle 0.18 -> full 0.6) x per-ship `MOVE_LEVEL` (starship 0.4, rover
+- Drives: `MOVE_GAIN` (idle 0.18 -> full 0.6) x per-ship `MOVE_LEVEL` (starship 0.28, rover
   0.46, rover-terrain 0.6). The rover runs TWO layers at once: a synth engine (MOVE_LEVEL.rover
   normalizes the hot synth down; free-revs while airborne -- no wheel load -- via +0.35 intensity
   and a 1.18 pitch lift on top of the narrow speed-rev range) + a terrain-contact sample
@@ -256,9 +256,10 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
   per-sound gain 1.0. All funnels master -> [mobile EQ] -> limiter -> out.
 - Vehicle one-shots (transient -- effective level is the synth/file PEAK x gain, not a sustained
   LUFS, so they read louder than their LUFS-I implies): tyre-plant `PLANT_GAIN` 0.22 (proc), mech
-  landing `MECH_LAND.gain` 0.4 (proc), mech footstep `MECH_STEP_GAIN` 0.09 (mech-step.wav, peak
+  landing `MECH_LAND.gain` 0.4 (proc), mech footstep `MECH_STEP_GAIN` 0.06 (mech-step.wav, peak
   -2.9 dBTP), morph transform `MORPH_GAIN` 0.4 (morph-transform.wav, -24.3 LUFS / -2.8 dBTP),
   booster `BOOSTER.gain` 0.06 (proc).
+- Combat (enemy bus, `combatAudio.js`): every ENEMY sound routes through a submix -- `ENEMY_BUS_GAIN 0.9` -> a 4:1 compressor -> master; a player action ducks the bus to ~55% (about -5 dB, 4ms / 160ms). Per-type caps (hit/death 4, attack/leap 3) + pitch/start jitter + same-frame coalescing + screen-X pan/cull; a stolen voice fades ~12 ms first. PLACEHOLDER synth blips for now (real sounds land per-sound later); all constants are starting points.
 
 **Source levels (LUFS-I / true-peak dBTP / in-game trim / effective LUFS):**
 
@@ -270,10 +271,10 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
 | bed-surface-scorched | -18.3 | -3.5 | x0.30        | -28.8 |
 | bed-surface-verdant  | -18.3 | -7.6 | x0.285       | -29.2 |
 | bed-surface-gas      | -18.2 | -4.2 | x0.285       | -29.1 |
-| map-wonder           | -22.7 | -7.5 | x1.50        | -19.2 |
-| map-lonely           | -19.3 | -8.0 | x1.02        | -19.1 |
+| map-wonder           | -22.7 | -7.5 | x1.11        | -21.8 |
+| map-lonely           | -19.3 | -8.0 | x0.75        | -21.8 |
 | travel-vessel        | -18.6 | -7.2 | x0.60 (full) | -23.0 |
-| travel-starship      | -18.6 | -5.8 | x0.24 (full) | -31.0 |
+| travel-starship      | -18.6 | -5.8 | x0.17 (full) | -34.1 |
 | rover (synth)        | -16.3 | -8.0 | x0.46 lvl    | -23.0 |
 | drive-rover-terrain  | -19.4 | -1.5 | x0.60 (full) | -23.8 |
 | pod-fire             | -13.1 | -1.2 | x0.45        | -20.0 |
@@ -289,7 +290,7 @@ from the table above. The 5 prototype audition pages that referenced these files
 flight-audio-lab, ai-sound-lab, map-music-lab, descent-sequence) were deleted as well (`6ec50bf`).
 
 **Effective mix (full activity), loud -> quiet:** warp/charge (-14 to -15, brief) > music
-(-17 to -19) > pod-fire (-20) > drives (vessel/rover -23, starship -31) > beds (-29 to -33)
+(~-22) > pod-fire (-20) > drives (vessel/rover -23, starship -34) > beds (-29 to -33)
 / descent (-32) / warp-arrival (-27). Brief loud events on top, drives mid, beds under. Coherent.
 
 **Fixed this pass (`c88fbbd`):** the DRIVES were ~11dB apart at full speed (rover -16.3 hot,
@@ -462,13 +463,13 @@ The anti-clash foundation under all enemy + weapon audio. `src/audio/combatAudio
 
 **Architecture.** One AudioContext (ambience's, via the new `ensureAudioBus` export, so the submix shares the one master EQ + limiter). The ENEMY submix is `gain -> compressor (4:1) -> master`: a swarm's sum can't clip, and the whole wave ducks as a unit. PLAYER sounds (weapon, damage-taken, coup) bypass the bus straight to the master, so they never duck and always cut through. A player action ducks the enemy bus to about 55% (about -5 dB; 4 ms attack, 160 ms release).
 
-**The voice manager.** Per-type pools (hit / attack / death / leap) cap at 3-4 concurrent; a fire past the cap steals the oldest. Every instance jitters pitch (+/-6%) and start (+/-5 ms) so stacked copies never phase-align. Same-frame identical events coalesce to ONE voice (8 deaths in a frame = one death a touch louder, sub-linear, not eight) via a microtask flush at end of frame. Pan + cull come off `projX(e.x)`: pan over the canvas width, an edge attenuation, and a hard cull past the screen edge.
+**The voice manager.** Per-type pools (hit / attack / death / leap) cap at 3-4 concurrent; a fire past the cap steals the oldest (with a ~12 ms gain fade so a steal does not click). Every instance jitters pitch (+/-6%) and start (+/-5 ms) so stacked copies never phase-align. Same-frame identical events coalesce to ONE voice (8 deaths in a frame = one death a touch louder, sub-linear, not eight) via a microtask flush at end of frame. Pan + cull come off `projX(e.x)`: pan over the canvas width, an edge attenuation, and a hard cull past the screen edge.
 
-**The API** (thin calls at the real sites): `enemyHit(pan, power)`, `enemyAttack(pan)`, `enemyDeath(pan)`, `enemyLeap(pan)` (enemy bus, coalesced); `weaponSwing(kind, heavy)`, `playerHit()`, `playerCoup()` (master, each fires the duck); `setCombatActive(bool)`. The caller computes pan via `panFromScreenX(projX(e.x), BW)`. The 12 wired sites: melee contact, the slug-bolt impact, the lob blast, the smash-chain crunch (hits); the slam wind-up (attack); the booster hop-in (leap); the shared `killEnemy` funnel (death); the melee swing + the gun muzzle (weapon); the slam-connect + the round-bit (player-hit); the coup-de-grace.
+**The API** (thin calls at the real sites): `enemyHit(pan, power)`, `enemyAttack(pan)`, `enemyDeath(pan)`, `enemyLeap(pan)` (enemy bus, coalesced); `weaponSwing(kind, heavy)`, `playerHit()`, `playerCoup()` (master, each fires the duck); `setCombatActive(bool)` (wired: pre-warm on the arena seal, teardown of ringing voices on defeat / wave-clear / landing-reset). The caller computes pan via `panFromScreenX(projX(e.x), BW)`. The 12 wired sites: melee contact, the slug-bolt impact, the lob blast, the smash-chain crunch (hits); the slam wind-up (attack); the booster hop-in (leap); the shared `killEnemy` funnel (death); the melee swing + the gun muzzle (weapon); the slam-connect + the round-bit (player-hit); the coup-de-grace.
 
 **State: PLACEHOLDER.** Every sound is currently a distinct synth blip, so the routing / pan / caps / duck are audible + testable in-game now. The real weapon / hit / death / attack / leap sounds drop in later, one at a time, behind this same API: procedural-with-variation for the many-at-once (leaps, common hits), samples for the rare / signature (a death, the coup). The tuning constants (bus level, duck depth, caps, jitter, cull) are starting points, tuned by ear on-device.
 
-Tests: `ambience.test.mjs` section 19 (9 assertions): the bus builds, pan tracks screen-X, a same-frame burst coalesces to one voice, the caps hold under stealing, an off-screen fire is culled, a player action ducks the bus, and a player sound routes to the master.
+Tests: `ambience.test.mjs` section 19 (10 assertions): the bus builds, pan tracks screen-X, a same-frame burst coalesces to one voice, the caps hold under stealing, an off-screen fire is culled, a player action ducks the bus, a player sound routes to the master, and setCombatActive(false) clears the pools.
 
 ## Open
 
