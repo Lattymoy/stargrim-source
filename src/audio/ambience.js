@@ -140,6 +140,16 @@ function ensureCtx() {
   return _ctx;
 }
 
+/**
+ * Ensure the audio context + return the shared context and the master gain, so a
+ * sibling module (combatAudio) can hang its own submix off the SAME master (one
+ * context, one limiter, one mobile EQ). Returns null if audio is unavailable.
+ */
+export function ensureAudioBus() {
+  const ctx = ensureCtx();
+  return ctx ? { ctx, master: _master } : null;
+}
+
 /** Resume the audio context on a user gesture (the runtime's pointerdown). */
 export function resumeAmbience() {
   if (_ctx && _ctx.state === 'suspended' && _ctx.resume) _ctx.resume();

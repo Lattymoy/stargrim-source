@@ -34,6 +34,7 @@ let tid = 1;
 const liveSources = new Set();
 const liveOscs = new Set();
 const allOscs = [];
+const allPanners = [];
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -183,6 +184,11 @@ class Ctx {
       disconnect() {},
     };
   }
+  createStereoPanner() {
+    const p = { pan: new Param(), connect() {}, disconnect() {} };
+    allPanners.push(p);
+    return p;
+  }
   decodeAudioData(b) {
     return Promise.resolve({ _file: dec.decode(b), duration: 22 });
   }
@@ -234,6 +240,8 @@ const {
   playMorph,
   fadeOutBed,
 } = await import('../../src/audio/ambience.js');
+const { enemyHit, enemyDeath, weaponSwing, playerHit, __debug } =
+  await import('../../src/audio/combatAudio.js');
 
 // ---- 1. enter a music-bed scene: flight plays the Wonder pad ----
 onScene('flight');
@@ -527,6 +535,54 @@ assert(voiceCount() === vcMorph + 1, 'a morph plays the transform sample');
 playMorph(); // a re-morph mid-transform restarts the single voice rather than stacking
 await advance(1); // the previous voice fades out + disconnects
 assert(voiceCount() === vcMorph + 1, 'a re-morph restarts the single voice (no stacking)');
+
+// ---- 19. combat audio (combatAudio.js): the anti-clash bus + voice manager ----
+// resumeAmbience above already built the master; the enemy submix hangs off it.
+{
+  // (a) one enemy fire builds the bus + raises a single voice, panned by screen-X
+  const o0 = allOscs.length,
+    pz = allPanners.length;
+  enemyHit(0.8, 1);
+  await flush();
+  assert(__debug().ready, 'combat: the bus builds on the first enemy fire');
+  assert(allOscs.length === o0 + 1, 'combat: one enemy fire raises one voice');
+  assert(allPanners.length === pz + 1, 'combat: the enemy voice is panned');
+  assert(
+    Math.abs(allPanners[allPanners.length - 1].pan.value - 0.8) < 1e-6,
+    'combat: pan tracks screen-X',
+  );
+
+  // (b) COALESCE: eight identical same-frame deaths collapse to one voice
+  const o1 = allOscs.length;
+  for (let i = 0; i < 8; i++) enemyDeath(0);
+  await flush();
+  assert(allOscs.length === o1 + 1, 'combat: 8 same-frame deaths coalesce to one voice');
+
+  // (c) CAP + STEAL: deaths across many frames never exceed the type cap
+  for (let i = 0; i < 10; i++) {
+    enemyDeath(0);
+    await flush();
+  }
+  assert(__debug().active.death <= 4, 'combat: death voices are capped (oldest stolen)');
+
+  // (d) CULL: an off-screen fire (|pan| past the cull) raises no voice
+  const o2 = allOscs.length;
+  enemyHit(2.0, 1);
+  await flush();
+  assert(allOscs.length === o2, 'combat: an off-screen fire is culled');
+
+  // (e) DUCK: a player action ramps the enemy bus down, then back up
+  weaponSwing('melee', false);
+  await flush();
+  const ducked = (__debug().busGainCalls || []).some((c) => c[0] === 'ramp' && c[1] < 0.9 - 1e-6);
+  assert(ducked, 'combat: a player action ducks the enemy bus');
+
+  // (f) a player sound routes to the master directly (bypassing the enemy bus)
+  const vc = voiceCount();
+  playerHit();
+  await flush();
+  assert(voiceCount() === vc + 1, 'combat: a player sound bypasses the bus to the master');
+}
 
 console.log(`\nambience: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

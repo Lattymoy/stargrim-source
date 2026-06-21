@@ -30,6 +30,16 @@ import {
 import { figurePalette, buildFigure } from '../ui/figure.js';
 import { GAS_RAMPS } from './celestial/palette.js';
 import { playSfx, playMechLand, playMechStep, playMorph } from '../audio/ambience.js';
+import {
+  enemyHit,
+  enemyAttack,
+  enemyDeath,
+  enemyLeap,
+  weaponSwing,
+  playerHit,
+  playerCoup,
+  panFromScreenX,
+} from '../audio/combatAudio.js';
 let onFoot = false; // true while piloting the starfarer on foot (out of the morph)
 let parkX = 0, // where the morph is parked while on foot, so it stays put + visible
   parkY = 0,
@@ -3907,6 +3917,7 @@ function updateMorph(dt, joy) {
             const on = Math.hypot(ox, oy) || 1;
             o.hp -= 8;
             o.hitT = 0.15;
+            enemyHit(panFromScreenX(projX(o.x), BW), 0.8); // a flung body crunched another
             // ranged Lancers hold their ground: the chain damages but only LAUNCHES them on a
             // kill; melee bodies always join the pinball chain
             if (o.kind !== 'ranged' || o.hp <= 0) {
@@ -3956,6 +3967,7 @@ function updateMorph(dt, joy) {
                 big: true,
               });
               playerHitFlash = 0.25; // a sharp red edge-pulse: you took the slam
+              playerHit(); // the slam connected
               camShakeAmp = Math.min(8, camShakeAmp + 2.5); // a connect kicks harder
             }
             hitstopT = Math.max(hitstopT, hitstopFor(_slamStep)); // the impact FREEZE (weight)
@@ -3981,6 +3993,7 @@ function updateMorph(dt, joy) {
         } else if (d < 16 && e.hitCd <= 0) {
           // close in -> commit the slam centered on the player's spot (you must run clear)
           e.slamT = SLAM_TOTAL;
+          enemyAttack(panFromScreenX(projX(e.x), BW)); // the slam wind-up
           e.slamX = buggy.x;
           e.slamY = buggy.y;
           e.hitCd = 1.7;
@@ -3992,6 +4005,7 @@ function updateMorph(dt, joy) {
             e.vx = (dx / d) * 48;
             e.vy = (dy / d) * 48;
             e.vz = 56; // booster leap
+            enemyLeap(panFromScreenX(projX(e.x), BW)); // the hop-in boost
             e.hopCd = 0.5 + Math.random() * 0.35;
           }
         } else {
@@ -4139,6 +4153,7 @@ function updateMorph(dt, joy) {
           // ── HEAVY BOLT shot frame (the damage instant IS the muzzle frame). The mortar LOBS a
           //    ballistic shell; the SLUG fires a flat bolt. ──
           muzzleFlashT = w.lob ? 0.13 : 0.09;
+          weaponSwing('gun', w.lob); // the muzzle report + the duck
           // recoil: the cannon answers — the camera kicks BACK along the bore, harder on the mortar
           const rk = w.lob ? 4.2 : 2.6;
           camKickX -= Math.cos(combatFace) * rk;
@@ -4215,6 +4230,7 @@ function updateMorph(dt, joy) {
           continue;
         }
         let hitAny = false;
+        weaponSwing('melee', w.heavy); // the swing whoosh + the duck
         // the SWING arc swipe (one per strike, in the aim direction)
         slashes.push({
           x: buggy.x,
@@ -4240,6 +4256,7 @@ function updateMorph(dt, joy) {
           const nx = ex / dd,
             ny = ey / dd;
           applyHit(e, w, nx, ny, MELEE_HIT_FLASH, true);
+          enemyHit(panFromScreenX(projX(e.x), BW), w.heavy ? 1.4 : 1);
           // DAMAGE NUMBER: pops off the enemy, bigger + gold on the finisher
           floaters.push({
             x: e.x,
@@ -4294,6 +4311,7 @@ function updateMorph(dt, joy) {
     //    3289-3325; the impact flash + the fizzle pops are deferred to the gun-flourish sub-slice.) ──
     const boltRes = updateBolts(bolts, dt, enemies, (e) => e.launched > 0, true);
     for (const { bolt: bo, target: hit } of boltRes.impacts) {
+      enemyHit(panFromScreenX(projX(hit.x), BW), 1); // a slug connected
       // DAMAGE NUMBER off the struck enemy
       floaters.push({
         x: hit.x,
@@ -4359,6 +4377,7 @@ function updateMorph(dt, joy) {
         big: false,
       });
       playerHitFlash = 0.25; // the sharp red edge-pulse: a round bit
+      playerHit(); // an enemy round connected
       camShakeAmp = Math.min(8, camShakeAmp + 2.2);
       impactFlashes.push({ x: buggy.x, y: buggy.y, z: 9, age: 0, life: 0.12 });
       hitstopT = Math.max(hitstopT, 0.04);
@@ -4408,6 +4427,7 @@ function updateMorph(dt, joy) {
         const fall = 1 - (nd / R) * 0.5; // centre bites hardest
         e.hp -= Math.round(L.dmg * fall);
         e.hitT = 0.22;
+        enemyHit(panFromScreenX(projX(e.x), BW), 1); // caught in the lob blast
         floaters.push({
           x: e.x,
           y: e.y,
@@ -4473,6 +4493,7 @@ function updateMorph(dt, joy) {
     if (wantSmash && smashMeter >= 1 && smashFlash <= 0) {
       smashMeter = 0;
       smashFlash = 0.55;
+      playerCoup(); // the screen-clearing finisher
       camShakeAmp = 4;
       hitstopT = 0.12;
       for (const e of enemies) {
@@ -5039,6 +5060,7 @@ function spawnDrop(x, y) {
 function killEnemy(e, charge = true) {
   e.dead = true;
   e.deadT = 0;
+  enemyDeath(panFromScreenX(projX(e.x), BW)); // every kill funnels here -> the death sound
   // the smash coup-de-grace passes charge=false -- it must not recharge the meter off its own kills
   if (charge) smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
   spawnDrop(e.x, e.y);
