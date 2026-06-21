@@ -118,12 +118,13 @@ export class SurfaceScene extends Scene {
   // frame by the runtime -> setMovement.
   shipMotion() {
     const m = shipFlightMotion();
+    const boost = m.boost; // the booster level, in every form (rover blue flame, walker jets)
     // flight: full rev at ~200 u/s (cap 235), so it tops out just before absolute max
-    if (m.flying) return { ship: 'starship', intensity: Math.min(1, m.speed / 200) };
+    if (m.flying) return { ship: 'starship', intensity: Math.min(1, m.speed / 200), boost };
     // rover: full rev at ~130 u/s (ground cap 150); 0 = at rest
     if (m.rover)
-      return { ship: 'rover', intensity: Math.min(1, m.speed / 130), grounded: m.grounded };
-    return null;
+      return { ship: 'rover', intensity: Math.min(1, m.speed / 130), grounded: m.grounded, boost };
+    return { ship: null, boost }; // walker / on-foot: no drive, but the booster still fires
   }
 
   // the same location always yields the same biome/variant, so nothing needs persisting.

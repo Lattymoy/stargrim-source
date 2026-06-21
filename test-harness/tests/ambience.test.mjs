@@ -224,7 +224,7 @@ async function advance(sec) {
   await flush();
 }
 
-const { onScene, resumeAmbience, setMovement, fadeOutBed } =
+const { onScene, resumeAmbience, setMovement, setBoost, fadeOutBed } =
   await import('../../src/audio/ambience.js');
 
 // ---- 1. enter a music-bed scene: flight plays the Wonder pad ----
@@ -473,6 +473,22 @@ assert(
   voiceCount() === 1 && playOrder[playOrder.length - 1] === 'map-lonely',
   'onScene after fadeOutBed starts the new bed fresh',
 );
+
+// ---- 15. the booster thrust: setBoost raises one voice driven by boostHeat; release fades it ----
+setMovement(null, 0);
+await advance(1); // clear any drive so only the bed (if any) is on the bus
+const vcPre = voiceCount();
+const masterGainsPre = new Set([...connected].filter((g) => g._dest === firstGain));
+setBoost(1);
+await flush();
+const boostGain = [...connected]
+  .filter((g) => g._dest === firstGain)
+  .find((g) => !masterGainsPre.has(g));
+assert(voiceCount() === vcPre + 1, 'boosting raises one thrust voice on the bus');
+assert(boostGain && boostGain.gain.value > 0, 'the booster thrust swells with boostHeat');
+setBoost(0);
+await advance(1); // boostHeat off -> the thrust fades + stops
+assert(voiceCount() === vcPre, 'releasing the booster fades + stops the thrust');
 
 console.log(`\nambience: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

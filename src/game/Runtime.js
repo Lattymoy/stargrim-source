@@ -45,6 +45,7 @@ import {
   onScene as setAmbienceScene,
   resumeAmbience,
   setMovement,
+  setBoost,
   fadeOutBed,
   playSfx,
 } from '../audio/ambience.js';
@@ -311,6 +312,8 @@ export class Runtime {
       // pitch). Cheap per-frame -- ambience only re-eases when the intensity moves.
       const sm = s.shipMotion ? s.shipMotion() : null;
       setMovement(sm ? sm.ship : null, sm ? sm.intensity : 0, sm ? sm.grounded : true);
+      // booster thrust: the live boost (boostHeat), exposed by the surface in every form
+      setBoost(sm ? sm.boost || 0 : 0);
 
       // honour a transition the scene requested during update()
       if (s.pendingTransition) {
@@ -336,7 +339,10 @@ export class Runtime {
     // Landing / takeoff: the space drive must not bleed into the descent cinematic
     // or onto the surface. The gate above skips the drive update while a descent or
     // ascent module owns the frame, so fade the drive out explicitly here.
-    if (this._descentModule || this._ascentModule) setMovement(null, 0);
+    if (this._descentModule || this._ascentModule) {
+      setMovement(null, 0);
+      setBoost(0);
+    }
 
     const active = this.active;
 

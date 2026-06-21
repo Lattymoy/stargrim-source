@@ -792,3 +792,98 @@ export function setMovement(ship, intensity, grounded = true) {
   }
   if (landed) playPlant();
 }
+
+// ── BOOSTER thrust ───────────────────────────────────────────────────────────────
+// A procedural jet/rocket thrust (dark, rumble-heavy -- tuned in booster-lab.html): bright
+// lowpassed noise (the roar, whose cutoff spools up on ignition) over a low rumble body. Driven
+// by the live boost 0..1 (buggy.boostHeat) -- the rover's blue flame + the walker's joint
+// boosters share that signal. The graph is reused for the enemy bots (one short voice per leap)
+// in stage 2.
+const BOOSTER = {
+  bright: 950,
+  rumble: 1.4,
+  rumbleF: 280,
+  sweep: 0.64,
+  attack: 0.05,
+  decay: 0.43,
+  gain: 0.18,
+};
+
+let _boostVoice = null; // the sustained player booster voice, or null
+let _boostInt = 0; // last applied boost intensity (0..1)
+
+function startBoosterVoice() {
+  const c = _ctx;
+  if (!c) return null;
+  const now = c.currentTime;
+  const out = c.createGain();
+  out.gain.setValueAtTime(0, now); // swells in via the first apply (the ignition)
+  out.connect(_master);
+  const noise = c.createBufferSource();
+  noise.buffer = noiseBuffer(c);
+  noise.loop = true;
+  const lp = c.createBiquadFilter(); // the roar -- cutoff spools up on ignition
+  lp.type = 'lowpass';
+  lp.Q.value = 0.7;
+  lp.frequency.setValueAtTime(BOOSTER.bright * (1 - BOOSTER.sweep * 0.7), now); // dull at ignition
+  const roarG = c.createGain();
+  roarG.gain.value = 1;
+  noise.connect(lp);
+  lp.connect(roarG);
+  roarG.connect(out);
+  const rlp = c.createBiquadFilter(); // the low thrust body
+  rlp.type = 'lowpass';
+  rlp.frequency.value = BOOSTER.rumbleF;
+  rlp.Q.value = 0.8;
+  const rumbleG = c.createGain();
+  rumbleG.gain.value = BOOSTER.rumble;
+  noise.connect(rlp);
+  rlp.connect(rumbleG);
+  rumbleG.connect(out);
+  noise.start();
+  return { noise, out, lp };
+}
+function applyBoost(voice, t) {
+  const now = _ctx.currentTime;
+  voice.out.gain.setTargetAtTime(BOOSTER.gain * t, now, BOOSTER.attack);
+  voice.lp.frequency.setTargetAtTime(BOOSTER.bright * (0.55 + 0.45 * t), now, BOOSTER.attack);
+}
+function fadeBooster(voice) {
+  const now = _ctx.currentTime;
+  try {
+    voice.out.gain.cancelScheduledValues(now);
+    voice.out.gain.setValueAtTime(voice.out.gain.value, now);
+    voice.out.gain.linearRampToValueAtTime(0, now + BOOSTER.decay);
+    voice.noise.stop(now + BOOSTER.decay + 0.05);
+    voice.noise.onended = () => {
+      try {
+        voice.out.disconnect();
+      } catch (e) {
+        void e;
+      }
+    };
+  } catch (e) {
+    void e;
+  }
+}
+
+/**
+ * Drive the booster thrust from the active scene each frame.
+ * @param {number} intensity  the live boost 0..1 (boostHeat): 0 = off, 1 = full thrust
+ */
+export function setBoost(intensity) {
+  if (!ensureCtx()) return;
+  const t = Math.max(0, Math.min(1, intensity || 0));
+  if (t > 0.02) {
+    if (!_boostVoice) {
+      _boostVoice = startBoosterVoice();
+      applyBoost(_boostVoice, t); // ignition: spool up from the dull start
+    } else if (Math.abs(t - _boostInt) > 0.01) {
+      applyBoost(_boostVoice, t);
+    }
+  } else if (_boostVoice) {
+    fadeBooster(_boostVoice);
+    _boostVoice = null;
+  }
+  _boostInt = t;
+}

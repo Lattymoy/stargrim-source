@@ -5200,7 +5200,13 @@ function shipFlightMotion() {
   const rover = !onFoot && !flying && buggy.morph <= 0.5;
   // grounded gates the terrain-contact layer -- no wheel/gravel sound while airborne (a jump,
   // a crest launch, the auto-hop over a drop).
-  return { flying, rover, grounded: !buggy.air, speed: Math.hypot(buggy.vx, buggy.vy) };
+  return {
+    flying,
+    rover,
+    grounded: !buggy.air,
+    boost: buggy.boostHeat,
+    speed: Math.hypot(buggy.vx, buggy.vy),
+  };
 }
 
 export {
