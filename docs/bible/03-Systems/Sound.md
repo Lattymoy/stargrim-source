@@ -220,7 +220,8 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
 - Drives: `MOVE_GAIN` (idle 0.18 -> full 0.6) x per-ship `MOVE_LEVEL` (starship 0.8, rover
   0.46, rover-terrain 1.0). The rover runs TWO layers at once: a synth engine (MOVE_LEVEL.rover
   normalizes the hot synth down) + a terrain-contact sample (drive-rover-terrain, gated to
-  silence at rest via the fromZero gain curve, swelling with speed).
+  silence at rest via the fromZero gain curve and to ground contact -- silent while airborne --
+  swelling with speed).
 - SFX: per-sfx `SFX_GAIN` (pod-fire 0.45, descent 0.13). Warp: master `TUNE.volume` 0.4,
   per-sound gain 1.0. All funnels master -> [mobile EQ] -> limiter -> out.
 
@@ -314,11 +315,15 @@ The palette is live at `prototypes/ai-sound-lab.html`; the per-sound audition go
 A 5-element pass on the rover, built one at a time (design -> Mac tunes by ear -> lock -> next).
 Hook points mapped from surfaceWorld.js so each cue fires on a real event:
 
-1. **Terrain driving** -- DONE (`310fa9f`). Continuous tire/tread contact under the engine. CC0
-   sample (Freesound #637162, deep gravel) baked to `drive-rover-terrain.wav` (7s loop, -19.4
-   LUFS), wired as a 2nd rover voice via TERRAIN_KEY: gated to silence at rest (fromZero gain),
-   swells + revs gently with speed. Driven by `speed = hypot(buggy.vx, vy)` (grounded). MOVE_LEVEL
-   rover-terrain 1.0 (matched to the engine) -- BALANCE vs engine PENDING Mac's ear on device.
+1. **Terrain driving** -- DONE (`310fa9f`, gate `95a8602`). Continuous tire/tread contact under
+   the engine. CC0 sample (Freesound #637162, deep gravel) baked to `drive-rover-terrain.wav`
+   (7s loop, -19.4 LUFS), wired as a 2nd rover voice via TERRAIN_KEY: gated to silence at rest
+   (fromZero gain), swells + revs gently with speed. Driven by `speed = hypot(buggy.vx, vy)`.
+   Also gated to GROUND CONTACT: `grounded = !buggy.air` threaded shipFlightMotion -> shipMotion
+   -> Runtime -> `setMovement(ship, intensity, grounded)`; terrain intensity = `grounded ? t : 0`
+   so the gravel cuts while airborne (jump / crest launch / auto-hop), engine runs either way. A
+   faster TERRAIN_TC (0.08) cuts on takeoff + returns on touchdown. MOVE_LEVEL rover-terrain 1.0
+   (matched to the engine) -- BALANCE vs engine PENDING Mac's ear on device.
 2. **Booster jump** -- pending. Trigger: `doJump()` (sets air, vz=JUMP_V=30, boostHeat); the
    auto-hop over drops. boostHeat also fires on the landing-assist retro-burn.
 3. **Drift / debris** -- pending. NO built-in drift mechanic; derive from slip = angle(heading,
