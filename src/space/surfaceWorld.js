@@ -4259,7 +4259,7 @@ function updateMorph(dt, joy) {
           const nx = ex / dd,
             ny = ey / dd;
           applyHit(e, w, nx, ny, MELEE_HIT_FLASH, true);
-          enemyHit(panFromScreenX(projX(e.x), BW), w.heavy ? 1.4 : 1);
+          enemyHit(panFromScreenX(projX(e.x), BW), w.heavy ? 1.4 : 1, 'plasma');
           // DAMAGE NUMBER: pops off the enemy, bigger + gold on the finisher
           floaters.push({
             x: e.x,

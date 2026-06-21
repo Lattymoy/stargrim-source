@@ -1,50 +1,51 @@
 // ═══════════════════════════════════════════════════════════════════════
-// Combat / enemy audio: the anti-clash foundation.
+// Combat / enemy audio: the anti-clash foundation + the first real voices.
 //
-// The failure mode this prevents: N enemies hitting the SAME sound on the same
-// frame stack into a comb-filtered flam (+6 dB per double, phase mush), and the
-// sounds that matter get masked. So every enemy sound routes through one module
-// that:
-//   - sums all ENEMY sounds through a single compressed submix bus, so a swarm
-//     can't clip the master AND the whole wave ducks as a unit under the
-//     player's own actions (which bypass the bus straight to the master, so they
-//     never duck and always cut through);
-//   - caps + steals per sound TYPE (a fire past the cap stops the oldest voice);
-//   - jitters every instance (pitch + start) so stacked copies never phase-align;
-//   - coalesces same-frame identical events to ONE voice (8 deaths in a frame =
-//     one death a touch louder, not eight);
-//   - pans by screen-X and culls off-screen.
+// Every ENEMY sound routes through one compressed submix bus (so a swarm can't
+// clip the master and the whole wave ducks under the player's own actions, which
+// bypass the bus straight to the master). A voice manager caps + steals per type,
+// jitters every instance, coalesces same-frame identical events to one voice, and
+// pans + culls by screen-X.
 //
-// PLACEHOLDER PASS: every sound here is a synth blip, distinct per type, so the
-// routing / pan / caps / duck are audible + testable in-game RIGHT NOW. The real
-// weapon / hit / death / attack / leap sounds drop in later, one at a time,
-// behind this same API (procedural for the many-at-once, samples for the rare).
+// Each sound is built by a SYNTH BUILDER that connects its graph into a single
+// `out` gain; the voice manager owns the routing (out -> [pan] -> bus/master),
+// the level, the steal-fade, and the cleanup, so swapping a placeholder for a
+// real synth is local to its builder.
+//
+// REAL so far: the GREATSWORD -- a synthesized PLASMA blade (swing + contact hit,
+// tuning locked by Mac in the plasma lab). Still placeholder blips: the heavybolt
+// (gun) swing, the bolt/lob/chain impacts, and enemy attack/death/leap.
 // ═══════════════════════════════════════════════════════════════════════
 import { ensureAudioBus } from './ambience.js';
 
 // ---- tunables (starting points; tuned by ear on-device) ----
 const ENEMY_BUS_GAIN = 0.9; // the enemy submix level (the duck rides on top of this)
 const DUCK_AMOUNT = 0.55; // bus dips to ~55% (about -5 dB) when a player action fires
-const DUCK_ATTACK = 0.004; // s, how fast it ducks
-const DUCK_RELEASE = 0.16; // s, how fast it recovers
-const CAP = { hit: 4, attack: 3, death: 4, leap: 3 }; // max concurrent voices per type
-const RATE_JITTER = 0.06; // +/- fraction on pitch, so stacked copies never align
+const DUCK_ATTACK = 0.004; // s
+const DUCK_RELEASE = 0.16; // s
+const CAP = { plasma: 4, impact: 4, attack: 3, death: 4, leap: 3 }; // max concurrent per type
+const RATE_JITTER = 0.06; // +/- pitch, so stacked copies never phase-align
 const START_JITTER = 0.005; // +/- s on start, same reason
-const CULL_RAW = 1.35; // |screen-pan| past this is off-screen -> skip the sound
+const CULL_RAW = 1.35; // |screen-pan| past this is off-screen -> skip
 const EDGE_ATTEN = 0.25; // how much an edge-of-screen sound drops vs centre
 const STACK_GAIN_STEP = 0.18; // a same-frame cluster of n is (1 + step*(n-1)) louder, capped
 const STACK_GAIN_MAX = 1.8;
+const PLAYER_SWING_GAIN = 0.7; // the greatsword swing level at the master (heavy lifts it)
 
-// distinct placeholder timbre per ENEMY type (REPLACED by real sounds later)
-const BLIP = {
-  hit: { f: 300, wave: 'square', dur: 0.07, slide: 0.45 }, // a short downward thunk
-  attack: { f: 175, wave: 'sawtooth', dur: 0.13, slide: 0.55 }, // a heavier wind
-  death: { f: 120, wave: 'triangle', dur: 0.32, slide: 0.6 }, // a low descending groan
-  leap: { f: 440, wave: 'sine', dur: 0.2, slide: 1.7 }, // a rising whoop (a launch)
+// the GREATSWORD plasma blade -- synth params locked by Mac in the plasma lab
+const PLASMA = {
+  swing: { pitch: 260, sweep: 6, bright: 600, buzz: 0.6, dur: 0.46 },
+  hit: { bright: 800, sizzle: 0.25, flare: 85, dur: 0.23 },
 };
-// player sounds: straight to the master, never through the enemy bus
+
+// placeholder blips for the not-yet-designed sounds (impact = bolt/lob/chain hits)
+const BLIP = {
+  impact: { f: 300, wave: 'square', dur: 0.07, slide: 0.45 },
+  attack: { f: 175, wave: 'sawtooth', dur: 0.13, slide: 0.55 },
+  death: { f: 120, wave: 'triangle', dur: 0.32, slide: 0.6 },
+  leap: { f: 440, wave: 'sine', dur: 0.2, slide: 1.7 },
+};
 const PLAYER_BLIP = {
-  swing: { f: 360, wave: 'square', dur: 0.08, slide: 0.5 },
   gun: { f: 220, wave: 'square', dur: 0.08, slide: 0.4 },
   hit: { f: 150, wave: 'sawtooth', dur: 0.18, slide: 0.6 },
   coup: { f: 80, wave: 'triangle', dur: 0.4, slide: 0.7 },
@@ -54,9 +55,10 @@ const PLAYER_BLIP = {
 let _ready = false;
 let _ctx = null;
 let _master = null; // player sounds connect here directly (never ducked)
-let _bus = null; // enemy submix gain (this is the duck node) -> compressor -> _master
-const _active = { hit: [], attack: [], death: [], leap: [] }; // ringing voices per type
-const _pending = Object.create(null); // type -> { n, panSum, level }, drained once per frame
+let _bus = null; // enemy submix gain (the duck node) -> compressor -> _master
+let _noise = null; // a 1 s white-noise buffer, reused by the plasma synths
+const _active = { plasma: [], impact: [], attack: [], death: [], leap: [] };
+const _pending = Object.create(null);
 let _flushQueued = false;
 
 function ensure() {
@@ -67,8 +69,6 @@ function ensure() {
   _master = hub.master;
   _bus = _ctx.createGain();
   _bus.gain.value = ENEMY_BUS_GAIN;
-  // the submix compressor: tames the SUM of many enemies so a wave can't clip the
-  // master limiter. Gentle (4:1) so it glues without obviously pumping.
   const comp = _ctx.createDynamicsCompressor();
   comp.threshold.value = -12;
   comp.knee.value = 8;
@@ -77,20 +77,19 @@ function ensure() {
   comp.release.value = 0.12;
   _bus.connect(comp);
   comp.connect(_master);
+  _noise = _ctx.createBuffer(1, _ctx.sampleRate, _ctx.sampleRate);
+  const d = _noise.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   _ready = true;
   return true;
 }
 
-/**
- * Screen-X (px) -> stereo pan. RAW: can exceed +/-1 (an off-screen enemy), which
- * the cull uses; the panner itself clamps. Caller passes projX(e.x) + canvas width.
- */
+/** Screen-X (px) -> stereo pan, RAW (can exceed +/-1; the cull uses it, the panner clamps). */
 export function panFromScreenX(sx, width) {
   return width > 0 ? (sx - width / 2) / (width / 2) : 0;
 }
 
-// the duck: a player action briefly pulls the whole enemy wave down so the action
-// reads over it. Player sounds are on the master (not the bus), so they stay full.
+// a player action briefly pulls the whole enemy wave down so the action reads over it
 function duck() {
   if (!_ready) return;
   const t = _ctx.currentTime;
@@ -101,7 +100,7 @@ function duck() {
   g.linearRampToValueAtTime(ENEMY_BUS_GAIN, t + DUCK_ATTACK + DUCK_RELEASE);
 }
 
-// cap + steal: a fire past the type's cap stops the oldest ringing voice first
+// a fire past the type's cap stops the oldest ringing voice first
 function takeSlot(type) {
   const pool = _active[type];
   while (pool.length >= CAP[type]) {
@@ -110,64 +109,196 @@ function takeSlot(type) {
   }
 }
 
-// build one blip voice: osc -> gain (a quick AD envelope) -> [panner] -> dest
-function blipVoice(spec, dest, panRaw, level, doPan) {
-  if (!_ctx) return null;
+// ═══ synth builders: connect a graph into `out`, return the sources to stop ═══
+
+function buildBlip(spec, out, rMul) {
   const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
-  const f = spec.f * (1 + (Math.random() * 2 - 1) * RATE_JITTER);
+  const f = spec.f * (1 + (Math.random() * 2 - 1) * RATE_JITTER) * rMul;
+  const dur = spec.dur / rMul;
   const osc = _ctx.createOscillator();
   osc.type = spec.wave;
   osc.frequency.setValueAtTime(f, t);
-  osc.frequency.exponentialRampToValueAtTime(Math.max(30, f * spec.slide), t + spec.dur);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(30, f * spec.slide), t + dur);
   const g = _ctx.createGain();
-  const peak = Math.max(0.0001, 0.5 * level);
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(peak, t + 0.005);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + spec.dur);
+  g.gain.exponentialRampToValueAtTime(0.5, t + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   osc.connect(g);
-  let tail = g;
-  if (doPan) {
-    const sp = _ctx.createStereoPanner();
-    sp.pan.value = Math.max(-1, Math.min(1, panRaw));
-    g.connect(sp);
-    tail = sp;
-  }
-  tail.connect(dest);
+  g.connect(out);
   osc.start(t);
-  osc.stop(t + spec.dur + 0.03);
-  return { osc, gain: g };
+  osc.stop(t + dur + 0.03);
+  return [osc];
 }
 
-// emit ONE enemy voice of a type (already coalesced + pan-averaged for the frame)
+// the plasma SWING: detuned saw pair, pitch arc (rise + fall), AM buzz, bandpass
+// sweep, amp swell + a filtered-noise air layer. `out` carries the level.
+function buildPlasmaSwing(out, rMul) {
+  const P = PLASMA.swing;
+  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const dur = P.dur / rMul;
+  const f0 = P.pitch * rMul;
+  const fpk = f0 * Math.pow(2, P.sweep / 12);
+  const o1 = _ctx.createOscillator();
+  const o2 = _ctx.createOscillator();
+  o1.type = 'sawtooth';
+  o2.type = 'sawtooth';
+  o2.detune.value = 9;
+  for (const o of [o1, o2]) {
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.linearRampToValueAtTime(fpk, t + dur * 0.45);
+    o.frequency.linearRampToValueAtTime(f0 * 0.8, t + dur);
+  }
+  const tone = _ctx.createGain();
+  o1.connect(tone);
+  o2.connect(tone);
+  const buzz = _ctx.createGain();
+  buzz.gain.value = 1 - P.buzz;
+  const lfo = _ctx.createOscillator();
+  lfo.type = 'square';
+  lfo.frequency.value = 58;
+  const lamt = _ctx.createGain();
+  lamt.gain.value = P.buzz;
+  lfo.connect(lamt);
+  lamt.connect(buzz.gain);
+  tone.connect(buzz);
+  const bp = _ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.Q.value = 1.4;
+  bp.frequency.setValueAtTime(P.bright * 0.5, t);
+  bp.frequency.linearRampToValueAtTime(P.bright, t + dur * 0.45);
+  bp.frequency.linearRampToValueAtTime(P.bright * 0.6, t + dur);
+  buzz.connect(bp);
+  const env = _ctx.createGain();
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.exponentialRampToValueAtTime(0.85, t + dur * 0.4);
+  env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  bp.connect(env);
+  env.connect(out);
+  const ns = _ctx.createBufferSource();
+  ns.buffer = _noise;
+  const nbp = _ctx.createBiquadFilter();
+  nbp.type = 'bandpass';
+  nbp.frequency.value = P.bright * 1.6;
+  nbp.Q.value = 0.7;
+  const ng = _ctx.createGain();
+  ng.gain.setValueAtTime(0.0001, t);
+  ng.gain.exponentialRampToValueAtTime(0.22, t + dur * 0.4);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  ns.connect(nbp);
+  nbp.connect(ng);
+  ng.connect(out);
+  const end = t + dur + 0.05;
+  o1.start(t);
+  o2.start(t);
+  lfo.start(t);
+  ns.start(t);
+  o1.stop(end);
+  o2.stop(end);
+  lfo.stop(end);
+  ns.stop(end);
+  return [o1, o2, lfo, ns];
+}
+
+// the plasma HIT: a noise-burst zap, a fast-gated highpass sizzle, and a sine
+// flare pitching down (the discharge body). `out` carries the level.
+function buildPlasmaHit(out, rMul) {
+  const P = PLASMA.hit;
+  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const dur = P.dur / rMul;
+  const ns = _ctx.createBufferSource();
+  ns.buffer = _noise;
+  const bp = _ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = P.bright * rMul;
+  bp.Q.value = 1.1;
+  const zg = _ctx.createGain();
+  zg.gain.setValueAtTime(0.9, t);
+  zg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  ns.connect(bp);
+  bp.connect(zg);
+  zg.connect(out);
+  const ns2 = _ctx.createBufferSource();
+  ns2.buffer = _noise;
+  const hpf = _ctx.createBiquadFilter();
+  hpf.type = 'highpass';
+  hpf.frequency.value = 2600;
+  const sg = _ctx.createGain();
+  sg.gain.value = 0;
+  const slfo = _ctx.createOscillator();
+  slfo.type = 'square';
+  slfo.frequency.value = 95;
+  const samt = _ctx.createGain();
+  samt.gain.setValueAtTime(0.5 * P.sizzle, t);
+  samt.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.85);
+  slfo.connect(samt);
+  samt.connect(sg.gain);
+  ns2.connect(hpf);
+  hpf.connect(sg);
+  sg.connect(out);
+  const fo = _ctx.createOscillator();
+  fo.type = 'sine';
+  fo.frequency.setValueAtTime(P.flare * 4, t);
+  fo.frequency.exponentialRampToValueAtTime(P.flare, t + dur * 0.7);
+  const fg = _ctx.createGain();
+  fg.gain.setValueAtTime(0.7, t);
+  fg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  fo.connect(fg);
+  fg.connect(out);
+  const end = t + dur + 0.05;
+  ns.start(t);
+  ns2.start(t);
+  slfo.start(t);
+  fo.start(t);
+  ns.stop(end);
+  ns2.stop(end);
+  slfo.stop(end);
+  fo.stop(end);
+  return [ns, ns2, slfo, fo];
+}
+
+// ═══ the enemy voice (panned, through the bus, capped + steal-faded) ═══
+
 function emit(type, panRaw, level) {
   if (Math.abs(panRaw) > CULL_RAW) return; // off-screen -> silent
   const atten = 1 - EDGE_ATTEN * Math.min(1, Math.abs(panRaw)); // edges sit back a touch
   takeSlot(type);
-  const v = blipVoice(BLIP[type], _bus, panRaw, level * atten, true);
-  if (!v) return;
+  const out = _ctx.createGain();
+  out.gain.value = level * atten;
+  const pan = _ctx.createStereoPanner();
+  pan.pan.value = Math.max(-1, Math.min(1, panRaw));
+  out.connect(pan);
+  pan.connect(_bus);
+  const sources = type === 'plasma' ? buildPlasmaHit(out, 1) : buildBlip(BLIP[type], out, 1);
   const pool = _active[type];
   const voice = {
     stop() {
       try {
-        // fade the gain over ~12 ms before stopping, so a stolen voice doesn't click
+        // fade the voice gain over ~12 ms before stopping, so a steal doesn't click
         const tt = _ctx.currentTime;
-        const p = v.gain.gain;
+        const p = out.gain;
         const cur = p.value;
         p.cancelScheduledValues(tt);
         p.setValueAtTime(cur, tt);
         p.linearRampToValueAtTime(0.0001, tt + 0.012);
-        v.osc.stop(tt + 0.02);
+        for (const s of sources) {
+          try {
+            s.stop(tt + 0.02);
+          } catch {
+            // already ended
+          }
+        }
       } catch {
         // already ended
       }
     },
   };
   pool.push(voice);
-  // in production the osc ends + this frees the slot; the test caps via stealing
-  v.osc.onended = () => {
-    const i = pool.indexOf(voice);
-    if (i >= 0) pool.splice(i, 1);
-  };
+  // in production the sources end + this frees the slot; the test caps via stealing
+  if (sources[0])
+    sources[0].onended = () => {
+      const i = pool.indexOf(voice);
+      if (i >= 0) pool.splice(i, 1);
+    };
 }
 
 // drain the frame's coalesced fires: one voice per type at the average pan, a
@@ -185,6 +316,7 @@ function flush() {
 
 function accumulate(type, panRaw, level) {
   if (!ensure()) return;
+  if (!(type in _active)) type = 'impact'; // unknown kind -> the generic impact
   const p = _pending[type] || (_pending[type] = { n: 0, panSum: 0, level: 0 });
   p.n += 1;
   p.panSum += panRaw;
@@ -196,9 +328,9 @@ function accumulate(type, panRaw, level) {
 }
 
 // ---- enemy API (coalesced + panned, through the enemy bus) ----
-/** A strike landed on an enemy. panRaw from panFromScreenX(projX(e.x), BW). */
-export function enemyHit(panRaw, power = 1) {
-  accumulate('hit', panRaw, power);
+/** A strike landed on an enemy. type 'plasma' = the greatsword; default = a generic impact. */
+export function enemyHit(panRaw, power = 1, type = 'impact') {
+  accumulate(type, panRaw, power);
 }
 /** An enemy committed an attack (a slam / bite wind-up). */
 export function enemyAttack(panRaw) {
@@ -214,25 +346,30 @@ export function enemyLeap(panRaw) {
 }
 
 // ---- player API (straight to the master, never ducked; each fires the duck) ----
-/** The player swung / fired. kind: 'melee' | 'gun'. heavy = a finisher / mortar. */
-export function weaponSwing(kind, heavy = false) {
+function playerVoice(buildFn, level) {
   if (!ensure()) return;
-  const base = kind === 'gun' ? PLAYER_BLIP.gun : PLAYER_BLIP.swing;
-  const spec = heavy ? { ...base, dur: base.dur * 1.4 } : base;
-  blipVoice(spec, _master, 0, heavy ? 0.7 : 0.55, false);
+  const out = _ctx.createGain();
+  out.gain.value = level;
+  out.connect(_master);
+  buildFn(out);
   duck();
+}
+/** The player swung / fired. kind 'melee' = the greatsword plasma swing; 'gun' = a placeholder. */
+export function weaponSwing(kind, heavy = false) {
+  if (kind === 'gun') {
+    const spec = heavy ? { ...PLAYER_BLIP.gun, dur: PLAYER_BLIP.gun.dur * 1.4 } : PLAYER_BLIP.gun;
+    playerVoice((out) => buildBlip(spec, out, 1), heavy ? 0.7 : 0.55);
+  } else {
+    playerVoice((out) => buildPlasmaSwing(out, heavy ? 0.82 : 1), heavy ? 0.85 : PLAYER_SWING_GAIN);
+  }
 }
 /** The player took a hit. */
 export function playerHit() {
-  if (!ensure()) return;
-  blipVoice(PLAYER_BLIP.hit, _master, 0, 0.6, false);
-  duck();
+  playerVoice((out) => buildBlip(PLAYER_BLIP.hit, out, 1), 0.6);
 }
-/** The player landed the coup-de-grace (the screen-clearing finisher). */
+/** The player landed the coup-de-grace. */
 export function playerCoup() {
-  if (!ensure()) return;
-  blipVoice(PLAYER_BLIP.coup, _master, 0, 0.85, false);
-  duck();
+  playerVoice((out) => buildBlip(PLAYER_BLIP.coup, out, 1), 0.85);
 }
 
 /** Arena enter / exit. on -> warm the bus; off -> drop ringing voices + reset the duck. */

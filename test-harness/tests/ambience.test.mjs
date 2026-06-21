@@ -136,6 +136,7 @@ class Osc {
   constructor() {
     this.type = '';
     this.frequency = new Param();
+    this.detune = new Param();
     this.onended = null;
     this._stop = Infinity;
   }
@@ -588,9 +589,14 @@ assert(voiceCount() === vcMorph + 1, 'a re-morph restarts the single voice (no s
   await flush();
   setCombatActive(false);
   assert(
-    __debug().active.hit === 0 && __debug().active.death === 0,
+    __debug().active.impact === 0 && __debug().active.death === 0,
     'combat: setCombatActive(false) clears ringing enemy voices',
   );
+
+  // (h) the greatsword plasma hit routes through the bus on its own pool
+  enemyHit(0, 1, 'plasma');
+  await flush();
+  assert(__debug().active.plasma >= 1, 'combat: a plasma (greatsword) hit gets its own voice');
 }
 
 console.log(`\nambience: ${passed} passed, ${failed} failed`);
