@@ -214,10 +214,10 @@
     <header>
       <h1>STARSHIP DRIVE · AUDITION</h1>
       <div class="sub">
-        Actual rocket booster roars (steady-burn, looped) -- deep weight with the crackle that lets them
-        carry on a phone. Heavy = deepest, roar = most movement, distant = most midrange (clearest on a
-        phone). All from one pack, CC-BY-NC (usable in a non-commercial game with a credit). Surge = the old
-        wired throb, for reference. Tap to loop, ride the throttle, toggle the EQ.
+        Lighter drives -- the booster was too heavy. Jet is the airiest (pure high whine, no weight),
+        machine is a light whir with real presence, ship is lighter but keeps some body. Booster (the wired
+        roar) is in at the bottom for contrast. Light = bright, so these all carry on a phone. Tap to loop,
+        ride the throttle, toggle the EQ. Tell me which is the right weight and I'll wire it.
       </div>
     </header>
 
@@ -251,37 +251,37 @@
 
     <div id="root"></div>
     <div class="note">
-      Source: AERORckt rocket-roar pack on Freesound (#627117 / #627116 / #627112), CC-BY-NC 4.0 -- fine for
-      a free non-commercial build with a credit; would need replacing or licensing if Stargrim is ever sold.
-      HQ previews here. Pick one and I'll pull the full-quality original, level it to the drive, and wire it
-      over surge. Want a CC0 booster instead (no NC strings), or a SpaceX-specific search, say so.
+      Sources: jet = AI-generated (no strings). machine = Alien Machine III by o_ultimo (Freesound #324396,
+      CC-BY -- needs a credit). ship = Spaceship.wav by suspensiondigital (Freesound #389713, CC0 -- no
+      strings). All non-NC, so no monetization block. If one's close but not quite -- "more body", "lighter
+      still", "less hiss" -- say so and I'll tune it. Booster stays wired until you pick a lighter one.
     </div>
 
     <script type="module">
       const TRACKS = [
         {
-          id: 'starship-booster-heavy',
-          name: 'Booster · heavy',
-          path: '../audio/candidates/starship-booster-heavy.mp3',
-          desc: 'steady rocket roar, more low end · the deepest, biggest weight',
+          id: 'starship-jet',
+          name: 'Jet · airy',
+          path: '../audio/candidates/starship-jet.mp3',
+          desc: 'light high jet whine, soft hiss · the airiest, all top no weight',
+        },
+        {
+          id: 'starship-machine',
+          name: 'Machine · light',
+          path: '../audio/candidates/starship-machine.mp3',
+          desc: 'light alien-machine whir, real presence · smooth, some body',
+        },
+        {
+          id: 'starship-ship',
+          name: 'Ship · light + body',
+          path: '../audio/candidates/starship-ship.mp3',
+          desc: 'lighter craft hum with more body · middle ground',
         },
         {
           id: 'starship-booster-roar',
-          name: 'Booster · roar',
+          name: 'Booster · heavy (compare)',
           path: '../audio/candidates/starship-booster-roar.mp3',
-          desc: 'steady roar with the most movement · churns + surges',
-        },
-        {
-          id: 'starship-booster-far',
-          name: 'Booster · distant',
-          path: '../audio/candidates/starship-booster-far.mp3',
-          desc: 'more midrange, distant roar · loudest + clearest on a phone',
-        },
-        {
-          id: 'starship-surge',
-          name: 'Surge · old (compare)',
-          path: '../audio/candidates/starship-surge.mp3',
-          desc: 'the wired fighter throb · for reference',
+          desc: 'the wired rocket roar · too heavy, for contrast',
         },
       ];
 
