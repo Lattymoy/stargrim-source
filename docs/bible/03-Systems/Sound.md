@@ -205,8 +205,9 @@ drive-rover-terrain); WIRED one-shots: pod-fire, descent, mech-step, morph-trans
 mech-land / booster / tyre-plant. REMOVED (this pass, `8250e32`): the 5 `bed-space-*` drones (the
 dormant `_SPACE_SET`, superseded by the music beds), `bed-cinematic` / `bed-surface` / `bed-derelict`
 (descent + audition pages only), and `map-galaxy` / `map-solar` -- ~30MB the live game never loaded;
-the 5 prototype audition pages that referenced them now degrade gracefully (fetches 404, caught).
-UNWIRED: the UI/combat
+the 5 prototype audition pages that referenced them (space-bed-lab, flight-audio-lab, ai-sound-lab,
+map-music-lab, descent-sequence) were deleted too (`6ec50bf`) -- their picks are shipped/wired or
+superseded by the per-sound listener workflow. UNWIRED: the UI/combat
 SFX palette (~22 one-shots, incl. `morph.mp3` -- a UI sound, distinct from the vehicle
 `morph-transform.wav`) + `synth.js` (combat voices, imported by nothing). Voice lifecycles re-verified
 sound (every voice disconnects on stop, no leaks, no dead code beyond the dormant assets, all symbols
@@ -284,8 +285,8 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
 **Removed (`8250e32`).** The retired SPACE drone set (5 `bed-space-*`, the dormant `_SPACE_SET`),
 `bed-cinematic` / `bed-surface` / `bed-derelict` (descent + audition pages only), and the unused
 `map-galaxy` / `map-solar` were deleted (~30MB) -- the live game never loaded them, so they are gone
-from the table above. The 5 prototype audition pages that referenced these files now degrade
-gracefully (their fetches 404, caught).
+from the table above. The 5 prototype audition pages that referenced these files (space-bed-lab,
+flight-audio-lab, ai-sound-lab, map-music-lab, descent-sequence) were deleted as well (`6ec50bf`).
 
 **Effective mix (full activity), loud -> quiet:** warp/charge (-14 to -15, brief) > music
 (-17 to -19) > pod-fire (-20) > drives (vessel/rover -23, starship -31) > beds (-29 to -33)
