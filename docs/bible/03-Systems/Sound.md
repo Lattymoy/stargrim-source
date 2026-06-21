@@ -202,9 +202,11 @@ verified: `Runtime._tick` feeds `setMovement` + `setBoost` each frame off the ac
 `setAmbienceScene`) on every `goto`. ASSETS -- WIRED looping (11): 6 surface beds + 2 music beds
 (map-wonder flight, map-lonely map) + 3 sample drives (travel-vessel, travel-starship,
 drive-rover-terrain); WIRED one-shots: pod-fire, descent, mech-step, morph-transform + the procedural
-mech-land / booster / tyre-plant. DORMANT (loaded by nothing, ~25MB, removable on a cleanup pass): the
-5 `bed-space-*` drones (`_SPACE_SET`, superseded by the music beds) + `bed-cinematic` / `bed-surface` /
-`bed-derelict` (descent + audition pages only) + `map-galaxy` / `map-solar`. UNWIRED: the UI/combat
+mech-land / booster / tyre-plant. REMOVED (this pass, `8250e32`): the 5 `bed-space-*` drones (the
+dormant `_SPACE_SET`, superseded by the music beds), `bed-cinematic` / `bed-surface` / `bed-derelict`
+(descent + audition pages only), and `map-galaxy` / `map-solar` -- ~30MB the live game never loaded;
+the 5 prototype audition pages that referenced them now degrade gracefully (fetches 404, caught).
+UNWIRED: the UI/combat
 SFX palette (~22 one-shots, incl. `morph.mp3` -- a UI sound, distinct from the vehicle
 `morph-transform.wav`) + `synth.js` (combat voices, imported by nothing). Voice lifecycles re-verified
 sound (every voice disconnects on stop, no leaks, no dead code beyond the dormant assets, all symbols
@@ -261,11 +263,6 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
 
 | file                 | LUFS  | dBTP | trim         | eff   |
 | -------------------- | ----- | ---- | ------------ | ----- |
-| bed-space-void       | -18.3 | -5.1 | x0.30        | -28.8 |
-| bed-space-hull       | -19.7 | -1.8 | x0.354       | -28.7 |
-| bed-space-awe        | -18.3 | -6.3 | x0.30        | -28.8 |
-| bed-space-ominous    | -18.3 | -4.7 | x0.30        | -28.8 |
-| bed-space-gravity    | -16.6 | -2.1 | x0.243       | -28.9 |
 | bed-surface-lunar    | -18.3 | -3.6 | x0.18        | -33.2 |
 | bed-surface-barren   | -18.3 | -6.6 | x0.27        | -29.7 |
 | bed-surface-ice      | -18.3 | -5.3 | x0.27        | -29.7 |
@@ -284,11 +281,11 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
 | warp-charge          | -7.2  | -0.4 | x0.40        | -15.2 |
 | warp-arrival         | -19.3 | -3.7 | x1.08        | -18.6 |
 
-**Dormant (measured, but NOT in the live mix).** The 5 `bed-space-*` rows are the retired SPACE
-drone set (`_SPACE_SET`) -- the space scenes now play the music beds (`map-wonder` flight /
-`map-lonely` map), so the drones never load. They, plus `bed-cinematic` / `bed-surface` /
-`bed-derelict` (kept only for the descent-sequence + audition pages) and the unused `map-galaxy` /
-`map-solar`, are dead weight loaded by nothing (~25MB) -- removable on a cleanup pass.
+**Removed (`8250e32`).** The retired SPACE drone set (5 `bed-space-*`, the dormant `_SPACE_SET`),
+`bed-cinematic` / `bed-surface` / `bed-derelict` (descent + audition pages only), and the unused
+`map-galaxy` / `map-solar` were deleted (~30MB) -- the live game never loaded them, so they are gone
+from the table above. The 5 prototype audition pages that referenced these files now degrade
+gracefully (their fetches 404, caught).
 
 **Effective mix (full activity), loud -> quiet:** warp/charge (-14 to -15, brief) > music
 (-17 to -19) > pod-fire (-20) > drives (vessel/rover -23, starship -31) > beds (-29 to -33)
