@@ -330,7 +330,7 @@ Hook points mapped from surfaceWorld.js so each cue fires on a real event:
    by the live boost `boostHeat` (0..1): a bright-lowpassed noise roar (cutoff spools up on
    ignition) over a low rumble body, sustained while firing, fading on cutoff. Dark + rumble-heavy,
    lab-tuned in `booster-lab.html`: BOOSTER = {bright 950, rumble 1.4, rumbleF 280, sweep 0.64,
-   attack 0.05, decay 0.43, gain 0.18}. The rover's blue flame + the walker's joint boosters SHARE
+   attack 0.05, decay 0.43, gain 0.1 (lowered from 0.18 -- the lab level ran hot in the live mix)}. The rover's blue flame + the walker's joint boosters SHARE
    boostHeat, so one voice covers both forms; it fires on the jump ascent (`doJump`, vz=JUMP_V=30),
    the auto-hop, and the landing-assist retro-burn. Exposed via `shipMotion().boost` in every form;
    `Runtime` feeds `setBoost(boost)` each frame, silenced during descent/ascent. PROCEDURAL was
@@ -338,6 +338,13 @@ Hook points mapped from surfaceWorld.js so each cue fires on a real event:
    machine-guns on N bots leaping at once, whereas the synth varies per fire + runs cheap
    polyphonically. Stage 2 (enemy-bot leaps -- `e.vz=56` at surfaceWorld ~3982, one short voice per
    leap panned + leveled by screen X) reuses this graph -- PENDING.
+
+   **Consistency fix (`bd6bf72`):** the rover's blue flame fires on the LAUNCH ascent (`vz>8`, the
+   render's `ascendFlame`) and the landing-assist, but `boostHeat` was only set on the descent --
+   so the rover was silent going up and only fired coming down, reading as inconsistent against the
+   visible flame. The ascent now feeds `boostHeat` too (gated to the ground rover, `!walker &&
+!shipLock`); the walker's `boostFire` already covered its full arc. Also lowered the gain (above).
+
 3. **Drift / debris** -- pending. NO built-in drift mechanic; derive from slip = angle(heading,
    velocity) x speed (a hard turn at speed). Continuous.
 4. **Liftoff** -- engine free-rev DONE (`8e30677`, tuned `205c4f3`); a dedicated liftoff WHOOSH
