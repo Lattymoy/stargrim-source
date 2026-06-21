@@ -457,6 +457,10 @@ const MOVE_SAMPLE = { vessel: 'travel-vessel', starship: 'travel-starship' }; //
 // [idleRate, fullRate] -- tunable by ear.
 const MOVE_REV = { vessel: [1.0, 1.0], starship: [0.92, 1.12] };
 
+// Per-ship gain trim (mix level) over the shared idle/full envelope -- the starship
+// flight drive sits slightly under the others. Default 1.0 where unlisted.
+const MOVE_LEVEL = { starship: 0.8 };
+
 // The rover drive is synthesized (tuned by ear in procedural-hover.html): a detuned
 // saw pair + sub through a low lowpass, plus a little air -- dark and tonal, no throb.
 const ROVER_DRIVE = { fund: 39, det: 2.8, cut: 90, sub: 0.02, body: 0.55, tr: 0.5, td: 0, n: 0.14 };
@@ -485,8 +489,9 @@ function startSampleVoice(ship) {
 }
 function applySample(voice, t) {
   const now = _ctx.currentTime;
+  const lvl = MOVE_LEVEL[voice.ship] || 1;
   voice.out.gain.setTargetAtTime(
-    MOVE_GAIN_IDLE + (MOVE_GAIN_FULL - MOVE_GAIN_IDLE) * t,
+    (MOVE_GAIN_IDLE + (MOVE_GAIN_FULL - MOVE_GAIN_IDLE) * t) * lvl,
     now,
     MOVE_TC,
   );
