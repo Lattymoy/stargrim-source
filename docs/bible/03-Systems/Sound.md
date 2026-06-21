@@ -223,7 +223,7 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
   and a 1.18 pitch lift on top of the narrow speed-rev range) + a terrain-contact sample
   (drive-rover-terrain, gated to silence at rest via the fromZero gain curve and to ground contact
   -- silent while airborne -- swelling with speed). A procedural tyre-plant one-shot (thump +
-  gravel crunch, PLANT_GAIN 0.35) fires on touchdown.
+  gravel crunch, PLANT_GAIN 0.22 -- lowered from 0.35) fires on touchdown.
 - SFX: per-sfx `SFX_GAIN` (pod-fire 0.45, descent 0.13). Warp: master `TUNE.volume` 0.4,
   per-sound gain 1.0. All funnels master -> [mobile EQ] -> limiter -> out.
 
@@ -392,6 +392,14 @@ the live impact (-vz), so it scales -- a feather landing is soft, a hard slam is
 (level + clank pitch ride the impact). Self-disconnects (the crunch BufferSource outlasts the thump
 
 - clank, then disconnects out). MECH_LAND.gain 0.4, tune by ear. The rover keeps its own tyre-plant.
+
+**Mech (walker) walking (2026-06-21, `28e1402`):** the walker had no locomotion sound. Added
+`playMechStep(speed)` -- a light footfall (a small foot thud thumpF 72 + a brief servo tick 520Hz
+through a bandpass + a faint highpassed ground scuff), kept quiet (gain 0.16) since it fires every
+stride. Hooked into surfaceWorld's EXISTING gait foot-plant detection (the `walkPh` half-cycle
+crossing at ~4541 -- `walker` form, !air, speed > 2) so the steps sync to the actual stride with no
+new state. Scaled by stride speed (a slow walk soft, a sprint harder + brighter; the walker caps at
+~54 u/s). Self-disconnects. Same pass dropped the rover's tyre-plant: PLANT_GAIN 0.35 -> 0.22.
 
 ## Open
 
