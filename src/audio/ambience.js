@@ -472,12 +472,23 @@ const MOVE_REV = { vessel: [1.0, 1.0], starship: [0.92, 1.12], [TERRAIN_KEY]: [0
 // Per-ship gain trim over the shared idle/full envelope. NORMALIZE the synth rover down (its
 // oscillators run ~7dB hotter than the samples), MIX the starship under, and SET the terrain
 // layer's presence relative to the engine (starts matched -- tune by ear). Default 1.0 where
-// unlisted. Effective full-speed: vessel -23, rover engine -23, starship -25 LUFS.
-const MOVE_LEVEL = { starship: 0.8, rover: 0.46, [TERRAIN_KEY]: 1.0 };
+// unlisted. Effective full-speed: vessel -23, rover engine -23, starship -27 LUFS.
+const MOVE_LEVEL = { starship: 0.6, rover: 0.46, [TERRAIN_KEY]: 1.0 };
 
 // The rover drive is synthesized (tuned by ear in procedural-hover.html): a detuned
 // saw pair + sub through a low lowpass, plus a little air -- dark and tonal, no throb.
 const ROVER_DRIVE = { fund: 39, det: 2.8, cut: 90, sub: 0.02, body: 0.55, tr: 0.5, td: 0, n: 0.14 };
+
+// Off the ground the rover engine free-revs (no wheel load): push the synth toward full-rev
+// while airborne so the note climbs, then settles back on touchdown.
+const AIR_REV_BOOST = 0.35;
+
+// Tyre-plant one-shot on touchdown (procedural): a low thump (the body) + a short gravel crunch
+// (the tyres biting the dirt). Levels tune by ear.
+const PLANT_GAIN = 0.6; // overall plant level
+const PLANT_THUMP_F = 95; // thump start freq (chirps down to ~0.5x) -- the landing body
+const PLANT_CRUNCH_F = 1300; // gravel-scatter bandpass centre
+const PLANT_CRUNCH_G = 0.8; // the crunch level
 
 let _moveVoice = null; // active drive voice (sample or procedural), or null
 let _moveShip = null; // active ship key, or null
@@ -670,6 +681,56 @@ function startTerrainLayer() {
     });
 }
 
+// Off the ground the rover engine free-revs: while airborne, push the synth toward full-rev.
+function engineDrive(t) {
+  return _grounded ? t : Math.min(1, t + AIR_REV_BOOST);
+}
+
+// A tyre-plant one-shot on touchdown -- a low thump (mass/suspension) under a short gravel
+// crunch (the tyres biting the dirt). Fire-and-forget; self-disconnects.
+function playPlant() {
+  const c = _ctx;
+  if (!c) return;
+  const now = c.currentTime;
+  const out = c.createGain();
+  out.gain.value = PLANT_GAIN;
+  out.connect(_master);
+  // thump: a short sine dropping in pitch -- the body of the landing
+  const thump = c.createOscillator();
+  thump.type = 'sine';
+  thump.frequency.setValueAtTime(PLANT_THUMP_F, now);
+  thump.frequency.exponentialRampToValueAtTime(PLANT_THUMP_F * 0.5, now + 0.12);
+  const tg = c.createGain();
+  tg.gain.setValueAtTime(1, now);
+  tg.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+  thump.connect(tg);
+  tg.connect(out);
+  thump.start(now);
+  thump.stop(now + 0.18);
+  // crunch: a noise burst through a bandpass -- the gravel scatter
+  const ns = c.createBufferSource();
+  ns.buffer = noiseBuffer(c);
+  const bp = c.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = PLANT_CRUNCH_F;
+  bp.Q.value = 0.6;
+  const ng = c.createGain();
+  ng.gain.setValueAtTime(PLANT_CRUNCH_G, now);
+  ng.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+  ns.connect(bp);
+  bp.connect(ng);
+  ng.connect(out);
+  ns.start(now);
+  ns.stop(now + 0.13);
+  ns.onended = () => {
+    try {
+      out.disconnect();
+    } catch (e) {
+      void e;
+    }
+  };
+}
+
 /**
  * Drive the movement layer from the active scene each frame.
  * @param {('vessel'|'starship'|'rover'|null)} ship  which ship's drive (null = none)
@@ -697,7 +758,7 @@ export function setMovement(ship, intensity, grounded = true) {
     if (key === 'rover') {
       // synthesized engine -- no asset to load, starts this frame -- plus the terrain layer
       _moveVoice = startProcVoice(key, ROVER_DRIVE);
-      applyVoice(_moveVoice, t);
+      applyVoice(_moveVoice, engineDrive(t));
       startTerrainLayer();
     } else {
       const file = MOVE_SAMPLE[key];
@@ -716,12 +777,15 @@ export function setMovement(ship, intensity, grounded = true) {
     return;
   }
   // same drive: re-apply when speed OR ground contact changes -- the rover can leave the
-  // ground at a steady speed (a jump), and the terrain must still cut. The engine runs
-  // either way; only the terrain is gated.
+  // ground at a steady speed (a jump), and the terrain must still cut. The engine runs either
+  // way (free-revving while airborne); only the terrain is gated. A tyre-plant fires on the
+  // touchdown edge.
+  const landed = _moveShip === 'rover' && g && !_grounded; // airborne -> grounded this frame
   if (Math.abs(t - _moveInt) > 0.01 || g !== _grounded) {
     _moveInt = t;
     _grounded = g;
-    applyVoice(_moveVoice, t);
+    applyVoice(_moveVoice, engineDrive(t));
     if (_terrainVoice) applyVoice(_terrainVoice, g ? t : 0);
   }
+  if (landed) playPlant();
 }

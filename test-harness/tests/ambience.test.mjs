@@ -80,6 +80,11 @@ class Param {
     this.calls.push(['target', v]);
     return this;
   }
+  exponentialRampToValueAtTime(v) {
+    this.value = v;
+    this.calls.push(['exp', v]);
+    return this;
+  }
   cancelScheduledValues() {
     return this;
   }
@@ -398,6 +403,22 @@ assert(voiceCount() === 2, 'airborne: terrain silenced, not stopped (both voices
 setMovement('rover', 1, true); // back on the ground
 await flush();
 assert(terrainGain.gain.value > 0, 'back on the ground: the terrain layer resumes');
+
+// ---- the engine free-revs off the ground: at a mid speed the airborne pitch climbs above the
+// grounded pitch (no wheel load) ----
+setMovement('rover', 0.5, true);
+await flush();
+const fGround = saws[0].frequency.value;
+setMovement('rover', 0.5, false);
+await flush();
+const fAir = saws[0].frequency.value;
+assert(fAir > fGround, 'airborne: the engine free-revs (pitch climbs off the ground)');
+
+// ---- a tyre-plant one-shot fires on the touchdown edge ----
+const oscBeforeLand = allOscs.length;
+setMovement('rover', 0.5, true); // airborne -> grounded
+await flush();
+assert(allOscs.length > oscBeforeLand, 'touchdown: a tyre-plant one-shot fires');
 
 // returning to the vessel in space crossfades back to the vessel track
 setMovement('vessel', 1);
