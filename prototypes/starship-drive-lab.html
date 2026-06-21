@@ -214,10 +214,10 @@
     <header>
       <h1>STARSHIP DRIVE · AUDITION</h1>
       <div class="sub">
-        Less whine. Warm is the answer -- bodied and mellow, zero high whine, lighter than the booster.
-        Machine is a light whir with only gentle presence (low whine); ship is lighter with body. The jets
-        were too shrill so they're out. Booster (the wired roar) is in at the bottom for contrast. Tap to
-        loop, ride the throttle, toggle the EQ. Say the adjustment and I'll tune it.
+        Warm mellow, from Freesound this time. All three are warm (body + mid, no whiney top): Warm Synth is
+        rounded with a little movement, Control Room is the smoothest + steadiest (most mellow), Hover has a
+        touch more body + churn. The AI warm you liked is in at the bottom to compare against. Tap to loop,
+        ride the throttle, toggle the EQ. Pick one and I'll wire it.
       </div>
     </header>
 
@@ -251,37 +251,37 @@
 
     <div id="root"></div>
     <div class="note">
-      Sources: warm = AI-generated, no strings. machine = Alien Machine III by o_ultimo (Freesound #324396,
-      CC-BY -- needs a credit). ship = Spaceship.wav by suspensiondigital (Freesound #389713, CC0). All
-      non-NC. If warm's close but needs "more body", "lighter", "a touch of edge" -- say so and I'll tune it.
-      Booster stays wired until you pick one.
+      Sources: Warm Synth by MarkAllentheProducer (#731789, CC0). Control Room by LittleRobotSoundFactory
+      (#274186, CC-BY -- needs a credit). Hover by wmquincy101 (#333104, CC0). Two CC0, one CC-BY, none NC.
+      HQ previews. Pick one and I'll level it to the drive and wire it over the booster; if it's close but
+      wants "more body" or "even mellower", say so.
     </div>
 
     <script type="module">
       const TRACKS = [
         {
+          id: 'starship-warmsynth',
+          name: 'Warm Synth · CC0',
+          path: '../audio/candidates/starship-warmsynth.mp3',
+          desc: 'warm rounded synth drone, no whine · mellow, mild movement · no credit',
+        },
+        {
+          id: 'starship-control',
+          name: 'Control Room · CC-BY',
+          path: '../audio/candidates/starship-control.mp3',
+          desc: 'smoothest + steadiest engine hum · the mellowest · needs a credit',
+        },
+        {
+          id: 'starship-hover',
+          name: 'Hover · CC0',
+          path: '../audio/candidates/starship-hover.mp3',
+          desc: 'warm hover-engine, a little more body + churn · no credit',
+        },
+        {
           id: 'starship-warm',
-          name: 'Warm · mellow',
+          name: 'Warm · AI (compare)',
           path: '../audio/candidates/starship-warm.mp3',
-          desc: 'warm bodied drone, no whine at all · light + mellow, some weight',
-        },
-        {
-          id: 'starship-machine',
-          name: 'Machine · light',
-          path: '../audio/candidates/starship-machine.mp3',
-          desc: 'light alien-machine whir, gentle presence · smooth, low whine',
-        },
-        {
-          id: 'starship-ship',
-          name: 'Ship · light + body',
-          path: '../audio/candidates/starship-ship.mp3',
-          desc: 'lighter craft hum with more body · middle ground',
-        },
-        {
-          id: 'starship-booster-roar',
-          name: 'Booster · heavy (compare)',
-          path: '../audio/candidates/starship-booster-roar.mp3',
-          desc: 'the wired rocket roar · too heavy, for contrast',
+          desc: 'the AI warm you liked · for reference',
         },
       ];
 
