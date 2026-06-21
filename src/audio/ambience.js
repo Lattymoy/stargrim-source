@@ -480,12 +480,14 @@ const MOVE_LEVEL = { starship: 0.6, rover: 0.46, [TERRAIN_KEY]: 1.0 };
 const ROVER_DRIVE = { fund: 39, det: 2.8, cut: 90, sub: 0.02, body: 0.55, tr: 0.5, td: 0, n: 0.14 };
 
 // Off the ground the rover engine free-revs (no wheel load): push the synth toward full-rev
-// while airborne so the note climbs, then settles back on touchdown.
+// while airborne (gain/energy) AND lift its pitch by AIR_REV_PITCH on top of the speed-rev (the
+// speed-rev range alone is narrow), so the note clearly climbs, then settles on touchdown.
 const AIR_REV_BOOST = 0.35;
+const AIR_REV_PITCH = 1.18;
 
 // Tyre-plant one-shot on touchdown (procedural): a low thump (the body) + a short gravel crunch
 // (the tyres biting the dirt). Levels tune by ear.
-const PLANT_GAIN = 0.6; // overall plant level
+const PLANT_GAIN = 0.35; // overall plant level
 const PLANT_THUMP_F = 95; // thump start freq (chirps down to ~0.5x) -- the landing body
 const PLANT_CRUNCH_F = 1300; // gravel-scatter bandpass centre
 const PLANT_CRUNCH_G = 0.8; // the crunch level
@@ -605,7 +607,8 @@ function startProcVoice(ship, p) {
 function applyProc(voice, t) {
   const now = _ctx.currentTime;
   const p = voice.p;
-  const F = p.fund * (0.9 + 0.35 * t);
+  const pitchMul = _grounded ? 1 : AIR_REV_PITCH; // free-rev lifts the note off the ground
+  const F = p.fund * (0.9 + 0.35 * t) * pitchMul;
   voice.o1.frequency.setTargetAtTime(F, now, MOVE_TC);
   voice.o2.frequency.setTargetAtTime(F + p.det, now, MOVE_TC);
   voice.sub.frequency.setTargetAtTime(F, now, MOVE_TC);
