@@ -224,7 +224,9 @@ function playWarpAi() {
   const src = c.createBufferSource();
   src.buffer = _warpBuf;
   const g = c.createGain();
-  g.gain.value = 1;
+  // warp.mp3 source was re-leveled -3.8dB for true-peak headroom (was clipping at +2.8 dBTP);
+  // this gain restores the in-game jump to its tuned level. master tames the peak.
+  g.gain.value = 1.55;
   src.connect(g);
   g.connect(_master);
   src.start();
@@ -235,7 +237,9 @@ function playWarpArrival() {
   const src = c.createBufferSource();
   src.buffer = _arrivalBuf;
   const g = c.createGain();
-  g.gain.value = 1;
+  // arrival source is ~13dB under the jump/charge at unity; lift it to ~4dB under the
+  // jump (-18.6 LUFS eff) so the resolution lands present but settled. master tames the peak.
+  g.gain.value = 2.7;
   src.connect(g);
   g.connect(_master);
   src.start();

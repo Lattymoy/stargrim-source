@@ -43,7 +43,7 @@ const MUSIC_FILES = new Set(['map-wonder', 'map-lonely']);
 /** @type {Record<string, {file:string,gain:number}[]>} */
 const SCENE_BED = {
   flight: [{ file: 'map-wonder', gain: 5.0 }], // in-system pad (quiet source; trim leaves engine-drive headroom)
-  map: [{ file: 'map-lonely', gain: 4.6 }], // galaxy-map pad; fades in after the warp (see Runtime.goto)
+  map: [{ file: 'map-lonely', gain: 3.4 }], // galaxy-map pad; leveled to match map-wonder (~-19 LUFS eff)
 };
 
 // Surface beds: one per biome. On landing, the surface scene resolves the body's
