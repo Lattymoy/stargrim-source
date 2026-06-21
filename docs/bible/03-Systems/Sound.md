@@ -217,11 +217,12 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
 - Beds + music: playback gain = `BED_GAIN (0.3)` x per-bed `trim`. Bed trims compensate
   source variance + set the per-world mix; music trims run high (5.0 / 4.6) because the pad
   sources are quiet.
-- Drives: `MOVE_GAIN` (idle 0.18 -> full 0.6) x per-ship `MOVE_LEVEL` (starship 0.8, rover
+- Drives: `MOVE_GAIN` (idle 0.18 -> full 0.6) x per-ship `MOVE_LEVEL` (starship 0.6, rover
   0.46, rover-terrain 1.0). The rover runs TWO layers at once: a synth engine (MOVE_LEVEL.rover
-  normalizes the hot synth down) + a terrain-contact sample (drive-rover-terrain, gated to
-  silence at rest via the fromZero gain curve and to ground contact -- silent while airborne --
-  swelling with speed).
+  normalizes the hot synth down; free-revs +0.35 intensity while airborne -- no wheel load) + a
+  terrain-contact sample (drive-rover-terrain, gated to silence at rest via the fromZero gain
+  curve and to ground contact -- silent while airborne -- swelling with speed). A procedural
+  tyre-plant one-shot (thump + gravel crunch) fires on touchdown.
 - SFX: per-sfx `SFX_GAIN` (pod-fire 0.45, descent 0.13). Warp: master `TUNE.volume` 0.4,
   per-sound gain 1.0. All funnels master -> [mobile EQ] -> limiter -> out.
 
@@ -243,7 +244,7 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
 | map-wonder           | -22.7 | -7.5 | x1.50        | -19.2 |
 | map-lonely           | -19.3 | -8.0 | x1.02        | -19.1 |
 | travel-vessel        | -18.6 | -7.2 | x0.60 (full) | -23.0 |
-| travel-starship      | -18.6 | -5.8 | x0.48 (full) | -25.0 |
+| travel-starship      | -18.6 | -5.8 | x0.36 (full) | -27.5 |
 | rover (synth)        | -16.3 | -8.0 | x0.46 lvl    | -23.0 |
 | drive-rover-terrain  | -19.4 | -1.5 | x0.60 (full) | -23.8 |
 | pod-fire             | -13.1 | -1.2 | x0.45        | -20.0 |
@@ -329,8 +330,11 @@ Hook points mapped from surfaceWorld.js so each cue fires on a real event:
 3. **Drift / debris** -- pending. NO built-in drift mechanic; derive from slip = angle(heading,
    velocity) x speed (a hard turn at speed). Continuous.
 4. **Liftoff** -- pending. Edge: buggy.air false->true (doJump or a crest launch). Gate out morph.
-5. **Landing** -- pending. Edge: buggy.air true->false, with impact = -vz (0 feather .. 30+ slam)
-   at surfaceWorld.js ~3470 to scale the hit.
+5. **Landing** -- tyre-plant DONE (`8e30677`): a procedural one-shot (95Hz thump chirp-down +
+   noise-bandpass gravel crunch ~1.3kHz) fires on the touchdown edge (grounded false->true in
+   setMovement). Paired with the engine settling out of its airborne free-rev. FIXED level for
+   now -- impact-scaling by -vz (0 feather .. 30+ slam, surfaceWorld ~3470; needs a landing EVENT,
+   not the polled grounded flag) still pending.
 
 Approach: continuous (driving, drift) driven by the live param; one-shots (jump, liftoff, landing)
 procedural or CC0 sample, decided per sound. Release-notes held until the arc completes (one entry).
