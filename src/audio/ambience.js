@@ -967,73 +967,36 @@ export function playMechLand(impact) {
 }
 
 // ── MECH footstep ───────────────────────────────────────────────────────────────
-// The walker (mech) footfall, fired per gait foot-plant (surfaceWorld's walkPh half-cycle). Much
-// lighter + shorter than the landing: a small foot thud + a brief servo tick + a faint ground
-// scuff. Scaled by stride speed (a slow walk is soft, a sprint hits harder + brighter). Kept quiet
-// since it fires often. Self-disconnects.
-const MECH_STEP = {
-  thumpF: 72, // foot-impact freq (higher + lighter than the landing's 58)
-  thump: 0.7, // the foot thud level
-  tickF: 520, // the servo/mechanism tick freq
-  tick: 0.3, // the metallic tick level
-  gain: 0.16, // overall (low -- it fires every stride)
-};
+// The walker (mech) footfall, fired per gait foot-plant (surfaceWorld's walkPh half-cycle). A short
+// CC0 mech-step sample (Freesound #211957, trimmed to the impact, baked to mech-step.wav), played
+// once per stride. Kept quiet (it fires often) and scaled by stride speed; a touch of per-step
+// pitch variance avoids a machine-gun. Loads on first need; self-disconnects when the sample ends.
+const MECH_STEP_FILE = 'mech-step';
+const MECH_STEP_GAIN = 0.09; // low -- it fires every stride (kept quiet by request)
 
 /**
  * Fire the mech (walker) footstep one-shot.
- * @param {number} speed  current stride speed: scales level + brightness
+ * @param {number} speed  current stride speed: scales the level
  */
 export function playMechStep(speed) {
   if (!ensureCtx()) return;
   const c = _ctx;
-  const now = c.currentTime;
+  const buf = _buffers.get(MECH_STEP_FILE);
+  if (!buf) {
+    loadBed(MECH_STEP_FILE); // load on first need -- the first stride or two are silent
+    return;
+  }
   const i = Math.max(0.4, Math.min(1, (speed || 0) / 45)); // slow walk .. sprint
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = 0.94 + Math.random() * 0.12; // slight per-step variance -- no machine-gun
   const out = c.createGain();
-  out.gain.value = MECH_STEP.gain * i;
+  out.gain.value = MECH_STEP_GAIN * i;
+  src.connect(out);
   out.connect(_master);
-  // foot thud: a short low sine -- the foot planting
-  const thump = c.createOscillator();
-  thump.type = 'sine';
-  thump.frequency.setValueAtTime(MECH_STEP.thumpF, now);
-  thump.frequency.exponentialRampToValueAtTime(MECH_STEP.thumpF * 0.6, now + 0.06);
-  const tg = c.createGain();
-  tg.gain.setValueAtTime(MECH_STEP.thump, now);
-  tg.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-  thump.connect(tg);
-  tg.connect(out);
-  thump.start(now);
-  thump.stop(now + 0.1);
-  // servo tick: a brief metallic transient through a bandpass -- the leg mechanism
-  const tick = c.createOscillator();
-  tick.type = 'triangle';
-  tick.frequency.value = MECH_STEP.tickF * (0.9 + 0.2 * i);
-  const tbp = c.createBiquadFilter();
-  tbp.type = 'bandpass';
-  tbp.frequency.value = MECH_STEP.tickF * 1.5;
-  tbp.Q.value = 1.2;
-  const tkg = c.createGain();
-  tkg.gain.setValueAtTime(MECH_STEP.tick, now);
-  tkg.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-  tick.connect(tbp);
-  tbp.connect(tkg);
-  tkg.connect(out);
-  tick.start(now);
-  tick.stop(now + 0.07);
-  // a faint high ground scuff -- also the disconnect holder (outlasts the thud)
-  const ns = c.createBufferSource();
-  ns.buffer = noiseBuffer(c);
-  const nhp = c.createBiquadFilter();
-  nhp.type = 'highpass';
-  nhp.frequency.value = 2000;
-  const ng = c.createGain();
-  ng.gain.setValueAtTime(0.12 * i, now);
-  ng.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-  ns.connect(nhp);
-  nhp.connect(ng);
-  ng.connect(out);
-  ns.start(now);
-  ns.stop(now + 0.12); // outlast the thud (0.1) so out disconnects last
-  ns.onended = () => {
+  src.start();
+  src.stop(c.currentTime + 0.5); // cap the one-shot (the ~0.36s sample plays in full)
+  src.onended = () => {
     try {
       out.disconnect();
     } catch (e) {

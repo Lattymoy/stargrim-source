@@ -498,12 +498,14 @@ assert(voiceCount() === vcMech + 1, 'a mech landing raises one one-shot voice');
 await advance(1); // the thump + clank + crunch finish, then out disconnects
 assert(voiceCount() === vcMech, 'the mech landing self-disconnects after the tail');
 
-// ---- 17. the mech footstep: playMechStep fires a one-shot that self-disconnects ----
+// ---- 17. the mech footstep: the lazy-loaded sample plays per stride, then self-disconnects ----
+playMechStep(30); // first call kicks off the lazy sample load (silent this stride)
+await advance(1); // let the sample finish loading
 const vcStep = voiceCount();
-playMechStep(30);
+playMechStep(30); // the sample is loaded now -> it plays
 await flush();
-assert(voiceCount() === vcStep + 1, 'a mech footstep raises one one-shot voice');
-await advance(1); // the thud + tick + scuff finish, then out disconnects
+assert(voiceCount() === vcStep + 1, 'a mech footstep plays the loaded sample');
+await advance(1); // the sample ends, then out disconnects
 assert(voiceCount() === vcStep, 'the mech footstep self-disconnects');
 
 console.log(`\nambience: ${passed} passed, ${failed} failed`);
