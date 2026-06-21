@@ -38,6 +38,7 @@ import {
   weaponSwing,
   playerHit,
   playerCoup,
+  setCombatActive,
   panFromScreenX,
 } from '../audio/combatAudio.js';
 let onFoot = false; // true while piloting the starfarer on foot (out of the morph)
@@ -3731,6 +3732,7 @@ function updateMorph(dt, joy) {
     const sealed = zoneRt.tryEnter(buggy.x, buggy.y, near);
     if (sealed) {
       arena = { x: sealed.x, y: sealed.y, radius: sealed.radius, key: sealed.key, sealT: 0 };
+      setCombatActive(true); // pre-warm the enemy audio bus as the fight seals
       arenaPlayerHP = 100; // every encounter starts at full
       camShakeAmp = Math.min(4, camShakeAmp + 2.2); // the seal SLAMS in
       // spawn the wave on a ring inside the wall. The wave splits MELEE (booster-hop slammers
@@ -3792,6 +3794,7 @@ function updateMorph(dt, joy) {
         zoneRt.clearActive();
         drops.length = 0; // a knockout loses the unswept loot -- defeat banks nothing
         arena = null;
+        setCombatActive(false); // fight lost -- cut any ringing enemy voices
         enemies.length = 0;
         playerAtk = null;
         comboActive = false;
@@ -4519,6 +4522,7 @@ function updateMorph(dt, joy) {
       zoneRt.clearActive();
       vacuumDrops(); // pull all grounded loot to the player; it banks as it lands
       arena = null;
+      setCombatActive(false); // wave cleared -- cut any ringing enemy voices
       enemies.length = 0;
       playerAtk = null;
       playerGun = null;
@@ -4804,6 +4808,7 @@ function resetMorphState() {
   // combat resets to traversal each landing (surfaceWorld regenerates the surface per entry):
   // drop any sealed arena, re-arm the zones, and snap the combat camera back to the explore frame.
   arena = null;
+  setCombatActive(false); // landing reset -- ensure no combat audio carries over
   enemies.length = 0;
   arenaPlayerHP = 100;
   defeatT = 0;

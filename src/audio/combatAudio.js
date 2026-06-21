@@ -135,7 +135,7 @@ function blipVoice(spec, dest, panRaw, level, doPan) {
   tail.connect(dest);
   osc.start(t);
   osc.stop(t + spec.dur + 0.03);
-  return osc;
+  return { osc, gain: g };
 }
 
 // emit ONE enemy voice of a type (already coalesced + pan-averaged for the frame)
@@ -143,13 +143,20 @@ function emit(type, panRaw, level) {
   if (Math.abs(panRaw) > CULL_RAW) return; // off-screen -> silent
   const atten = 1 - EDGE_ATTEN * Math.min(1, Math.abs(panRaw)); // edges sit back a touch
   takeSlot(type);
-  const osc = blipVoice(BLIP[type], _bus, panRaw, level * atten, true);
-  if (!osc) return;
+  const v = blipVoice(BLIP[type], _bus, panRaw, level * atten, true);
+  if (!v) return;
   const pool = _active[type];
   const voice = {
     stop() {
       try {
-        osc.stop();
+        // fade the gain over ~12 ms before stopping, so a stolen voice doesn't click
+        const tt = _ctx.currentTime;
+        const p = v.gain.gain;
+        const cur = p.value;
+        p.cancelScheduledValues(tt);
+        p.setValueAtTime(cur, tt);
+        p.linearRampToValueAtTime(0.0001, tt + 0.012);
+        v.osc.stop(tt + 0.02);
       } catch {
         // already ended
       }
@@ -157,7 +164,7 @@ function emit(type, panRaw, level) {
   };
   pool.push(voice);
   // in production the osc ends + this frees the slot; the test caps via stealing
-  osc.onended = () => {
+  v.osc.onended = () => {
     const i = pool.indexOf(voice);
     if (i >= 0) pool.splice(i, 1);
   };

@@ -240,7 +240,7 @@ const {
   playMorph,
   fadeOutBed,
 } = await import('../../src/audio/ambience.js');
-const { enemyHit, enemyDeath, weaponSwing, playerHit, __debug } =
+const { enemyHit, enemyDeath, weaponSwing, playerHit, setCombatActive, __debug } =
   await import('../../src/audio/combatAudio.js');
 
 // ---- 1. enter a music-bed scene: flight plays the Wonder pad ----
@@ -582,6 +582,15 @@ assert(voiceCount() === vcMorph + 1, 'a re-morph restarts the single voice (no s
   playerHit();
   await flush();
   assert(voiceCount() === vc + 1, 'combat: a player sound bypasses the bus to the master');
+
+  // (g) setCombatActive(false) tears down: ringing enemy voices are cut, pools cleared
+  enemyHit(0);
+  await flush();
+  setCombatActive(false);
+  assert(
+    __debug().active.hit === 0 && __debug().active.death === 0,
+    'combat: setCombatActive(false) clears ringing enemy voices',
+  );
 }
 
 console.log(`\nambience: ${passed} passed, ${failed} failed`);
