@@ -405,6 +405,19 @@ normalized -3 dBFS -> `mech-step.wav`. Now played once per stride: lazy-loaded +
 0.09, kept quiet (it fires every stride). The same `28e1402` pass dropped the rover's tyre-plant:
 PLANT_GAIN 0.35 -> 0.22.
 
+**Morph transform: a CC0 one-shot fired on the form change (2026-06-21, `87425c3`).** The
+vehicle reconfiguring between forms (rover <-> walker <-> ship). An exploratory procedural
+servo-cascade was rejected; Mac picked a CC0 sample off a Freesound listener (the candidates ranked
+by high-freq whine content): **AudioPapkin "Morph transforms 9"** (Freesound #440397), the
+least-whiny short take of that series after his first pick. Baked -- the 3.78s preview trimmed at
+2.5s to drop the decaying whirling tail (a high-freq swirl that rang out past the climax), 60ms
+cosine fade -> `morph-transform.wav`. Fired in `morphInput` on any swipe that commits a morph (an
+up-swipe past the already-ship guard, or any down-swipe -- ship-fold or ground-toggle); a single
+voice (`_morphVoice`), so a quick re-morph fades the previous out rather than stacking. Preloaded in
+`resumeAmbience` so the first transform isn't silent. MORPH_GAIN 0.4, tuned by ear.
+`ambience.test.mjs` 74 pass (added: a morph plays + a re-morph restarts the single voice).
+Supersedes an uncommitted procedural stub.
+
 ## Open
 
 - Which generated takes become **final** (Mac auditions the current batch first).
