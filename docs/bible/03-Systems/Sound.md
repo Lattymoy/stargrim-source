@@ -330,7 +330,12 @@ Hook points mapped from surfaceWorld.js so each cue fires on a real event:
    auto-hop over drops. boostHeat also fires on the landing-assist retro-burn.
 3. **Drift / debris** -- pending. NO built-in drift mechanic; derive from slip = angle(heading,
    velocity) x speed (a hard turn at speed). Continuous.
-4. **Liftoff** -- pending. Edge: buggy.air false->true (doJump or a crest launch). Gate out morph.
+4. **Liftoff** -- engine free-rev DONE (`8e30677`, tuned `205c4f3`); a dedicated liftoff WHOOSH
+   cue still pending. While airborne (the `grounded` thread, off buggy.air, which also gates out
+   morph) the engine free-revs -- no wheel load: `engineDrive()` pushes intensity +0.35
+   (gain/energy) and `applyProc` lifts the oscillator pitch x1.18 on top of the narrow speed-rev,
+   so the note clearly climbs; it settles as `_grounded` returns. Edge for the whoosh cue:
+   buggy.air false->true (doJump or a crest launch).
 5. **Landing** -- tyre-plant DONE (`8e30677`): a procedural one-shot (95Hz thump chirp-down +
    noise-bandpass gravel crunch ~1.3kHz) fires on the touchdown edge (grounded false->true in
    setMovement). Paired with the engine settling out of its airborne free-rev. FIXED level for
@@ -339,6 +344,16 @@ Hook points mapped from surfaceWorld.js so each cue fires on a real event:
 
 Approach: continuous (driving, drift) driven by the live param; one-shots (jump, liftoff, landing)
 procedural or CC0 sample, decided per sound. Release-notes held until the arc completes (one entry).
+
+**Audit + polish (2026-06-21, `b1fbce2`):** rover-drive state machine verified -- `_grounded`
+resets on every ship change, the gate + free-rev re-apply on a grounded-only change (a
+steady-speed jump), and the morph-down -> rover-landing fires the plant correctly. Fixed: the
+tyre-plant's `out.disconnect()` hung on the crunch source (stops 0.13s) while the thump plays to
+0.18s, severing the thump tail early -- the cleanup node now outlasts both (kept a BufferSource so
+the lifecycle is right). Closed a test gap (terrain silent-at-rest, the fromZero curve). NOTE: the
+plant's 95Hz thump sits below the mobile HP (130Hz), so the plant is crunch-dominant on a phone
+(full thump on desktop/headphones); likewise the free-rev reads via the saw harmonics on mobile,
+not the sub fundamental. No dead code; all symbols referenced; ambience.test.mjs 65 pass.
 
 ## Open
 
