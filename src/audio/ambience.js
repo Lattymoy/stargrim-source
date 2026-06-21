@@ -806,7 +806,7 @@ const BOOSTER = {
   sweep: 0.64,
   attack: 0.05,
   decay: 0.43,
-  gain: 0.18,
+  gain: 0.1,
 };
 
 let _boostVoice = null; // the sustained player booster voice, or null

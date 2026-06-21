@@ -3625,7 +3625,12 @@ function updateMorph(dt, joy) {
       ? Math.min(1, (-buggy.vz - 4) / 16)
       : 0;
   const boostFire = walker && buggy.air && (buggy.vz > -4 || retroFire > 0);
-  buggy.boostHeat = boostFire ? 1 : Math.max(0, buggy.boostHeat - dt * 2.0);
+  // the rover fires its blue flame on a hard launch (vz>8 = the render's ascendFlame) as well as
+  // the landing-assist (set above). feed boostHeat from the ascent too so the booster SOUND tracks
+  // the whole arc -- without this the rover is silent going up and only fires coming down, which
+  // reads as inconsistent against the visible flame. (the walker's boostFire already covers both.)
+  const roverLaunch = !walker && !shipLock && buggy.air && buggy.vz > 8;
+  buggy.boostHeat = boostFire || roverLaunch ? 1 : Math.max(0, buggy.boostHeat - dt * 2.0);
   if (boostFire) {
     for (let bi = 0; bi < 2; bi++) {
       const em =
