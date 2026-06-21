@@ -29,7 +29,7 @@ import {
 } from '../morph/rover.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
 import { GAS_RAMPS } from './celestial/palette.js';
-import { playSfx, playMechLand } from '../audio/ambience.js';
+import { playSfx, playMechLand, playMechStep } from '../audio/ambience.js';
 let onFoot = false; // true while piloting the starfarer on foot (out of the morph)
 let parkX = 0, // where the morph is parked while on foot, so it stays put + visible
   parkY = 0,
@@ -4540,6 +4540,7 @@ function updateMorph(dt, joy) {
     // const 0 — so that one line is omitted, consistent with the grounded no-shake stance.)
     if (!buggy.air && Math.floor(prevPh / Math.PI) !== Math.floor(buggy.walkPh / Math.PI)) {
       const sideF = Math.floor(buggy.walkPh / Math.PI) % 2 === 0 ? 1 : -1;
+      playMechStep(speed); // the mech footfall, synced to the gait foot-plant
       const fpx = buggy.x + chh * 2 - shh * 2.9 * sideF;
       const fpy = buggy.y + shh * 2 + chh * 2.9 * sideF;
       if (!waterContact && !lavaContact)
