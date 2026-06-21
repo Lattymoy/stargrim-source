@@ -724,7 +724,7 @@ function playPlant() {
   bp.connect(ng);
   ng.connect(out);
   ns.start(now);
-  ns.stop(now + 0.13);
+  ns.stop(now + 0.2); // outlast the thump (0.18) so out disconnects only after both finish
   ns.onended = () => {
     try {
       out.disconnect();

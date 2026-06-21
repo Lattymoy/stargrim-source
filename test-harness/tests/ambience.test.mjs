@@ -370,6 +370,13 @@ assert(
   playOrder.includes('drive-rover-terrain'),
   'the rover layers a terrain-contact sample under the synth engine',
 );
+const terrIdle = [...liveSources].find((s) =>
+  String(s.buffer && s.buffer._file).includes('drive-rover-terrain'),
+);
+assert(
+  terrIdle && terrIdle._out.gain.value === 0,
+  'rover idle: the terrain layer is silent at rest (no rolling when stopped)',
+);
 const saws = newOscs.filter((o) => o.type === 'sawtooth');
 assert(saws.length >= 2, 'the procedural body is a detuned saw pair');
 const idleF = saws[0].frequency.value; // pitch at idle
