@@ -5198,7 +5198,9 @@ function shipFlightMotion() {
   const flying = buggy.morphS > 0.5;
   // the ground ROVER form (not the walker -- morph <= 0.5 -- and not on foot): its own drive
   const rover = !onFoot && !flying && buggy.morph <= 0.5;
-  return { flying, rover, speed: Math.hypot(buggy.vx, buggy.vy) };
+  // grounded gates the terrain-contact layer -- no wheel/gravel sound while airborne (a jump,
+  // a crest launch, the auto-hop over a drop).
+  return { flying, rover, grounded: !buggy.air, speed: Math.hypot(buggy.vx, buggy.vy) };
 }
 
 export {

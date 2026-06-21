@@ -121,7 +121,8 @@ export class SurfaceScene extends Scene {
     // flight: full rev at ~200 u/s (cap 235), so it tops out just before absolute max
     if (m.flying) return { ship: 'starship', intensity: Math.min(1, m.speed / 200) };
     // rover: full rev at ~130 u/s (ground cap 150); 0 = at rest
-    if (m.rover) return { ship: 'rover', intensity: Math.min(1, m.speed / 130) };
+    if (m.rover)
+      return { ship: 'rover', intensity: Math.min(1, m.speed / 130), grounded: m.grounded };
     return null;
   }
 

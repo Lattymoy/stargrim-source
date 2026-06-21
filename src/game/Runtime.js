@@ -310,7 +310,7 @@ export class Runtime {
       // movement-audio drive: the active ship's engine, tuned to its motion (gain +
       // pitch). Cheap per-frame -- ambience only re-eases when the intensity moves.
       const sm = s.shipMotion ? s.shipMotion() : null;
-      setMovement(sm ? sm.ship : null, sm ? sm.intensity : 0);
+      setMovement(sm ? sm.ship : null, sm ? sm.intensity : 0, sm ? sm.grounded : true);
 
       // honour a transition the scene requested during update()
       if (s.pendingTransition) {

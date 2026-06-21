@@ -105,8 +105,11 @@ class Src {
     this.onended = null;
     this._stop = Infinity;
     this.playbackRate = new Param();
+    this._out = null;
   }
-  connect() {}
+  connect(d) {
+    this._out = d;
+  }
   start() {
     liveSources.add(this);
     const f = this.buffer && this.buffer._file;
@@ -379,6 +382,22 @@ assert(
   terrRev.length && terrRev[terrRev.length - 1][1] > terrRev[0][1],
   'the terrain grit speeds up with the rover',
 );
+
+// ---- ground contact gates the terrain: airborne (a jump / crest launch) silences the gravel
+// while the engine keeps running; landing back resumes it ----
+const terrainGain = terrSrc._out;
+assert(terrainGain && terrainGain.gain.value > 0, 'grounded at speed: the terrain layer sounds');
+setMovement('rover', 1, false); // same speed, but off the ground
+await flush();
+assert(terrainGain.gain.value === 0, 'airborne: the terrain layer is gated to silence');
+const engineGain = [...connected]
+  .filter((g) => g._dest === firstGain)
+  .find((g) => g !== terrainGain);
+assert(engineGain && engineGain.gain.value > 0, 'airborne: the engine keeps running');
+assert(voiceCount() === 2, 'airborne: terrain silenced, not stopped (both voices stay on the bus)');
+setMovement('rover', 1, true); // back on the ground
+await flush();
+assert(terrainGain.gain.value > 0, 'back on the ground: the terrain layer resumes');
 
 // returning to the vessel in space crossfades back to the vessel track
 setMovement('vessel', 1);

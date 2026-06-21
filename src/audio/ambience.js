@@ -449,6 +449,8 @@ export function onScene(sceneKey, opts) {
 const MOVE_GAIN_IDLE = 0.18; // parked / hovering -- the drive idling quiet
 const MOVE_GAIN_FULL = 0.6; // at full speed -- the drive wide open
 const MOVE_TC = 0.16; // setTargetAtTime time constant -- how fast the drive chases speed
+const TERRAIN_TC = 0.08; // the terrain layer chases speed + the ground-contact gate faster than
+// the engine, so the gravel cuts crisply on takeoff and returns on touchdown
 const MOVE_XFADE = 0.8; // seconds, fade the drive out / swap on a ship change
 
 // The rover runs TWO drive layers at once: the synthesized engine (ROVER_DRIVE below) and
@@ -481,6 +483,7 @@ let _moveVoice = null; // active drive voice (sample or procedural), or null
 let _moveShip = null; // active ship key, or null
 let _moveInt = 0; // last applied motion intensity (0..1)
 let _terrainVoice = null; // the rover's terrain-contact sample layer (rover only), or null
+let _grounded = true; // rover ground contact -- gates the terrain layer (false = airborne)
 
 // ---- sample drives (vessel, starship): gain swells with motion; pitch revs per MOVE_REV ----
 function startSampleVoice(ship) {
@@ -490,6 +493,7 @@ function startSampleVoice(ship) {
   if (!c || !buf) return null;
   const rev = MOVE_REV[ship] || [1, 1];
   const fromZero = ship === TERRAIN_KEY; // terrain has no idle floor -- silent at rest
+  const tc = fromZero ? TERRAIN_TC : MOVE_TC; // terrain chases faster (crisp ground gate)
   const src = c.createBufferSource();
   src.buffer = buf;
   src.loop = true;
@@ -499,7 +503,7 @@ function startSampleVoice(ship) {
   out.connect(_master);
   out.gain.setValueAtTime(0, c.currentTime); // swells in via the first apply
   src.start();
-  return { kind: 'sample', ship, src, out, rev, fromZero };
+  return { kind: 'sample', ship, src, out, rev, fromZero, tc };
 }
 function applySample(voice, t) {
   const now = _ctx.currentTime;
@@ -509,9 +513,10 @@ function applySample(voice, t) {
   const base = voice.fromZero
     ? MOVE_GAIN_FULL * t
     : MOVE_GAIN_IDLE + (MOVE_GAIN_FULL - MOVE_GAIN_IDLE) * t;
-  voice.out.gain.setTargetAtTime(base * lvl, now, MOVE_TC);
+  const tc = voice.tc || MOVE_TC;
+  voice.out.gain.setTargetAtTime(base * lvl, now, tc);
   const rev = voice.rev;
-  voice.src.playbackRate.setTargetAtTime(rev[0] + (rev[1] - rev[0]) * t, now, MOVE_TC);
+  voice.src.playbackRate.setTargetAtTime(rev[0] + (rev[1] - rev[0]) * t, now, tc);
 }
 
 // ---- the starship: a synthesized drive (no sample) ----
@@ -648,15 +653,15 @@ function fadeOutDrive(voice) {
   }
 }
 
-// The rover layers a terrain-contact sample under its synthesized engine (both fed the same
-// speed). Loads on first need, then starts alongside the engine; safe against a mid-decode
-// ship change.
+// The rover layers a terrain-contact sample under its synthesized engine, gated to ground
+// contact (silent while airborne). Loads on first need, then starts alongside the engine;
+// safe against a mid-decode ship change.
 function startTerrainLayer() {
   const file = MOVE_SAMPLE[TERRAIN_KEY];
   const begin = () => {
     if (_moveShip !== 'rover' || _terrainVoice) return; // ship changed / raced while decoding
     _terrainVoice = startSampleVoice(TERRAIN_KEY);
-    applyVoice(_terrainVoice, _moveInt);
+    applyVoice(_terrainVoice, _grounded ? _moveInt : 0);
   };
   if (_buffers.has(file)) begin();
   else
@@ -669,10 +674,12 @@ function startTerrainLayer() {
  * Drive the movement layer from the active scene each frame.
  * @param {('vessel'|'starship'|'rover'|null)} ship  which ship's drive (null = none)
  * @param {number} intensity  motion 0..1: 0 = idle (low gain, idle pitch), 1 = full speed
+ * @param {boolean} [grounded]  rover ground contact -- false (airborne) silences the terrain layer
  */
-export function setMovement(ship, intensity) {
+export function setMovement(ship, intensity, grounded = true) {
   if (!ensureCtx()) return;
   const t = Math.max(0, Math.min(1, intensity || 0));
+  const g = grounded !== false; // ground contact gate for the terrain (false = airborne)
   const key = ship || null;
   if (key !== _moveShip) {
     if (_moveVoice) {
@@ -685,6 +692,7 @@ export function setMovement(ship, intensity) {
     }
     _moveShip = key;
     _moveInt = t;
+    _grounded = g;
     if (!key) return;
     if (key === 'rover') {
       // synthesized engine -- no asset to load, starts this frame -- plus the terrain layer
@@ -707,11 +715,13 @@ export function setMovement(ship, intensity) {
     }
     return;
   }
-  // same drive: ease toward the live intensity, but only when it actually moves (so we
-  // don't schedule a ramp every frame while speed is steady).
-  if (Math.abs(t - _moveInt) > 0.01) {
+  // same drive: re-apply when speed OR ground contact changes -- the rover can leave the
+  // ground at a steady speed (a jump), and the terrain must still cut. The engine runs
+  // either way; only the terrain is gated.
+  if (Math.abs(t - _moveInt) > 0.01 || g !== _grounded) {
     _moveInt = t;
+    _grounded = g;
     applyVoice(_moveVoice, t);
-    if (_terrainVoice) applyVoice(_terrainVoice, t);
+    if (_terrainVoice) applyVoice(_terrainVoice, g ? t : 0);
   }
 }
