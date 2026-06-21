@@ -405,18 +405,21 @@ normalized -3 dBFS -> `mech-step.wav`. Now played once per stride: lazy-loaded +
 0.09, kept quiet (it fires every stride). The same `28e1402` pass dropped the rover's tyre-plant:
 PLANT_GAIN 0.35 -> 0.22.
 
-**Morph transform: a CC0 one-shot fired on the form change (2026-06-21, `87425c3`).** The
-vehicle reconfiguring between forms (rover <-> walker <-> ship). An exploratory procedural
-servo-cascade was rejected; Mac picked a CC0 sample off a Freesound listener (the candidates ranked
-by high-freq whine content): **AudioPapkin "Morph transforms 9"** (Freesound #440397), the
-least-whiny short take of that series after his first pick. Baked -- the 3.78s preview trimmed at
-2.5s to drop the decaying whirling tail (a high-freq swirl that rang out past the climax), 60ms
-cosine fade -> `morph-transform.wav`. Fired in `morphInput` on any swipe that commits a morph (an
-up-swipe past the already-ship guard, or any down-swipe -- ship-fold or ground-toggle); a single
-voice (`_morphVoice`), so a quick re-morph fades the previous out rather than stacking. Preloaded in
-`resumeAmbience` so the first transform isn't silent. MORPH_GAIN 0.4, tuned by ear.
-`ambience.test.mjs` 74 pass (added: a morph plays + a re-morph restarts the single voice).
-Supersedes an uncommitted procedural stub.
+**Morph transform: a metallic CC0 clip, fired per axis to cover the full transformation
+(2026-06-21, `15e4dad`).** The vehicle reconfiguring between forms (rover <-> walker <-> ship). The
+search wandered: an exploratory procedural servo-cascade (rejected), then a trimmed AudioPapkin
+morph sample (#440397, the whirling tail cut -- but too busy/long), then a pass of "simpler"
+candidates (all rejected), landing on **"Robot machine transform"** (Freesound #512478, CC0,
+michael_grinnell) once Mac asked for "more metal" -- a busy metallic mechanical gesture (clanks +
+servo, centroid 1.5-5kHz). To encompass the whole transformation it was phase-vocoder-stretched
+0.86s -> 0.98s (pitch preserved; no librosa, a numpy STFT vocoder) so it spans an axis's ~0.95s ease
+(`dt / 0.95`) and the lock-tail lands on completion -> `morph-transform.wav`. The trigger moved from
+`morphInput` to `updateMorph`'s per-axis rising edge (`_morphSnd` for the bot axis, `_morphSndS` for
+the ship axis): a single morph fires once; a walker<->ship sequence routes through the buggy as TWO
+axis eases, so it fires once per axis and the whole ~1.9s phase is covered, not just the first half.
+`playMorph` (a single voice + re-trigger fade) and the `resumeAmbience` preload are unchanged, so the
+second axis's fire cleanly hands off from the first. MORPH_GAIN 0.4, tuned by ear. `ambience.test.mjs`
+74 pass.
 
 ## Open
 
