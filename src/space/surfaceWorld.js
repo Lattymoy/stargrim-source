@@ -4314,7 +4314,7 @@ function updateMorph(dt, joy) {
     //    3289-3325; the impact flash + the fizzle pops are deferred to the gun-flourish sub-slice.) ──
     const boltRes = updateBolts(bolts, dt, enemies, (e) => e.launched > 0, true);
     for (const { bolt: bo, target: hit } of boltRes.impacts) {
-      enemyHit(panFromScreenX(projX(hit.x), BW), 1); // a slug connected
+      enemyHit(panFromScreenX(projX(hit.x), BW), 1, 'bolt'); // a slug connected
       // DAMAGE NUMBER off the struck enemy
       floaters.push({
         x: hit.x,
@@ -4430,7 +4430,7 @@ function updateMorph(dt, joy) {
         const fall = 1 - (nd / R) * 0.5; // centre bites hardest
         e.hp -= Math.round(L.dmg * fall);
         e.hitT = 0.22;
-        enemyHit(panFromScreenX(projX(e.x), BW), 1); // caught in the lob blast
+        enemyHit(panFromScreenX(projX(e.x), BW), 1, 'blast'); // caught in the lob blast
         floaters.push({
           x: e.x,
           y: e.y,

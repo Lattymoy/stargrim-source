@@ -23,7 +23,7 @@ const ENEMY_BUS_GAIN = 0.9; // the enemy submix level (the duck rides on top of 
 const DUCK_AMOUNT = 0.55; // bus dips to ~55% (about -5 dB) when a player action fires
 const DUCK_ATTACK = 0.004; // s
 const DUCK_RELEASE = 0.16; // s
-const CAP = { plasma: 4, impact: 4, attack: 3, death: 4, leap: 3 }; // max concurrent per type
+const CAP = { plasma: 4, bolt: 4, blast: 3, impact: 4, attack: 3, death: 4, leap: 3 }; // max concurrent per type
 const RATE_JITTER = 0.06; // +/- pitch, so stacked copies never phase-align
 const START_JITTER = 0.005; // +/- s on start, same reason
 const CULL_RAW = 1.35; // |screen-pan| past this is off-screen -> skip
@@ -37,8 +37,15 @@ const PLASMA = {
   swing: { pitch: 260, sweep: 6, bright: 600, buzz: 0.6, dur: 0.46 },
   hit: { bright: 800, sizzle: 0.25, flare: 85, dur: 0.23 },
 };
+// the heavybolt: the slug bolt + the lob mortar, each with a fire and a landing
+const HEAVYBOLT = {
+  slugFire: { pitch: 100, snap: 2000, body: 40 },
+  lobFire: { depth: 50, charge: 1.0 },
+  impact: { bright: 1700, flare: 40 },
+  blast: { boom: 35, crackle: 0.75 },
+};
 
-// placeholder blips for the not-yet-designed sounds (impact = bolt/lob/chain hits)
+// placeholder blips for the not-yet-designed sounds (impact = the chain crunch + fallback)
 const BLIP = {
   impact: { f: 300, wave: 'square', dur: 0.07, slide: 0.45 },
   attack: { f: 175, wave: 'sawtooth', dur: 0.13, slide: 0.55 },
@@ -46,7 +53,6 @@ const BLIP = {
   leap: { f: 440, wave: 'sine', dur: 0.2, slide: 1.7 },
 };
 const PLAYER_BLIP = {
-  gun: { f: 220, wave: 'square', dur: 0.08, slide: 0.4 },
   hit: { f: 150, wave: 'sawtooth', dur: 0.18, slide: 0.6 },
   coup: { f: 80, wave: 'triangle', dur: 0.4, slide: 0.7 },
 };
@@ -57,7 +63,7 @@ let _ctx = null;
 let _master = null; // player sounds connect here directly (never ducked)
 let _bus = null; // enemy submix gain (the duck node) -> compressor -> _master
 let _noise = null; // a 1 s white-noise buffer, reused by the plasma synths
-const _active = { plasma: [], impact: [], attack: [], death: [], leap: [] };
+const _active = { plasma: [], bolt: [], blast: [], impact: [], attack: [], death: [], leap: [] };
 const _pending = Object.create(null);
 let _flushQueued = false;
 
@@ -256,6 +262,186 @@ function buildPlasmaHit(out, rMul) {
   return [ns, ns2, slfo, fo];
 }
 
+// the heavybolt SLUG fire: a fast down-swept tone (the "pew"), a noise crack, and a
+// low body thump. `out` carries the level (player path, straight to the master).
+function buildSlugFire(out) {
+  const P = HEAVYBOLT.slugFire;
+  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const dur = 0.18;
+  const o = _ctx.createOscillator();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(P.pitch * 3, t);
+  o.frequency.exponentialRampToValueAtTime(P.pitch * 0.6, t + 0.1);
+  const bp = _ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = P.pitch * 5;
+  bp.Q.value = 1.2;
+  const og = _ctx.createGain();
+  og.gain.setValueAtTime(0.0001, t);
+  og.gain.exponentialRampToValueAtTime(0.6, t + 0.005);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(bp);
+  bp.connect(og);
+  og.connect(out);
+  const ns = _ctx.createBufferSource();
+  ns.buffer = _noise;
+  const hp = _ctx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = P.snap;
+  const ng = _ctx.createGain();
+  ng.gain.setValueAtTime(0.5, t);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+  ns.connect(hp);
+  hp.connect(ng);
+  ng.connect(out);
+  const bo = _ctx.createOscillator();
+  bo.type = 'sine';
+  bo.frequency.setValueAtTime(P.body * 2, t);
+  bo.frequency.exponentialRampToValueAtTime(P.body, t + 0.08);
+  const bg = _ctx.createGain();
+  bg.gain.setValueAtTime(0.5, t);
+  bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+  bo.connect(bg);
+  bg.connect(out);
+  const end = t + dur + 0.05;
+  o.start(t);
+  ns.start(t);
+  bo.start(t);
+  o.stop(end);
+  ns.stop(end);
+  bo.stop(end);
+  return [o, ns, bo];
+}
+
+// the heavybolt LOB fire: a low launch thump and a rising filtered-noise charge whoosh.
+function buildLobFire(out) {
+  const P = HEAVYBOLT.lobFire;
+  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const dur = 0.3;
+  const bo = _ctx.createOscillator();
+  bo.type = 'sine';
+  bo.frequency.setValueAtTime(P.depth * 1.6, t);
+  bo.frequency.exponentialRampToValueAtTime(P.depth, t + 0.15);
+  const bg = _ctx.createGain();
+  bg.gain.setValueAtTime(0.7, t);
+  bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+  bo.connect(bg);
+  bg.connect(out);
+  const ns = _ctx.createBufferSource();
+  ns.buffer = _noise;
+  const bp = _ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.Q.value = 0.8;
+  bp.frequency.setValueAtTime(250, t);
+  bp.frequency.linearRampToValueAtTime(1100, t + dur);
+  const ng = _ctx.createGain();
+  ng.gain.setValueAtTime(0.0001, t);
+  ng.gain.exponentialRampToValueAtTime(0.4 * P.charge, t + dur * 0.5);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  ns.connect(bp);
+  bp.connect(ng);
+  ng.connect(out);
+  const end = t + dur + 0.05;
+  bo.start(t);
+  ns.start(t);
+  bo.stop(end);
+  ns.stop(end);
+  return [bo, ns];
+}
+
+// the heavybolt slug IMPACT: a noise zap and a sine flare pitching down. `out` carries level.
+function buildBoltImpact(out, rMul) {
+  const P = HEAVYBOLT.impact;
+  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const dur = 0.2 / rMul;
+  const ns = _ctx.createBufferSource();
+  ns.buffer = _noise;
+  const bp = _ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = P.bright * rMul;
+  bp.Q.value = 1.1;
+  const zg = _ctx.createGain();
+  zg.gain.setValueAtTime(0.8, t);
+  zg.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.7);
+  ns.connect(bp);
+  bp.connect(zg);
+  zg.connect(out);
+  const fo = _ctx.createOscillator();
+  fo.type = 'sine';
+  fo.frequency.setValueAtTime(P.flare * 3.5, t);
+  fo.frequency.exponentialRampToValueAtTime(P.flare, t + dur * 0.7);
+  const fg = _ctx.createGain();
+  fg.gain.setValueAtTime(0.6, t);
+  fg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  fo.connect(fg);
+  fg.connect(out);
+  const end = t + dur + 0.05;
+  ns.start(t);
+  fo.start(t);
+  ns.stop(end);
+  fo.stop(end);
+  return [ns, fo];
+}
+
+// the heavybolt lob BLAST: a low boom, a lowpassed noise body, and a fast-gated highpass
+// crackle (the debris). `out` carries the level.
+function buildBlast(out, rMul) {
+  const P = HEAVYBOLT.blast;
+  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const dur = 0.5 / rMul;
+  const bo = _ctx.createOscillator();
+  bo.type = 'sine';
+  bo.frequency.setValueAtTime(P.boom * 2.5, t);
+  bo.frequency.exponentialRampToValueAtTime(P.boom * 0.5, t + dur * 0.8);
+  const bg = _ctx.createGain();
+  bg.gain.setValueAtTime(0.8, t);
+  bg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  bo.connect(bg);
+  bg.connect(out);
+  const ns = _ctx.createBufferSource();
+  ns.buffer = _noise;
+  const lp = _ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 800;
+  const ng = _ctx.createGain();
+  ng.gain.setValueAtTime(0.6, t);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.6);
+  ns.connect(lp);
+  lp.connect(ng);
+  ng.connect(out);
+  const ns2 = _ctx.createBufferSource();
+  ns2.buffer = _noise;
+  const hp = _ctx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 3200;
+  const cg = _ctx.createGain();
+  cg.gain.value = 0;
+  const lfo = _ctx.createOscillator();
+  lfo.type = 'square';
+  lfo.frequency.value = 70;
+  const amt = _ctx.createGain();
+  amt.gain.setValueAtTime(0.4 * P.crackle, t);
+  amt.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  lfo.connect(amt);
+  amt.connect(cg.gain);
+  ns2.connect(hp);
+  hp.connect(cg);
+  cg.connect(out);
+  const end = t + dur + 0.05;
+  bo.start(t);
+  ns.start(t);
+  ns2.start(t);
+  lfo.start(t);
+  bo.stop(end);
+  ns.stop(end);
+  ns2.stop(end);
+  lfo.stop(end);
+  return [bo, ns, ns2, lfo];
+}
+
+// the enemy-bus HIT dispatch: type -> synth builder (anything unmapped falls to a blip)
+const HIT_SYNTH = { plasma: buildPlasmaHit, bolt: buildBoltImpact, blast: buildBlast };
+
 // ═══ the enemy voice (panned, through the bus, capped + steal-faded) ═══
 
 function emit(type, panRaw, level) {
@@ -268,7 +454,8 @@ function emit(type, panRaw, level) {
   pan.pan.value = Math.max(-1, Math.min(1, panRaw));
   out.connect(pan);
   pan.connect(_bus);
-  const sources = type === 'plasma' ? buildPlasmaHit(out, 1) : buildBlip(BLIP[type], out, 1);
+  const synth = HIT_SYNTH[type];
+  const sources = synth ? synth(out, 1) : buildBlip(BLIP[type], out, 1);
   const pool = _active[type];
   const voice = {
     stop() {
@@ -354,11 +541,11 @@ function playerVoice(buildFn, level) {
   buildFn(out);
   duck();
 }
-/** The player swung / fired. kind 'melee' = the greatsword plasma swing; 'gun' = a placeholder. */
+/** The player swung / fired. kind 'melee' = the greatsword plasma; 'gun' = the heavybolt. */
 export function weaponSwing(kind, heavy = false) {
   if (kind === 'gun') {
-    const spec = heavy ? { ...PLAYER_BLIP.gun, dur: PLAYER_BLIP.gun.dur * 1.4 } : PLAYER_BLIP.gun;
-    playerVoice((out) => buildBlip(spec, out, 1), heavy ? 0.7 : 0.55);
+    // heavy = the lob (mortar) launch; otherwise the slug bolt shot
+    playerVoice((out) => (heavy ? buildLobFire(out) : buildSlugFire(out)), heavy ? 0.7 : 0.6);
   } else {
     playerVoice((out) => buildPlasmaSwing(out, heavy ? 0.82 : 1), heavy ? 0.85 : PLAYER_SWING_GAIN);
   }

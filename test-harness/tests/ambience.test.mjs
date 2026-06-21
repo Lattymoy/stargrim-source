@@ -597,6 +597,17 @@ assert(voiceCount() === vcMorph + 1, 'a re-morph restarts the single voice (no s
   enemyHit(0, 1, 'plasma');
   await flush();
   assert(__debug().active.plasma >= 1, 'combat: a plasma (greatsword) hit gets its own voice');
+
+  // (i) the heavybolt: slug + lob fire build (player path), bolt + blast hits get own pools
+  weaponSwing('gun', false); // slug bolt shot
+  weaponSwing('gun', true); // lob mortar launch
+  enemyHit(0, 1, 'bolt');
+  enemyHit(0.4, 1, 'blast');
+  await flush();
+  assert(
+    __debug().active.bolt >= 1 && __debug().active.blast >= 1,
+    'combat: heavybolt bolt + blast hits get their own voices',
+  );
 }
 
 console.log(`\nambience: ${passed} passed, ${failed} failed`);
