@@ -188,6 +188,31 @@ DRIFT button in `prototypes/space-bed-lab.html`. Mac approved the sound; seams +
 
 **Surface drives split: rover gets the synth, starship gets an energy texture (2026-06-21, `ba7c18d` + `98cb3b7`).** The procedural drone (entry above) read better as a GROUND engine than a flight engine, so Mac moved it to the ROVER. `shipFlightMotion` now exposes the rover ground form (`!onFoot && morphS <= 0.5 && morph <= 0.5` -- the rover, not the walker), and `surfaceScene.shipMotion` returns `{ship:'rover', intensity: speed/130}` on the ground (ground cap 150) and `{ship:'starship', intensity: speed/200}` in flight (cap 235); ambience keys the procedural voice (`ROVER_DRIVE`) to 'rover'. For the STARSHIP (flight form) a 3-up CC0 listener (energy texture / thrusters / engine-bass, leveled to match, Web Audio so the artifact sandbox actually plays them -- an `<audio>` tag is blocked there) -- Mac picked the energy texture (Freesound #480871, CC0, no credit / no monetization block). Baked to `travel-starship.wav`: a steady 6s section, 0.8s equal-power wrap-crossfade (gapless), rms -19.9 dBFS = the other drives, peak -8.0. The starship rejoins the SAMPLE drives and the per-ship `playbackRate` rev is back (`MOVE_REV`: vessel flat [1,1], starship [0.92, 1.12]) so a sample drive revs with speed, not just volume. State now: VESSEL = sample (flat), ROVER = synth (revs), STARSHIP = sample (revs). `ambience.test.mjs` 55 pass (added vessel-pitch-flat + starship sample-rev). Monetization clean (CC0 + synth). MIX: Mac asked to drop the starship slightly -- added a per-ship gain trim `MOVE_LEVEL = { starship: 0.8 }` (~-2dB) applied over the shared idle/full envelope (`98cb3b7` sound, trim follows); vessel + rover stay at 1.0.
 
+**Comprehensive audit (2026-06-21) -- the as-built map after the rover + morph arc.** Full read of
+`ambience.js` (1058 lines, one context) + every call site; reconciles the drift into the levels
+catalog below. ENGINE -- 9 exports: `onScene` (bed sets via `bedSetFor`), `setMovement` (the per-ship
+drive: vessel/starship/terrain SAMPLE voices + the rover SYNTH engine + the terrain-contact layer +
+the tyre-plant), `setBoost` (the shared booster), `playMechLand` / `playMechStep` / `playMorph`
+(walker landing / walker stride / morph one-shots), `fadeOutBed`, `preloadSfx`, `resumeAmbience`. Bus:
+master -> [mobile EQ on phones] -> limiter -> out; the warp module owns a 2nd context. WIRING
+verified: `Runtime._tick` feeds `setMovement` + `setBoost` each frame off the active scene's
+`shipMotion()`; `surfaceWorld` fires `playMorph` (per morph axis, in `updateMorph`), `playMechLand`
+(walker touchdown), `playMechStep` (gait foot-plant), `playSfx('descent')`; `Runtime` fires
+`playSfx('pod-fire')` + `fadeOutBed` (warp land) + `resumeAmbience` (tap); `onScene` (aliased
+`setAmbienceScene`) on every `goto`. ASSETS -- WIRED looping (11): 6 surface beds + 2 music beds
+(map-wonder flight, map-lonely map) + 3 sample drives (travel-vessel, travel-starship,
+drive-rover-terrain); WIRED one-shots: pod-fire, descent, mech-step, morph-transform + the procedural
+mech-land / booster / tyre-plant. DORMANT (loaded by nothing, ~25MB, removable on a cleanup pass): the
+5 `bed-space-*` drones (`_SPACE_SET`, superseded by the music beds) + `bed-cinematic` / `bed-surface` /
+`bed-derelict` (descent + audition pages only) + `map-galaxy` / `map-solar`. UNWIRED: the UI/combat
+SFX palette (~22 one-shots, incl. `morph.mp3` -- a UI sound, distinct from the vehicle
+`morph-transform.wav`) + `synth.js` (combat voices, imported by nothing). Voice lifecycles re-verified
+sound (every voice disconnects on stop, no leaks, no dead code beyond the dormant assets, all symbols
+referenced); `ambience.test.mjs` 74 pass. DRIFT FIXED in the catalog below: the starship trim (table
+had `MOVE_LEVEL` 0.6 / x0.36; code is 0.4 / x0.24 / -31 eff), the `map-lonely` music trim (4.6 ->
+3.4), and the missing vehicle one-shot levels (now listed). The 'bed-cinematic SPACE bed', 'space beds
+wired', and 'MOVE_LEVEL 0.8' lines in the entries above are superseded by this audit.
+
 The audition page is files-only; the real system is an engine that wraps every
 trigger. This is where the raw edges and flow come from — **not** baked into the
 files:
@@ -215,7 +240,7 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
 **Signal-flow gains (the mix structure):**
 
 - Beds + music: playback gain = `BED_GAIN (0.3)` x per-bed `trim`. Bed trims compensate
-  source variance + set the per-world mix; music trims run high (5.0 / 4.6) because the pad
+  source variance + set the per-world mix; music trims run high (5.0 / 3.4) because the pad
   sources are quiet.
 - Drives: `MOVE_GAIN` (idle 0.18 -> full 0.6) x per-ship `MOVE_LEVEL` (starship 0.4, rover
   0.46, rover-terrain 0.6). The rover runs TWO layers at once: a synth engine (MOVE_LEVEL.rover
@@ -226,6 +251,11 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
   gravel crunch, PLANT_GAIN 0.22 -- lowered from 0.35) fires on touchdown.
 - SFX: per-sfx `SFX_GAIN` (pod-fire 0.45, descent 0.13). Warp: master `TUNE.volume` 0.4,
   per-sound gain 1.0. All funnels master -> [mobile EQ] -> limiter -> out.
+- Vehicle one-shots (transient -- effective level is the synth/file PEAK x gain, not a sustained
+  LUFS, so they read louder than their LUFS-I implies): tyre-plant `PLANT_GAIN` 0.22 (proc), mech
+  landing `MECH_LAND.gain` 0.4 (proc), mech footstep `MECH_STEP_GAIN` 0.09 (mech-step.wav, peak
+  -2.9 dBTP), morph transform `MORPH_GAIN` 0.4 (morph-transform.wav, -24.3 LUFS / -2.8 dBTP),
+  booster `BOOSTER.gain` 0.06 (proc).
 
 **Source levels (LUFS-I / true-peak dBTP / in-game trim / effective LUFS):**
 
@@ -245,7 +275,7 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
 | map-wonder           | -22.7 | -7.5 | x1.50        | -19.2 |
 | map-lonely           | -19.3 | -8.0 | x1.02        | -19.1 |
 | travel-vessel        | -18.6 | -7.2 | x0.60 (full) | -23.0 |
-| travel-starship      | -18.6 | -5.8 | x0.36 (full) | -27.5 |
+| travel-starship      | -18.6 | -5.8 | x0.24 (full) | -31.0 |
 | rover (synth)        | -16.3 | -8.0 | x0.46 lvl    | -23.0 |
 | drive-rover-terrain  | -19.4 | -1.5 | x0.60 (full) | -23.8 |
 | pod-fire             | -13.1 | -1.2 | x0.45        | -20.0 |
@@ -254,8 +284,14 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
 | warp-charge          | -7.2  | -0.4 | x0.40        | -15.2 |
 | warp-arrival         | -19.3 | -3.7 | x1.08        | -18.6 |
 
+**Dormant (measured, but NOT in the live mix).** The 5 `bed-space-*` rows are the retired SPACE
+drone set (`_SPACE_SET`) -- the space scenes now play the music beds (`map-wonder` flight /
+`map-lonely` map), so the drones never load. They, plus `bed-cinematic` / `bed-surface` /
+`bed-derelict` (kept only for the descent-sequence + audition pages) and the unused `map-galaxy` /
+`map-solar`, are dead weight loaded by nothing (~25MB) -- removable on a cleanup pass.
+
 **Effective mix (full activity), loud -> quiet:** warp/charge (-14 to -15, brief) > music
-(-17 to -19) > pod-fire (-20) > drives (vessel/rover -23, starship -25) > beds (-29 to -33)
+(-17 to -19) > pod-fire (-20) > drives (vessel/rover -23, starship -31) > beds (-29 to -33)
 / descent (-32) / warp-arrival (-27). Brief loud events on top, drives mid, beds under. Coherent.
 
 **Fixed this pass (`c88fbbd`):** the DRIVES were ~11dB apart at full speed (rover -16.3 hot,
@@ -292,25 +328,24 @@ after BED_GAIN; lunar is intentionally the quietest world. SFX effective levels 
 
 ---
 
-## Where this is paused (2026-06-16) — resume here
+## Unwired SFX palette — backlog (reframed by the 2026-06-21 audit)
 
-The palette is live at `prototypes/ai-sound-lab.html`; the per-sound audition got
-**one** note before we switched back to the warp work. To resume:
+The bed, movement, booster, and vehicle one-shot layers are LIVE (see the audit above + the rover
+section). What remains is the UI / combat / event SFX palette (~22 one-shots in
+`public/audio/signature/`, leveled but unrouted) plus the interior bed. Resume points:
 
-1. **OPEN CONTAINER take not chosen yet.** Three takes are live under SURFACE
-   LOOP — **A** chest/cache unlatch, **B** downed-morph wreck crack, **C** powered
-   hatch (A/B came out quiet). Mac picks one → it becomes the sound, the others
-   are removed. (This replaced SCAVENGE after the container-loot call.)
-2. **The rest of the palette is unjudged.** Only SCAVENGE was reviewed (it drove
-   the container-loot decision). Still to do: the full keep/kill/re-prompt pass
-   over every sound — **MORPH SHIFT** and **TAKE DAMAGE** matter most (fire
-   constantly) — and the **bed picks**: space (the evolving set) + surface
-   (per-biome beds) + GAS (the flight-dive bed) are shipped; interior remains.
-3. Then **boost or re-prompt the subtle one-shots** (DENY, RECRUIT, DOCK, and
-   the quiet OPEN CONTAINER takes).
-4. Then **build the playback / mixer engine** + variation pools (the section
-   above) — that is where edges, flow, and anti-repetition come from.
-5. ~~Then the held-back **engine / traverse loops**.~~ DONE (`3434995`): the vessel + starship movement drives are wired (the movement entry above).
+1. **OPEN CONTAINER take not chosen.** Three takes exist — **A** chest/cache unlatch, **B**
+   downed-morph wreck crack, **C** powered hatch (A/B came out quiet). Mac picks one, the others go.
+   (Distinct from the wired vehicle one-shots.)
+2. **The palette is unjudged.** A keep/kill/re-prompt pass over every UI/combat one-shot — **MORPH
+   SHIFT** (`morph.mp3`, the UI sound, NOT the wired vehicle `morph-transform.wav`) and **TAKE
+   DAMAGE** matter most (fire constantly). Some came out subtle (DENY, RECRUIT, DOCK ~-27 to -30 dB
+   eff) — boost or re-prompt.
+3. **Interior bed** (`bed-derelict`) is unwired (no interior scene wants it yet).
+4. **Combat audio** — `synth.js` (procedural combat voices) is imported by nothing, and the
+   generated combat samples are not wired; wire from samples or re-wire the shelved voices.
+5. ~~The mixer engine + held-back traverse loops.~~ DONE — beds + movement + boost are a live engine
+   (`onScene` / `setMovement` / `setBoost`).
 
 ## Rover sound design (IN PROGRESS, 2026-06-21)
 
