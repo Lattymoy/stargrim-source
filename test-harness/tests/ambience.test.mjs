@@ -224,8 +224,16 @@ async function advance(sec) {
   await flush();
 }
 
-const { onScene, resumeAmbience, setMovement, setBoost, playMechLand, playMechStep, fadeOutBed } =
-  await import('../../src/audio/ambience.js');
+const {
+  onScene,
+  resumeAmbience,
+  setMovement,
+  setBoost,
+  playMechLand,
+  playMechStep,
+  playMorph,
+  fadeOutBed,
+} = await import('../../src/audio/ambience.js');
 
 // ---- 1. enter a music-bed scene: flight plays the Wonder pad ----
 onScene('flight');
@@ -507,6 +515,18 @@ await flush();
 assert(voiceCount() === vcStep + 1, 'a mech footstep plays the loaded sample');
 await advance(1); // the sample ends, then out disconnects
 assert(voiceCount() === vcStep, 'the mech footstep self-disconnects');
+
+// ---- 18. the morph transform: a one-shot, single voice (a re-morph restarts it) ----
+// resumeAmbience preloads the sample, so playMorph plays immediately -- no silent first call.
+resumeAmbience();
+await advance(1); // let the preload's fetch + decode settle
+const vcMorph = voiceCount();
+playMorph(); // plays the transform
+await flush();
+assert(voiceCount() === vcMorph + 1, 'a morph plays the transform sample');
+playMorph(); // a re-morph mid-transform restarts the single voice rather than stacking
+await advance(1); // the previous voice fades out + disconnects
+assert(voiceCount() === vcMorph + 1, 'a re-morph restarts the single voice (no stacking)');
 
 console.log(`\nambience: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

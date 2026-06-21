@@ -29,7 +29,7 @@ import {
 } from '../morph/rover.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
 import { GAS_RAMPS } from './celestial/palette.js';
-import { playSfx, playMechLand, playMechStep } from '../audio/ambience.js';
+import { playSfx, playMechLand, playMechStep, playMorph } from '../audio/ambience.js';
 let onFoot = false; // true while piloting the starfarer on foot (out of the morph)
 let parkX = 0, // where the morph is parked while on foot, so it stays put + visible
   parkY = 0,
@@ -4959,6 +4959,7 @@ function morphInput(dir) {
   // unfold — no part teleports). swipe DOWN toggles the ground forms or folds the ship back.
   if (dir === 'up') {
     if (buggy.formS === 1) return; // already the ship
+    playMorph(); // the transform sound: an up-swipe past here always commits a morph
     if (buggy.morph > 0.01 || buggy.form === 1) {
       buggy.form = 0; // bot folds to the buggy first...
       buggy.morphRoute = 2; // ...then the queued ship unfold fires (when both axes are folded)
@@ -4968,6 +4969,7 @@ function morphInput(dir) {
     return;
   }
   buggy.morphRoute = null; // a down-swipe cancels any queued ascent
+  playMorph(); // the transform sound: a down-swipe always commits a morph (ship-fold or ground-toggle)
   if (buggy.morphS > 0.01 || buggy.formS === 1) {
     buggy.formS = 0; // the ship folds back to the buggy (mid-air: gravity takes it)
     return;

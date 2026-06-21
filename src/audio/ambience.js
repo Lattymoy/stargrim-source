@@ -158,6 +158,7 @@ export function resumeAmbience() {
   // Warm the one-shot SFX cache on the first interaction so the first hit (e.g. the
   // pod-fire on a descent) is not delayed by a fetch + decode at trigger time.
   preloadSfx(Object.keys(SFX_GAIN));
+  loadBed(MORPH_FILE); // warm the morph transform too so the first transform isn't silent
 }
 
 // Trim leading/trailing near-silence (an mp3's encoder-delay pad plus any baked
@@ -1002,5 +1003,56 @@ export function playMechStep(speed) {
     } catch (e) {
       void e;
     }
+  };
+}
+
+// ── Morph transformation ─────────────────────────────────────────────────────────
+// The vehicle reconfiguring between forms (rover <-> walker <-> ship), fired when a morph begins. A
+// CC0 transform sample (AudioPapkin "Morph transforms 9", Freesound #440397, trimmed to drop the
+// whirling tail, baked to morph-transform.wav). A single voice: re-morphing mid-transform fades the
+// old one out so they don't stack. Preloaded in resumeAmbience so the first transform isn't silent.
+const MORPH_FILE = 'morph-transform';
+const MORPH_GAIN = 0.4; // the transform level (tuned by ear)
+
+let _morphVoice = null; // the current morph one-shot, so a quick re-morph restarts rather than stacks
+
+/**
+ * Fire the morph transformation one-shot. A single voice -- a re-morph fades the previous out.
+ */
+export function playMorph() {
+  if (!ensureCtx()) return;
+  const c = _ctx;
+  const buf = _buffers.get(MORPH_FILE);
+  if (!buf) {
+    loadBed(MORPH_FILE); // load on first need (resumeAmbience usually warms this first)
+    return;
+  }
+  // single voice: fade + stop any transform still ringing so a quick re-morph doesn't stack
+  if (_morphVoice) {
+    const old = _morphVoice;
+    try {
+      old.out.gain.setValueAtTime(old.out.gain.value, c.currentTime);
+      old.out.gain.linearRampToValueAtTime(0, c.currentTime + 0.05);
+      old.src.stop(c.currentTime + 0.06);
+    } catch (e) {
+      void e;
+    }
+  }
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  const out = c.createGain();
+  out.gain.value = MORPH_GAIN;
+  src.connect(out);
+  out.connect(_master);
+  src.start();
+  const voice = { src, out };
+  _morphVoice = voice;
+  src.onended = () => {
+    try {
+      out.disconnect();
+    } catch (e) {
+      void e;
+    }
+    if (_morphVoice === voice) _morphVoice = null;
   };
 }
