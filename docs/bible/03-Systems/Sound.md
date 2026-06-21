@@ -206,6 +206,70 @@ files:
 - iOS-safe context throughout (resume on gesture + on background→foreground —
   see the in-repo iOS audio gotcha).
 
+## Audio levels (MEASURED + normalized, 2026-06-21)
+
+A full loudness audit of the LIVE audio (LUFS-I + true-peak, via ffmpeg loudnorm). Wired
+set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/weapon/morph
+/... + map-galaxy/solar + the legacy beds) are out of the live mix and were not measured.
+
+**Signal-flow gains (the mix structure):**
+- Beds + music: playback gain = `BED_GAIN (0.3)` x per-bed `trim`. Bed trims compensate
+  source variance + set the per-world mix; music trims run high (5.0 / 4.6) because the pad
+  sources are quiet.
+- Drives: `MOVE_GAIN` (idle 0.18 -> full 0.6) x per-ship `MOVE_LEVEL` (starship 0.8, rover
+  0.46). The rover is synthesized; MOVE_LEVEL.rover normalizes the hot synth down.
+- SFX: per-sfx `SFX_GAIN` (pod-fire 0.45, descent 0.13). Warp: master `TUNE.volume` 0.4,
+  per-sound gain 1.0. All funnels master -> [mobile EQ] -> limiter -> out.
+
+**Source levels (LUFS-I / true-peak dBTP / in-game trim / effective LUFS):**
+
+| file | LUFS | dBTP | trim | eff |
+| --- | --- | --- | --- | --- |
+| bed-space-void | -18.3 | -5.1 | x0.30 | -28.8 |
+| bed-space-hull | -19.7 | -1.8 | x0.354 | -28.7 |
+| bed-space-awe | -18.3 | -6.3 | x0.30 | -28.8 |
+| bed-space-ominous | -18.3 | -4.7 | x0.30 | -28.8 |
+| bed-space-gravity | -16.6 | -2.1 | x0.243 | -28.9 |
+| bed-surface-lunar | -18.3 | -3.6 | x0.18 | -33.2 |
+| bed-surface-barren | -18.3 | -6.6 | x0.27 | -29.7 |
+| bed-surface-ice | -18.3 | -5.3 | x0.27 | -29.7 |
+| bed-surface-scorched | -18.3 | -3.5 | x0.30 | -28.8 |
+| bed-surface-verdant | -18.3 | -7.6 | x0.285 | -29.2 |
+| bed-surface-gas | -18.2 | -4.2 | x0.285 | -29.1 |
+| map-wonder | -22.7 | -7.5 | x1.50 | -19.2 |
+| map-lonely | -19.3 | -8.0 | x1.38 | -16.5 |
+| travel-vessel | -18.6 | -7.2 | x0.60 (full) | -23.0 |
+| travel-starship | -18.6 | -5.8 | x0.48 (full) | -25.0 |
+| rover (synth) | -16.3 | -8.0 | x0.46 lvl | -23.0 |
+| pod-fire | -13.1 | -1.2 | x0.45 | -20.0 |
+| descent | -14.0 | -1.8 | x0.13 | -31.7 |
+| warp | -6.3 | +2.8 | x0.40 | -14.3 |
+| warp-charge | -7.2 | -0.4 | x0.40 | -15.2 |
+| warp-arrival | -19.3 | -3.7 | x0.40 | -27.3 |
+
+**Effective mix (full activity), loud -> quiet:** warp/charge (-14 to -15, brief) > music
+(-17 to -19) > pod-fire (-20) > drives (vessel/rover -23, starship -25) > beds (-29 to -33)
+/ descent (-32) / warp-arrival (-27). Brief loud events on top, drives mid, beds under. Coherent.
+
+**Fixed this pass (`c88fbbd`):** the DRIVES were ~11dB apart at full speed (rover -16.3 hot,
+vessel -23.0, starship -27.1 low). Re-leveled `travel-starship` +2.1dB to -18.6 LUFS (= the
+vessel; its source was 2dB low, so the 0.8 mix trim had been landing at ~-4dB not the
+intended -2). Added `MOVE_LEVEL.rover = 0.46` (the synth ran ~7dB hot at the same MOVE_GAIN).
+Now vessel/rover ~-23, starship ~-25 LUFS.
+
+**Healthy (no change):** beds cluster tight at -18.3 LUFS; the two outliers (hull -19.7,
+gravity -16.6) are exactly compensated by their trims (1.18 / 0.81), all true peaks safe
+after BED_GAIN; lunar is intentionally the quietest world. SFX effective levels reasonable.
+
+**Flagged for the ear (NOT changed -- Mac's tuned mix calls / judgement needed):**
+- The two music pads aren't matched: map-lonely (-16.5 eff) sits 2.7dB over map-wonder
+  (-19.2). Drop map-lonely's trim to ~3.4 to even them if intended.
+- warp-arrival (-27.3 eff) is ~13dB below warp/charge (-14/-15) -- a soft landing on purpose,
+  or too quiet. Warp has no per-sound trim, so the arrival is just quieter at source.
+- warp.mp3 source has inter-sample clipping (+2.8 dBTP); the 0.4 master tames it to -5.2 eff
+  (inaudible in-game), but the file is hot -- re-level for headroom if ever touched.
+
+
 ## Anti-repetition (PROPOSED)
 
 - **Variation pools** for high-frequency sounds (WEAPON, HIT, TAKE DAMAGE, MINE,
