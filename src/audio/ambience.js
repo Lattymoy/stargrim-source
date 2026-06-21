@@ -5,8 +5,8 @@
 // galaxy map) play a single full-length music track; surface scenes play a per-biome
 // loop. The machinery also supports an evolving SET -- equal-power crossfades to a
 // random different bed every ~ROTATE_DWELL seconds (jittered) so a multi-bed scene
-// never feels cyclic -- but no scene uses one right now (the old rotating SPACE
-// drone, _SPACE_SET below, is retained but dormant). Other scenes fade the bed out.
+// never feels cyclic -- but no scene uses a multi-bed set right now. Other scenes
+// fade the bed out.
 // Owns its own AudioContext + master gain (the warpTransition idiom); the rest of
 // the mixer engine (sfx voices, danger swell, buses) grows from here.
 //
@@ -17,18 +17,6 @@
 //
 // See docs/bible/03-Systems/Sound.md (Atmosphere beds), src/game/Runtime.js.
 // ─────────────────────────────────────────────────────────────
-
-// The old rotating SPACE drone set: each file mastered to ~-18 LUFS, `gain` the trim
-// that matched them for seamless crossfades. Retained but UNUSED -- flight + map now
-// play music beds (above). Kept with its WAVs so the drone can be restored or a
-// multi-bed set re-introduced without rebuilding; the `_` marks it intentionally idle.
-const _SPACE_SET = [
-  { file: 'bed-space-void', gain: 1.0 },
-  { file: 'bed-space-hull', gain: 1.18 },
-  { file: 'bed-space-awe', gain: 1.0 },
-  { file: 'bed-space-ominous', gain: 1.0 },
-  { file: 'bed-space-gravity', gain: 0.81 },
-];
 
 // Music beds are full-length tracks, not the short WAV loops: they fetch .mp3 and
 // get their encoder-delay pad + any baked edge silence trimmed after decode so the
