@@ -457,9 +457,11 @@ const MOVE_SAMPLE = { vessel: 'travel-vessel', starship: 'travel-starship' }; //
 // [idleRate, fullRate] -- tunable by ear.
 const MOVE_REV = { vessel: [1.0, 1.0], starship: [0.92, 1.12] };
 
-// Per-ship gain trim (mix level) over the shared idle/full envelope -- the starship
-// flight drive sits slightly under the others. Default 1.0 where unlisted.
-const MOVE_LEVEL = { starship: 0.8 };
+// Per-ship gain trim over the shared idle/full envelope. Two jobs: NORMALIZE the synth
+// rover down to the sample-drive level (its oscillators run ~7dB hotter than the samples
+// at the same MOVE_GAIN), and MIX the starship flight drive slightly under. Default 1.0
+// where unlisted. Effective full-speed levels land ~vessel -23, rover -23, starship -25 LUFS.
+const MOVE_LEVEL = { starship: 0.8, rover: 0.46 };
 
 // The rover drive is synthesized (tuned by ear in procedural-hover.html): a detuned
 // saw pair + sub through a low lowpass, plus a little air -- dark and tonal, no throb.
@@ -580,8 +582,9 @@ function applyProc(voice, t) {
   voice.sub.frequency.setTargetAtTime(F, now, MOVE_TC);
   voice.lp.frequency.setTargetAtTime(p.cut * (0.8 + 0.8 * t), now, MOVE_TC);
   voice.lfo.frequency.setTargetAtTime(p.tr * (1 + 0.5 * t), now, MOVE_TC);
+  const lvl = MOVE_LEVEL[voice.ship] || 1;
   voice.out.gain.setTargetAtTime(
-    MOVE_GAIN_IDLE + (MOVE_GAIN_FULL - MOVE_GAIN_IDLE) * t,
+    (MOVE_GAIN_IDLE + (MOVE_GAIN_FULL - MOVE_GAIN_IDLE) * t) * lvl,
     now,
     MOVE_TC,
   );
