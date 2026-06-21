@@ -219,10 +219,11 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
   sources are quiet.
 - Drives: `MOVE_GAIN` (idle 0.18 -> full 0.6) x per-ship `MOVE_LEVEL` (starship 0.6, rover
   0.46, rover-terrain 1.0). The rover runs TWO layers at once: a synth engine (MOVE_LEVEL.rover
-  normalizes the hot synth down; free-revs +0.35 intensity while airborne -- no wheel load) + a
-  terrain-contact sample (drive-rover-terrain, gated to silence at rest via the fromZero gain
-  curve and to ground contact -- silent while airborne -- swelling with speed). A procedural
-  tyre-plant one-shot (thump + gravel crunch) fires on touchdown.
+  normalizes the hot synth down; free-revs while airborne -- no wheel load -- via +0.35 intensity
+  and a 1.18 pitch lift on top of the narrow speed-rev range) + a terrain-contact sample
+  (drive-rover-terrain, gated to silence at rest via the fromZero gain curve and to ground contact
+  -- silent while airborne -- swelling with speed). A procedural tyre-plant one-shot (thump +
+  gravel crunch, PLANT_GAIN 0.35) fires on touchdown.
 - SFX: per-sfx `SFX_GAIN` (pod-fire 0.45, descent 0.13). Warp: master `TUNE.volume` 0.4,
   per-sound gain 1.0. All funnels master -> [mobile EQ] -> limiter -> out.
 
