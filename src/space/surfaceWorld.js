@@ -3027,11 +3027,8 @@ function drawEnemyActor(e) {
   });
   // the seq-2 booster-slam rockets the body up (atkLift), exactly like the player's slam
   const eLift = slamAtk ? (walkerPose.atkLift || 0) * T_HS * ZV : 0;
-  // snapshot the morph's live joints + boost NOW -- walkerPose is shared and the body render
-  // (and the next enemy) will clobber it before the booster plumes draw below
-  const eFeet = (walkerPose.feet || []).map((f) => [f[0], f[1], f[2]]);
-  const eFists = (walkerPose.fists || []).map((f) => [f[0], f[1], f[2]]);
-  const eAtkB = walkerPose.atkBoost || 0;
+  // snapshot the morph's live muzzle joint NOW -- walkerPose is shared and the body render
+  // (and the next enemy) will clobber it before the Lancer bore FX draws below
   const eMuzzle = walkerPose.muzzle
     ? [walkerPose.muzzle[0], walkerPose.muzzle[1], walkerPose.muzzle[2]]
     : null; // the bore joint (Lancer only) for the charge orb + muzzle flash
@@ -3070,7 +3067,7 @@ function drawEnemyActor(e) {
   const bodyY = Math.round(esy - ROVER_ANCHOR * ZV - liftZ - eLift);
   gctx.globalAlpha = e.dead ? Math.max(0, 1 - (e.fadeT || 0) / 0.4) : 1;
   gctx.drawImage(enemyBuf, Math.round(esx - ew / 2), bodyY, ew, ehh);
-  // ── EMITTER FX (boosters + the Lancer's bore), all pose-projected onto the live joints so
+  // ── EMITTER FX (the Lancer's bore), pose-projected onto the live joints so
   //    they sit on the rig exactly like the player's. (proto 4439) ──
   if (!e.dead) {
     const eSC = ROVER_SCALE * ZV,
@@ -3094,33 +3091,6 @@ function drawEnemyActor(e) {
       gctx.arc(x, y, rad, 0, 6.283);
       gctx.fill();
     };
-    // BOOSTER PLUMES: the player walker's jet boosters -- orange stacked-flame columns under each
-    // FOOT (the lift) and FIST (gauntlet jets). Ascent thrust + a retro-burn brake + the slam's
-    // own boost channel.
-    const eBoost = e.vz > -4 ? Math.max(0, Math.min(1, (e.vz + 6) / 18)) : 0;
-    const eRetro = e.vz < -11 && e.z < 16 ? Math.max(0, Math.min(1, (-e.vz - 8) / 16)) : 0;
-    const eAtkFire = slamAtk ? Math.min(1.4, eAtkB) : 0;
-    const eFire = Math.max(eBoost, eRetro * 0.95, eAtkFire);
-    if (eFire > 0.03) {
-      const ePlume = (bx, by, len, w, a) => {
-        const flick = 0.85 + Math.random() * 0.3; // living flame flicker
-        eGlow(bx, by + 1, w * 0.55, '255,244,210', a * 0.95); // white-hot core
-        eGlow(bx, by + 2 + 2.6 * len * flick, w, '255,168,70', a * 0.8); // orange
-        eGlow(bx, by + 2 + 5.4 * len * flick, w * 0.8, '255,120,40', a * 0.6); // deep orange
-        eGlow(bx, by + 2 + 8.4 * len * flick, w * 0.55, '230,80,30', a * 0.38); // tail
-      };
-      gctx.save();
-      gctx.globalCompositeOperation = 'lighter';
-      for (const ft of eFeet) {
-        const [bx, by] = eLampPos([ft[0], ft[1], ft[2] - 0.9]);
-        ePlume(bx, by, 1, 4.6, eFire); // sole columns: the lift
-      }
-      for (const fs of eFists) {
-        const [bx, by] = eLampPos([fs[0], fs[1], fs[2] - 1.6]);
-        ePlume(bx, by, 0.55, 3.0, eFire * 0.8); // gauntlet jets: shorter, sharper
-      }
-      gctx.restore();
-    }
     // LANCER BORE: a swelling charge orb + the growing aim-lane while the bore winds up, then a
     // hard muzzle flash on each round -- the player's heavy-bolt flash, in hostile red. All ride
     // the projected bore, so they sit on the gun.
