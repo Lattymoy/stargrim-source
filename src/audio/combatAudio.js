@@ -30,7 +30,6 @@ const CULL_RAW = 1.35; // |screen-pan| past this is off-screen -> skip
 const EDGE_ATTEN = 0.25; // how much an edge-of-screen sound drops vs centre
 const STACK_GAIN_STEP = 0.18; // a same-frame cluster of n is (1 + step*(n-1)) louder, capped
 const STACK_GAIN_MAX = 1.8;
-const PLAYER_SWING_GAIN = 0.7; // the greatsword swing level at the master (heavy lifts it)
 
 // the GREATSWORD plasma blade -- synth params locked by Mac in the plasma lab
 const PLASMA = {
@@ -62,13 +61,22 @@ const PLAYER_BLIP = {
   hit: { f: 150, wave: 'sawtooth', dur: 0.18, slide: 0.6 },
   coup: { f: 80, wave: 'triangle', dur: 0.4, slide: 0.7 },
 };
+// the player MIX levels at the master (starting points Mac tunes on-device)
+const PLAYER_LVL = {
+  swing: 0.7, // greatsword swing
+  swingHeavy: 0.85, // greatsword heavy finisher
+  slug: 0.6, // heavybolt slug fire
+  lob: 0.7, // heavybolt lob (mortar) fire
+  hit: 0.6, // the player took a hit
+  coup: 0.85, // the coup-de-grace
+};
 
 // ---- state ----
 let _ready = false;
 let _ctx = null;
 let _master = null; // player sounds connect here directly (never ducked)
 let _bus = null; // enemy submix gain (the duck node) -> compressor -> _master
-let _noise = null; // a 1 s white-noise buffer, reused by the plasma synths
+let _noise = null; // a 1 s white-noise buffer, reused by every synth builder
 const _active = {
   plasma: [],
   bolt: [],
@@ -130,10 +138,15 @@ function takeSlot(type) {
   }
 }
 
+// the jittered voice start time, so stacked copies never phase-align
+function jitterStart() {
+  return _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+}
+
 // ═══ synth builders: connect a graph into `out`, return the sources to stop ═══
 
 function buildBlip(spec, out, rMul) {
-  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const t = jitterStart();
   const f = spec.f * (1 + (Math.random() * 2 - 1) * RATE_JITTER) * rMul;
   const dur = spec.dur / rMul;
   const osc = _ctx.createOscillator();
@@ -155,7 +168,7 @@ function buildBlip(spec, out, rMul) {
 // sweep, amp swell + a filtered-noise air layer. `out` carries the level.
 function buildPlasmaSwing(out, rMul) {
   const P = PLASMA.swing;
-  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const t = jitterStart();
   const dur = P.dur / rMul;
   const f0 = P.pitch * rMul;
   const fpk = f0 * Math.pow(2, P.sweep / 12);
@@ -224,7 +237,7 @@ function buildPlasmaSwing(out, rMul) {
 // flare pitching down (the discharge body). `out` carries the level.
 function buildPlasmaHit(out, rMul) {
   const P = PLASMA.hit;
-  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const t = jitterStart();
   const dur = P.dur / rMul;
   const ns = _ctx.createBufferSource();
   ns.buffer = _noise;
@@ -281,7 +294,7 @@ function buildPlasmaHit(out, rMul) {
 // low body thump. `out` carries the level (player path, straight to the master).
 function buildSlugFire(out) {
   const P = HEAVYBOLT.slugFire;
-  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const t = jitterStart();
   const dur = 0.18;
   const o = _ctx.createOscillator();
   o.type = 'sawtooth';
@@ -331,7 +344,7 @@ function buildSlugFire(out) {
 // the heavybolt LOB fire: a low launch thump and a rising filtered-noise charge whoosh.
 function buildLobFire(out) {
   const P = HEAVYBOLT.lobFire;
-  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const t = jitterStart();
   const dur = 0.3;
   const bo = _ctx.createOscillator();
   bo.type = 'sine';
@@ -367,7 +380,7 @@ function buildLobFire(out) {
 // the heavybolt slug IMPACT: a noise zap and a sine flare pitching down. `out` carries level.
 function buildBoltImpact(out, rMul) {
   const P = HEAVYBOLT.impact;
-  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const t = jitterStart();
   const dur = 0.2 / rMul;
   const ns = _ctx.createBufferSource();
   ns.buffer = _noise;
@@ -402,7 +415,7 @@ function buildBoltImpact(out, rMul) {
 // crackle (the debris). `out` carries the level.
 function buildBlast(out, rMul) {
   const P = HEAVYBOLT.blast;
-  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const t = jitterStart();
   const dur = 0.5 / rMul;
   const bo = _ctx.createOscillator();
   bo.type = 'sine';
@@ -458,7 +471,7 @@ function buildBlast(out, rMul) {
 // lowpass + a swelling low noise rumble (the tension building into the slam).
 function buildAttack(out, rMul) {
   const P = ENEMY.attack;
-  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const t = jitterStart();
   const dur = 0.45 / rMul;
   const o = _ctx.createOscillator();
   o.type = 'sawtooth';
@@ -499,7 +512,7 @@ function buildAttack(out, rMul) {
 // burst, and a low collapse boom. `out` carries the level.
 function buildDeath(out, rMul) {
   const P = ENEMY.death;
-  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const t = jitterStart();
   const dur = 0.45 / rMul;
   const o = _ctx.createOscillator();
   o.type = 'sawtooth';
@@ -549,7 +562,7 @@ function buildDeath(out, rMul) {
 // opening lowpass + a rising bandpass-noise energy swell (the audible telegraph).
 function buildBlasterCharge(out, rMul) {
   const P = ENEMY.blaster.charge;
-  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const t = jitterStart();
   const dur = 0.9 / rMul;
   const o = _ctx.createOscillator();
   o.type = 'sawtooth';
@@ -592,7 +605,7 @@ function buildBlasterCharge(out, rMul) {
 // buzz (grit 0 = clean) + a noise crack + a low thunk. `out` carries the level.
 function buildBlasterFire(out, rMul) {
   const P = ENEMY.blaster.fire;
-  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const t = jitterStart();
   const dur = 0.16 / rMul;
   const o = _ctx.createOscillator();
   o.type = 'square';
@@ -766,18 +779,24 @@ function playerVoice(buildFn, level) {
 export function weaponSwing(kind, heavy = false) {
   if (kind === 'gun') {
     // heavy = the lob (mortar) launch; otherwise the slug bolt shot
-    playerVoice((out) => (heavy ? buildLobFire(out) : buildSlugFire(out)), heavy ? 0.7 : 0.6);
+    playerVoice(
+      (out) => (heavy ? buildLobFire(out) : buildSlugFire(out)),
+      heavy ? PLAYER_LVL.lob : PLAYER_LVL.slug,
+    );
   } else {
-    playerVoice((out) => buildPlasmaSwing(out, heavy ? 0.82 : 1), heavy ? 0.85 : PLAYER_SWING_GAIN);
+    playerVoice(
+      (out) => buildPlasmaSwing(out, heavy ? 0.82 : 1),
+      heavy ? PLAYER_LVL.swingHeavy : PLAYER_LVL.swing,
+    );
   }
 }
 /** The player took a hit. */
 export function playerHit() {
-  playerVoice((out) => buildBlip(PLAYER_BLIP.hit, out, 1), 0.6);
+  playerVoice((out) => buildBlip(PLAYER_BLIP.hit, out, 1), PLAYER_LVL.hit);
 }
 /** The player landed the coup-de-grace. */
 export function playerCoup() {
-  playerVoice((out) => buildBlip(PLAYER_BLIP.coup, out, 1), 0.85);
+  playerVoice((out) => buildBlip(PLAYER_BLIP.coup, out, 1), PLAYER_LVL.coup);
 }
 
 /** Arena enter / exit. on -> warm the bus; off -> drop ringing voices + reset the duck. */
