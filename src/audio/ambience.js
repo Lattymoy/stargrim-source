@@ -549,6 +549,11 @@ function playMusicPhrase(t0) {
 // The cycle: play a phrase, then wait its length + a randomized gap of silence, repeat.
 function musicLoop() {
   if (!_musicOn) return;
+  // the previous phrase's nodes have all stopped by now (a phrase runs shorter than
+  // phrase + gap), so drop their refs before the next one -- bounds the live arrays to a
+  // single phrase instead of growing across a long surface visit.
+  _musicOscs = [];
+  _musicGains = [];
   const total = playMusicPhrase(_ctx.currentTime + 0.1);
   const gap = MUSIC.gap * (0.7 + Math.random() * 0.6);
   _musicTimer = setTimeout(musicLoop, (total + gap) * 1000);
