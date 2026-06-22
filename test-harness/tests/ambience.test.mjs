@@ -687,5 +687,31 @@ assert(oscDelta(playUiError) === 3, 'ui: error builds two dissonant tones + a bo
 assert(oscDelta(playUiOpen) === 2, 'ui: open builds a sweep + a body');
 assert(oscDelta(playUiClose) === 2, 'ui: close builds a sweep + a body');
 
+// ---- 22. combat music: the generative loop arms, plays, and tears down ----
+// A lookahead scheduler (setTimeout, mocked) schedules steps onto the audio clock;
+// advance() fires both. allOscs is append-only, so a growth check proves the loop ran.
+const { startCombatMusic, stopCombatMusic, __combatMusicState } =
+  await import('../../src/audio/combatMusic.js');
+
+assert(__combatMusicState().on === false, 'combat-music: idle before start');
+const cmBefore = allOscs.length;
+startCombatMusic();
+assert(__combatMusicState().on === true, 'combat-music: startCombatMusic arms the loop');
+assert(__combatMusicState().voices === 2, 'combat-music: the power-chord drone starts (2 voices)');
+await advance(1); // the scheduler fires steps onto the clock
+assert(
+  allOscs.length - cmBefore > 8,
+  'combat-music: the loop schedules its voices (kick/bass/stab + drone)',
+);
+startCombatMusic(); // idempotent
+assert(__combatMusicState().voices === 2, 'combat-music: a second start while running is a no-op');
+stopCombatMusic();
+assert(__combatMusicState().on === false, 'combat-music: stopCombatMusic halts the loop');
+await advance(1); // past the fade-out -> the drone is released
+assert(__combatMusicState().voices === 0, 'combat-music: the drone is released after the fade');
+const cmAfter = allOscs.length;
+await advance(2);
+assert(allOscs.length === cmAfter, 'combat-music: no further voices fire after stop');
+
 console.log(`\nambience: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

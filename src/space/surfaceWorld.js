@@ -29,7 +29,14 @@ import {
 } from '../morph/rover.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
 import { GAS_RAMPS } from './celestial/palette.js';
-import { playSfx, playMechLand, playMechStep, playMorph } from '../audio/ambience.js';
+import {
+  playSfx,
+  playMechLand,
+  playMechStep,
+  playMorph,
+  startMusic,
+  stopMusic,
+} from '../audio/ambience.js';
 import {
   enemyHit,
   enemyAttack,
@@ -42,6 +49,7 @@ import {
   setCombatActive,
   panFromScreenX,
 } from '../audio/combatAudio.js';
+import { startCombatMusic, stopCombatMusic } from '../audio/combatMusic.js';
 let onFoot = false; // true while piloting the starfarer on foot (out of the morph)
 let parkX = 0, // where the morph is parked while on foot, so it stays put + visible
   parkY = 0,
@@ -3705,6 +3713,8 @@ function updateMorph(dt, joy) {
     if (sealed) {
       arena = { x: sealed.x, y: sealed.y, radius: sealed.radius, key: sealed.key, sealT: 0 };
       setCombatActive(true); // pre-warm the enemy audio bus as the fight seals
+      startCombatMusic(); // the driving combat loop takes over...
+      stopMusic(); // ...and the calm surface music yields to it
       arenaPlayerHP = 100; // every encounter starts at full
       camShakeAmp = Math.min(4, camShakeAmp + 2.2); // the seal SLAMS in
       // spawn the wave on a ring inside the wall. The wave splits MELEE (slammers that walk
@@ -3765,6 +3775,8 @@ function updateMorph(dt, joy) {
         drops.length = 0; // a knockout loses the unswept loot -- defeat banks nothing
         arena = null;
         setCombatActive(false); // fight lost -- cut any ringing enemy voices
+        stopCombatMusic(); // the fight is over (a knockout, not a run-end)...
+        startMusic(); // ...so the calm surface music resumes
         enemies.length = 0;
         playerAtk = null;
         comboActive = false;
@@ -4485,6 +4497,8 @@ function updateMorph(dt, joy) {
       vacuumDrops(); // pull all grounded loot to the player; it banks as it lands
       arena = null;
       setCombatActive(false); // wave cleared -- cut any ringing enemy voices
+      stopCombatMusic(); // the fight is won...
+      startMusic(); // ...so the calm surface music resumes
       enemies.length = 0;
       playerAtk = null;
       playerGun = null;
@@ -4771,6 +4785,7 @@ function resetMorphState() {
   // drop any sealed arena, re-arm the zones, and snap the combat camera back to the explore frame.
   arena = null;
   setCombatActive(false); // landing reset -- ensure no combat audio carries over
+  stopCombatMusic(); // and no combat music carries over from a prior surface visit
   enemies.length = 0;
   arenaPlayerHP = 100;
   defeatT = 0;
