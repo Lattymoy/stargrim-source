@@ -12,9 +12,10 @@
 // the level, the steal-fade, and the cleanup, so swapping a placeholder for a
 // real synth is local to its builder.
 //
-// REAL so far: the GREATSWORD -- a synthesized PLASMA blade (swing + contact hit,
-// tuning locked by Mac in the plasma lab). Still placeholder blips: the heavybolt
-// (gun) swing, the bolt/lob/chain impacts, and enemy attack/death/leap.
+// REAL so far: the GREATSWORD (a synthesized PLASMA blade, swing + contact hit), the
+// HEAVYBOLT (slug + lob fire, bolt impact, lob blast), and the ENEMY VOICE (slam wind-up,
+// death, the Lancer's blaster charge + fire) -- all baked from Mac's locked lab tunings.
+// Placeholder blips left: the chain crunch (the `impact` type) + the player-side hit + coup.
 // ═══════════════════════════════════════════════════════════════════════
 import { ensureAudioBus } from './ambience.js';
 
