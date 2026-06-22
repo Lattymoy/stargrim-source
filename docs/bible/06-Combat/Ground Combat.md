@@ -228,9 +228,9 @@ makes the telegraph truthful: where the beam shows is where the rounds go, so th
 dodge is "clear the lane during the charge," not "juke at fire time vs a tracking
 lead." (Locked + approved 2026-06-18.)
 
-**FX (both carry the player's combat-FX vocabulary, recolored hostile).**
-Per-enemy booster plumes (orange stacked-flame columns under feet + fists, riding
-the live joints, firing on hops + the slam's boost channel); the slam circle +
+**FX (both carry the player's combat-FX vocabulary, recolored hostile).** Enemies
+have NO booster plumes (removed 2026-06-21 -- no jets on movement, on the slam, or
+on knockback; the slam still rockets the body up, just without a plume). The slam circle +
 the aim-lane telegraphs; the Lancer's swelling bore **charge orb** + a hard
 **muzzle flash** per round; **red bolts** in flight (the player's slug draw in
 hostile red). Enemy rounds run the same `updateBolts` law against a
