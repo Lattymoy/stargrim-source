@@ -34,6 +34,8 @@ import {
   enemyHit,
   enemyAttack,
   enemyDeath,
+  enemyCharge,
+  enemyFire,
   weaponSwing,
   playerHit,
   playerCoup,
@@ -3993,6 +3995,7 @@ function updateMorph(dt, joy) {
               oz = 9;
             enemyBolts.push({ ...spawnBolt(ox, oy, e.aimX, e.aimY, LANCER_BOLT), z: oz });
             e.muzzleT = 0.09; // muzzle flash hang
+            enemyFire(panFromScreenX(projX(e.x), BW)); // the blaster report
             e.shotsLeft -= 1;
             e.fireT = 0.16; // gap between rounds
             if (e.shotsLeft <= 0) e.volleyCd = 1.7 + Math.random() * 0.6; // reload
@@ -4005,6 +4008,7 @@ function updateMorph(dt, joy) {
           e.aimX = dx / ld;
           e.aimY = dy / ld;
           e.chargeT = LANCER_CHARGE;
+          enemyCharge(panFromScreenX(projX(e.x), BW)); // the bore spool-up telegraph
           spawnEventMarker(e.x, e.y, '255,150,60', 0.6, 12); // charge ignition at the bore
         }
       }

@@ -23,7 +23,7 @@ const ENEMY_BUS_GAIN = 0.9; // the enemy submix level (the duck rides on top of 
 const DUCK_AMOUNT = 0.55; // bus dips to ~55% (about -5 dB) when a player action fires
 const DUCK_ATTACK = 0.004; // s
 const DUCK_RELEASE = 0.16; // s
-const CAP = { plasma: 4, bolt: 4, blast: 3, impact: 4, attack: 3, death: 4 }; // max concurrent per type
+const CAP = { plasma: 4, bolt: 4, blast: 3, impact: 4, attack: 3, death: 4, charge: 3, fire: 4 }; // max concurrent per type
 const RATE_JITTER = 0.06; // +/- pitch, so stacked copies never phase-align
 const START_JITTER = 0.005; // +/- s on start, same reason
 const CULL_RAW = 1.35; // |screen-pan| past this is off-screen -> skip
@@ -44,10 +44,14 @@ const HEAVYBOLT = {
   impact: { bright: 1700, flare: 40 },
   blast: { boom: 35, crackle: 0.75 },
 };
-// the enemy's own voice: a slam wind-up and the machine's death
+// the enemy's own voice: a slam wind-up, the machine's death, and the Lancer's blaster
 const ENEMY = {
   attack: { pitch: 80, build: 1.0 },
   death: { tone: 100, burst: 800, boom: 35 },
+  blaster: {
+    charge: { pitch: 300, swell: 1.0 },
+    fire: { pitch: 115, snap: 7000, grit: 0.0 },
+  },
 };
 
 // the placeholder blip for the chain crunch + any unmapped fallback (the `impact` type)
@@ -65,7 +69,16 @@ let _ctx = null;
 let _master = null; // player sounds connect here directly (never ducked)
 let _bus = null; // enemy submix gain (the duck node) -> compressor -> _master
 let _noise = null; // a 1 s white-noise buffer, reused by the plasma synths
-const _active = { plasma: [], bolt: [], blast: [], impact: [], attack: [], death: [] };
+const _active = {
+  plasma: [],
+  bolt: [],
+  blast: [],
+  impact: [],
+  attack: [],
+  death: [],
+  charge: [],
+  fire: [],
+};
 const _pending = Object.create(null);
 let _flushQueued = false;
 
@@ -532,6 +545,109 @@ function buildDeath(out, rMul) {
   return [o, ns, bo];
 }
 
+// the Lancer blaster CHARGE: the bore spooling up -- a rising saw whine through an
+// opening lowpass + a rising bandpass-noise energy swell (the audible telegraph).
+function buildBlasterCharge(out, rMul) {
+  const P = ENEMY.blaster.charge;
+  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const dur = 0.9 / rMul;
+  const o = _ctx.createOscillator();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(P.pitch, t);
+  o.frequency.exponentialRampToValueAtTime(P.pitch * 4, t + dur);
+  const lpf = _ctx.createBiquadFilter();
+  lpf.type = 'lowpass';
+  lpf.frequency.setValueAtTime(300, t);
+  lpf.frequency.exponentialRampToValueAtTime(2500, t + dur);
+  const og = _ctx.createGain();
+  og.gain.setValueAtTime(0.0001, t);
+  og.gain.exponentialRampToValueAtTime(0.28, t + dur * 0.85);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.05);
+  o.connect(lpf);
+  lpf.connect(og);
+  og.connect(out);
+  const ns = _ctx.createBufferSource();
+  ns.buffer = _noise;
+  const bp = _ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(500, t);
+  bp.frequency.exponentialRampToValueAtTime(3000, t + dur);
+  bp.Q.value = 1.2;
+  const ng = _ctx.createGain();
+  ng.gain.setValueAtTime(0.0001, t);
+  ng.gain.exponentialRampToValueAtTime(0.3 * P.swell, t + dur * 0.85);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.05);
+  ns.connect(bp);
+  bp.connect(ng);
+  ng.connect(out);
+  const end = t + dur + 0.1;
+  o.start(t);
+  ns.start(t);
+  o.stop(end);
+  ns.stop(end);
+  return [o, ns];
+}
+
+// the Lancer blaster FIRE (per round): a harsh square down-sweep + an optional gritty AM
+// buzz (grit 0 = clean) + a noise crack + a low thunk. `out` carries the level.
+function buildBlasterFire(out, rMul) {
+  const P = ENEMY.blaster.fire;
+  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const dur = 0.16 / rMul;
+  const o = _ctx.createOscillator();
+  o.type = 'square';
+  o.frequency.setValueAtTime(P.pitch * 3, t);
+  o.frequency.exponentialRampToValueAtTime(P.pitch * 0.7, t + 0.09);
+  const bp = _ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = P.pitch * 4;
+  bp.Q.value = 1.0;
+  const og = _ctx.createGain();
+  og.gain.setValueAtTime(0.0001, t);
+  og.gain.exponentialRampToValueAtTime(0.5, t + 0.004);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(bp);
+  bp.connect(og);
+  og.connect(out);
+  const lfo = _ctx.createOscillator();
+  lfo.type = 'square';
+  lfo.frequency.value = 70 + P.grit * 120;
+  const amt = _ctx.createGain();
+  amt.gain.value = P.grit * 0.5;
+  lfo.connect(amt);
+  amt.connect(og.gain);
+  const ns = _ctx.createBufferSource();
+  ns.buffer = _noise;
+  const hp = _ctx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = P.snap;
+  const ng = _ctx.createGain();
+  ng.gain.setValueAtTime(0.45, t);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+  ns.connect(hp);
+  hp.connect(ng);
+  ng.connect(out);
+  const bo = _ctx.createOscillator();
+  bo.type = 'sine';
+  bo.frequency.setValueAtTime(P.pitch * 1.5, t);
+  bo.frequency.exponentialRampToValueAtTime(P.pitch * 0.6, t + 0.06);
+  const bg = _ctx.createGain();
+  bg.gain.setValueAtTime(0.4, t);
+  bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+  bo.connect(bg);
+  bg.connect(out);
+  const end = t + dur + 0.05;
+  o.start(t);
+  lfo.start(t);
+  ns.start(t);
+  bo.start(t);
+  o.stop(end);
+  lfo.stop(end);
+  ns.stop(end);
+  bo.stop(end);
+  return [o, lfo, ns, bo];
+}
+
 // the enemy-bus synth dispatch: type -> builder (anything unmapped falls to a blip)
 const ENEMY_SYNTH = {
   plasma: buildPlasmaHit,
@@ -539,6 +655,8 @@ const ENEMY_SYNTH = {
   blast: buildBlast,
   attack: buildAttack,
   death: buildDeath,
+  charge: buildBlasterCharge,
+  fire: buildBlasterFire,
 };
 
 // ═══ the enemy voice (panned, through the bus, capped + steal-faded) ═══
@@ -625,6 +743,14 @@ export function enemyAttack(panRaw) {
 /** An enemy died (routed once through killEnemy). */
 export function enemyDeath(panRaw) {
   accumulate('death', panRaw, 1);
+}
+/** The Lancer's blaster bore began its charge wind-up (the telegraph). */
+export function enemyCharge(panRaw) {
+  accumulate('charge', panRaw, 1);
+}
+/** The Lancer fired a blaster round. */
+export function enemyFire(panRaw) {
+  accumulate('fire', panRaw, 1);
 }
 
 // ---- player API (straight to the master, never ducked; each fires the duck) ----
