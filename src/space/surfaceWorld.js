@@ -4886,6 +4886,7 @@ function startSurfaceExit() {
   buggy.heading = 0;
   buggy.vy = 0;
   exitT = 0;
+  playSfx('ascent'); // reversed glide roar -- the atmospheric exit (mirrors 'descent' on arrival), no pod pow
 }
 // morph trigger (the scene detects a swipe and calls this): swipe DOWN toggles the ground forms.
 // The bot<->ship routing + swipe-up (the ship) land with slice 2. The easing + crossover burst
