@@ -105,7 +105,7 @@ then layered.
 
 ---
 
-## Playback / mixer engine (bed + movement layers AS-BUILT + wired; the combat mixer is AS-BUILT too -- `combatAudio.js`; only the general UI/event sfx mixer stays PROPOSED. The dated entries below are the historical audit changelog -- read the Combat sound design section for current combat-audio status.)
+## Playback / mixer engine (bed + movement layers AS-BUILT + wired; the combat mixer is AS-BUILT too -- `combatAudio.js`; the core UI audio is AS-BUILT too -- `uiAudio.js`; only the broader event/moment one-shot palette stays PROPOSED. The dated entries below are the historical audit changelog -- read the Combat sound design section for current combat-audio status.)
 
 **Built so far (2026-06-17, `9971dbc`):** the ambient-bed layer. `src/audio/ambience.js`
 owns a looping-bed player (its own `AudioContext` + master gain, the warpTransition idiom).
@@ -254,6 +254,8 @@ files:
 
 **Comprehensive audio audit + bible reconciliation (2026-06-22).** Full read of the audio system after this session's procedural-music, verdant-base-bed, and atmospheric-exit ships. Code is consistent and every symbol is referenced: the new `startMusic` / `stopMusic` are wired in `Runtime`'s `swapBed` (surface -> start, else stop), `__musicState` is test-only, the `MUSIC` const matches the Procedural-music section exactly, and `combatAudio.js`'s caps + exports are unchanged. DRIFT FIXED in the levels catalog above: verdant bed peak -7.6 -> -3.8 dBTP (the new calm base -- same -18.3 LUFS, peaks hotter); added the `ascent` row (-14.1 LUFS / -2.0 dBTP / x0.13 -- the descent reversed) and `ascent 0.13` on the signal-flow SFX line; and added the procedural-music layer to the signal-flow (`MUSIC_GAIN 0.5`, a synthesized planet-only layer, generative so no single LUFS -- it was missing from the levels section). `ambience.test.mjs` 94 pass. Minor, optional: the music layer's `_musicOscs` / `_musicGains` accumulate across phrases until `stopMusic` (cleared on every scene exit, so bounded per surface visit + negligible); a one-line prune in `musicLoop` now caps it to one phrase (`0d19557`).
 
+**Comprehensive audio audit + bible reconciliation (2026-06-22, UI-audio pass).** Full read after the UI-audio family shipped (`8b36620`). Every audio export is wired or used intra-module: `ensureAudioBus` is shared by the combat + UI submixes, `preloadSfx` is warmed internally on the first gesture, and `playUiToggle` is exported but has no live trigger (the UI has no on/off control yet, by design -- built + ready). The `SFX_GAIN` keys (pod-fire / descent / ascent) all map to live `playSfx` calls; the music `_musicOscs` / `_musicGains` prune (`0d19557`) is in place. DRIFT FIXED in the bible: the mixer-engine header no longer calls the UI mixer PROPOSED (`uiAudio.js` is AS-BUILT); a UI-audio entry was added to the signal-flow (`UI_GAIN 0.6`, synthesized, one foreground layer off the master, NOT ducked + does not duck the bed/music); the file-wide test count went 94 -> 101 (the UI family, section 21); and the unwired-palette backlog now records that the procedural family superseded the core interactive one-shots (TICK -> tap, CONFIRM -> confirm, DENY -> error, PANEL -> open/close), leaving the event/moment one-shots as the remainder. FLAGGED (code, NOT changed pending Mac's OK): `combatAudio.js`'s top comment still lists the heavybolt, the bolt/lob/chain impacts, and enemy attack/death/leap as "placeholder blips" -- stale, since those are real voices now and the leap was removed; only the chain crunch (`impact`) + the player hit/coup remain placeholders (the levels catalog + Combat section already state this correctly). `ambience.test.mjs` 101 pass.
+
 ## Audio levels (MEASURED + normalized, 2026-06-21)
 
 A full loudness audit of the LIVE audio (LUFS-I + true-peak, via ffmpeg loudnorm). Wired
@@ -281,6 +283,7 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
   booster `BOOSTER.gain` 0.06 (proc).
 - Combat (enemy bus, `combatAudio.js`): every ENEMY sound routes through a submix -- `ENEMY_BUS_GAIN 0.9` -> a 4:1 compressor -> master; a player action ducks the bus to ~55% (about -5 dB, 4ms / 160ms). Per-type caps (plasma/bolt/impact/death/fire 4, blast/attack/charge 3) + pitch/start jitter + same-frame coalescing + screen-X pan/cull; a stolen voice fades ~12 ms first. REAL VOICES: the greatsword (plasma blade, swing + hit), the heavybolt (slug + lob fire, bolt impact, lob blast), and the enemy voice (slam wind-up, death, the Lancer's blaster charge + fire); the placeholder blips left are the chain crunch (the `impact` type) and the player-side hit + coup. All constants are starting points.
 - Procedural music (`ambience.js`, the synthesized planet-surface layer, distinct from the map music above): a per-phrase fade gain feeds one `_musicMaster` (`MUSIC_GAIN 0.5`) -> master. Generative + intermittent (silence between phrases), no fixed file + no single LUFS; the pad sits well under the bed when a phrase plays. Surface-only, started / stopped by the runtime.
+- UI audio (`uiAudio.js`, the synthesized interface family): the seven one-shots feed one foreground layer gain (`UI_GAIN 0.6`) -> master. Synthesized, no files + no single LUFS. Unlike the enemy bus it is NOT ducked and does not duck the bed/music -- short + foreground (the player tapped). No voice manager; the bus limiter absorbs the rare overlap.
 
 **Source levels (LUFS-I / true-peak dBTP / in-game trim / effective LUFS):**
 
@@ -352,8 +355,8 @@ after BED_GAIN; lunar is intentionally the quietest world. SFX effective levels 
 ## Unwired SFX palette — backlog (reframed by the 2026-06-21 audit)
 
 The bed, movement, booster, vehicle one-shot, and combat layers are LIVE (see the audit above + the
-rover + combat sections). What remains is the UI / event SFX palette (~22 one-shots in
-`public/audio/signature/`, leveled but unrouted) plus the interior bed. Resume points:
+rover + combat sections). What remains is the event/moment one-shot palette (the leveled but unrouted one-shots in
+`public/audio/signature/`) plus the interior bed -- the CORE interactive UI feedback is now procedural (point 6). Resume points:
 
 1. **OPEN CONTAINER take not chosen.** Three takes exist — **A** chest/cache unlatch, **B**
    downed-morph wreck crack, **C** powered hatch (A/B came out quiet). Mac picks one, the others go.
@@ -370,6 +373,13 @@ rover + combat sections). What remains is the UI / event SFX palette (~22 one-sh
      crunch are the last placeholder blips.
 5. ~~The mixer engine + held-back traverse loops.~~ DONE — beds + movement + boost are a live engine
    (`onScene` / `setMovement` / `setBoost`).
+6. ~~Core UI feedback one-shots (TICK / CONFIRM / DENY / PANEL).~~ DONE -- the core interface family
+   (tap / confirm / cancel / toggle / error / open / close) is a synthesized procedural system
+   (`uiAudio.js`, `8b36620`), wired across the panels + HUDs + confirms. It supersedes the planned
+   interactive one-shots (TICK -> tap, CONFIRM -> confirm, DENY -> error, PANEL -> open/close); the
+   event/moment one-shots above (MORPH SHIFT, TAKE DAMAGE, NOTIFY, RECRUIT, DEATH, OPEN CONTAINER)
+   are the remaining palette. `toggle` is built + exported but has no live site yet (no on/off control
+   exists in the UI).
 
 ## Rover sound design (IN PROGRESS, 2026-06-21)
 
@@ -495,7 +505,7 @@ The anti-clash foundation under all enemy + weapon audio. `src/audio/combatAudio
 
 Each sound is built by a SYNTH BUILDER that connects its graph into one `out` gain; the voice manager owns the routing (`out -> [pan] -> bus/master`), the level, the steal-fade, and the cleanup, so swapping a placeholder for a real synth is local to its builder.
 
-Tests: `ambience.test.mjs` section 19: the bus builds, pan tracks screen-X, a same-frame burst coalesces to one voice, the caps hold under stealing, an off-screen fire is culled, a player action ducks the bus, a player sound routes to the master, setCombatActive(false) clears the pools, and the greatsword / heavybolt / enemy-voice / Lancer-blaster synths each build on their own pools (94 assertions total across the file, the music layer adding section 20).
+Tests: `ambience.test.mjs` section 19: the bus builds, pan tracks screen-X, a same-frame burst coalesces to one voice, the caps hold under stealing, an off-screen fire is culled, a player action ducks the bus, a player sound routes to the master, setCombatActive(false) clears the pools, and the greatsword / heavybolt / enemy-voice / Lancer-blaster synths each build on their own pools (101 assertions total across the file, the music layer adding section 20 and the UI family section 21).
 
 ## Procedural music (AS-BUILT, 2026-06-22)
 
