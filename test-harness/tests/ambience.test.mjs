@@ -241,16 +241,8 @@ const {
   playMorph,
   fadeOutBed,
 } = await import('../../src/audio/ambience.js');
-const {
-  enemyHit,
-  enemyAttack,
-  enemyDeath,
-  enemyLeap,
-  weaponSwing,
-  playerHit,
-  setCombatActive,
-  __debug,
-} = await import('../../src/audio/combatAudio.js');
+const { enemyHit, enemyAttack, enemyDeath, weaponSwing, playerHit, setCombatActive, __debug } =
+  await import('../../src/audio/combatAudio.js');
 
 // ---- 1. enter a music-bed scene: flight plays the Wonder pad ----
 onScene('flight');
@@ -616,13 +608,12 @@ assert(voiceCount() === vcMorph + 1, 'a re-morph restarts the single voice (no s
     'combat: heavybolt bolt + blast hits get their own voices',
   );
 
-  // (j) the enemy voice: attack + leap build on their own pools (death is exercised above)
+  // (j) the enemy voice: the slam wind-up builds on its own pool (death is exercised above)
   enemyAttack(0);
-  enemyLeap(0.3);
   await flush();
   assert(
-    __debug().active.attack >= 1 && __debug().active.leap >= 1,
-    'combat: enemy attack + leap get their own voices',
+    __debug().active.attack >= 1,
+    'combat: the enemy attack (slam wind-up) gets its own voice',
   );
 }
 

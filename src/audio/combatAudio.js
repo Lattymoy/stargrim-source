@@ -23,7 +23,7 @@ const ENEMY_BUS_GAIN = 0.9; // the enemy submix level (the duck rides on top of 
 const DUCK_AMOUNT = 0.55; // bus dips to ~55% (about -5 dB) when a player action fires
 const DUCK_ATTACK = 0.004; // s
 const DUCK_RELEASE = 0.16; // s
-const CAP = { plasma: 4, bolt: 4, blast: 3, impact: 4, attack: 3, death: 4, leap: 3 }; // max concurrent per type
+const CAP = { plasma: 4, bolt: 4, blast: 3, impact: 4, attack: 3, death: 4 }; // max concurrent per type
 const RATE_JITTER = 0.06; // +/- pitch, so stacked copies never phase-align
 const START_JITTER = 0.005; // +/- s on start, same reason
 const CULL_RAW = 1.35; // |screen-pan| past this is off-screen -> skip
@@ -44,9 +44,8 @@ const HEAVYBOLT = {
   impact: { bright: 1700, flare: 40 },
   blast: { boom: 35, crackle: 0.75 },
 };
-// the enemy's own voice: a booster leap, a slam wind-up, and the machine's death
+// the enemy's own voice: a slam wind-up and the machine's death
 const ENEMY = {
-  leap: { thrust: 600, thump: 135 },
   attack: { pitch: 80, build: 1.0 },
   death: { tone: 100, burst: 800, boom: 35 },
 };
@@ -66,7 +65,7 @@ let _ctx = null;
 let _master = null; // player sounds connect here directly (never ducked)
 let _bus = null; // enemy submix gain (the duck node) -> compressor -> _master
 let _noise = null; // a 1 s white-noise buffer, reused by the plasma synths
-const _active = { plasma: [], bolt: [], blast: [], impact: [], attack: [], death: [], leap: [] };
+const _active = { plasma: [], bolt: [], blast: [], impact: [], attack: [], death: [] };
 const _pending = Object.create(null);
 let _flushQueued = false;
 
@@ -442,56 +441,6 @@ function buildBlast(out, rMul) {
   return [bo, ns, ns2, lfo];
 }
 
-// the enemy LEAP: a booster hop -- an ignition pop, a bandpass-noise thruster whoosh
-// sweeping up, and a triangle launch thump (an audible sweep that carries on a phone).
-function buildLeap(out, rMul) {
-  const P = ENEMY.leap;
-  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
-  const dur = 0.3 / rMul;
-  const np = _ctx.createBufferSource();
-  np.buffer = _noise;
-  const hpp = _ctx.createBiquadFilter();
-  hpp.type = 'highpass';
-  hpp.frequency.value = 1500;
-  const npg = _ctx.createGain();
-  npg.gain.setValueAtTime(0.4, t);
-  npg.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
-  np.connect(hpp);
-  hpp.connect(npg);
-  npg.connect(out);
-  const ns = _ctx.createBufferSource();
-  ns.buffer = _noise;
-  const bp = _ctx.createBiquadFilter();
-  bp.type = 'bandpass';
-  bp.Q.value = 0.9;
-  bp.frequency.setValueAtTime(400, t);
-  bp.frequency.exponentialRampToValueAtTime(P.thrust, t + dur * 0.8);
-  const ng = _ctx.createGain();
-  ng.gain.setValueAtTime(0.0001, t);
-  ng.gain.exponentialRampToValueAtTime(0.5, t + dur * 0.4);
-  ng.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  ns.connect(bp);
-  bp.connect(ng);
-  ng.connect(out);
-  const bo = _ctx.createOscillator();
-  bo.type = 'triangle';
-  bo.frequency.setValueAtTime(P.thump * 4, t);
-  bo.frequency.exponentialRampToValueAtTime(P.thump, t + 0.1);
-  const bg = _ctx.createGain();
-  bg.gain.setValueAtTime(0.7, t);
-  bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-  bo.connect(bg);
-  bg.connect(out);
-  const end = t + dur + 0.05;
-  np.start(t);
-  ns.start(t);
-  bo.start(t);
-  np.stop(end);
-  ns.stop(end);
-  bo.stop(end);
-  return [np, ns, bo];
-}
-
 // the enemy ATTACK: the slam wind-up telegraph -- a rising saw whine through an opening
 // lowpass + a swelling low noise rumble (the tension building into the slam).
 function buildAttack(out, rMul) {
@@ -588,7 +537,6 @@ const ENEMY_SYNTH = {
   plasma: buildPlasmaHit,
   bolt: buildBoltImpact,
   blast: buildBlast,
-  leap: buildLeap,
   attack: buildAttack,
   death: buildDeath,
 };
@@ -677,10 +625,6 @@ export function enemyAttack(panRaw) {
 /** An enemy died (routed once through killEnemy). */
 export function enemyDeath(panRaw) {
   accumulate('death', panRaw, 1);
-}
-/** An enemy booster-leapt in. */
-export function enemyLeap(panRaw) {
-  accumulate('leap', panRaw, 1);
 }
 
 // ---- player API (straight to the master, never ducked; each fires the duck) ----

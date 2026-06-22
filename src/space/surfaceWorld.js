@@ -34,7 +34,6 @@ import {
   enemyHit,
   enemyAttack,
   enemyDeath,
-  enemyLeap,
   weaponSwing,
   playerHit,
   playerCoup,
@@ -322,6 +321,7 @@ const SLAM_DUR = _slamStep.dur,
 const SLAM_ROCKET = SLAM_STRIKE * SLAM_DUR,
   SLAM_TOTAL = SLAM_LEAD + SLAM_ROCKET, // wind-up total: slamT starts here, crash at 0
   SLAM_REC = (1 - SLAM_STRIKE) * SLAM_DUR; // crash-through + settle
+const MELEE_WALK = 36; // ground walk-in speed toward the player (replaced the booster-hop)
 const LANCER_CHARGE = 1.0; // ranged charge wind-up: rooted bore wind-up + aim-lane fill before the volley (set + render read this one value)
 let arenaPlayerHP = 100; // player survivability inside a sealed fight (drained by enemy bites)
 let defeatT = 0; // > 0 while DOWNED (HP hit 0): counts down, freezes the fight, then releases
@@ -3735,8 +3735,8 @@ function updateMorph(dt, joy) {
       setCombatActive(true); // pre-warm the enemy audio bus as the fight seals
       arenaPlayerHP = 100; // every encounter starts at full
       camShakeAmp = Math.min(4, camShakeAmp + 2.2); // the seal SLAMS in
-      // spawn the wave on a ring inside the wall. The wave splits MELEE (booster-hop slammers
-      // that root and crash a growing-circle SLAM at your spot) and RANGED Lancers (STATIONARY
+      // spawn the wave on a ring inside the wall. The wave splits MELEE (slammers that walk
+      // in, root, and crash a growing-circle SLAM at your spot) and RANGED Lancers (STATIONARY
       // turrets that root where they spawn and fire a charged 3-round volley down a locked aim-lane).
       // Roughly 1 in 3 is a Lancer. (proto 2821-2846)
       enemies.length = 0;
@@ -3760,8 +3760,6 @@ function updateMorph(dt, joy) {
           dead: false,
           deadT: 0,
           kind: ranged ? 'ranged' : 'melee',
-          hop: Math.random() * 6.283, // hop phase
-          hopCd: 0.3 + Math.random() * 0.5,
           slamT: 0, // slam wind-up timer (0 = not winding)
           slamX: 0,
           slamY: 0,
@@ -3945,7 +3943,7 @@ function updateMorph(dt, joy) {
       let mvx = 0,
         mvy = 0;
       if (e.kind === 'melee') {
-        // MELEE morph: booster-hop toward the player, then root and rear up the
+        // MELEE morph: walk toward the player, then root and rear up the
         // greatsword booster-slam (seq 2) over a growing red circle at your spot.
         // Step off the circle before the crash. Hit = the slam's strike frame. (proto 3009)
         if (e.slamT > 0) {
@@ -3982,7 +3980,7 @@ function updateMorph(dt, joy) {
         } else if (e.slamRec > 0) {
           e.slamRec -= dt; // RECOVERY: the crash + settle plays out, still rooted
         } else if (e.z > 0 || e.vz > 0) {
-          // airborne booster-hop arc
+          // airborne: a knockback / launch arc plays out (no longer a locomotion hop)
           e.x += e.vx * dt;
           e.y += e.vy * dt;
           e.z += e.vz * dt;
@@ -4001,20 +3999,10 @@ function updateMorph(dt, joy) {
           e.slamY = buggy.y;
           e.hitCd = 1.7;
           spawnEventMarker(buggy.x, buggy.y, '255,70,60', 0.7, 30); // INCOMING beacon
-        } else if (d > 40) {
-          // far: booster-hop in (the dramatic approach)
-          e.hopCd -= dt;
-          if (e.hopCd <= 0) {
-            e.vx = (dx / d) * 48;
-            e.vy = (dy / d) * 48;
-            e.vz = 56; // booster leap
-            enemyLeap(panFromScreenX(projX(e.x), BW)); // the hop-in boost
-            e.hopCd = 0.5 + Math.random() * 0.35;
-          }
         } else {
-          // close the final gap on the ground (no hop overshoot) until slam range
-          mvx = (dx / d) * 30;
-          mvy = (dy / d) * 30;
+          // walk straight in on the ground until slam range (no more booster-hop)
+          mvx = (dx / d) * MELEE_WALK;
+          mvy = (dy / d) * MELEE_WALK;
         }
       } else if (e.kind === 'ranged') {
         // RANGED Lancer: STATIONARY turret. Roots where it spawned, charges the bore, fires a
