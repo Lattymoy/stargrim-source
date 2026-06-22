@@ -44,13 +44,16 @@ const HEAVYBOLT = {
   impact: { bright: 1700, flare: 40 },
   blast: { boom: 35, crackle: 0.75 },
 };
+// the enemy's own voice: a booster leap, a slam wind-up, and the machine's death
+const ENEMY = {
+  leap: { thrust: 600, thump: 135 },
+  attack: { pitch: 80, build: 1.0 },
+  death: { tone: 100, burst: 800, boom: 35 },
+};
 
-// placeholder blips for the not-yet-designed sounds (impact = the chain crunch + fallback)
+// the placeholder blip for the chain crunch + any unmapped fallback (the `impact` type)
 const BLIP = {
   impact: { f: 300, wave: 'square', dur: 0.07, slide: 0.45 },
-  attack: { f: 175, wave: 'sawtooth', dur: 0.13, slide: 0.55 },
-  death: { f: 120, wave: 'triangle', dur: 0.32, slide: 0.6 },
-  leap: { f: 440, wave: 'sine', dur: 0.2, slide: 1.7 },
 };
 const PLAYER_BLIP = {
   hit: { f: 150, wave: 'sawtooth', dur: 0.18, slide: 0.6 },
@@ -439,8 +442,156 @@ function buildBlast(out, rMul) {
   return [bo, ns, ns2, lfo];
 }
 
-// the enemy-bus HIT dispatch: type -> synth builder (anything unmapped falls to a blip)
-const HIT_SYNTH = { plasma: buildPlasmaHit, bolt: buildBoltImpact, blast: buildBlast };
+// the enemy LEAP: a booster hop -- an ignition pop, a bandpass-noise thruster whoosh
+// sweeping up, and a triangle launch thump (an audible sweep that carries on a phone).
+function buildLeap(out, rMul) {
+  const P = ENEMY.leap;
+  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const dur = 0.3 / rMul;
+  const np = _ctx.createBufferSource();
+  np.buffer = _noise;
+  const hpp = _ctx.createBiquadFilter();
+  hpp.type = 'highpass';
+  hpp.frequency.value = 1500;
+  const npg = _ctx.createGain();
+  npg.gain.setValueAtTime(0.4, t);
+  npg.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+  np.connect(hpp);
+  hpp.connect(npg);
+  npg.connect(out);
+  const ns = _ctx.createBufferSource();
+  ns.buffer = _noise;
+  const bp = _ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.Q.value = 0.9;
+  bp.frequency.setValueAtTime(400, t);
+  bp.frequency.exponentialRampToValueAtTime(P.thrust, t + dur * 0.8);
+  const ng = _ctx.createGain();
+  ng.gain.setValueAtTime(0.0001, t);
+  ng.gain.exponentialRampToValueAtTime(0.5, t + dur * 0.4);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  ns.connect(bp);
+  bp.connect(ng);
+  ng.connect(out);
+  const bo = _ctx.createOscillator();
+  bo.type = 'triangle';
+  bo.frequency.setValueAtTime(P.thump * 4, t);
+  bo.frequency.exponentialRampToValueAtTime(P.thump, t + 0.1);
+  const bg = _ctx.createGain();
+  bg.gain.setValueAtTime(0.7, t);
+  bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+  bo.connect(bg);
+  bg.connect(out);
+  const end = t + dur + 0.05;
+  np.start(t);
+  ns.start(t);
+  bo.start(t);
+  np.stop(end);
+  ns.stop(end);
+  bo.stop(end);
+  return [np, ns, bo];
+}
+
+// the enemy ATTACK: the slam wind-up telegraph -- a rising saw whine through an opening
+// lowpass + a swelling low noise rumble (the tension building into the slam).
+function buildAttack(out, rMul) {
+  const P = ENEMY.attack;
+  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const dur = 0.45 / rMul;
+  const o = _ctx.createOscillator();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(P.pitch, t);
+  o.frequency.exponentialRampToValueAtTime(P.pitch * 3, t + dur);
+  const lpf = _ctx.createBiquadFilter();
+  lpf.type = 'lowpass';
+  lpf.frequency.setValueAtTime(300, t);
+  lpf.frequency.exponentialRampToValueAtTime(1800, t + dur);
+  const og = _ctx.createGain();
+  og.gain.setValueAtTime(0.0001, t);
+  og.gain.exponentialRampToValueAtTime(0.32, t + dur * 0.7);
+  og.gain.exponentialRampToValueAtTime(0.12, t + dur);
+  o.connect(lpf);
+  lpf.connect(og);
+  og.connect(out);
+  const ns = _ctx.createBufferSource();
+  ns.buffer = _noise;
+  const lp2 = _ctx.createBiquadFilter();
+  lp2.type = 'lowpass';
+  lp2.frequency.value = 220;
+  const ng = _ctx.createGain();
+  ng.gain.setValueAtTime(0.0001, t);
+  ng.gain.exponentialRampToValueAtTime(0.5 * P.build, t + dur * 0.8);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  ns.connect(lp2);
+  lp2.connect(ng);
+  ng.connect(out);
+  const end = t + dur + 0.05;
+  o.start(t);
+  ns.start(t);
+  o.stop(end);
+  ns.stop(end);
+  return [o, ns];
+}
+
+// the enemy DEATH: the machine destroyed -- a falling saw power-down, a noise crunch
+// burst, and a low collapse boom. `out` carries the level.
+function buildDeath(out, rMul) {
+  const P = ENEMY.death;
+  const t = _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  const dur = 0.45 / rMul;
+  const o = _ctx.createOscillator();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(P.tone * 2, t);
+  o.frequency.exponentialRampToValueAtTime(P.tone * 0.3, t + dur * 0.9);
+  const lpf = _ctx.createBiquadFilter();
+  lpf.type = 'lowpass';
+  lpf.frequency.value = 2000;
+  const og = _ctx.createGain();
+  og.gain.setValueAtTime(0.3, t);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(lpf);
+  lpf.connect(og);
+  og.connect(out);
+  const ns = _ctx.createBufferSource();
+  ns.buffer = _noise;
+  const bp = _ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = P.burst;
+  bp.Q.value = 1.0;
+  const bng = _ctx.createGain();
+  bng.gain.setValueAtTime(0.6, t);
+  bng.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+  ns.connect(bp);
+  bp.connect(bng);
+  bng.connect(out);
+  const bo = _ctx.createOscillator();
+  bo.type = 'sine';
+  bo.frequency.setValueAtTime(P.boom * 2, t);
+  bo.frequency.exponentialRampToValueAtTime(P.boom * 0.5, t + dur * 0.7);
+  const bg = _ctx.createGain();
+  bg.gain.setValueAtTime(0.7, t);
+  bg.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.8);
+  bo.connect(bg);
+  bg.connect(out);
+  const end = t + dur + 0.05;
+  o.start(t);
+  ns.start(t);
+  bo.start(t);
+  o.stop(end);
+  ns.stop(end);
+  bo.stop(end);
+  return [o, ns, bo];
+}
+
+// the enemy-bus synth dispatch: type -> builder (anything unmapped falls to a blip)
+const ENEMY_SYNTH = {
+  plasma: buildPlasmaHit,
+  bolt: buildBoltImpact,
+  blast: buildBlast,
+  leap: buildLeap,
+  attack: buildAttack,
+  death: buildDeath,
+};
 
 // ═══ the enemy voice (panned, through the bus, capped + steal-faded) ═══
 
@@ -454,7 +605,7 @@ function emit(type, panRaw, level) {
   pan.pan.value = Math.max(-1, Math.min(1, panRaw));
   out.connect(pan);
   pan.connect(_bus);
-  const synth = HIT_SYNTH[type];
+  const synth = ENEMY_SYNTH[type];
   const sources = synth ? synth(out, 1) : buildBlip(BLIP[type], out, 1);
   const pool = _active[type];
   const voice = {

@@ -241,8 +241,16 @@ const {
   playMorph,
   fadeOutBed,
 } = await import('../../src/audio/ambience.js');
-const { enemyHit, enemyDeath, weaponSwing, playerHit, setCombatActive, __debug } =
-  await import('../../src/audio/combatAudio.js');
+const {
+  enemyHit,
+  enemyAttack,
+  enemyDeath,
+  enemyLeap,
+  weaponSwing,
+  playerHit,
+  setCombatActive,
+  __debug,
+} = await import('../../src/audio/combatAudio.js');
 
 // ---- 1. enter a music-bed scene: flight plays the Wonder pad ----
 onScene('flight');
@@ -554,10 +562,9 @@ assert(voiceCount() === vcMorph + 1, 'a re-morph restarts the single voice (no s
   );
 
   // (b) COALESCE: eight identical same-frame deaths collapse to one voice
-  const o1 = allOscs.length;
   for (let i = 0; i < 8; i++) enemyDeath(0);
   await flush();
-  assert(allOscs.length === o1 + 1, 'combat: 8 same-frame deaths coalesce to one voice');
+  assert(__debug().active.death === 1, 'combat: 8 same-frame deaths coalesce to one voice');
 
   // (c) CAP + STEAL: deaths across many frames never exceed the type cap
   for (let i = 0; i < 10; i++) {
@@ -607,6 +614,15 @@ assert(voiceCount() === vcMorph + 1, 'a re-morph restarts the single voice (no s
   assert(
     __debug().active.bolt >= 1 && __debug().active.blast >= 1,
     'combat: heavybolt bolt + blast hits get their own voices',
+  );
+
+  // (j) the enemy voice: attack + leap build on their own pools (death is exercised above)
+  enemyAttack(0);
+  enemyLeap(0.3);
+  await flush();
+  assert(
+    __debug().active.attack >= 1 && __debug().active.leap >= 1,
+    'combat: enemy attack + leap get their own voices',
   );
 }
 
