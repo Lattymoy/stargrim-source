@@ -713,5 +713,23 @@ const cmAfter = allOscs.length;
 await advance(2);
 assert(allOscs.length === cmAfter, 'combat-music: no further voices fire after stop');
 
+// ---- 23. loot audio: glint pickup (combo climb) + rare core flourish ----
+const { playLootGlint, playLootCore, __lootState } = await import('../../src/audio/lootAudio.js');
+
+const lootBefore = allOscs.length;
+playLootGlint();
+assert(allOscs.length - lootBefore === 2, 'loot: a glint builds a pip + a sparkle');
+assert(__lootState().combo === 0, 'loot: the first glint is at combo 0');
+playLootGlint(); // same clock tick -> within COMBO_GAP -> climbs
+assert(__lootState().combo === 1, 'loot: a rapid glint steps the combo up');
+playLootGlint();
+assert(__lootState().combo === 2, 'loot: the combo keeps climbing on rapid pickups');
+await advance(1); // a pause longer than COMBO_GAP
+playLootGlint();
+assert(__lootState().combo === 0, 'loot: the combo resets after a pause');
+const coreBefore = allOscs.length;
+playLootCore();
+assert(allOscs.length - coreBefore === 7, 'loot: the core builds a 3-note bell flourish + shimmer');
+
 console.log(`\nambience: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

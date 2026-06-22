@@ -50,6 +50,7 @@ import {
   panFromScreenX,
 } from '../audio/combatAudio.js';
 import { startCombatMusic, stopCombatMusic } from '../audio/combatMusic.js';
+import { playLootGlint, playLootCore } from '../audio/lootAudio.js';
 let onFoot = false; // true while piloting the starfarer on foot (out of the morph)
 let parkX = 0, // where the morph is parked while on foot, so it stays put + visible
   parkY = 0,
@@ -5078,6 +5079,7 @@ function vacuumDrops() {
 function bankDrop(d) {
   if (d.kind === 'core') {
     pendingLoot.cores += d.amt;
+    playLootCore(); // the rare warp-core flourish
     floaters.push({
       x: buggy.x,
       y: buggy.y,
@@ -5091,6 +5093,7 @@ function bankDrop(d) {
     });
   } else {
     pendingLoot.glint += d.amt;
+    playLootGlint(); // the glint pickup -- its combo climbs as the vacuum banks the pile
     floaters.push({
       x: buggy.x,
       y: buggy.y,
