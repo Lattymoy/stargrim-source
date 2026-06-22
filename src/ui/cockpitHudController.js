@@ -24,6 +24,7 @@ import { ShipPanelController } from './shipPanelController.js';
 import { CargoPanelController } from './cargoPanelController.js';
 import { getSchematicBundle } from '../space/map/schematicRender.js';
 import { GLYPH_H } from './pixelText.js';
+import { playUiTap, playUiOpen, playUiClose } from '../audio/uiAudio.js';
 
 const ICON_FOR = { system: 'system', galaxy: 'galaxy', sector: 'sector', universe: 'sector' };
 
@@ -41,6 +42,7 @@ export class CockpitHud {
     this._descendBundle = null;
     this._descendAvailable = false; // is the top bar currently tappable to descend?
     this._descendOpen = false; // is the descend panel currently open?
+    this._descendWasOpen = false; // previous frame's open state (for the open/close sound)
     this._descendPan = { x: 0, y: 0, field: null }; // schematic drag-to-pan state + field rect
     this._ship = new ShipPanelController(); // the in-game SHIP menu (panel + BUILD)
     this._cargo = new CargoPanelController(game); // the CARGO panel (weapon swap)
@@ -85,6 +87,13 @@ export class CockpitHud {
       desc && (desc.available != null ? desc.available : desc.open || desc.seed)
     );
     this._descendOpen = !!(desc && desc.open);
+    // the descend panel is driven by the scene (a visor tap toggles desc.open),
+    // so its open/close sound rides the state flip here rather than a tap site
+    if (this._descendOpen !== this._descendWasOpen) {
+      if (this._descendOpen) playUiOpen();
+      else playUiClose();
+      this._descendWasOpen = this._descendOpen;
+    }
 
     // prototype order: visor (top) → destination popup → descend panel → bar (top)
     renderVisorHud(ctx, W, H, cfg, {
@@ -246,9 +255,12 @@ export class CockpitHud {
           return;
         }
         if (scene && scene.hudAction) {
-          if (p.id === 'VISOR')
-            scene.hudAction('visor'); // tap the top bar to descend/retract
-          else scene.hudAction('bay:' + p.id.toLowerCase());
+          if (p.id === 'VISOR') {
+            scene.hudAction('visor'); // descend/retract — sound rides the transition in render
+          } else {
+            playUiTap();
+            scene.hudAction('bay:' + p.id.toLowerCase());
+          }
         }
       }
       return;

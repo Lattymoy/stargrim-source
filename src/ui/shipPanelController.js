@@ -12,6 +12,13 @@
 import { renderShipPanel } from './shipPanel.js';
 import { MODULES, moduleAt, placeValid, removeValid } from '../vessel/moduleModel.js';
 import { initCrew, stepCrew, stepCarry, crewAt, placeCrew, storeCrew } from './vesselCrew.js';
+import {
+  playUiOpen,
+  playUiClose,
+  playUiConfirm,
+  playUiError,
+  playUiTap,
+} from '../audio/uiAudio.js';
 
 const MODULE_KEYS = Object.keys(MODULES);
 
@@ -83,13 +90,18 @@ export class ShipPanelController {
   }
 
   open() {
+    if (this._open) return;
     this._open = true;
+    playUiOpen();
   }
   close() {
+    if (!this._open) return;
     this._open = false;
+    playUiClose();
   }
   toggle() {
-    this._open = !this._open;
+    if (this._open) this.close();
+    else this.open();
   }
 
   // ── per-frame step + render (called by the CockpitHud controller) ──
@@ -210,6 +222,7 @@ export class ShipPanelController {
     // subtab toggle (either mode)
     const tg = this._tabAt(bx, by);
     if (tg) {
+      if (tg !== this.tab) playUiTap();
       this.tab = tg;
       this.buildDrag = this.buildGhost = this.palettePending = this.paletteDrag = null;
       this.removeHint = false;
@@ -384,6 +397,9 @@ export class ShipPanelController {
             if (k.home === idx) storeCrew(k);
             else if (k.home > idx) k.home -= 1;
           }
+          playUiConfirm();
+        } else {
+          playUiError(); // removing it would split the ship
         }
       } else if (this.buildGhost && this.buildGhost.valid) {
         if (this.buildDrag.fromIdx >= 0) {
@@ -398,6 +414,9 @@ export class ShipPanelController {
             h: this.buildDrag.h,
           });
         }
+        playUiConfirm();
+      } else if (this.buildGhost) {
+        playUiError(); // a placement was attempted on an invalid cell
       }
       this.buildDrag = null;
       this.buildGhost = null;
@@ -413,8 +432,13 @@ export class ShipPanelController {
       return;
     }
     if (this.carry >= 0) {
-      if (this.dropMod >= 0) placeCrew(this.crew[this.carry], this.ship, this.dropMod);
-      else if (this._inStrip(bx, by)) storeCrew(this.crew[this.carry]);
+      if (this.dropMod >= 0) {
+        placeCrew(this.crew[this.carry], this.ship, this.dropMod);
+        playUiTap();
+      } else if (this._inStrip(bx, by)) {
+        storeCrew(this.crew[this.carry]);
+        playUiTap();
+      }
       this.carry = -1;
       this.carryPt = null;
       this.carryLift = null;

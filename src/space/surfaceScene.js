@@ -54,6 +54,13 @@ import {
   renderInventoryDropdown,
   renderExitConfirm,
 } from '../ui/surfaceHud.js';
+import {
+  playUiTap,
+  playUiConfirm,
+  playUiCancel,
+  playUiOpen,
+  playUiClose,
+} from '../audio/uiAudio.js';
 
 const STACK_CAP = 9999; // universal max per stack
 // merge a stack into an inventory list ([{ id, qty }]): bump the qty if present (capped), else push
@@ -259,7 +266,12 @@ export class SurfaceScene extends Scene {
     if (this._exitConfirm) {
       // the TAKE OFF modal owns every tap: CONFIRM starts the exit, anything else dismisses it
       const r = this._exitRect;
-      if (r && inRect(r.confirm)) startSurfaceExit();
+      if (r && inRect(r.confirm)) {
+        playUiConfirm();
+        startSurfaceExit();
+      } else {
+        playUiCancel();
+      }
       this._exitConfirm = false;
       this._hudClaimed.add(id);
       return;
@@ -267,6 +279,7 @@ export class SurfaceScene extends Scene {
     if (this._invOpen) {
       // the inventory dropdown is read-only; any tap dismisses it
       this._invOpen = false;
+      playUiClose();
       this._hudClaimed.add(id);
       return;
     }
@@ -275,13 +288,19 @@ export class SurfaceScene extends Scene {
       const hit = (this._menuItems || []).find(
         (it) => bx >= it.x && bx <= it.x + it.w && by >= it.y && by <= it.y + it.h,
       );
-      if (hit) this._onMenuItem(hit.id);
+      if (hit) {
+        playUiTap();
+        this._onMenuItem(hit.id);
+      } else {
+        playUiClose();
+      }
       this._menuOpen = false;
       this._hudClaimed.add(id);
       return;
     }
     if (inRect(this._barHit)) {
       this._menuOpen = true;
+      playUiOpen();
       this._invPending = false; // reopening the menu cancels a deferred inventory open
       this._hudClaimed.add(id);
       return;
@@ -354,6 +373,7 @@ export class SurfaceScene extends Scene {
           // up-swipe: in ship flight it arms the TAKE OFF confirm; otherwise it morphs up as before
           if (canTakeOff()) {
             this._exitConfirm = true;
+            playUiOpen();
             this._menuOpen = false; // the modal owns the frame; never leave the settings menu behind it
             this._joy.x = 0; // drop the stick -- the modal owns the frame, nothing drifts into the ascent
             this._joy.y = 0;

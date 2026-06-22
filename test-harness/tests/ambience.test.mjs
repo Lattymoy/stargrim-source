@@ -657,5 +657,35 @@ assert(
 await advance(120);
 assert(__musicState().voices === 0, 'music: no further phrase fires after stopMusic');
 
+// ---- 21. UI audio: the procedural interface family builds its voices ----
+// Each play* call synthesizes a short graph off the shared master (no pooling).
+// allOscs is append-only, so the oscillator count per event is a stable check.
+const {
+  playUiTap,
+  playUiConfirm,
+  playUiCancel,
+  playUiToggle,
+  playUiError,
+  playUiOpen,
+  playUiClose,
+} = await import('../../src/audio/uiAudio.js');
+
+function oscDelta(fn) {
+  const before = allOscs.length;
+  fn();
+  return allOscs.length - before;
+}
+
+assert(oscDelta(playUiTap) === 2, 'ui: tap builds a pip + a body thump');
+assert(
+  oscDelta(playUiConfirm) === 5,
+  'ui: confirm builds two notes (pip + harmonic each) + a body',
+);
+assert(oscDelta(playUiCancel) === 5, 'ui: cancel builds two falling notes + a body');
+assert(oscDelta(playUiToggle) === 2, 'ui: toggle builds a switch pip + a body');
+assert(oscDelta(playUiError) === 3, 'ui: error builds two dissonant tones + a body');
+assert(oscDelta(playUiOpen) === 2, 'ui: open builds a sweep + a body');
+assert(oscDelta(playUiClose) === 2, 'ui: close builds a sweep + a body');
+
 console.log(`\nambience: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

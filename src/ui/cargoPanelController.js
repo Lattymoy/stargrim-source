@@ -11,6 +11,7 @@
 
 import { renderCargoPanel, cargoHitTest } from './cargoPanel.js';
 import { getItem } from '../inventory/items.js';
+import { playUiOpen, playUiClose, playUiConfirm } from '../audio/uiAudio.js';
 
 // a short stat line under the equipped weapon name (display only)
 function weaponSub(item) {
@@ -39,15 +40,19 @@ export class CargoPanelController {
     return this._open || this._progress > 0.001;
   }
   open() {
+    if (this._open) return;
     this._open = true;
+    playUiOpen();
   }
   close() {
+    const was = this._open;
     this._open = false;
     this._press = null;
+    if (was) playUiClose();
   }
   toggle() {
-    this._open = !this._open;
-    if (!this._open) this._press = null;
+    if (this._open) this.close();
+    else this.open();
   }
 
   // build the inventory view the panel renders, from the live gameState. The
@@ -115,6 +120,7 @@ export class CargoPanelController {
     // EQUIP: tapping a stash weapon moves it into the WEAPON slot
     if (entry && entry.item && entry.item.kind === 'weapon' && this.game && this.game.ship) {
       this.game.ship.weapon = entry.item.id;
+      playUiConfirm();
     }
   }
 }
