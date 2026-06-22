@@ -248,6 +248,8 @@ files:
 - iOS-safe context throughout (resume on gesture + on background→foreground —
   see the in-repo iOS audio gotcha).
 
+**Temperate (VERDANT) base bed replaced -- clean + layerable (2026-06-22, `46fbdcf`).** The busy verdant bed (the one the loop-popping note above flagged as too transient-heavy to wrap-loop, so its endpoints were micro-faded) is replaced with a calm base ambience: a gentle steady wind over a faint warm undertone, no life baked in, so life sounds can layer on top later (Mac's call -- a clean base now, life on it later). Generated via ElevenLabs (3 takes -- airy / balanced / deeper; the balanced one chosen). Baked: +3.7 dB to -18.3 LUFS (= the other beds), a 0.30s wrap-crossfade dropping the seam 0.84% -> 0.18% (now wrappable since it is calm, where the old busy one was not), 21.7s 16-bit WAV. The old bed is kept as `bed-surface-verdant-busy.wav` for a swap-back. No code change: same filename, the `SURFACE_BEDS.VERDANT` 0.95 trim holds.
+
 ## Audio levels (MEASURED + normalized, 2026-06-21)
 
 A full loudness audit of the LIVE audio (LUFS-I + true-peak, via ffmpeg loudnorm). Wired
