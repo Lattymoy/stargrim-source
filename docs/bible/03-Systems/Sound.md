@@ -37,6 +37,14 @@ combat voices.** (This is an evolution of the original "AI-generated, not synthe
 runtime" call; the abandoned procedural pass was the dread-y bed attempt, distinct from the
 combat synths that later landed and were locked with Mac.)
 
+A third layer joined later: **procedural MUSIC** (`ambience.js`, `startMusic` / `stopMusic`)
+-- a generative breathing layer on **planet surfaces only**. Unlike the continuous AI beds it
+fades in, holds a phrase, fades out, then goes silent for a gap before the next, so a world is
+never wall-to-wall music. Synthesised (open-fifth pad + sub drone + sparse minor-pentatonic
+melody), not a file. Space keeps its continuous beds untouched; on planets this is additive,
+riding over the per-biome bed. So the full split: **AI beds + procedural combat + a procedural
+music layer.**
+
 The prompt language that landed: cinematic, deep, sub-bass, heavy, metallic,
 ominous, sci-fi — leaning into **weight and awe**, since "powerful" was the gap
 the first (dread-y) attempt missed.
@@ -479,7 +487,19 @@ The anti-clash foundation under all enemy + weapon audio. `src/audio/combatAudio
 
 Each sound is built by a SYNTH BUILDER that connects its graph into one `out` gain; the voice manager owns the routing (`out -> [pan] -> bus/master`), the level, the steal-fade, and the cleanup, so swapping a placeholder for a real synth is local to its builder.
 
-Tests: `ambience.test.mjs` section 19: the bus builds, pan tracks screen-X, a same-frame burst coalesces to one voice, the caps hold under stealing, an off-screen fire is culled, a player action ducks the bus, a player sound routes to the master, setCombatActive(false) clears the pools, and the greatsword / heavybolt / enemy-voice / Lancer-blaster synths each build on their own pools (88 assertions total across the file).
+Tests: `ambience.test.mjs` section 19: the bus builds, pan tracks screen-X, a same-frame burst coalesces to one voice, the caps hold under stealing, an off-screen fire is culled, a player action ducks the bus, a player sound routes to the master, setCombatActive(false) clears the pools, and the greatsword / heavybolt / enemy-voice / Lancer-blaster synths each build on their own pools (94 assertions total across the file, the music layer adding section 20).
+
+## Procedural music (AS-BUILT, 2026-06-22)
+
+A generative breathing layer for **planet surfaces**, the counterpoint to the continuous beds: it FADES IN, holds a phrase, FADES OUT, then goes SILENT for a gap before the next, so a world is never wall-to-wall music. Lives in `ambience.js` (with the scene-audio it belongs to, not a separate module); `startMusic` / `stopMusic` are exported and the runtime (`Runtime.js`, in `swapBed`) gates them onto surface scene swaps, so it follows the bed's swap timing including the deferred-warp case. Space scenes never start it; their continuous `map-wonder` / `map-lonely` beds are untouched. On a planet it is additive, riding over the per-biome surface bed.
+
+**Synth.** All oscillators, no files. A PAD of open fifths (root + fifth + octave, two detuned saws each) through a lowpass, a SUB sine drone an octave below the root, and sparse MELODY notes from a minor pentatonic (triangle + detuned sine, soft attack + long decay, panned for width) sprinkled across the phrase. Everything routes through a per-phrase gain whose fade-in / hold / fade-out envelope is the breath; that gain feeds one `_musicMaster` (the layer's level knob) into the shared master EQ + limiter.
+
+**The cycle.** `startMusic` arms it and opens with a beat of silence (so arrival is quiet), then `musicLoop` plays a phrase and schedules the next after the phrase length + a randomized gap, repeating until `stopMusic` halts the timer and fades the active phrase out (never a hard cut). Idempotent: a second `startMusic` while running is a no-op.
+
+**Tuning (locked default, re-tunable on device):** `{ key:110, fadeIn:4, fadeOut:6, phrase:20, gap:25, density:3.0, brightness:1200 }`, layer gain `MUSIC_GAIN 0.5`. The lab is `music-lab.html` (the same params with a Run cycle that demonstrates the breathing).
+
+Tests: `ambience.test.mjs` section 20 (isolated): startMusic arms the cycle, it stays silent on arrival, the first phrase eventually plays (pad + sub + melody), a second startMusic is a no-op, and stopMusic halts + clears the layer with no further phrase.
 
 ## Open
 
