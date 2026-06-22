@@ -55,7 +55,7 @@ duration — not a uniform cycle:
 - `stepIn` — a **real world-space stride** toward the mark through the wind-up
   (the gap-closer; knockback used to push the target out of the next hit's
   reach — the combo defeated itself).
-- `grace` (0.5s) — the string survives a full hopper hop-arc of target gap
+- `grace` (0.5s) — the string survives the target briefly opening a gap (striding out of reach)
   instead of hard-resetting on one empty frame (the old reset is why the
   finisher _never fired in play_: measured 92% idle / 8% hit-1 / 0% finisher).
 - `rest` — a settle beat after the finisher; the bot drops to the live carry
@@ -70,7 +70,7 @@ the deepest plant in the kit -- the pinball beat, now a launch **on a kill only*
 **MORTAR LOB** 0.95s. Slugs fire **LONG BOLTS — real projectiles** (340 u/s)
 from the bore mouth down the barrel line (the line the barrel is drawn on),
 with a simple lead solve (mark position + velocity × time-of-flight) so a
-hopping target meets the round; the bolt **carries the punch** — damage, knock
+moving target meets the round; the bolt **carries the punch** — damage, knock
 along its line, the impact pop, and the hitstop bite land **on arrival** (the
 lob's grammar), and a clean miss flies the lane and fizzles at max range. The
 lob is a charged ballistic shell (solved to land on the mark in 0.9s) whose
@@ -142,7 +142,7 @@ branch — **everything below comes free** (the bounce-and-fade dynamic Mac
 called out lives here, so future roster work builds on it, not beside it):
 
 - **Fields:** `x y z · vx vy vz · heading walkPh · hp hitT · dead deadT
-fadeT · kind · launched hitCd · hop hopCd` (+ MELEE: `slamT slamX slamY
+fadeT · kind · launched hitCd` (+ MELEE: `slamT slamX slamY
 slamRec`; + RANGED: `chargeT shotsLeft fireT muzzleT aimX aimY volleyCd`).
   `ENEMY_HP 60 · ENEMY_R 6`; spawn ring 0.45–0.85 × arena
   radius, **~1 in 3 ranged**; every spawn fires a red seal beacon.

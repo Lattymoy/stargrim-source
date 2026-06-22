@@ -22,7 +22,7 @@ ship form at altitude with the camera following it (height lifts toward the hori
 so the descent is just that flight entered from a high drop, not a separate render.
 The fakes could never match the real projection/camera, and `buggy` is module-internal
 to `surfaceWorld` so the standalone prototype could not drive the real flight. The
-shipped arrival lives IN `surfaceWorld` (see [[Surface Loop]], *Arrival*) and the
+shipped arrival lives IN `surfaceWorld` (see [[Surface Loop]], _Arrival_) and the
 descent transition in [[Warp & Travel]]; the prototype was rewired to drive the real
 arrival. The side-on and top-down draw functions above are now dead code in
 `prototypes/descent-flight.js` (slated for removal).
@@ -83,7 +83,6 @@ draft, hard-clipped at the waterline, with drag + spray + wake rings. All three 
 `surface-view.html`; commits `44b8494` (the global swell + surface-ride, both superseded)
 and `85c0caf` (the replacements).
 
-
 ## Enemy workbench prototype (deleted 2026-06-12, Mac's call; name "Blight" retired with it)
 
 `prototypes/blight.js` + `prototypes/blight-editor.html`: the parametric enemy workbench
@@ -113,8 +112,9 @@ plateaus at "clay dummy" no matter how it is lit or detailed. Decisive point: Ma
 the generated pool renders much better in-game (at slot size, under the halftone) than the
 raw PNG smoothness suggested, and called it, "the portrait pool is the best method." The
 generated-to-amber pool ([[Crew Portraits]]) is the shipped path. `prototypes/portrait.js`
-+ `prototypes/portrait-tuner.html` remain in-tree but shelved (deletable on request); all
-the rebuild work was scratch and never committed.
+
+- `prototypes/portrait-tuner.html` remain in-tree but shelved (deletable on request); all
+  the rebuild work was scratch and never committed.
 
 ## Procedural runtime sound synthesis (the grim sound lab)
 
@@ -128,9 +128,16 @@ and an alert, with a live spectrum scope. Built as a solo-tune lab
 **Why killed (2026-06-16):** Mac — "wrong vibe entirely." The procedural result
 read as horror / dread, not the powerful cinematic weight the game wants.
 Pivoted to AI-generated audio (ElevenLabs SFX) — see [[Sound]]. The lab files
-stay in-tree (shelved); procedural-as-the-direction will not be revisited. The
-bus sketch (master → sfx + ambient) and the iOS-safe context pattern carry
-forward into the real engine.
+stay in-tree (shelved). The bus sketch (master → sfx + ambient) and the iOS-safe
+context pattern carry forward into the real engine.
+
+**PARTIALLY REVERSED (2026-06-21):** procedural synthesis was killed _for the beds_,
+but it later became the chosen tool _for combat SFX_. AI sound-generation was tried for
+weapons and rejected ("pots and pans," weak at energy / sci-fi foley), so the combat
+voices (greatsword plasma, heavybolt, enemy slam / death) were built as a fresh
+runtime-procedural system (`combatAudio.js`) — a different idiom from the dread-y
+`sound-lab.js`, tuned per-sound in standalone labs and locked with Mac. So: AI-generated
+beds, procedural combat.
 
 ## Option B — every tier crossing as a discrete warp
 
@@ -173,6 +180,7 @@ layer up. Replaced by a **separate compact voxel renderer written from scratch**
 (`prototypes/cavern-scene.html`, Mac-approved) that reuses only the depth-march
 technique and carries its own cavern lighting (no sun/sky/haze). The bent-surface
 file stays in-tree, unused → see the [[Interior Scenes Arc]] as-built notes.
+
 ## On-foot toggle button: figure / rover icons, door-arrow glyphs
 
 **What:** An idle icon for the out-of-combat morph-toggle action button (the button
@@ -188,6 +196,7 @@ button size and the glyphs read as generic stock logout icons. Mac's call: leave
 button BLANK out of combat (disc + rim only). Combat keeps the smash charge ring +
 weapon icon; the toggle is discoverable by tap, not by an icon. All icon code
 (`getToggleIcon`, the glyph helpers) removed from `surfaceWorld` / `surfaceHud`.
+
 ## Front-facing cave/canyon "mouth" rendered into the surface heightfield
 
 **What:** A surface entrance to interiors as a front-facing dark opening cut into a

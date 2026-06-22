@@ -10,10 +10,12 @@ return to the warp/transition work). The **playback / mixer engine is OPEN** -- 
 How the game sounds, and how sounds get made. The game shipped with **no audio
 files** — only `src/starfarer/synth.js`, a small procedural combat-SFX set then wired
 into `weapons.js`. **That wiring is gone:** `weapons.js` was removed (deprecated,
-zero refs -- `fa027ea` / `36029c0`) and `synth.js` is shelved in-tree but imported by
-nothing, so **combat currently fires no sound** (the generated combat samples are not
-wired in either; only the bed + warp play, see below). This doc is the plan that
-replaces that ad-hoc state with a real, deliberate sound bed.
+zero refs -- `fa027ea` / `36029c0`) and the old `synth.js` is shelved in-tree, imported by
+nothing. Combat audio was later **rebuilt from scratch** as a fresh runtime-procedural
+system (`src/audio/combatAudio.js`, wired into `surfaceWorld.js`); it now fires real weapon
+
+- enemy sounds (see the Combat sound design section). This doc is the plan that replaced
+  that ad-hoc state with a real, deliberate sound bed.
 
 > Labels: **AS-BUILT** = shipped in code. **LOCKED** = settled with Mac.
 > **PROPOSED** = drafted, change freely. **OPEN** = unresolved, do not invent past it.
@@ -22,14 +24,18 @@ replaces that ad-hoc state with a real, deliberate sound bed.
 
 ## Direction (LOCKED)
 
-**AI-generated audio, grim + cinematic + weighty.** Not peppy, not horror-dread.
-Sounds are generated from text prompts (ElevenLabs SFX), not synthesised at
-runtime. A procedural-synthesis pass was tried first and **abandoned** — it read
-as horror/dread, not the powerful cinematic weight the game wants (see
-[[abandoned-explorations]]). The legacy `synth.js` combat voices predate this
-call and are **already disconnected** (the `weapons.js` that drove them was removed), so
-combat is currently silent; whether it gets re-wired from generated samples or from those
-shelved procedural voices is **OPEN**.
+**Grim + cinematic + weighty.** Not peppy, not horror-dread. The METHOD splits by
+layer. The **beds + ambience** are **AI-generated** from text prompts (ElevenLabs SFX),
+not synthesised at runtime -- an early all-procedural pass at the beds read as
+horror/dread and was **abandoned** (the dread-y `synth.js`, see [[abandoned-explorations]]).
+The **combat SFX**, by contrast, are runtime **PROCEDURAL synthesis** (`combatAudio.js`,
+tuned per-sound in standalone labs): AI sound-generation was tried for weapons and
+**rejected** -- it came out as "pots and pans," weak at the energy / sci-fi foley the
+weapons want -- whereas a fresh procedural synth nails plasma blades, energy bolts, and
+mechanical enemies and runs cheap polyphonically. So: **AI-generated beds, procedural
+combat voices.** (This is an evolution of the original "AI-generated, not synthesised at
+runtime" call; the abandoned procedural pass was the dread-y bed attempt, distinct from the
+combat synths that later landed and were locked with Mac.)
 
 The prompt language that landed: cinematic, deep, sub-bass, heavy, metallic,
 ominous, sci-fi — leaning into **weight and awe**, since "powerful" was the gap
@@ -91,7 +97,7 @@ then layered.
 
 ---
 
-## Playback / mixer engine (bed + movement layers AS-BUILT + wired; the sfx/combat mixer is PROPOSED -- the build after the palette locks)
+## Playback / mixer engine (bed + movement layers AS-BUILT + wired; the combat mixer is AS-BUILT too -- `combatAudio.js`; only the general UI/event sfx mixer stays PROPOSED. The dated entries below are the historical audit changelog -- read the Combat sound design section for current combat-audio status.)
 
 **Built so far (2026-06-17, `9971dbc`):** the ambient-bed layer. `src/audio/ambience.js`
 owns a looping-bed player (its own `AudioContext` + master gain, the warpTransition idiom).
@@ -329,8 +335,8 @@ after BED_GAIN; lunar is intentionally the quietest world. SFX effective levels 
 
 ## Unwired SFX palette — backlog (reframed by the 2026-06-21 audit)
 
-The bed, movement, booster, and vehicle one-shot layers are LIVE (see the audit above + the rover
-section). What remains is the UI / combat / event SFX palette (~22 one-shots in
+The bed, movement, booster, vehicle one-shot, and combat layers are LIVE (see the audit above + the
+rover + combat sections). What remains is the UI / event SFX palette (~22 one-shots in
 `public/audio/signature/`, leveled but unrouted) plus the interior bed. Resume points:
 
 1. **OPEN CONTAINER take not chosen.** Three takes exist — **A** chest/cache unlatch, **B**
@@ -341,8 +347,11 @@ section). What remains is the UI / combat / event SFX palette (~22 one-shots in
    DAMAGE** matter most (fire constantly). Some came out subtle (DENY, RECRUIT, DOCK ~-27 to -30 dB
    eff) — boost or re-prompt.
 3. **Interior bed** (`bed-derelict`) is unwired (no interior scene wants it yet).
-4. **Combat audio** — `synth.js` (procedural combat voices) is imported by nothing, and the
-   generated combat samples are not wired; wire from samples or re-wire the shelved voices.
+4. ~~**Combat audio** — `synth.js` / the generated combat samples are unwired.~~ DONE -- combat
+   audio was rebuilt as a fresh runtime-procedural system (`combatAudio.js`): both player weapons
+   (greatsword plasma, heavybolt) + the enemy voice (slam wind-up, death) are real. The old `synth.js`
+   - the generated combat samples are **superseded** (stay shelved). Player hit/coup + the chain
+     crunch are the last placeholder blips.
 5. ~~The mixer engine + held-back traverse loops.~~ DONE — beds + movement + boost are a live engine
    (`onScene` / `setMovement` / `setBoost`).
 
@@ -454,7 +463,7 @@ axis eases, so it fires once per axis and the whole ~1.9s phase is covered, not 
 second axis's fire cleanly hands off from the first. MORPH_GAIN 0.4, tuned by ear. `ambience.test.mjs`
 74 pass.
 
-## Combat sound design (FOUNDATION, 2026-06-21)
+## Combat sound design (AS-BUILT, 2026-06-21)
 
 The anti-clash foundation under all enemy + weapon audio. `src/audio/combatAudio.js`, wired into the per-frame combat in `surfaceWorld.js`. `combatCore.js` stays audio-free (logic only); every audio hook sits at the call site in `surfaceWorld`.
 
@@ -478,5 +487,5 @@ Tests: `ambience.test.mjs` section 19 (10 assertions): the bus builds, pan track
 - Some UI/event one-shots came out **subtle** (DENY, RECRUIT, DOCK ~−27 to
   −30 dB) — boost or re-prompt.
 - ~~The **engine / traverse loops** (deferred until morph movement locks).~~ DONE -- the vessel + starship movement drives are wired (`3434995`).
-- **Combat audio is unwired** (the `synth.js` voices were dropped when `weapons.js` was removed; the generated combat samples are not wired either) -- wire it up, from generated samples or by re-wiring the shelved procedural voices.
+- ~~**Combat audio is unwired.**~~ DONE -- rebuilt as a runtime-procedural system (`combatAudio.js`); both player weapons + the enemy voice are real. Remaining: the player hit/coup + the chain-crunch placeholder blips.
 - Economy of credit spend vs how many variation takes per pool.
