@@ -48,6 +48,8 @@ import {
   setBoost,
   fadeOutBed,
   playSfx,
+  startMusic,
+  stopMusic,
 } from '../audio/ambience.js';
 
 export const RUNTIME_TUNING = {
@@ -176,8 +178,13 @@ export class Runtime {
     // swap the atmosphere bed for the new scene. On the cinematic warp, defer this to
     // the warp's onComplete (below) so the destination music -- e.g. the galaxy map's
     // -- fades in AFTER the warp lands, not under it. Every other swap is immediate.
-    const swapBed = () =>
+    const swapBed = () => {
       setAmbienceScene(key, { biome: next.ambienceBiome ? next.ambienceBiome() : null });
+      // procedural music is a surface-only breathing layer (see ambience.js); gate it here
+      // so it follows the bed's swap timing, including the deferred warp case below.
+      if (key === 'surface') startMusic();
+      else stopMusic();
+    };
     if (!warpCtx) swapBed();
 
     if (warpCtx) {

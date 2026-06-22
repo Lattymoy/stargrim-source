@@ -436,6 +436,177 @@ export function onScene(sceneKey, opts) {
 }
 
 // ─────────────────────────────────────────────────────────────
+// Procedural music -- a generative breathing layer for planet surfaces. Unlike the
+// continuous beds, it FADES IN, holds a phrase, FADES OUT, then goes SILENT for a gap
+// before the next, so a world is never wall-to-wall music. An open-fifth pad + a sub
+// drone + sparse melodic notes from a minor pentatonic, all synthesized (no files).
+// Tuning locked with Mac (a starting point -- re-tune on device). The runtime drives
+// it: startMusic on a surface swap, stopMusic on every other scene.
+// ─────────────────────────────────────────────────────────────
+const MUSIC = {
+  key: 110,
+  fadeIn: 4,
+  fadeOut: 6,
+  phrase: 20,
+  gap: 25,
+  density: 3.0,
+  brightness: 1200,
+};
+const MUSIC_GAIN = 0.5; // the whole layer's level under the bed (tune by ear)
+const MUSIC_SCALE = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22]; // minor pentatonic, ~2 octaves of semitones
+const musicSemi = (n) => Math.pow(2, n / 12);
+
+let _musicOn = false;
+let _musicTimer = null;
+let _musicMaster = null; // the layer's gain -> _master; created on the first start
+let _musicOscs = []; // live oscillators, for stop
+let _musicGains = []; // live phrase gains, for a graceful fade on stop
+
+// One melodic note: two detuned voices (triangle + sine) through a lowpass, soft attack +
+// long decay, panned for width. Connects to the phrase gain so it fades out with the phrase.
+function musicNote(t, dest) {
+  const f = MUSIC.key * 2 * musicSemi(MUSIC_SCALE[Math.floor(Math.random() * MUSIC_SCALE.length)]);
+  const o = _ctx.createOscillator();
+  o.type = 'triangle';
+  o.frequency.value = f;
+  const o2 = _ctx.createOscillator();
+  o2.type = 'sine';
+  o2.frequency.value = f;
+  o2.detune.value = 6;
+  const lp = _ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = MUSIC.brightness * 1.5;
+  const g = _ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.11, t + 0.4);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 3.6);
+  const pan = _ctx.createStereoPanner();
+  pan.pan.value = Math.random() * 1.4 - 0.7;
+  o.connect(lp);
+  o2.connect(lp);
+  lp.connect(g);
+  g.connect(pan);
+  pan.connect(dest);
+  o.start(t);
+  o2.start(t);
+  o.stop(t + 4);
+  o2.stop(t + 4);
+  _musicOscs.push(o, o2);
+}
+
+// One phrase: an open-fifth pad (root + fifth + octave, two detuned saws each) + a sub
+// drone, under a fade-in / hold / fade-out gain, with melody sprinkled across the hold.
+// Returns the phrase length in seconds (so the cycle can time the gap that follows).
+function playMusicPhrase(t0) {
+  const total = MUSIC.fadeIn + MUSIC.phrase + MUSIC.fadeOut;
+  const pg = _ctx.createGain();
+  pg.gain.setValueAtTime(0.0001, t0);
+  pg.gain.exponentialRampToValueAtTime(1, t0 + MUSIC.fadeIn);
+  pg.gain.setValueAtTime(1, t0 + MUSIC.fadeIn + MUSIC.phrase);
+  pg.gain.exponentialRampToValueAtTime(0.0001, t0 + total);
+  pg.connect(_musicMaster);
+  const lp = _ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = MUSIC.brightness;
+  lp.Q.value = 0.5;
+  lp.connect(pg);
+  const padEnd = t0 + total + 0.3;
+  for (const mult of [1, musicSemi(7), 2]) {
+    for (const det of [-4, 4]) {
+      const o = _ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = MUSIC.key * mult;
+      o.detune.value = det;
+      const g = _ctx.createGain();
+      g.gain.value = 0.05;
+      o.connect(g);
+      g.connect(lp);
+      o.start(t0);
+      o.stop(padEnd);
+      _musicOscs.push(o);
+    }
+  }
+  const sub = _ctx.createOscillator();
+  sub.type = 'sine';
+  sub.frequency.value = MUSIC.key * 0.5;
+  const sg = _ctx.createGain();
+  sg.gain.value = 0.4;
+  sub.connect(sg);
+  sg.connect(pg);
+  sub.start(t0);
+  sub.stop(padEnd);
+  _musicOscs.push(sub);
+  let nt = t0 + MUSIC.fadeIn * 0.5;
+  const melEnd = t0 + MUSIC.fadeIn + MUSIC.phrase;
+  while (nt < melEnd) {
+    musicNote(nt, pg);
+    nt += MUSIC.density * (0.6 + Math.random() * 0.9);
+  }
+  _musicGains.push(pg);
+  return total;
+}
+
+// The cycle: play a phrase, then wait its length + a randomized gap of silence, repeat.
+function musicLoop() {
+  if (!_musicOn) return;
+  const total = playMusicPhrase(_ctx.currentTime + 0.1);
+  const gap = MUSIC.gap * (0.7 + Math.random() * 0.6);
+  _musicTimer = setTimeout(musicLoop, (total + gap) * 1000);
+}
+
+/**
+ * Begin the procedural-music cycle (idempotent -- a second call while running is a no-op).
+ * Opens with a beat of silence so arrival is quiet, then the first phrase breathes in.
+ */
+export function startMusic() {
+  if (_musicOn) return;
+  if (!ensureCtx()) return;
+  if (!_musicMaster) {
+    _musicMaster = _ctx.createGain();
+    _musicMaster.gain.value = MUSIC_GAIN;
+    _musicMaster.connect(_master);
+  }
+  _musicOn = true;
+  const initial = MUSIC.gap * (0.4 + Math.random() * 0.5);
+  _musicTimer = setTimeout(musicLoop, initial * 1000);
+}
+
+/** Halt the cycle + fade the active phrase out gracefully (never a hard cut). */
+export function stopMusic() {
+  if (!_musicOn) return;
+  _musicOn = false;
+  if (_musicTimer) {
+    clearTimeout(_musicTimer);
+    _musicTimer = null;
+  }
+  if (!_ctx) return;
+  const now = _ctx.currentTime;
+  for (const g of _musicGains) {
+    try {
+      g.gain.cancelScheduledValues(now);
+      g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+    } catch {
+      // node already ended -- nothing to fade
+    }
+  }
+  for (const o of _musicOscs) {
+    try {
+      o.stop(now + 0.7);
+    } catch {
+      // already stopped
+    }
+  }
+  _musicGains = [];
+  _musicOscs = [];
+}
+
+/** Test-only: the music layer's live state ({ on, voices }). */
+export function __musicState() {
+  return { on: _musicOn, voices: _musicOscs.length };
+}
+
+// ─────────────────────────────────────────────────────────────
 // Movement drive -- the ship's engine OVER the bed. The VESSEL (mothership) and the
 // STARSHIP (surface flight form) each play a looping SAMPLE; gain swells with motion and
 // pitch revs per MOVE_REV (the vessel stays flat, the starship sweeps). The ROVER

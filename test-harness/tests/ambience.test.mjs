@@ -240,6 +240,9 @@ const {
   playMechStep,
   playMorph,
   fadeOutBed,
+  startMusic,
+  stopMusic,
+  __musicState,
 } = await import('../../src/audio/ambience.js');
 const {
   enemyHit,
@@ -634,6 +637,25 @@ assert(voiceCount() === vcMorph + 1, 'a re-morph restarts the single voice (no s
     'combat: the blaster charge + fire get their own voices',
   );
 }
+
+// ---- 20. procedural music: the surface breathing layer builds + tears down ----
+// Wired in Runtime.js onto surface scene swaps. The cycle opens with silence, plays a
+// phrase (fade in / hold / fade out), waits a gap, and repeats until stopMusic.
+startMusic();
+assert(__musicState().on === true, 'music: startMusic arms the cycle');
+await advance(2);
+assert(__musicState().voices === 0, 'music: silent on arrival -- the cycle opens with a gap');
+await advance(40); // past the max initial delay (gap*0.9 = 22.5s) so the first phrase fires
+assert(__musicState().voices > 0, 'music: the first phrase plays (pad + sub + melody)');
+startMusic(); // idempotent
+assert(__musicState().on === true, 'music: a second startMusic while running is a no-op');
+stopMusic();
+assert(
+  __musicState().on === false && __musicState().voices === 0,
+  'music: stopMusic halts the cycle + clears the layer',
+);
+await advance(120);
+assert(__musicState().voices === 0, 'music: no further phrase fires after stopMusic');
 
 console.log(`\nambience: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
