@@ -76,8 +76,8 @@ lob's grammar), and a clean miss flies the lane and fizzles at max range. The
 lob is a charged ballistic shell (solved to land on the mark in 0.9s) whose
 **blast** is the AoE finisher; like every attack it now **launches only the
 enemies it kills** -- survivors in the radius take the damage but hold position.
-*(2026-06-12: bolts replaced the
-original hitscan tracer lines — Mac's call, and the right one.)*
+_(2026-06-12: bolts replaced the
+original hitscan tracer lines — Mac's call, and the right one.)_
 The cannon **tracks** (heading ease ×30 vs the sword's weighty ×12) so the
 bore is on target by the shot frame. In the surface-view prototype, weapon
 switch lived on a toolbar (GREATSWORD | HEAVY BOLT | ⚙ debug drawer) and a
@@ -123,16 +123,16 @@ DOM controls). See [[Surface HUD]].
   reach `range + ENEMY_R` -- a 6u dead shell where an enemy inside the ring,
   visibly under the blade, took no hit (the "in range but no hit" finisher
   whiffs + the general melee non-registration). Now the hit reaches `range +
-  ENEMY_R`, matching the per-step ring + visual and consistent with the
+ENEMY_R`, matching the per-step ring + visual and consistent with the
   `comboReach` engage (the max step's `range + ENEMY_R`). The greatsword has one
   melee damage site (`applyHit` ~4222 behind that cone), so this also covers the
   heavy finisher (its launch is downstream of the same hit). _Audit ruled out
   knockback as a co-factor:_ a knock deviation relaxes toward the enemy's
   approach at 8/s (tau ~0.13s, ~12-14u max shove) and the AI re-closes (ground
-  30u/s, hop-in past 40u, hop-land zeroes velocity) -- the dead shell was the
+  walk-in 36u/s) -- the dead shell was the
   cause.
 - Glowing-tip **event markers**: spawn burst per enemy at the seal (red =
-  telegraph attacker, amber = hopper), hopper approach-leap blips, telegraph
+  telegraph attacker, amber = melee slammer), telegraph
   wind-up beacons.
 
 ### The enemy lifecycle — the contract future enemies inherit
@@ -142,8 +142,8 @@ branch — **everything below comes free** (the bounce-and-fade dynamic Mac
 called out lives here, so future roster work builds on it, not beside it):
 
 - **Fields:** `x y z · vx vy vz · heading walkPh · hp hitT · dead deadT
-  fadeT · kind · launched hitCd · hop hopCd` (+ MELEE: `slamT slamX slamY
-  slamRec`; + RANGED: `chargeT shotsLeft fireT muzzleT aimX aimY volleyCd`).
+fadeT · kind · launched hitCd · hop hopCd` (+ MELEE: `slamT slamX slamY
+slamRec`; + RANGED: `chargeT shotsLeft fireT muzzleT aimX aimY volleyCd`).
   `ENEMY_HP 60 · ENEMY_R 6`; spawn ring 0.45–0.85 × arena
   radius, **~1 in 3 ranged**; every spawn fires a red seal beacon.
 - **Hit reaction:** a hit sets `hitT` (slug 0.14 / melee 0.18 / blast 0.22)
@@ -190,8 +190,9 @@ in `surface-view.html`, then ported 1-to-1 into the runtime
 (`src/space/surfaceWorld.js`, `a462b99`). Roughly **1 in 3 is a Lancer**; the
 rest are melee slammers.
 
-**MELEE slammer** (the heavy-hit morph): booster-hops in from range (`vz 56`,
-the dramatic approach), closes the final gap on the ground, and at `d < 16`
+**MELEE slammer** (the heavy-hit morph): walks in from range at `MELEE_WALK 36`
+ground speed (changed 2026-06-21: the old booster-hop approach -- `vz 56` -- is
+removed; it now walks the whole way in), and at `d < 16`
 ROOTS to commit a **booster-slam** -- the greatsword's seq-2 finisher played at
 natural speed. A **growing red circle** (radius `SLAM_R 30`) telegraphs at your
 spot: a fixed full-radius boundary ring with a fill that grows to meet it over
