@@ -509,11 +509,25 @@ A generative breathing layer for **planet surfaces**, the counterpoint to the co
 
 Tests: `ambience.test.mjs` section 20 (isolated): startMusic arms the cycle, it stays silent on arrival, the first phrase eventually plays (pad + sub + melody), a second startMusic is a no-op, and stopMusic halts + clears the layer with no further phrase.
 
+## UI audio (AS-BUILT, 2026-06-22)
+
+The interface's own voice: seven synthesized one-shots in one deep, weighty family (tuning locked by Mac in the UI labs), in `src/audio/uiAudio.js`. All oscillators, no samples, no licensing. Every sound routes through a single foreground layer gain (`UI_GAIN 0.6`) that hangs off the SHARED master from `ambience.js` (one context, one limiter, one mobile EQ), so the UI sits in the same mix as the beds + combat. Unlike the enemy bus, UI sounds are NOT ducked and do not duck the bed or music: they are short + foreground (the player tapped), so they just cut through. No voice manager -- they are brief + infrequent, so the bus limiter alone absorbs the rare overlap.
+
+**The family** (shape: a deep sine body thump carries the family weight under a short tonal gesture). TAP -- a bandpassed-noise click + a triangle pip ticking down (navigation). CONFIRM / CANCEL -- two triangle pips with a bright sine harmonic through a lowpass, rising (confirm) or falling (cancel). TOGGLE -- a switch click whose pip hard-steps up (snap into place). ERROR -- two low sawtooth tones a dissonant minor-2nd apart sliding down, a clear "denied". OPEN / CLOSE -- a triangle pitch sweep tracked by a lowpass sweep, rising + brightening (open) or falling + darkening (close), swelling in then out.
+
+**Tuning (locked default, re-tunable on device):** tap `{ pitch:255, click:0.12, body:0.46, decay:0.085 }`, confirm `{ pitch:330, rise:7, bright:1600, len:0.18, body:0.42 }`, cancel `{ pitch:330, drop:5, bright:1400, len:0.16, body:0.42 }`, toggle `{ pitch:300, step:5, body:0.35, decay:0.10 }`, error `{ pitch:160, clash:1, len:0.28, body:0.40 }`, open `{ pitch:220, rise:9, bright:1800, len:0.24, body:0.32 }`, close `{ pitch:320, drop:9, bright:1500, len:0.20, body:0.32 }`. The labs are `ui-sound-lab-v2.html` (the trio) + `ui-sound-lab-2.html` (toggle / error / open / close).
+
+**The API + the wiring** (thin `playUi*()` calls at the real sites): `playUiTap` / `playUiConfirm` / `playUiCancel` / `playUiToggle` / `playUiError` / `playUiOpen` / `playUiClose`, wired in one pass across the interface. OPEN / CLOSE: the cargo + ship panels (gated in the controllers' `open()` / `close()` so a transition fires once), and the descend panel (driven by the scene's `desc.open`, so its sound rides the state flip in `CockpitHud.render`); plus the surface settings menu opening + the TAKE OFF confirm modal arming. TAP: the cockpit bar-bay navigation (MENU / MAP / LOG -- SHIP / CARGO / VISOR carry their own open/close instead), the ship BUILD subtab switch + crew drops, and the surface settings-menu rows. CONFIRM: the weapon equip (cargo), a valid ship module place/move, and the TAKE OFF confirm (before the ascent roar). ERROR: a blocked module removal (would split the ship) + a placement dropped on an invalid cell. CANCEL / CLOSE: dismissing the TAKE OFF modal (cancel), and dismissing the inventory dropdown or closing the settings menu without a selection (close). TOGGLE is built + exported but has no live site yet -- the current UI has no on/off switch; it is ready for the first one.
+
+Tests: `ambience.test.mjs` section 21 -- each of the seven `playUi*` builds its expected voice (oscillator counts: tap / toggle / open / close 2, error 3, confirm / cancel 5), 101 assertions total across the file.
+
 ## Open
 
 - Which generated takes become **final** (Mac auditions the current batch first).
-- Some UI/event one-shots came out **subtle** (DENY, RECRUIT, DOCK ~−27 to
-  −30 dB) — boost or re-prompt.
+- ~~Some UI/event one-shots came out **subtle** (DENY, RECRUIT, DOCK ~−27 to
+  −30 dB) — boost or re-prompt.~~ SUPERSEDED -- the UI audio is now a synthesized
+  procedural family (`uiAudio.js`, `8b36620`), level-matched off the shared master,
+  not the ElevenLabs one-shots.
 - ~~The **engine / traverse loops** (deferred until morph movement locks).~~ DONE -- the vessel + starship movement drives are wired (`3434995`).
 - ~~**Combat audio is unwired.**~~ DONE -- rebuilt as a runtime-procedural system (`combatAudio.js`); both player weapons + the enemy voice are real. Remaining: the player hit/coup + the chain-crunch placeholder blips.
 - Economy of credit spend vs how many variation takes per pool.
