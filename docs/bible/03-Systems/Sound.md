@@ -252,6 +252,8 @@ files:
 
 **Atmospheric exit on departure -- the descent glide, reversed (2026-06-22, `7ba604e`).** The ascent had no atmospheric sound (only the visual pod-return-to-dock). Mac's call: the same entrance reversed, minus the pod pow. So the descent glide (`descent.mp3`, the ~6s sustained roar easing at touchdown) is reversed into `ascent.mp3` -- it builds from quiet up to the roar as the ship powers up from hover and climbs out, the inverse of the easing arrival. `SFX_GAIN.ascent 0.13` = descent; played in `startSurfaceExit` (the exact mirror of `playSfx('descent')` at the arrival setup, surfaceWorld ~4848). The 'without the pod pow' was already the case -- the ascent block never played `pod-fire` -- so the pod returns to dock silent but for the atmosphere. The sound (~6.3s) outlasts the 2.6s surface takeoff and trails through the space-side ascent, a continuous departure roar (a one-shot on the ambience master, so it rides the scene swap).
 
+**Comprehensive audio audit + bible reconciliation (2026-06-22).** Full read of the audio system after this session's procedural-music, verdant-base-bed, and atmospheric-exit ships. Code is consistent and every symbol is referenced: the new `startMusic` / `stopMusic` are wired in `Runtime`'s `swapBed` (surface -> start, else stop), `__musicState` is test-only, the `MUSIC` const matches the Procedural-music section exactly, and `combatAudio.js`'s caps + exports are unchanged. DRIFT FIXED in the levels catalog above: verdant bed peak -7.6 -> -3.8 dBTP (the new calm base -- same -18.3 LUFS, peaks hotter); added the `ascent` row (-14.1 LUFS / -2.0 dBTP / x0.13 -- the descent reversed) and `ascent 0.13` on the signal-flow SFX line; and added the procedural-music layer to the signal-flow (`MUSIC_GAIN 0.5`, a synthesized planet-only layer, generative so no single LUFS -- it was missing from the levels section). `ambience.test.mjs` 94 pass. Minor, optional: the music layer's `_musicOscs` / `_musicGains` accumulate across phrases until `stopMusic` (cleared on every scene exit, so bounded per surface visit + negligible); a one-line prune in `musicLoop` would cap it to one phrase.
+
 ## Audio levels (MEASURED + normalized, 2026-06-21)
 
 A full loudness audit of the LIVE audio (LUFS-I + true-peak, via ffmpeg loudnorm). Wired
@@ -270,7 +272,7 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
   (drive-rover-terrain, gated to silence at rest via the fromZero gain curve and to ground contact
   -- silent while airborne -- swelling with speed). A procedural tyre-plant one-shot (thump +
   gravel crunch, PLANT_GAIN 0.22 -- lowered from 0.35) fires on touchdown.
-- SFX: per-sfx `SFX_GAIN` (pod-fire 0.45, descent 0.13). Warp: master `TUNE.volume` 0.4,
+- SFX: per-sfx `SFX_GAIN` (pod-fire 0.45, descent 0.13, ascent 0.13). Warp: master `TUNE.volume` 0.4,
   per-sound gain 1.0. All funnels master -> [mobile EQ] -> limiter -> out.
 - Vehicle one-shots (transient -- effective level is the synth/file PEAK x gain, not a sustained
   LUFS, so they read louder than their LUFS-I implies): tyre-plant `PLANT_GAIN` 0.22 (proc), mech
@@ -278,6 +280,7 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
   -2.9 dBTP), morph transform `MORPH_GAIN` 0.4 (morph-transform.wav, -24.3 LUFS / -2.8 dBTP),
   booster `BOOSTER.gain` 0.06 (proc).
 - Combat (enemy bus, `combatAudio.js`): every ENEMY sound routes through a submix -- `ENEMY_BUS_GAIN 0.9` -> a 4:1 compressor -> master; a player action ducks the bus to ~55% (about -5 dB, 4ms / 160ms). Per-type caps (plasma/bolt/impact/death/fire 4, blast/attack/charge 3) + pitch/start jitter + same-frame coalescing + screen-X pan/cull; a stolen voice fades ~12 ms first. REAL VOICES: the greatsword (plasma blade, swing + hit), the heavybolt (slug + lob fire, bolt impact, lob blast), and the enemy voice (slam wind-up, death, the Lancer's blaster charge + fire); the placeholder blips left are the chain crunch (the `impact` type) and the player-side hit + coup. All constants are starting points.
+- Procedural music (`ambience.js`, the synthesized planet-surface layer, distinct from the map music above): a per-phrase fade gain feeds one `_musicMaster` (`MUSIC_GAIN 0.5`) -> master. Generative + intermittent (silence between phrases), no fixed file + no single LUFS; the pad sits well under the bed when a phrase plays. Surface-only, started / stopped by the runtime.
 
 **Source levels (LUFS-I / true-peak dBTP / in-game trim / effective LUFS):**
 
@@ -287,7 +290,7 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
 | bed-surface-barren   | -18.3 | -6.6 | x0.27        | -29.7 |
 | bed-surface-ice      | -18.3 | -5.3 | x0.27        | -29.7 |
 | bed-surface-scorched | -18.3 | -3.5 | x0.30        | -28.8 |
-| bed-surface-verdant  | -18.3 | -7.6 | x0.285       | -29.2 |
+| bed-surface-verdant  | -18.3 | -3.8 | x0.285       | -29.2 |
 | bed-surface-gas      | -18.2 | -4.2 | x0.285       | -29.1 |
 | map-wonder           | -22.7 | -7.5 | x1.11        | -21.8 |
 | map-lonely           | -19.3 | -8.0 | x0.75        | -21.8 |
@@ -297,6 +300,7 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
 | drive-rover-terrain  | -19.4 | -1.5 | x0.60 (full) | -23.8 |
 | pod-fire             | -13.1 | -1.2 | x0.45        | -20.0 |
 | descent              | -14.0 | -1.8 | x0.13        | -31.7 |
+| ascent               | -14.1 | -2.0 | x0.13        | -31.8 |
 | warp                 | -10.1 | -1.0 | x0.62        | -14.3 |
 | warp-charge          | -7.2  | -0.4 | x0.40        | -15.2 |
 | warp-arrival         | -19.3 | -3.7 | x1.08        | -18.6 |
