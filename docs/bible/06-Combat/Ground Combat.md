@@ -232,7 +232,9 @@ lead." (Locked + approved 2026-06-18.)
 have NO booster plumes (removed 2026-06-21 -- no jets on movement, on the slam, or
 on knockback; the slam still rockets the body up, just without a plume). The slam circle +
 the aim-lane telegraphs; the Lancer's swelling bore **charge orb** + a hard
-**muzzle flash** per round; **red bolts** in flight (the player's slug draw in
+**muzzle flash** per round (the blaster is now **audible** too -- a charge wind-up
+telegraph + a harsh per-round shot, hostile-coded vs the player's heavybolt; see
+[[Sound]]); **red bolts** in flight (the player's slug draw in
 hostile red). Enemy rounds run the same `updateBolts` law against a
 **player-shaped target adapter** (HP is a scalar in combat), so a hit deals
 damage + knock + the sharp red **get-hit edge-vignette**; rounds that leave the
