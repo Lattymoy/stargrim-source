@@ -287,6 +287,7 @@ set only -- the 22 `candidates/` and the unwired SFX palette (hit/impact/land/we
 - Procedural music (`ambience.js`, the synthesized planet-surface layer, distinct from the map music above): a per-phrase fade gain feeds one `_musicMaster` (`MUSIC_GAIN 0.5`) -> master. Generative + intermittent (silence between phrases), no fixed file + no single LUFS; the pad sits well under the bed when a phrase plays. Surface-only, started / stopped by the runtime.
 - UI audio (`uiAudio.js`, the synthesized interface family): the seven one-shots feed one foreground layer gain (`UI_GAIN 0.6`) -> master. Synthesized, no files + no single LUFS. Unlike the enemy bus it is NOT ducked and does not duck the bed/music -- short + foreground (the player tapped). No voice manager; the bus limiter absorbs the rare overlap.
 - Combat music (`combatMusic.js`, the synthesized driving fight loop, distinct from the calm surface music + the map music): the loop's voices feed one layer gain (`CM_GAIN 0.5`) -> master. Generative, no files + no single LUFS; it takes over while a fight is sealed (the calm surface music yields via `stopMusic`) and fades back out on clear. Surface-combat-only, started / stopped by the combat lifecycle.
+- Loot audio (`lootAudio.js`, the synthesized pickups): the glint + core voices feed one layer gain (`LOOT_GAIN 0.5`) -> master. Foreground like the UI family (not ducked, not ducking); the glint's combo climbs across the wave-clear vacuum cascade. Surface-combat-only, fired from `bankDrop` as drops bank.
 
 **Source levels (LUFS-I / true-peak dBTP / in-game trim / effective LUFS):**
 
@@ -508,7 +509,7 @@ The anti-clash foundation under all enemy + weapon audio. `src/audio/combatAudio
 
 Each sound is built by a SYNTH BUILDER that connects its graph into one `out` gain; the voice manager owns the routing (`out -> [pan] -> bus/master`), the level, the steal-fade, and the cleanup, so swapping a placeholder for a real synth is local to its builder.
 
-Tests: `ambience.test.mjs` section 19: the bus builds, pan tracks screen-X, a same-frame burst coalesces to one voice, the caps hold under stealing, an off-screen fire is culled, a player action ducks the bus, a player sound routes to the master, setCombatActive(false) clears the pools, and the greatsword / heavybolt / enemy-voice / Lancer-blaster synths each build on their own pools (109 assertions total across the file: the calm music section 20, the UI family section 21, the combat music section 22).
+Tests: `ambience.test.mjs` section 19: the bus builds, pan tracks screen-X, a same-frame burst coalesces to one voice, the caps hold under stealing, an off-screen fire is culled, a player action ducks the bus, a player sound routes to the master, setCombatActive(false) clears the pools, and the greatsword / heavybolt / enemy-voice / Lancer-blaster synths each build on their own pools (115 assertions total across the file: the calm music section 20, the UI family section 21, the combat music section 22, the loot pickups section 23).
 
 ## Procedural music (AS-BUILT, 2026-06-22)
 
@@ -532,7 +533,7 @@ The interface's own voice: seven synthesized one-shots in one deep, weighty fami
 
 **The API + the wiring** (thin `playUi*()` calls at the real sites): `playUiTap` / `playUiConfirm` / `playUiCancel` / `playUiToggle` / `playUiError` / `playUiOpen` / `playUiClose`, wired in one pass across the interface. OPEN / CLOSE: the cargo + ship panels (gated in the controllers' `open()` / `close()` so a transition fires once), and the descend panel (driven by the scene's `desc.open`, so its sound rides the state flip in `CockpitHud.render`); plus the surface settings menu opening + the TAKE OFF confirm modal arming. TAP: the cockpit bar-bay navigation (MENU / MAP / LOG -- SHIP / CARGO / VISOR carry their own open/close instead), the ship BUILD subtab switch + crew drops, and the surface settings-menu rows. CONFIRM: the weapon equip (cargo), a valid ship module place/move, and the TAKE OFF confirm (before the ascent roar). ERROR: a blocked module removal (would split the ship) + a placement dropped on an invalid cell. CANCEL / CLOSE: dismissing the TAKE OFF modal (cancel), and dismissing the inventory dropdown or closing the settings menu without a selection (close). TOGGLE is built + exported but has no live site yet -- the current UI has no on/off switch; it is ready for the first one.
 
-Tests: `ambience.test.mjs` section 21 -- each of the seven `playUi*` builds its expected voice (oscillator counts: tap / toggle / open / close 2, error 3, confirm / cancel 5), 109 assertions total across the file.
+Tests: `ambience.test.mjs` section 21 -- each of the seven `playUi*` builds its expected voice (oscillator counts: tap / toggle / open / close 2, error 3, confirm / cancel 5), 115 assertions total across the file.
 
 ## Combat music (AS-BUILT, 2026-06-22)
 
@@ -545,6 +546,18 @@ The fight's own music: a generative DRIVING synth loop (tuning locked by Mac in 
 **Wiring + the handoff** (`surfaceWorld.js`, the combat lifecycle): `startCombatMusic()` fires at the arena seal (where `setCombatActive(true)` pre-warms the enemy bus), and `stopMusic()` yields the calm surface music to it. `stopCombatMusic()` fires on a wave CLEAR and on a knockout DEFEAT (both stay on the surface -- a knockout is not a run-end), each paired with `startMusic()` to resume the calm layer; a third defensive `stopCombatMusic()` on the landing reset keeps a prior visit's loop from carrying over (the scene swap owns the calm layer there). So during a sealed fight the mix is the combat loop + the combat SFX over the world bed, and the calm music returns the moment the fight ends.
 
 Tests: `ambience.test.mjs` section 22 -- the loop arms (the drone's 2 voices start), the scheduler builds its voices over a second, a second start is a no-op, and `stopCombatMusic` halts + releases the drone after the fade with no further voices.
+
+## Loot audio (AS-BUILT, 2026-06-22)
+
+The pickup sounds: a common GLINT + a rare warp CORE, synthesized (no files), in `src/audio/lootAudio.js`. One layer gain (`LOOT_GAIN 0.5`) hangs off the shared master from `ambience.js`; like the UI family these are brief + foreground -- not ducked, not ducking the bed/music. Tuning locked by Mac in the loot lab.
+
+**GLINT** (an enemy kill always drops one) is a short warm triangle pip + a high sine + a noise sparkle, and it CLIMBS: each pickup within `COMBO_GAP` (0.3 s) of the last steps up a major-pentatonic scale (capped at `COMBO_CAP` 10, two octaves), resetting after a pause. So the wave-clear vacuum -- which banks the whole pile in ~0.6 s -- reads as a satisfying rising run instead of a flat repeated blip; a stray glint mid-explore just plays the root. **CORE** (a rare 8% roll) is a richer three-note ascending sine-bell flourish (root + `spread` + 2x`spread`) with an inharmonic partial + a shimmer tail: a notable reward, clearly distinct from the glint.
+
+**Tuning (locked default, re-tunable on device):** glint `{ pitch:440, len:0.24, sparkle:0.22, bright:1500 }` (Mac pulled it warm + round, off the chiptune), core `{ pitch:348, len:0.3, spread:4, shimmer:0.5 }`, layer gain `LOOT_GAIN 0.5`. The combo behaviour (`COMBO_GAP`, `COMBO_CAP`, the major-pentatonic `PENTA`) are consts too. The lab is `loot-pickup-lab.html`.
+
+**Wiring** (`surfaceWorld.js`): both fire from `bankDrop(d)` -- the single point where a vacuumed drop reaches the player and banks. `d.kind === 'core'` -> `playLootCore()`, else -> `playLootGlint()` (whose internal combo tracker climbs across the cascade). Drops only exist post-combat and bank on the wave-clear vacuum, so the glint run + the occasional core flourish land together as the sweep completes.
+
+Tests: `ambience.test.mjs` section 23 -- a glint builds its pip + sparkle, the combo climbs 0 -> 1 -> 2 on rapid pickups and resets after a pause, and the core builds its 3-note flourish + shimmer.
 
 ## Open
 
