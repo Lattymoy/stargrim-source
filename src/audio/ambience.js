@@ -443,8 +443,13 @@ export function onScene(sceneKey, opts) {
 // Tuning locked with Mac (a starting point -- re-tune on device). The runtime drives
 // it: startMusic on a surface swap, stopMusic on every other scene.
 // ─────────────────────────────────────────────────────────────
+// The procedural music rolls a fresh PLANET on each surface visit -- a root, a mode, and a
+// slow chord progression -- so worlds vary in key + colour instead of sitting on one fixed
+// minor-pentatonic chord. A phrase voices the progression's current chord; the melody draws
+// from the mode + leans on that chord's tones; the progression advances each phrase. The
+// breathing timings (fade / phrase / gap) and the layer level are unchanged.
 const MUSIC = {
-  key: 110,
+  keyBase: 110, // A2 -- a roll picks a root within a tritone of this
   fadeIn: 4,
   fadeOut: 6,
   phrase: 20,
@@ -453,8 +458,59 @@ const MUSIC = {
   brightness: 1200,
 };
 const MUSIC_GAIN = 0.5; // the whole layer's level under the bed (tune by ear)
-const MUSIC_SCALE = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22]; // minor pentatonic, ~2 octaves of semitones
 const musicSemi = (n) => Math.pow(2, n / 12);
+
+// the mode palette (one octave of semitones + a harmonic family for the progressions)
+const MUSIC_MODES = {
+  Aeolian: { deg: [0, 2, 3, 5, 7, 8, 10], fam: 'min' },
+  Dorian: { deg: [0, 2, 3, 5, 7, 9, 10], fam: 'min' },
+  Phrygian: { deg: [0, 1, 3, 5, 7, 8, 10], fam: 'min' },
+  Lydian: { deg: [0, 2, 4, 6, 7, 9, 11], fam: 'maj' },
+  Mixolydian: { deg: [0, 2, 4, 5, 7, 9, 10], fam: 'maj' },
+};
+// gentle 2-4 chord modal loops, by family (degrees into the mode)
+const MUSIC_PROGS = {
+  min: [
+    [0, 5, 2, 6],
+    [0, 3],
+    [0, 5],
+    [0, 6, 5, 0],
+    [0, 2, 3, 0],
+    [0, 4, 5, 0],
+  ],
+  maj: [
+    [0, 3, 4, 0],
+    [0, 5, 3, 4],
+    [0, 3],
+    [0, 4],
+    [0, 5, 3, 0],
+    [0, 3, 5, 3],
+  ],
+};
+
+let _planet = null; // { key, modeName, mode, prog, progIdx, melIdx } -- the world's music identity
+
+// roll a fresh planet: a root within a tritone of keyBase, a random mode, a progression for its family
+function rollMusicPlanet() {
+  const names = Object.keys(MUSIC_MODES);
+  const modeName = names[Math.floor(Math.random() * names.length)];
+  const m = MUSIC_MODES[modeName];
+  const progs = MUSIC_PROGS[m.fam];
+  _planet = {
+    key: MUSIC.keyBase * musicSemi(Math.floor(Math.random() * 12) - 7),
+    modeName,
+    mode: m.deg,
+    prog: progs[Math.floor(Math.random() * progs.length)],
+    progIdx: 0,
+    melIdx: 7,
+  };
+}
+// the diatonic triad on a progression degree (root/third/fifth as mode semitones, octave-wrapped)
+function musicTriad(d) {
+  const m = _planet.mode;
+  const n = m.length;
+  return [0, 2, 4].map((k) => m[(d + k) % n] + 12 * Math.floor((d + k) / n));
+}
 
 let _musicOn = false;
 let _musicTimer = null;
@@ -462,10 +518,32 @@ let _musicMaster = null; // the layer's gain -> _master; created on the first st
 let _musicOscs = []; // live oscillators, for stop
 let _musicGains = []; // live phrase gains, for a graceful fade on stop
 
-// One melodic note: two detuned voices (triangle + sine) through a lowpass, soft attack +
-// long decay, panned for width. Connects to the phrase gain so it fades out with the phrase.
-function musicNote(t, dest) {
-  const f = MUSIC.key * 2 * musicSemi(MUSIC_SCALE[Math.floor(Math.random() * MUSIC_SCALE.length)]);
+// One melodic note from the planet's mode, leaning toward the current chord's tones: two
+// detuned voices (triangle + sine) through a lowpass, soft attack + long decay, panned for
+// width. Connects to the phrase gain so it fades out with the phrase.
+function musicNote(t, dest, chord) {
+  _planet.melIdx = Math.max(
+    0,
+    Math.min(13, _planet.melIdx + Math.round((Math.random() - 0.5) * 4)),
+  );
+  const m = _planet.mode;
+  const n = m.length;
+  let sc = m[_planet.melIdx % n] + 12 * Math.floor(_planet.melIdx / n);
+  if (Math.random() < 0.55) {
+    // snap to the nearest chord tone (within two octaves) so the line fits the harmony
+    let best = sc;
+    let bd = 99;
+    for (const oct of [0, 12]) {
+      for (const ct of chord) {
+        if (Math.abs(ct + oct - sc) < bd) {
+          bd = Math.abs(ct + oct - sc);
+          best = ct + oct;
+        }
+      }
+    }
+    sc = best;
+  }
+  const f = _planet.key * 2 * musicSemi(sc);
   const o = _ctx.createOscillator();
   o.type = 'triangle';
   o.frequency.value = f;
@@ -494,11 +572,12 @@ function musicNote(t, dest) {
   _musicOscs.push(o, o2);
 }
 
-// One phrase: an open-fifth pad (root + fifth + octave, two detuned saws each) + a sub
-// drone, under a fade-in / hold / fade-out gain, with melody sprinkled across the hold.
-// Returns the phrase length in seconds (so the cycle can time the gap that follows).
+// One phrase: the progression's current chord voiced as a pad (each triad tone + the root
+// octave, two detuned saws) + a sub on the chord root, under a fade-in / hold / fade-out
+// gain, with melody from the mode sprinkled across the hold. Returns the phrase length.
 function playMusicPhrase(t0) {
   const total = MUSIC.fadeIn + MUSIC.phrase + MUSIC.fadeOut;
+  const chord = musicTriad(_planet.prog[_planet.progIdx]);
   const pg = _ctx.createGain();
   pg.gain.setValueAtTime(0.0001, t0);
   pg.gain.exponentialRampToValueAtTime(1, t0 + MUSIC.fadeIn);
@@ -511,14 +590,14 @@ function playMusicPhrase(t0) {
   lp.Q.value = 0.5;
   lp.connect(pg);
   const padEnd = t0 + total + 0.3;
-  for (const mult of [1, musicSemi(7), 2]) {
+  for (const ct of [...chord, chord[0] + 12]) {
     for (const det of [-4, 4]) {
       const o = _ctx.createOscillator();
       o.type = 'sawtooth';
-      o.frequency.value = MUSIC.key * mult;
+      o.frequency.value = _planet.key * musicSemi(ct);
       o.detune.value = det;
       const g = _ctx.createGain();
-      g.gain.value = 0.05;
+      g.gain.value = 0.045;
       o.connect(g);
       g.connect(lp);
       o.start(t0);
@@ -528,7 +607,7 @@ function playMusicPhrase(t0) {
   }
   const sub = _ctx.createOscillator();
   sub.type = 'sine';
-  sub.frequency.value = MUSIC.key * 0.5;
+  sub.frequency.value = _planet.key * musicSemi(chord[0]) * 0.5;
   const sg = _ctx.createGain();
   sg.gain.value = 0.4;
   sub.connect(sg);
@@ -536,11 +615,12 @@ function playMusicPhrase(t0) {
   sub.start(t0);
   sub.stop(padEnd);
   _musicOscs.push(sub);
-  let nt = t0 + MUSIC.fadeIn * 0.5;
+  let nt = t0 + MUSIC.fadeIn * 0.6;
   const melEnd = t0 + MUSIC.fadeIn + MUSIC.phrase;
+  const dens = MUSIC.density * (0.7 + Math.random() * 0.7); // density drifts per phrase
   while (nt < melEnd) {
-    musicNote(nt, pg);
-    nt += MUSIC.density * (0.6 + Math.random() * 0.9);
+    musicNote(nt, pg, chord);
+    nt += dens * (0.6 + Math.random() * 0.9);
   }
   _musicGains.push(pg);
   return total;
@@ -555,15 +635,18 @@ function musicLoop() {
   _musicOscs = [];
   _musicGains = [];
   const total = playMusicPhrase(_ctx.currentTime + 0.1);
+  _planet.progIdx = (_planet.progIdx + 1) % _planet.prog.length; // walk the progression each phrase
   const gap = MUSIC.gap * (0.7 + Math.random() * 0.6);
   _musicTimer = setTimeout(musicLoop, (total + gap) * 1000);
 }
 
 /**
  * Begin the procedural-music cycle (idempotent -- a second call while running is a no-op).
+ * `fresh` (default true) rolls a new planet (key + mode + progression); pass false to resume
+ * the current planet unchanged (e.g. when combat music hands back after a fight).
  * Opens with a beat of silence so arrival is quiet, then the first phrase breathes in.
  */
-export function startMusic() {
+export function startMusic(fresh = true) {
   if (_musicOn) return;
   if (!ensureCtx()) return;
   if (!_musicMaster) {
@@ -571,6 +654,7 @@ export function startMusic() {
     _musicMaster.gain.value = MUSIC_GAIN;
     _musicMaster.connect(_master);
   }
+  if (fresh || !_planet) rollMusicPlanet(); // a new surface visit rolls a fresh planet; a resume keeps it
   _musicOn = true;
   const initial = MUSIC.gap * (0.4 + Math.random() * 0.5);
   _musicTimer = setTimeout(musicLoop, initial * 1000);
@@ -606,9 +690,15 @@ export function stopMusic() {
   _musicOscs = [];
 }
 
-/** Test-only: the music layer's live state ({ on, voices }). */
+/** Test-only: the music layer's live state ({ on, voices, planet }). */
 export function __musicState() {
-  return { on: _musicOn, voices: _musicOscs.length };
+  return {
+    on: _musicOn,
+    voices: _musicOscs.length,
+    planet: _planet
+      ? { modeName: _planet.modeName, prog: _planet.prog, progIdx: _planet.progIdx }
+      : null,
+  };
 }
 
 // ─────────────────────────────────────────────────────────────

@@ -3777,7 +3777,7 @@ function updateMorph(dt, joy) {
         arena = null;
         setCombatActive(false); // fight lost -- cut any ringing enemy voices
         stopCombatMusic(); // the fight is over (a knockout, not a run-end)...
-        startMusic(); // ...so the calm surface music resumes
+        startMusic(false); // ...so the calm surface music resumes (the same planet)
         enemies.length = 0;
         playerAtk = null;
         comboActive = false;
@@ -4499,7 +4499,7 @@ function updateMorph(dt, joy) {
       arena = null;
       setCombatActive(false); // wave cleared -- cut any ringing enemy voices
       stopCombatMusic(); // the fight is won...
-      startMusic(); // ...so the calm surface music resumes
+      startMusic(false); // ...so the calm surface music resumes (the same planet)
       enemies.length = 0;
       playerAtk = null;
       playerGun = null;

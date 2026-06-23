@@ -657,6 +657,30 @@ assert(
 await advance(120);
 assert(__musicState().voices === 0, 'music: no further phrase fires after stopMusic');
 
+// variety: each surface visit rolls a planet (key + mode + progression); a resume keeps it
+const KNOWN_MODES = ['Aeolian', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian'];
+const rolled = __musicState().planet;
+assert(
+  rolled !== null && KNOWN_MODES.includes(rolled.modeName),
+  'music: a visit rolled a planet with a known mode',
+);
+assert(
+  Array.isArray(rolled.prog) && rolled.prog.length >= 1,
+  'music: the planet has a chord progression',
+);
+startMusic(false); // a resume must keep the same planet, not re-roll
+const resumed = __musicState().planet;
+assert(
+  resumed.modeName === rolled.modeName && resumed.prog === rolled.prog,
+  'music: a resume (startMusic false) keeps the same planet',
+);
+await advance(200); // run several phrases
+stopMusic();
+assert(
+  __musicState().planet.modeName === rolled.modeName,
+  'music: the planet is stable across a run',
+);
+
 // ---- 21. UI audio: the procedural interface family builds its voices ----
 // Each play* call synthesizes a short graph off the shared master (no pooling).
 // allOscs is append-only, so the oscillator count per event is a stable check.
