@@ -714,7 +714,7 @@ assert(oscDelta(playUiClose) === 2, 'ui: close builds a sweep + a body');
 // ---- 22. combat music: the generative loop arms, plays, and tears down ----
 // A lookahead scheduler (setTimeout, mocked) schedules steps onto the audio clock;
 // advance() fires both. allOscs is append-only, so a growth check proves the loop ran.
-const { startCombatMusic, stopCombatMusic, __combatMusicState } =
+const { startCombatMusic, stopCombatMusic, __combatMusicState, setCombatIntensity } =
   await import('../../src/audio/combatMusic.js');
 
 assert(__combatMusicState().on === false, 'combat-music: idle before start');
@@ -722,11 +722,29 @@ const cmBefore = allOscs.length;
 startCombatMusic();
 assert(__combatMusicState().on === true, 'combat-music: startCombatMusic arms the loop');
 assert(__combatMusicState().voices === 2, 'combat-music: the power-chord drone starts (2 voices)');
+// variety: each fight rolls a tense mode + a progression; the intensity arc clamps to 0..1
+const KNOWN_CM_MODES = ['Aeolian', 'Phrygian', 'Dorian', 'HarmMinor', 'PhrygDom'];
+const cmFight = __combatMusicState().fight;
+assert(
+  cmFight !== null && KNOWN_CM_MODES.includes(cmFight.modeName),
+  'combat-music: a fight rolled a tense mode',
+);
+assert(
+  Array.isArray(cmFight.prog) && cmFight.prog.length >= 1,
+  'combat-music: the fight has a progression',
+);
+setCombatIntensity(2);
+assert(__combatMusicState().intensity === 1, 'combat-music: intensity clamps to 1');
+setCombatIntensity(-1);
+assert(__combatMusicState().intensity === 0, 'combat-music: intensity clamps to 0');
+setCombatIntensity(0.6);
 await advance(1); // the scheduler fires steps onto the clock
 assert(
   allOscs.length - cmBefore > 8,
   'combat-music: the loop schedules its voices (kick/bass/stab + drone)',
 );
+await advance(6); // past two bars -> the drone walks to the next chord section
+assert(__combatMusicState().fight.sectionIdx >= 1, 'combat-music: the progression walks sections');
 startCombatMusic(); // idempotent
 assert(__combatMusicState().voices === 2, 'combat-music: a second start while running is a no-op');
 stopCombatMusic();

@@ -49,7 +49,7 @@ import {
   setCombatActive,
   panFromScreenX,
 } from '../audio/combatAudio.js';
-import { startCombatMusic, stopCombatMusic } from '../audio/combatMusic.js';
+import { startCombatMusic, stopCombatMusic, setCombatIntensity } from '../audio/combatMusic.js';
 import { playLootGlint, playLootCore } from '../audio/lootAudio.js';
 let onFoot = false; // true while piloting the starfarer on foot (out of the morph)
 let parkX = 0, // where the morph is parked while on foot, so it stays put + visible
@@ -3712,7 +3712,14 @@ function updateMorph(dt, joy) {
     const near = zonesNear(buggy.x, buggy.y, ZONE_CELL, SEED, walkable, 1);
     const sealed = zoneRt.tryEnter(buggy.x, buggy.y, near);
     if (sealed) {
-      arena = { x: sealed.x, y: sealed.y, radius: sealed.radius, key: sealed.key, sealT: 0 };
+      arena = {
+        x: sealed.x,
+        y: sealed.y,
+        radius: sealed.radius,
+        key: sealed.key,
+        sealT: 0,
+        wave: sealed.wave,
+      };
       setCombatActive(true); // pre-warm the enemy audio bus as the fight seals
       startCombatMusic(); // the driving combat loop takes over...
       stopMusic(); // ...and the calm surface music yields to it
@@ -4492,6 +4499,8 @@ function updateMorph(dt, joy) {
     }
     if (smashFlash > 0) smashFlash -= dt;
     wantSmash = false;
+    // the combat music builds as the wave thins: intensity rides the cleared fraction
+    if (arena.wave) setCombatIntensity(0.5 + 0.45 * (1 - alive / arena.wave));
     // wave down → lift the seal, release the combat state (proto 3459-3470)
     if (alive === 0 && enemies.every((e) => e.dead && (e.fadeT || 0) > 0.4)) {
       zoneRt.clearActive();
