@@ -766,6 +766,12 @@
             }
           } else if (d2 > 144) f._touched = false;
         }
+        for (const f of foes) {
+          if (f._lastAtk !== f.atk) {
+            f._lastAtk = f.atk;
+            f._atkT0 = tNow;
+          }
+        }
         foes = foes.filter((f) => !f.dead || f.fade > 0);
         // fly the volleys: walls stop rounds, the player wears them
         const sctx = { dt, player: { x: player.x, y: player.y }, shotBlocked, onPlayerHit };
@@ -984,7 +990,47 @@
         }
         // the foes -- kind-tinted slabs (the LOOK is Phase D's job); husks arc + read
         for (const f of foes) {
-          if (f.phased) continue; // the flicker is OUT of the world -- only its circle shows
+          const anim = SPRITES.ready ? foeAnim(f, tNow) : null;
+          if (anim && SPRITES.manifest.factions[f.kind]) {
+            const fac = SPRITES.manifest.factions[f.kind];
+            const act = fac.actions[anim.name];
+            if (act) {
+              // frame: loops ride the wall clock; one-shots ride u
+              let fi;
+              if (act.loop) fi = Math.floor(((tNow % act.loopSec) / act.loopSec) * act.frames) % act.frames;
+              else fi = Math.min(act.frames - 1, Math.floor((anim.u ?? 0) * act.frames));
+              // angle: heading -> the bake's 8 yaw views (calibration offset below)
+              const oct =
+                ((Math.round((-(f.heading ?? 0) + Math.PI / 2) / (Math.PI / 4)) % 8) + 8) % 8;
+              const S = (FOE_HEIGHT_U * T_HS * ZV) / fac.actions.idle.frameH; // idle ref height -> stargrim scale
+              const gz = hfAt(f.x, f.y) + (f.kind === 'husk' ? f.z || 0 : 0);
+              const gx = projX(f.x),
+                gy = projY(f.y, gz);
+              const dw = act.frameW * S,
+                dh = act.frameH * S;
+              const dx = gx - act.anchorX * S,
+                dy = gy - act.anchorY * S;
+              const alpha = f.dead ? Math.max(0, f.fade / 0.4) : 1;
+              vctx.save();
+              vctx.globalAlpha = alpha;
+              vctx.imageSmoothingEnabled = false;
+              if (f.hitT > 0) vctx.filter = 'brightness(2.6) saturate(0.4)'; // the flinch flash
+              vctx.drawImage(
+                SPRITES.img[f.kind],
+                act.atlasX + oct * act.frameW,
+                act.atlasY + fi * act.frameH,
+                act.frameW,
+                act.frameH,
+                dx,
+                dy,
+                dw,
+                dh,
+              );
+              vctx.restore();
+              continue;
+            }
+          }
+          if (f.phased) continue; // no sprite path: the flicker mid-cycle stays unseen
           const z = hfAt(f.x, f.y) + (f.z || 0);
           const sx = projX(f.x) | 0,
             sy = projY(f.y, z) | 0;
@@ -1456,6 +1502,72 @@
       let encRoll = null, zone = null, foes = [], activeGates = null, activeEnc = null;
       let hp = 100, hpFlash = 0, downs = 0, lastT = 0; // harness player health + real dt
       let shots = []; // live projectiles (ravager volleys)
+      // ── the foe billboards: voxlight bodies baked for this camera (Phase D slice 1) ──
+      // atlases + manifest from project-final tools/stargrim-spritebake.mjs, committed
+      // under public/foes/. Loaded once; slabs remain the fallback until loaded (and for
+      // slammer/lancer, which have no voxlight body yet -- Mac's pick pending).
+      const SPRITES = { manifest: null, img: {}, ready: false };
+      (async () => {
+        for (const base of ['../public/foes', '../foes', 'foes']) {
+          try {
+            const r = await fetch(base + '/stargrim-sprites.json');
+            if (!r.ok) continue;
+            SPRITES.manifest = await r.json();
+            const roles = Object.keys(SPRITES.manifest.factions);
+            await Promise.all(
+              roles.map(
+                (role) =>
+                  new Promise((res, rej) => {
+                    const im = new Image();
+                    im.onload = () => {
+                      SPRITES.img[role] = im;
+                      res();
+                    };
+                    im.onerror = rej;
+                    im.src = base + '/' + SPRITES.manifest.factions[role].atlas;
+                  }),
+              ),
+            );
+            SPRITES.ready = true;
+            return;
+          } catch (e) {
+            /* try the next base */
+          }
+        }
+        console.warn('foe sprites unavailable -- slabs stay');
+      })();
+      const FOE_HEIGHT_U = 15; // a standing body's height in stargrim units (the scale knob)
+      // stargrim state -> voxlight action + u. Loops run on the wall clock via loopSec;
+      // one-shots run on time-in-state (stamped below as f._atkT0).
+      function foeAnim(f, tNow) {
+        const t0 = f._atkT0 ?? tNow;
+        const tin = tNow - t0;
+        const pick = (name, u) => ({ name, u: Math.max(0, Math.min(1, u)) });
+        if (f.dead) return pick('death', 1 - Math.max(0, f.fade) / 0.4);
+        if (f.kind === 'husk') {
+          if (f.atk === 'root') return pick('leap', (tin / 0.25) * 0.3);
+          if (f.atk === 'flight') return pick('leap', 0.3 + ((tin - 0) / 0.6) * 0.7);
+          if (f.atk === 'recover') return pick('leap', 1);
+          return f.path && f.path.length > 1 ? { name: 'walk' } : { name: 'idle' };
+        }
+        if (f.kind === 'ravager') {
+          if (f.atk === 'root') return pick('aim', tin / 1.0);
+          if (f.atk === 'volley' || f.atk === 'recover') return pick('aim', 1);
+          return { name: 'idle' };
+        }
+        if (f.kind === 'idol') {
+          if (f.atk === 'root') return pick('charge', tin / 1.4);
+          if (f.atk === 'recover') return pick('charge', 1);
+          return { name: 'idle' };
+        }
+        if (f.kind === 'flicker') {
+          if (f.atk === 'phase') return pick('blink', (tin / 0.5) * 0.5); // dissolve out
+          if (f.atk === 'mat') return null; // gone: only the circle shows
+          if (f.atk === 'idle' && tin < 0.2) return pick('blink', 0.5 + (tin / 0.2) * 0.5); // re-form
+          return { name: 'idle' };
+        }
+        return null; // slammer / lancer: slabs until Mac picks their bodies
+      }
       function invalidateNav() {
         compBaked = null;
         navBlock = null;

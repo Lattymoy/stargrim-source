@@ -550,6 +550,39 @@ numbers; rolled into the seeded waves (FLICKER_CHANCE 0.12 -- mix now husk
 
 ---
 
+## Phase D, slice 1: voxlight billboards (built 2026-07-12 -- awaiting Mac's eye)
+
+The roster's REAL bodies, ported from voxlight (project-final's internal
+name) per Mac's direction: 3D-billboard the current kinds + their
+animations, re-cameraed for the top-down walk view.
+
+- **The bake** (lives in project-final: `tools/stargrim-spritebake.mjs`):
+  a fork of voxlight's own enemy sprite pipeline (enemyBody + the
+  per-faction action drivers + shelf-pack atlas + manifest). The ONLY
+  optical change is the projection -- stargrim's oblique (screen y = depth
+  x 0.6 - height x 0.86, exactly layout-builder's projY) in the cell
+  rasterizer AND the bounds pass. 8 yaw views x per-action frames; husk /
+  ravager / flicker / idol (bulwark omitted -- on hold). Atlases + manifest
+  committed into stargrim at `public/foes/` -- fully pre-rendered, zero
+  runtime cost beyond drawImage (THE PERFORMANCE LAW).
+- **The billboard runtime** (layout-builder walk view): loader with a
+  dev/deploy path fallback; state->action mapping per kind (husk
+  root+flight ride voxlight's leap arc, ravager charge = the gun-raise
+  aim, idol charge = the emitter swell, flicker phase = the blink dissolve
+  out + a 0.2s re-form on materialize, death frames ride the corpse fade);
+  loops on the wall clock via loopSec, one-shots on time-in-state
+  (f._atkT0 stamped on atk change); heading -> the 8 bake yaws; flinch =
+  a brightness filter flash; slabs remain the fallback (and slammer /
+  lancer keep slabs -- no voxlight body assigned yet, Mac's pick).
+- **Scale knob**: FOE_HEIGHT_U = 15 stargrim units (one standing body).
+- **Open with Mac**: (1) the size (15u reads small-crisp; 18-20u shows
+  more of the bodies), (2) facing calibration under motion (the yaw
+  offset is a constant, one look tells us), (3) slammer + lancer bodies
+  (voxlight's generic rifle grunt is the natural lancer; the slammer
+  needs a pick).
+
+---
+
 ## Resume / state
 
 - **Planning locked 2026-07-12.** Arc opened off Mac's direction (integrate
@@ -582,8 +615,10 @@ numbers; rolled into the seeded waves (FLICKER_CHANCE 0.12 -- mix now husk
   mortar; 87/87 headless, with ONE open discrepancy: the live frontal-touch
   block failed while headless passes -- resume there before any lock). Not
   on main, not in the rolls.
-- **Next**: Mac's call on what follows (the warden remains the last
-  roster kind when slices resume).
+- **Phase D slice 1 (voxlight billboards) BUILT 2026-07-12** -- the four
+  locked kinds render as voxlight bodies in the walk view; awaiting Mac's
+  eye (size / facing / slammer+lancer bodies).
+- The warden remains the last roster kind when Phase C slices resume.
 - Pre-existing test failures on main, NOT this arc's (verified on clean HEAD,
   untouched by Phase A): surface-world (2: VERDANT/SCORCHED), class-editor-audit
   (10 across 18 bodies), inventory-items (2). Flagged to Mac 2026-07-12; they

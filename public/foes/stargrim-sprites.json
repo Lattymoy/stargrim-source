@@ -1,0 +1,276 @@
+{
+  "angles": 8,
+  "figHeightPx": 64,
+  "factions": {
+    "husk": {
+      "atlas": "husk.png",
+      "worldHeight": 2.123,
+      "actions": {
+        "idle": {
+          "atlasX": 0,
+          "atlasY": 0,
+          "frameW": 64,
+          "frameH": 84,
+          "anchorX": 32,
+          "anchorY": 69.06859630325468,
+          "frames": 8,
+          "loop": true,
+          "loopSec": 2.4
+        },
+        "walk": {
+          "atlasX": 512,
+          "atlasY": 0,
+          "frameW": 66,
+          "frameH": 87,
+          "anchorX": 33,
+          "anchorY": 69.99532157269451,
+          "frames": 8,
+          "loop": true,
+          "loopSec": 2
+        },
+        "maul": {
+          "atlasX": 1040,
+          "atlasY": 0,
+          "frameW": 79,
+          "frameH": 91,
+          "anchorX": 39.5,
+          "anchorY": 72.8516482400953,
+          "frames": 8,
+          "loop": false
+        },
+        "leap": {
+          "atlasX": 0,
+          "atlasY": 728,
+          "frameW": 92,
+          "frameH": 90,
+          "anchorX": 46,
+          "anchorY": 74.13208576719364,
+          "frames": 8,
+          "loop": false
+        },
+        "spawn": {
+          "atlasX": 736,
+          "atlasY": 728,
+          "frameW": 141,
+          "frameH": 180,
+          "anchorX": 70.5,
+          "anchorY": 98.92818792667818,
+          "frames": 8,
+          "loop": false
+        },
+        "death": {
+          "atlasX": 0,
+          "atlasY": 2168,
+          "frameW": 182,
+          "frameH": 221,
+          "anchorX": 91,
+          "anchorY": 101.18593895742161,
+          "frames": 10,
+          "loop": false
+        }
+      }
+    },
+    "ravager": {
+      "atlas": "ravager.png",
+      "worldHeight": 2.135,
+      "actions": {
+        "idle": {
+          "atlasX": 0,
+          "atlasY": 0,
+          "frameW": 70,
+          "frameH": 83,
+          "anchorX": 35,
+          "anchorY": 68.57978789524752,
+          "frames": 8,
+          "loop": true,
+          "loopSec": 2.4
+        },
+        "walk": {
+          "atlasX": 560,
+          "atlasY": 0,
+          "frameW": 69,
+          "frameH": 86,
+          "anchorX": 34.5,
+          "anchorY": 68.88515436040817,
+          "frames": 8,
+          "loop": true,
+          "loopSec": 2
+        },
+        "maul": {
+          "atlasX": 1112,
+          "atlasY": 0,
+          "frameW": 100,
+          "frameH": 102,
+          "anchorX": 50,
+          "anchorY": 73.05103377719963,
+          "frames": 8,
+          "loop": false
+        },
+        "aim": {
+          "atlasX": 0,
+          "atlasY": 816,
+          "frameW": 91,
+          "frameH": 82,
+          "anchorX": 45.5,
+          "anchorY": 68.5445891133638,
+          "frames": 8,
+          "loop": false
+        },
+        "spawn": {
+          "atlasX": 728,
+          "atlasY": 816,
+          "frameW": 152,
+          "frameH": 177,
+          "anchorX": 76,
+          "anchorY": 95.45486690168562,
+          "frames": 8,
+          "loop": false
+        },
+        "death": {
+          "atlasX": 0,
+          "atlasY": 2232,
+          "frameW": 165,
+          "frameH": 216,
+          "anchorX": 82.5,
+          "anchorY": 100.60225633694292,
+          "frames": 10,
+          "loop": false
+        }
+      }
+    },
+    "flicker": {
+      "atlas": "flicker.png",
+      "worldHeight": 2.851,
+      "actions": {
+        "idle": {
+          "atlasX": 0,
+          "atlasY": 0,
+          "frameW": 64,
+          "frameH": 85,
+          "anchorX": 32,
+          "anchorY": 67.80889450670509,
+          "frames": 8,
+          "loop": true,
+          "loopSec": 2.4
+        },
+        "blink": {
+          "atlasX": 512,
+          "atlasY": 0,
+          "frameW": 63,
+          "frameH": 82,
+          "anchorX": 31.5,
+          "anchorY": 66.2881413225635,
+          "frames": 8,
+          "loop": false
+        },
+        "strikeOver": {
+          "atlasX": 1016,
+          "atlasY": 0,
+          "frameW": 79,
+          "frameH": 98,
+          "anchorX": 39.5,
+          "anchorY": 71.7979389187865,
+          "frames": 8,
+          "loop": false
+        },
+        "strikeSlashR": {
+          "atlasX": 0,
+          "atlasY": 784,
+          "frameW": 87,
+          "frameH": 96,
+          "anchorX": 43.5,
+          "anchorY": 66.58052735530794,
+          "frames": 8,
+          "loop": false
+        },
+        "strikeSlashL": {
+          "atlasX": 696,
+          "atlasY": 784,
+          "frameW": 87,
+          "frameH": 97,
+          "anchorX": 43.5,
+          "anchorY": 67.05173478256964,
+          "frames": 8,
+          "loop": false
+        },
+        "spawn": {
+          "atlasX": 1392,
+          "atlasY": 784,
+          "frameW": 63,
+          "frameH": 82,
+          "anchorX": 31.5,
+          "anchorY": 66.2881413225635,
+          "frames": 8,
+          "loop": false
+        },
+        "death": {
+          "atlasX": 0,
+          "atlasY": 1560,
+          "frameW": 164,
+          "frameH": 200,
+          "anchorX": 82,
+          "anchorY": 97.28250822872013,
+          "frames": 10,
+          "loop": false
+        }
+      }
+    },
+    "idol": {
+      "atlas": "idol.png",
+      "worldHeight": 2.361,
+      "actions": {
+        "idle": {
+          "atlasX": 0,
+          "atlasY": 0,
+          "frameW": 73,
+          "frameH": 81,
+          "anchorX": 36.5,
+          "anchorY": 68.78936709031348,
+          "frames": 8,
+          "loop": true,
+          "loopSec": 2.4
+        },
+        "charge": {
+          "atlasX": 584,
+          "atlasY": 0,
+          "frameW": 88,
+          "frameH": 80,
+          "anchorX": 44,
+          "anchorY": 68.18042407139518,
+          "frames": 8,
+          "loop": false
+        },
+        "blink": {
+          "atlasX": 1288,
+          "atlasY": 0,
+          "frameW": 77,
+          "frameH": 80,
+          "anchorX": 38.5,
+          "anchorY": 68.24190027448515,
+          "frames": 8,
+          "loop": false
+        },
+        "spawn": {
+          "atlasX": 0,
+          "atlasY": 648,
+          "frameW": 74,
+          "frameH": 80,
+          "anchorX": 37,
+          "anchorY": 68.18042407139518,
+          "frames": 8,
+          "loop": false
+        },
+        "death": {
+          "atlasX": 592,
+          "atlasY": 648,
+          "frameW": 173,
+          "frameH": 219,
+          "anchorX": 86.5,
+          "anchorY": 100.40329267934939,
+          "frames": 10,
+          "loop": false
+        }
+      }
+    }
+  }
+}
