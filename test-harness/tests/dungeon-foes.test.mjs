@@ -270,46 +270,35 @@ const mkRavCtx = (player, dt, over = {}) => {
   };
 };
 
-// ── R1. the cycle: travel -> band ignition -> lane -> volley -> reposition law ──
+// ── R1. THE PLANTED LAW (Mac 2026-07-12: ranged units stand still) ──
 {
-  const P = { x: 0, y: 0 };
-  const f = makeFoe(300, 0, 'ravager', 0);
+  const P = { x: 100, y: 0 };
+  const f = makeFoe(0, 0, 'ravager', 0);
   const { ctx, shots } = mkRavCtx(P, 1 / 60);
-  const fireSpots = [];
-  let t = 0;
-  let lastAtk = 'idle';
-  while (t < 26 && fireSpots.length < 3) {
+  // three full volleys: the ravager's position never changes by a single unit
+  let volleys = 0,
+    t = 0,
+    lastAtk = 'idle',
+    moved = false;
+  while (t < 10 && volleys < 3) {
     updateFoe(f, ctx);
     t += 1 / 60;
-    if (f.atk === 'root' && lastAtk !== 'root') {
-      const d = Math.hypot(f.x - P.x, f.y - P.y);
-      fireSpots.push({ x: f.x, y: f.y, d });
-    }
+    if (f.x !== 0 || f.y !== 0) moved = true;
+    if (f.atk === 'recover' && lastAtk === 'volley') volleys++;
     lastAtk = f.atk;
   }
+  assert(volleys === 3, 'planted: three volleys inside the window', `${volleys}`);
+  assert(!moved, 'planted: it NEVER moves -- every volley fires from its ground');
+  assert(shots.length === 9, 'planted: three 3-round volleys flew', `${shots.length}`);
+  // out of reach: it tracks but never ignites
+  const f2 = makeFoe(0, 0, 'ravager', 0);
+  const far = { x: RAVAGER.RANGE + 60, y: 0 };
+  const { ctx: c2 } = mkRavCtx(far, 1 / 60);
+  for (let i = 0; i < 240; i++) updateFoe(f2, c2);
   assert(
-    fireSpots.length === 3,
-    'ravager: three ignitions inside the window',
-    `${fireSpots.length}`,
+    f2.atk === 'idle' && !f2.tele && f2.x === 0,
+    'planted: out of reach = holds, still planted',
   );
-  let bandOk = true,
-    moveOk = true;
-  for (let i = 0; i < fireSpots.length; i++) {
-    const s = fireSpots[i];
-    if (s.d < RAVAGER.BAND_MIN - 4 || s.d > RAVAGER.BAND_MAX + 4) bandOk = false;
-    if (i) {
-      const p = fireSpots[i - 1];
-      if (Math.hypot(s.x - p.x, s.y - p.y) < RAVAGER.MIN_MOVE) moveOk = false;
-    }
-  }
-  assert(
-    bandOk,
-    'ravager: every ignition sits in the firing band',
-    JSON.stringify(fireSpots.map((s) => s.d.toFixed(0))),
-  );
-  assert(moveOk, 'ravager: NEVER fires twice within MIN_MOVE (the reposition law)');
-  for (let i = 0; i < 300 && f.atk !== 'recover'; i++) updateFoe(f, ctx); // finish volley 3
-  assert(shots.length === 9, 'ravager: three 3-round volleys flew', `${shots.length}`);
 }
 
 // ── R2. lane lock + blind-fire honesty ──
@@ -390,34 +379,47 @@ const mkRavCtx = (player, dt, over = {}) => {
   assert(!alive && s.x <= 63, 'walls: the round dies on the rock', s.x.toFixed(1));
 }
 
-// ── R5. LOS gates the spot: it repositions to see you ──
+// ── R5. LOS holds fire: the geometry is the player's cover ──
 {
-  // the player hides behind a wall at x >= 40 for y in [-20, 20]; spots on the far
-  // side fail LOS, so the pick must land off the wall's shadow.
-  const wall = (x, y) => x >= 40 && x <= 46 && y >= -20 && y <= 20;
-  const P = { x: 90, y: 0 };
-  const f = makeFoe(-60, 0, 'ravager', 0);
+  // a wall between them: it faces the bearing but never charges; the wall falls
+  // (LOS restored) and it ignites from the same ground.
+  let wallUp = true;
+  const wall = (x, y) => wallUp && x >= 40 && x <= 46 && y >= -60 && y <= 60;
+  const P = { x: 100, y: 0 };
+  const f = makeFoe(0, 0, 'ravager', 0);
   const { ctx } = mkRavCtx(P, 1 / 60, { shotBlocked: (x, y) => wall(x, y) });
-  let ignited = false;
-  for (let i = 0; i < 1200 && !ignited; i++) {
-    updateFoe(f, ctx);
-    if (f.atk === 'root') ignited = true;
-  }
-  assert(ignited, 'los: it repositions until it can see you');
-  assert(losClear(ctx, f.x, f.y, P.x, P.y), 'los: the ignition spot has a clear lane');
+  for (let i = 0; i < 240; i++) updateFoe(f, ctx);
+  assert(f.atk === 'idle' && !f.tele, 'los: no sight = holds fire');
+  assert(f.x === 0 && f.y === 0, 'los: holding fire does not mean walking');
+  wallUp = false;
+  for (let i = 0; i < 10 && f.atk !== 'root'; i++) updateFoe(f, ctx);
+  assert(
+    f.atk === 'root' && losClear(ctx, f.x, f.y, P.x, P.y),
+    'los: sight restored = it ignites in place',
+  );
 }
 
-// ── R6. the tiny room: the reposition law yields to firing at all ──
+// ── R6. the between-volley beat: RECOVER paces the gun, then it re-charges in place ──
 {
-  const P = { x: 80, y: 0 };
+  const P = { x: 100, y: 0 };
   const f = makeFoe(0, 0, 'ravager', 0);
-  const { ctx, shots } = mkRavCtx(P, 1 / 60, { navWalkable: () => false }); // nowhere to go
+  const { ctx } = mkRavCtx(P, 1 / 60);
+  while (f.atk !== 'recover') updateFoe(f, ctx);
   let t = 0;
-  while (t < 6) {
+  while (f.atk === 'recover') {
     updateFoe(f, ctx);
     t += 1 / 60;
   }
-  assert(shots.length >= 6, 'tiny room: it still volleys from where it stands', `${shots.length}`);
+  assert(
+    t >= RAVAGER.RECOVER - 1 / 30 && t <= RAVAGER.RECOVER + 1 / 30,
+    'pace: the recover beat runs full',
+    t.toFixed(3),
+  );
+  for (let i = 0; i < 5 && f.atk !== 'root'; i++) updateFoe(f, ctx);
+  assert(
+    f.atk === 'root' && f.tele.x === 0 && f.tele.y === 0,
+    'pace: the next lane fires from the same ground',
+  );
 }
 
 // ── R7. a mid-charge kill drops the lane; frame-rate honesty ──

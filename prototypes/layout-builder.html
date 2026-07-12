@@ -1644,7 +1644,7 @@
             y = player.y + Math.sin(th) * 110;
           if (walkable(x, y)) {
             foes.push(makeFoe(x, y, 'ravager', zone && zone.active ? zone.waveI : -1));
-            hint.textContent = 'RAVAGER spawned -- it flanks, locks a lane, volleys, moves.';
+            hint.textContent = 'RAVAGER spawned -- planted: LOS-gated lane, volley, holds its ground.';
             return;
           }
         }

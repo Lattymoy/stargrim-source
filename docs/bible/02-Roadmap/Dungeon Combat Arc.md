@@ -191,6 +191,16 @@ locked surface combat.
 
 ---
 
+## Mac's grammar rule (locked 2026-07-12): ranged units stand still
+
+Ranged kinds are PLANTED. They hold their ground, gate on reach + line of
+sight, and fire in place; the room's geometry is the player's cover, and
+closing the gap is the counterplay. Movement identities belong to melee /
+skirmish kinds (the husk). This binds every ranged kind ahead (idol included)
+and reshaped the ravager same day (below).
+
+---
+
 ## The performance law (what project-final did right, adopted whole)
 
 **Static work never runs per frame.** In project-final the world mesh uploads
@@ -421,58 +431,48 @@ same day at the shipped numbers; the husk now rolls into the seeded waves
 
 ---
 
-## Phase C, slice 2: the RAVAGER (built 2026-07-12 -- DESIGNED, awaiting Mac's tune + lock)
+## Phase C, slice 2: the RAVAGER (built + reshaped 2026-07-12 -- DESIGNED, awaiting Mac's tune + lock)
 
-"The mobile Lancer": the Lancer's locked firing grammar carried whole, plus the
-reposition law that makes it the nav workout. Rolls stay ravager-free until the
-lock; the RAV button solo-tunes.
+First built as "the mobile Lancer" (repositioning between volleys). **Mac's
+call same day: ranged units stand still** -- the traversal came out whole
+(spot picking, ring band, mesh travel, the reposition law all deleted) and
+the ravager is now a PLANTED lane turret:
 
-- **The cycle**: pick a firing spot on the 70-130u ring around the player --
-  needs nav footing, LINE OF SIGHT, and >= 48u from the last spot fired
-  (NEVER twice from the same place) -- flanking bearings score highest so it
-  circles instead of backpedaling; travel there THROUGH the dungeon on the
-  mesh (40 u/s -- the travel is the opening); arrive, re-check LOS (repick if
-  it rotted), then IGNITE: the 1.0s charge (Lancer parity) stamps the LANE at
-  ignition -- origin, direction, width 10u, length to the first wall -- and
-  the fill runs it; the volley rides the LOCKED lane blind (3 rounds, 0.16s
-  apart, 220 u/s, 9 dmg + 70 knock down-lane, walls stop rounds); 0.35s
-  recover; the spot is spent; repeat. A tiny room with no legal spot yields
-  the law: it volleys from where it stands rather than going pacifist.
-- **Framework growth** (`foes.js`): telegraphs now carry `kind: 'circle' |
-  'lane'`; shared `losClear` / `laneEnd` / `makeShot` / `updateShot` (the
-  wall truth for lanes + rounds is the pure hf threshold -- gates and the
-  border deliberately do not stop shots; lanes are honest); ctx grows
-  `navWalkable`, `shotBlocked`, `spawnShot`.
-- **Harness**: lane telegraph render (faint full strip + the fill running its
-  length), live rounds, ravager slab tints (charge read / recover dim), the
-  RAV solo-tune button; the projectile list lives in the harness and flies
-  through the shared `updateShot`.
-- **Suite** (`dungeon-foes.test.mjs`, now 40 asserts): the full cycle with
-  the band + the reposition law across three volleys, lane lock under a
-  sprinting player + blind-fire honesty (all rounds miss a dodged lane),
-  volley count + the 0.16s gaps + a standing player eating all three knocked
-  down-lane, walls (LOS breaks, lanes end at the face, rounds die on rock),
-  LOS-gated spot picking (it repositions until it can see you), the
-  tiny-room fallback, a mid-charge kill dropping the lane, frame-rate
-  honesty.
-- **Live-verified** (Playwright): lane telegraph on screen, volleys land
-  (hp drops), consecutive fire spots 165u apart, a perpendicular sidestep
-  out of the locked lane costs zero. No page errors.
+- **The cycle**: planted where it spawns, tracking the bearing while idle.
+  Player inside RANGE (280u) AND in line of sight -> the 1.0s charge stamps
+  the LANE at ignition (origin, direction, width 10u, length to the first
+  wall) and the fill races it; the volley rides the LOCKED lane blind
+  (3 rounds, 0.16s apart, 220 u/s, 9 dmg + 70 knock down-lane, walls stop
+  rounds); a 0.6s RECOVER beat paces the gun; the next charge fires from the
+  same ground, regated on reach + LOS. No sight = holds fire and waits.
+- **Framework** (unchanged from the first build): telegraph kinds 'circle' |
+  'lane'; shared losClear / laneEnd / makeShot / updateShot; the wall truth
+  for lanes + rounds is the pure hf threshold (gates + the border do not
+  stop shots -- lanes are honest).
+- **Suite** (42 asserts): THE PLANTED LAW (three volleys, position never
+  moves a unit; out of reach = holds, still planted), lane lock under a
+  sprinting player + blind-fire honesty, volley count + gaps + a standing
+  player eating all three knocked down-lane, walls (LOS breaks, lanes end at
+  the face, rounds die on rock), LOS holds fire until the wall falls then it
+  ignites in place, the recover pacing + same-ground re-fire, a mid-charge
+  kill drops the lane, frame-rate honesty.
+- **Live-verified** (Playwright): two full volley cycles, position pinned to
+  the spawn to the unit, hp drops standing in the lane, zero page errors.
+- **Open with Mac**: with mobility gone, what differentiates the ravager
+  from the surface Lancer inside a wave? (Options proposed in chat.)
 
 ### RAVAGER tuning block (every number is Mac's)
 
 | knob | value | note |
 | --- | --- | --- |
-| MOVE | 40 u/s | reposition travel; the opening |
-| BAND | 70-130 u | the firing ring |
-| MIN_MOVE | 48 u | never twice from one spot |
+| RANGE | 280 u | reach; ignites only in sight |
 | CHARGE | 1.0 s | Lancer parity; lane locks at ignition |
 | LANE_W / MAX | 10 / 320 u | walls cut the length |
 | VOLLEY | 3 x 0.16 s | Lancer parity |
 | SHOT | 220 u/s, R4 | rounds die on rock |
 | DMG / KNOCK | 9 / 70 | Lancer parity, down-lane |
-| RECOVER | 0.35 s | brief; travel is the real window |
-| HP | 2 | fragile -- flush it out |
+| RECOVER | 0.6 s | the between-volley approach window |
+| HP | 2 | fragile -- close the gap, flush it |
 
 ---
 

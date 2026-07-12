@@ -17,10 +17,10 @@
 // HUSK (LOCKED 2026-07-12) -- "a second slammer + a telegraphed pounce": a faster
 // skirmisher that leaps from mid-range, the LANDING CIRCLE is the telegraph, aim locked
 // at the leap's ignition, rooted recovery on the ground after the crash.
-// RAVAGER (slice 2) -- "the mobile Lancer": the Lancer's locked firing grammar (charge
-// locks a LANE, a 3-round volley rides it) + the reposition law: it NEVER fires twice
-// from the same spot -- between volleys it paths through the dungeon to a new flanking
-// position in its ring with line of sight. The travel + the charge root are its openings.
+// RAVAGER (slice 2) -- a PLANTED lane turret (Mac's rule 2026-07-12: ranged units stand
+// still): it holds its ground, and when it has line of sight inside its reach the charge
+// stamps a locked LANE whose fill races the wind-up, then a 3-round volley rides it
+// blind. No LOS = it holds fire and waits; the room's geometry is the player's cover.
 
 // ── the HUSK tuning block (solo-tune surface; every number is Mac's to move) ─────────
 export const HUSK = {
@@ -40,10 +40,7 @@ export const HUSK = {
 
 // ── the RAVAGER tuning block (solo-tune surface; every number is Mac's to move) ───────
 export const RAVAGER = {
-  MOVE: 40, // reposition travel speed, u/s
-  BAND_MIN: 70, // the firing ring around the player
-  BAND_MAX: 130,
-  MIN_MOVE: 48, // never fires twice within this of the last firing spot
+  RANGE: 280, // reach: ignites only with the player inside it AND in line of sight
   CHARGE: 1.0, // the Lancer's locked wind-up: lane stamps at ignition, fills over this
   LANE_W: 10, // lane strip width
   LANE_MAX: 320, // lane length cap (walls cut it shorter)
@@ -53,8 +50,8 @@ export const RAVAGER = {
   SHOT_R: 4, // projectile hit radius vs the player
   DMG: 9, // per round (Lancer parity)
   KNOCK: 70,
-  RECOVER: 0.35, // brief rooted beat after the volley; the travel is the real opening
-  HP: 2, // fragile -- flushing it out is the counterplay
+  RECOVER: 0.6, // rooted beat between volleys -- the approach window on a planted gun
+  HP: 2, // fragile -- closing the gap and flushing it is the counterplay
 };
 
 export const CORPSE_FADE_S = 0.4; // the surface fade law (mirrors encounters.CORPSE_FADE)
@@ -275,87 +272,20 @@ export function updateShot(s, ctx) {
 }
 
 // ── the RAVAGER ───────────────────────────────────────────────────────────────────────
-// pick the next firing spot: candidates on the ring around the player, needing nav
-// footing + LOS + real separation from the last firing spot; flanking bearings score
-// higher (it circles, never backpedals in place). null = no spot (tiny room fallback).
-function pickRavagerSpot(f, ctx) {
-  const P = ctx.player;
-  const bearing = Math.atan2(f.y - P.y, f.x - P.x);
-  let best = null,
-    bestScore = -Infinity;
-  for (let k = 0; k < 16; k++) {
-    // flank offsets first: +-50..130 degrees off the current bearing, alternating sides
-    const off = (0.9 + 1.4 * ((k >> 1) / 8)) * (k & 1 ? 1 : -1); // +-0.9..2.13 rad flanks
-    const th = bearing + off;
-    const r = RAVAGER.BAND_MIN + (((k * 7919) % 61) / 60) * (RAVAGER.BAND_MAX - RAVAGER.BAND_MIN);
-    const x = P.x + Math.cos(th) * r,
-      y = P.y + Math.sin(th) * r;
-    if (!ctx.navWalkable(x, y)) continue;
-    if (!losClear(ctx, x, y, P.x, P.y)) continue;
-    if (f.lastFire) {
-      const dx = x - f.lastFire.x,
-        dy = y - f.lastFire.y;
-      if (dx * dx + dy * dy < RAVAGER.MIN_MOVE * RAVAGER.MIN_MOVE) continue;
-    }
-    const score = Math.abs(off) - Math.hypot(x - f.x, y - f.y) / 400; // flank hard, travel cheap
-    if (score > bestScore) {
-      bestScore = score;
-      best = { x, y };
-    }
-  }
-  return best;
-}
-
+// PLANTED (Mac's rule: ranged units stand still). It never moves. With the player in
+// reach and in sight, the charge stamps the lane; without sight it holds fire and faces
+// the last known bearing. Every volley fires from the same ground it spawned on.
 function updateRavager(f, ctx) {
   const dt = ctx.dt,
     P = ctx.player;
   if (f.atk === 'idle') {
-    // arriving or arrived: needs a spot with footing + LOS, then ignites
-    if (!f.spot) f.spot = pickRavagerSpot(f, ctx);
-    const target = f.spot || { x: f.x, y: f.y };
-    const d = Math.hypot(target.x - f.x, target.y - f.y);
-    if (d > 3) {
-      // travel the mesh to the spot (the reposition -- nav's workout)
-      f.repath -= dt;
-      if (f.repath <= 0 || !f.path) {
-        f.path = ctx.findPath({ x: f.x, y: f.y }, target);
-        f.seg = 0;
-        f.repath = 0.6;
-      }
-      if (f.path && f.path.length > 1) {
-        let step = RAVAGER.MOVE * dt;
-        while (step > 0 && f.seg + 1 < f.path.length) {
-          const b = f.path[f.seg + 1];
-          const dx = b.x - f.x,
-            dy = b.y - f.y;
-          const L = Math.hypot(dx, dy) || 1e-6;
-          if (step < L) {
-            f.x += (dx / L) * step;
-            f.y += (dy / L) * step;
-            f.heading = Math.atan2(dy, dx);
-            step = 0;
-          } else {
-            f.x = b.x;
-            f.y = b.y;
-            f.seg++;
-            step -= L;
-          }
-        }
-      } else if (!f.path || f.path.length < 2) {
-        f.spot = null; // unreachable spot: repick next frame
-      }
-      return;
-    }
-    // at the spot: LOS may have rotted during travel -- repick, else IGNITE
-    if (!losClear(ctx, f.x, f.y, P.x, P.y)) {
-      f.spot = pickRavagerSpot(f, ctx);
-      return;
-    }
-    const ldx = P.x - f.x,
-      ldy = P.y - f.y;
-    const L = Math.hypot(ldx, ldy) || 1;
-    const dx = ldx / L,
-      dy = ldy / L;
+    const d = Math.hypot(P.x - f.x, P.y - f.y);
+    f.heading = Math.atan2(P.y - f.y, P.x - f.x); // tracks while idle; LOCKS at ignition
+    if (f.cd > 0 || d > RAVAGER.RANGE) return;
+    if (!losClear(ctx, f.x, f.y, P.x, P.y)) return; // holds fire: geometry is your cover
+    const L = d || 1;
+    const dx = (P.x - f.x) / L,
+      dy = (P.y - f.y) / L;
     f.atk = 'root'; // the CHARGE: the lane stamps NOW (aim locks at ignition) and fills
     f.atkT = RAVAGER.CHARGE;
     f.tele = {
@@ -369,7 +299,6 @@ function updateRavager(f, ctx) {
       total: RAVAGER.CHARGE,
       t: RAVAGER.CHARGE,
     };
-    f.heading = Math.atan2(dy, dx);
     return;
   }
   if (f.tele) f.tele.t = Math.max(0, f.tele.t - dt);
@@ -398,7 +327,6 @@ function updateRavager(f, ctx) {
       );
     }
     if (f.volleyN <= 0 && f.volleyT <= 0) {
-      f.lastFire = { x: f.x, y: f.y }; // this spot is spent -- the reposition law
       f.tele = null;
       f.atk = 'recover';
       f.atkT = RAVAGER.RECOVER;
@@ -409,9 +337,7 @@ function updateRavager(f, ctx) {
     f.atkT -= dt;
     if (f.atkT <= 0) {
       f.atk = 'idle';
-      f.spot = null; // force a fresh pick
-      f.path = null;
-      f.repath = 0;
+      f.cd = 0; // RECOVER is the between-volley beat; reach + LOS regate the next charge
     }
   }
 }
