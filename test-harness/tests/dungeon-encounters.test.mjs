@@ -107,6 +107,17 @@ const chf = buildDungeonNav(comp, { x: 0, y: 0 });
     for (const e of r.encounters) if (!e.waves.length || !e.waves[0].spawns.length) thin++;
   }
   assert(thin === 0, 'determinism: every seed rolls a real fight in every room', `${thin} thin`);
+  // the locked husk appears in the mix at a sane rate (spice, not the meal)
+  let kinds = { husk: 0, lancer: 0, slammer: 0 };
+  for (let s = 1; s <= 40; s++)
+    for (const e of rollEncounters(comp, chf, s).encounters)
+      for (const w of e.waves) for (const sp of w.spawns) kinds[sp.kind]++;
+  const tot = kinds.husk + kinds.lancer + kinds.slammer;
+  assert(
+    kinds.husk > tot * 0.12 && kinds.husk < tot * 0.4 && kinds.slammer > kinds.husk,
+    'mix: the husk is the spice on the slammer baseline',
+    JSON.stringify(kinds),
+  );
 }
 
 // ── 2. spawn legality ──

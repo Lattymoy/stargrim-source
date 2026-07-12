@@ -30,7 +30,8 @@ export const SPAWN_MAX = 5;
 export const SPAWN_SPACING = 24; // min world units between spawns in a wave
 export const DOOR_STANDOFF = 36; // spawns keep this far from any door (no doorway camping)
 export const CORPSE_FADE = 0.4; // seconds a corpse lingers (the surface fade law)
-export const LANCER_CHANCE = 0.35; // per-spawn kind roll: lancer else slammer
+export const HUSK_CHANCE = 0.25; // per-spawn kind roll: the locked spice on the baseline
+export const LANCER_CHANCE = 0.3; // then lancer, else slammer (baseline mix)
 
 // mulberry32 -- the house seeded RNG (morphgen / starfarer / GEN LAYOUT all carry it).
 export function mulberry32(a) {
@@ -95,7 +96,14 @@ export function rollEncounters(comp, chf, seed, opts = {}) {
             break;
           }
         }
-        if (ok) spawns.push({ x, y, kind: rnd() < LANCER_CHANCE ? 'lancer' : 'slammer' });
+        if (ok) {
+          // the kind roll: husk (locked 2026-07-12) is the spice on the slammer/lancer
+          // baseline (decision 4: the dungeon roster is ADDITIVE to the surface morphs)
+          const r = rnd();
+          const kind =
+            r < HUSK_CHANCE ? 'husk' : r < HUSK_CHANCE + LANCER_CHANCE ? 'lancer' : 'slammer';
+          spawns.push({ x, y, kind });
+        }
       }
       if (spawns.length) waves.push({ spawns });
     }

@@ -363,10 +363,11 @@ code: every wave rolls from the dive seed at BAKE and is fixed in play.
 
 ---
 
-## Phase C, slice 1: the HUSK (built 2026-07-12 -- DESIGNED, awaiting Mac's tune + lock)
+## Phase C, slice 1: the HUSK -- **LOCKED by Mac 2026-07-12** (numbers as shipped)
 
-The kind framework + the first archetype, translated into the grammar. Seeded
-rolls stay husk-free until Mac locks the kind (design -> solo-tune -> lock).
+The kind framework + the first archetype, translated into the grammar. Locked
+same day at the shipped numbers; the husk now rolls into the seeded waves
+(HUSK_CHANCE 0.25 -- the spice on the slammer/lancer baseline, decision 4).
 
 - **`src/dungeon/foes.js`** -- the framework: one state object per enemy
   (`makeFoe`), kinds write only their own AI branch (`updateFoe`), `hitFoe`
@@ -437,12 +438,12 @@ rolls stay husk-free until Mac locks the kind (design -> solo-tune -> lock).
 - **Phase B SHIPPED 2026-07-12** (see "Phase B as built"): the seeded
   encounter roll, door gates, the seal/wave/release lifecycle, and the walk
   view fight proof.
-- **Phase C slice 1 (HUSK) BUILT 2026-07-12** -- designed + live-verified,
-  awaiting Mac's tune + lock (the HUSK button solo-tunes; rolls stay
-  husk-free until the lock). Open design question for Mac: the player's
-  dungeon weapon (contact-kill is the harness stand-in).
-- **Next**: Mac tunes + locks the husk, then ravager. The framework
-  (foes.js) is proven; each remaining kind is its own slice.
+- **Phase C slice 1 (HUSK) LOCKED by Mac 2026-07-12** at the shipped
+  numbers; rolled into the seeded waves (HUSK_CHANCE 0.25). Open design
+  question for Mac: the player's dungeon weapon (contact-kill is the
+  harness stand-in).
+- **Next: the RAVAGER** (slice 2) -- the mobile Lancer that repositions
+  through the dungeon; it exercises the nav hardest.
 - Pre-existing test failures on main, NOT this arc's (verified on clean HEAD,
   untouched by Phase A): surface-world (2: VERDANT/SCORCHED), class-editor-audit
   (10 across 18 bodies), inventory-items (2). Flagged to Mac 2026-07-12; they
