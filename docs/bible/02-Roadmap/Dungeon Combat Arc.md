@@ -439,21 +439,23 @@ Built as "the mobile Lancer", reshaped twice same day on Mac's calls: (1)
 is now a PLANTED TWIN-LANE turret, and its dodge grammar is the inverse of
 the Lancer's:
 
-- **The V**: at ignition BOTH lanes stamp at +-th off the player's bearing,
-  th = asin((SEAM + LANE_W) / 2d) clamped [V_MIN, V_MAX] -- sized so the gap
-  between the lanes' INNER edges at the lock distance is exactly SEAM (16u,
-  just wider than a body). The player at lock stands centred in the seam:
-  **holding still THREADS the volley; the panic sidestep walks into a lane;
-  radial movement along the seam stays safe.** The Lancer punishes standing
-  still, the ravager punishes the lazy sidestep.
+- **TWO SPLIT LANES** (Mac's eye, second reshape: the shared-origin V read
+  as one lane near the muzzle): the strips are PARALLEL from OFFSET BARRELS
+  at +-(SEAM/2 + W/2) perpendicular to the locked bearing -- two visually
+  distinct lanes with a constant 16u seam corridor running their whole
+  length, the player centred in it at lock. **Holding the corridor THREADS
+  the volley; the panic sidestep walks into a lane; radial movement down the
+  corridor stays safe.** The Lancer punishes standing still, the ravager
+  punishes the lazy sidestep. The strips never overlap, so a point-blank
+  double-hit cannot exist.
 - **The cycle**: planted, tracks while idle; reach 280u + LOS gate the 1.0s
   charge (both bearings lock at ignition, fills race down both strips); the
   volley fires in PAIRS -- each pull sends one round down EACH lane (3 pairs,
   0.16s apart, 220 u/s, 9 dmg + 70 knock, walls stop rounds); 0.6s recover;
   the next charge fires from the same ground. No sight = holds fire.
 - **Suite** (46 asserts): the planted law (three volleys, zero movement, 18
-  rounds), the twin geometry (the lock position sits in the seam of BOTH
-  lanes, measured point-to-ray), both bearings locked under a sprint,
+  rounds), the twin geometry (the lock position CENTRED in the constant
+  corridor, barrels a full seam + width apart, strips parallel + disjoint), both bearings locked under a sprint,
   blind-fire honesty, the dodge grammar all three ways (hold = zero hits,
   sidestep = one full lane of three, radial retreat = threaded), pair
   timing, walls, LOS hold-then-ignite-in-place, same-ground pacing,
@@ -468,8 +470,8 @@ the Lancer's:
 | RANGE | 280 u | reach; ignites only in sight |
 | CHARGE | 1.0 s | both lanes lock at ignition |
 | LANE_W / MAX | 10 / 320 u | per lane; walls cut the length |
-| SEAM | 16 u | the thread between inner edges at lock |
-| V clamp | 0.035-0.3 rad | half-angle bounds |
+| SEAM | 16 u | the constant corridor between inner edges |
+| barrels | +-(SEAM+W)/2 | parallel strips from offset origins |
 | VOLLEY | 3 pairs x 0.16 s | one round down EACH lane per pull |
 | SHOT | 220 u/s, R4 | rounds die on rock |
 | DMG / KNOCK | 9 / 70 | per round, down its lane |

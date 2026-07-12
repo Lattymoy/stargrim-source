@@ -18,11 +18,13 @@
 // skirmisher that leaps from mid-range, the LANDING CIRCLE is the telegraph, aim locked
 // at the leap's ignition, rooted recovery on the ground after the crash.
 // RAVAGER (slice 2) -- a PLANTED twin-lane turret (Mac's rules 2026-07-12: ranged units
-// stand still; twin lanes locked). At ignition it stamps TWO lanes in a V bracketing the
-// player's bearing, sized so the SEAM between them at the lock distance is just wider
-// than a body: standing centred THREADS the volley, the panic sidestep walks into a
-// lane, and radial movement along the seam stays safe. Volleys fire in PAIRS, one round
-// down each lane. No LOS = it holds fire; the room's geometry is the player's cover.
+// stand still; TWO SPLIT LANES -- his eye: the shared-origin V read as one lane near the
+// muzzle, so the lanes are PARALLEL from OFFSET BARRELS). At ignition both strips stamp
+// down the locked bearing from origins +-(SEAM/2 + W/2) perpendicular to it: a constant
+// 16u seam corridor runs their whole length with the player centred in it at lock.
+// Standing centred THREADS the volley, the panic sidestep walks into a lane, radial
+// movement down the corridor stays safe. Volleys fire in PAIRS, one round down each
+// barrel. No LOS = it holds fire; the room's geometry is the player's cover.
 
 // ── the HUSK tuning block (solo-tune surface; every number is Mac's to move) ─────────
 export const HUSK = {
@@ -46,9 +48,7 @@ export const RAVAGER = {
   CHARGE: 1.0, // the Lancer's locked wind-up: lanes stamp at ignition, fill over this
   LANE_W: 10, // per-lane strip width
   LANE_MAX: 320, // lane length cap (walls cut it shorter)
-  SEAM: 16, // the thread: the gap between the lanes' inner edges at the lock distance
-  V_MIN: 0.035, // half-angle clamps (radians) for degenerate lock distances
-  V_MAX: 0.3,
+  SEAM: 16, // the thread: the constant corridor between the lanes' inner edges
   VOLLEY: 3, // PAIRS per volley -- each pull sends one round down EACH lane
   VOLLEY_GAP: 0.16, // seconds between pairs (Lancer parity)
   SHOT_SPEED: 220, // projectile travel, u/s
@@ -288,26 +288,28 @@ function updateRavager(f, ctx) {
     f.heading = Math.atan2(P.y - f.y, P.x - f.x); // tracks while idle; LOCKS at ignition
     if (f.cd > 0 || d > RAVAGER.RANGE) return;
     if (!losClear(ctx, f.x, f.y, P.x, P.y)) return; // holds fire: geometry is your cover
-    // the V: half-angle sized so the seam between INNER edges at the lock distance d is
-    // exactly SEAM -- centre gap = SEAM + LANE_W, so th = asin((SEAM + LANE_W) / (2d)),
-    // clamped for degenerate ranges. Both bearings lock NOW.
+    // TWO SPLIT LANES: parallel strips down the locked bearing from offset barrels at
+    // +-(SEAM/2 + W/2) perpendicular. The seam corridor is a constant SEAM wide for
+    // their whole length; the player at lock stands on the bearing = centred in it.
     const L = d || 1;
-    const bearing = Math.atan2(P.y - f.y, P.x - f.x);
-    let th = Math.asin(Math.min(1, (RAVAGER.SEAM + RAVAGER.LANE_W) / (2 * L)));
-    th = Math.max(RAVAGER.V_MIN, Math.min(RAVAGER.V_MAX, th));
-    const mk = (a) => {
-      const dx = Math.cos(a),
-        dy = Math.sin(a);
-      return { dx, dy, len: laneEnd(ctx, f.x, f.y, dx, dy, RAVAGER.LANE_MAX) };
+    const bdx = (P.x - f.x) / L,
+      bdy = (P.y - f.y) / L;
+    const px = -bdy,
+      py = bdx;
+    const off = RAVAGER.SEAM / 2 + RAVAGER.LANE_W / 2;
+    const mk = (s) => {
+      const ox = f.x + px * off * s,
+        oy = f.y + py * off * s;
+      return { ox, oy, dx: bdx, dy: bdy, len: laneEnd(ctx, ox, oy, bdx, bdy, RAVAGER.LANE_MAX) };
     };
-    f.atk = 'root'; // the CHARGE: both lanes stamp NOW (aim locks at ignition) and fill
+    f.atk = 'root'; // the CHARGE: both barrels stamp NOW (aim locks at ignition) and fill
     f.atkT = RAVAGER.CHARGE;
     f.tele = {
       kind: 'lanes',
       x: f.x,
       y: f.y,
       w: RAVAGER.LANE_W,
-      lanes: [mk(bearing - th), mk(bearing + th)],
+      lanes: [mk(-1), mk(1)],
       total: RAVAGER.CHARGE,
       t: RAVAGER.CHARGE,
     };
@@ -331,7 +333,7 @@ function updateRavager(f, ctx) {
       f.volleyT = RAVAGER.VOLLEY_GAP;
       for (const ln of f.tele.lanes)
         ctx.spawnShot?.(
-          makeShot(f.tele.x, f.tele.y, ln.dx, ln.dy, {
+          makeShot(ln.ox, ln.oy, ln.dx, ln.dy, {
             speed: RAVAGER.SHOT_SPEED,
             r: RAVAGER.SHOT_R,
             dmg: RAVAGER.DMG,

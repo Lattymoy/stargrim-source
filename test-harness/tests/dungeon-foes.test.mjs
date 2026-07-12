@@ -315,19 +315,32 @@ const mkRavCtx = (player, dt, over = {}) => {
   // seam geometry: the player at lock stands OUTSIDE both lanes, inside the seam --
   // distance from the player to each lane centreline sits in (W/2, W/2 + SEAM]
   const distToLane = (ln) => {
-    // point-to-ray distance from the origin along (dx, dy)
-    const rx = P.x - f.tele.x,
-      ry = P.y - f.tele.y;
+    // point-to-ray distance from the lane's OWN barrel along (dx, dy)
+    const rx = P.x - ln.ox,
+      ry = P.y - ln.oy;
     const t = Math.max(0, rx * ln.dx + ry * ln.dy);
     return Math.hypot(rx - ln.dx * t, ry - ln.dy * t);
   };
   const d0 = distToLane(f.tele.lanes[0]),
     d1 = distToLane(f.tele.lanes[1]);
-  const inSeam = (d) => d > RAVAGER.LANE_W / 2 && d <= RAVAGER.LANE_W / 2 + RAVAGER.SEAM;
+  const centre = RAVAGER.LANE_W / 2 + RAVAGER.SEAM / 2; // centred: equidistant, exactly this
   assert(
-    inSeam(d0) && inSeam(d1),
-    'twin: the lock position sits in the seam between the lanes',
-    `${d0.toFixed(1)}, ${d1.toFixed(1)}`,
+    Math.abs(d0 - centre) < 0.5 && Math.abs(d1 - centre) < 0.5,
+    'twin: the lock position is CENTRED in the constant seam corridor',
+    `${d0.toFixed(1)}, ${d1.toFixed(1)} vs ${centre}`,
+  );
+  // split barrels: the lanes never share an origin, and the strips never overlap
+  const g0 = f.tele.lanes[0],
+    g1 = f.tele.lanes[1];
+  const barrelGap = Math.hypot(g1.ox - g0.ox, g1.oy - g0.oy);
+  assert(
+    Math.abs(barrelGap - (RAVAGER.SEAM + RAVAGER.LANE_W)) < 1e-6,
+    'twin: split barrels -- centrelines a full seam + width apart, strips never touch',
+    barrelGap.toFixed(1),
+  );
+  assert(
+    g0.dx === g1.dx && g0.dy === g1.dy,
+    'twin: the lanes run parallel down the locked bearing',
   );
   // both lanes LOCK: the player sprints, neither bearing moves
   const L0 = { ...f.tele.lanes[0] },

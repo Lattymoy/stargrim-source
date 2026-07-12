@@ -905,10 +905,10 @@
                 py = ln.dx;
               const strip = (len, style, fillIt) => {
                 const pts = [
-                  [T.x + px * hw, T.y + py * hw],
-                  [T.x - px * hw, T.y - py * hw],
-                  [T.x - px * hw + ln.dx * len, T.y - py * hw + ln.dy * len],
-                  [T.x + px * hw + ln.dx * len, T.y + py * hw + ln.dy * len],
+                  [ln.ox + px * hw, ln.oy + py * hw],
+                  [ln.ox - px * hw, ln.oy - py * hw],
+                  [ln.ox - px * hw + ln.dx * len, ln.oy - py * hw + ln.dy * len],
+                  [ln.ox + px * hw + ln.dx * len, ln.oy + py * hw + ln.dy * len],
                 ];
                 vctx.beginPath();
                 pts.forEach((q, i) => {
@@ -1725,7 +1725,7 @@
             encounters: encRoll ? encRoll.encounters.map((e) => ({ id: e.id, anchor: e.anchor, waves: e.waves.length, doors: e.doors.length })) : [],
             sealed: activeEnc ? activeEnc.id : 0,
             foes: foes.map((f) => ({ x: f.x, y: f.y, kind: f.kind, dead: f.dead, atk: f.atk, z: f.z, hp: f.hp, touched: !!f._touched })),
-            tele: foes.filter((f) => f.tele).map((f) => ({ kind: f.tele.kind, x: f.tele.x, y: f.tele.y, r: f.tele.r, w: f.tele.w, lanes: f.tele.lanes ? f.tele.lanes.map((l) => ({ dx: l.dx, dy: l.dy, len: l.len })) : undefined, fill: 1 - f.tele.t / f.tele.total })),
+            tele: foes.filter((f) => f.tele).map((f) => ({ kind: f.tele.kind, x: f.tele.x, y: f.tele.y, r: f.tele.r, w: f.tele.w, lanes: f.tele.lanes ? f.tele.lanes.map((l) => ({ ox: l.ox, oy: l.oy, dx: l.dx, dy: l.dy, len: l.len })) : undefined, fill: 1 - f.tele.t / f.tele.total })),
             shots: shots.length,
             hp: hp,
             downs: downs,
