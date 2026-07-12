@@ -166,28 +166,67 @@ locked surface combat.
 
 ---
 
-## Open questions for Mac
+## Decisions (locked 2026-07-12)
 
-1. Arc name.
-2. Phase C order after HUSK (proposal: ravager next, since it exercises the nav
-   hardest).
-3. Phase D direction sheets vs live voxel draws (cost/look trade; the prototype
-   will show both if cheap).
-4. Does the dungeon roster REPLACE the surface morphs inside caverns, or mix
-   with them (slammer/Lancer as the baseline wave, new kinds as the spice)?
-5. Director pacing: project-final's heat model, or the simpler fixed-wave
-   structure the surface uses today?
+1. **Arc name: Dungeon Combat Arc** (Mac).
+2. **Phase C order (Mac delegated the lead): husk -> ravager -> idol -> flicker
+   -> bulwark -> warden.** Husk proves the pipeline on the cheapest translation
+   (nearest the existing slammer); ravager stresses nav + cover hardest; idol
+   adds the LOS/lane dimension; flicker is the most novel telegraph so it lands
+   on a mature harness; bulwark is positional/shield complexity; the warden
+   composes everything last.
+3. **Billboards: pre-rendered direction sheets**, under the arc's performance
+   law (below). Each kind's rig bakes to an 8-direction sheet once; per-frame
+   cost is one blit per enemy, and the billboard direction pick (enemy heading
+   minus camera view) comes free. Live per-frame rig draws scale with actors x
+   rig complexity and were rejected for wave-sized fights.
+4. **The dungeon roster is ADDITIVE to the surface morphs** (Mac): slammer +
+   Lancer remain the baseline wave inside caverns; the translated kinds are the
+   spice on top.
+5. **No live director. Waves roll from the dive seed at BAKE and are fixed in
+   play.** Same seed = same dungeon = same fights, matching GEN LAYOUT's
+   seeded-reproducibility value; a reactive heat director breaks seed repro and
+   muddies the deliberate telegraph read. Heat is parked, revisited only if
+   locked fights feel flat.
+
+---
+
+## The performance law (what project-final did right, adopted whole)
+
+**Static work never runs per frame.** In project-final the world mesh uploads
+to the GPU once at load, everything deterministic bakes offline (the navmesh
+precompute shipped this week: ~16s of load-time work moved to compile time,
+hydrated in ~0.1s), and the per-frame budget belongs exclusively to actors, FX,
+and UI. Even a 4Hz gate pulse got its own tiny buffer specifically so it would
+never re-upload the world (the holo lag-spike fix).
+
+Stargrim's cavern walk view currently violates this: `renderView` raymarches
+every pixel column through `elev()` + `shadeRGB()` (including the per-biome
+value-noise treatments) every frame. Adopted here as binding:
+
+- **BAKE-time:** the navmesh (Phase A), the wave rolls (decision 5), the shaded
+  wall color map (the biome ramp + noise treatments are per-cell deterministic,
+  so they bake to a lookup instead of re-running per pixel per frame), and the
+  enemy direction sheets.
+- **Scroll-cache the terrain:** render the raymarched cavern to a world-space
+  strip buffer and blit as the camera pans, re-rendering only newly revealed
+  strips (the surface renderer's per-body render cache philosophy, applied to
+  the dungeon view).
+- **Per-frame:** enemy sheet blits, telegraphs, FX, the player. Nothing else.
+- Phase D step one is a profile of the walk view proving the cache + sheet
+  numbers, not intuition.
 
 ---
 
 ## Resume / state
 
-- **Planning only. Nothing built.** Arc opened off Mac's direction 2026-07-12:
-  integrate project-final's dungeon-relevant systems, with the explicit
-  constraint that enemy combat translates into the charge/telegraph grammar
-  rather than porting FPS behavior.
+- **Planning locked 2026-07-12.** Arc opened off Mac's direction (integrate
+  project-final's dungeon systems; enemy combat TRANSLATES into the
+  charge/telegraph grammar, never ports FPS behavior). All five open questions
+  answered same day (see Decisions): name locked, roster order Fable's lead,
+  direction sheets + the performance law adopted, roster additive to the
+  surface morphs, seeded fixed waves with no live director.
 - Donor systems verified shipped in project-final this cycle: ground-aware nav +
   bake/hydrate precompute (commit `3d93c69`, byte-identical hydrate, drift
   guard), encounters/waves/dormant bosses, the five-archetype roster + warden.
-- Next step: Mac reacts to the phase plan + translation table; first build
-  slice is Phase A in the layout builder harness.
+- **Next: Phase A** (nav into baked dungeons) in the layout builder harness.
