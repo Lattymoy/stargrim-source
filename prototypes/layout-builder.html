@@ -196,6 +196,14 @@
         combatAnchors,
         navPolysWorld,
       } from '../src/dungeon/dungeonNav.js';
+      import {
+        rollEncounters,
+        gateRects,
+        pointInGates,
+        componentAt,
+        DungeonZoneRuntime,
+        CORPSE_FADE,
+      } from '../src/dungeon/encounters.js';
       // ---------------- constants (lifted from cavern-builder / block-builder) ----------------
       const FLOORMIN = -30;
       const LIB_KEY = 'blockLib_v1';
@@ -657,8 +665,11 @@
         }
         const nx = player.x + mx * SPEED,
           ny = player.y + my * SPEED;
-        if (walkable(nx, player.y)) player.x = nx;
-        if (walkable(player.x, ny)) player.y = ny;
+        // Phase B: while a zone is sealed its door gates are walls (the seal law)
+        const free = (x, y) => walkable(x, y) && !(activeGates && pointInGates(activeGates, x, y));
+        if (free(nx, player.y)) player.x = nx;
+        if (free(player.x, ny)) player.y = ny;
+        updateFight();
         // morph-bot animation: mov 0..1 smooths, gait phase advances with movement,
         // heading tracks the travel direction
         const speed = Math.min(1, Math.hypot(mx, my));
@@ -667,6 +678,97 @@
         if (speed > 0.05) figHeading = Math.atan2(my, mx);
         camX += (player.x - camX) * 0.14;
         camY += (player.y + CAM_BACK - camY) * 0.14;
+      }
+      // ── Phase B fight sim: seal on entry, seeded wave probes chase via the navmesh,
+      // contact kills, corpses fade, the ladder advances, the seal releases (surface law).
+      // Enemy LOOK is a Phase D placeholder: kind-tinted slabs, nothing more.
+      const FOE_SPEED = 0.6; // slammer chase, world units per frame (surface 36u/s at 60)
+      const REPATH_FRAMES = 30; // ~0.5s
+      function spawnWave(s) {
+        for (const sp of s.wave.spawns)
+          foes.push({
+            x: sp.x,
+            y: sp.y,
+            kind: sp.kind,
+            waveI: s.waveI,
+            dead: false,
+            fade: 1,
+            path: null,
+            seg: 0,
+            repath: 0,
+          });
+      }
+      function updateFight() {
+        if (!zone || !encRoll) return;
+        // entry: the component under the player seals its idle zone (one at a time)
+        if (!activeEnc) {
+          const cid = componentAt(encRoll.componentGrid, compBaked, player.x, player.y);
+          const enc = zone.tryEnter(cid);
+          if (enc) {
+            activeEnc = enc;
+            activeGates = gateRects(enc);
+            const s = zone.takeSpawn();
+            if (s) spawnWave(s);
+            hint.textContent = 'SEALED -- wave 1/' + enc.waves.length;
+          }
+        }
+        // foes: slammers chase along the mesh; lancers hold; contact = kill (harness law)
+        let living = 0,
+          fading = 0;
+        for (const f of foes) {
+          if (f.dead) {
+            f.fade -= 1 / (CORPSE_FADE * 60);
+            if (f.fade > 0 && f.waveI === (zone.active ? zone.waveI : f.waveI)) fading++;
+            continue;
+          }
+          if (f.waveI === (zone.active ? zone.waveI : -1)) living++;
+          const dx = player.x - f.x,
+            dy = player.y - f.y,
+            d = Math.hypot(dx, dy);
+          if (d < 7) {
+            f.dead = true;
+            continue;
+          }
+          if (f.kind === 'slammer') {
+            if (--f.repath <= 0 || !f.path) {
+              f.path = findDungeonPath(chfNav, { x: f.x, y: f.y }, { x: player.x, y: player.y });
+              f.seg = 0;
+              f.repath = REPATH_FRAMES;
+            }
+            if (f.path && f.path.length > 1) {
+              let step = FOE_SPEED;
+              while (step > 0 && f.seg + 1 < f.path.length) {
+                const a = f.path[f.seg],
+                  b = f.path[f.seg + 1];
+                const L = Math.hypot(b.x - f.x, b.y - f.y) || 1e-6;
+                if (step < L) {
+                  f.x += ((b.x - f.x) / L) * step;
+                  f.y += ((b.y - f.y) / L) * step;
+                  step = 0;
+                } else {
+                  f.x = b.x;
+                  f.y = b.y;
+                  f.seg++;
+                  step -= L;
+                }
+              }
+            }
+          }
+        }
+        foes = foes.filter((f) => !f.dead || f.fade > 0);
+        // the ladder: next wave / release only over a clean floor (living + fading zero)
+        if (zone.active) {
+          const r = zone.tick(living, fading);
+          if (r === 'wave') {
+            const s = zone.takeSpawn();
+            if (s) spawnWave(s);
+            hint.textContent = 'SEALED -- wave ' + (zone.waveI + 1) + '/' + activeEnc.waves.length;
+          } else if (r === 'cleared') {
+            activeGates = null;
+            activeEnc = null;
+            hint.textContent = 'CLEARED -- the seal lifts.';
+          }
+        }
       }
       function drawPlayer() {
         if (!figBuf) {
@@ -765,6 +867,37 @@
             py = projY(probe.y, hfAt(probe.x, probe.y)) | 0;
           vctx.fillStyle = probe.done ? 'rgba(255, 220, 120, 1)' : 'rgba(120, 235, 180, 1)';
           vctx.fillRect(px - 2, py - 4, 4, 4);
+        }
+        // Phase B: sealed door gates -- pulsing bars across each blocked opening
+        if (activeGates && activeEnc) {
+          vctx.strokeStyle = 'rgba(255, 90, 70, ' + (0.65 + Math.sin(tNow * 6) * 0.25) + ')';
+          vctx.lineWidth = 3;
+          for (const d of activeEnc.doors) {
+            const hw = d.w / 2;
+            const ax = d.dx === 0 ? d.x - hw : d.x,
+              ay = d.dx === 0 ? d.y : d.y - hw;
+            const bx = d.dx === 0 ? d.x + hw : d.x,
+              by = d.dx === 0 ? d.y : d.y + hw;
+            vctx.beginPath();
+            vctx.moveTo(projX(ax), projY(ay, hfAt(ax, ay)));
+            vctx.lineTo(projX(bx), projY(by, hfAt(bx, by)));
+            vctx.stroke();
+          }
+          vctx.lineWidth = 1;
+        }
+        // Phase B: the wave probes -- kind-tinted slabs (the LOOK is Phase D's job)
+        for (const f of foes) {
+          const z = hfAt(f.x, f.y);
+          const sx = projX(f.x) | 0,
+            sy = projY(f.y, z) | 0;
+          const a = f.dead ? Math.max(0, f.fade) : 1;
+          vctx.fillStyle =
+            f.kind === 'lancer'
+              ? 'rgba(110, 200, 235, ' + a + ')'
+              : 'rgba(235, 120, 90, ' + a + ')';
+          vctx.fillRect(sx - 3, sy - 8, 6, 8);
+          vctx.fillStyle = 'rgba(20, 24, 32, ' + a * 0.9 + ')';
+          vctx.fillRect(sx - 1, sy - 6, 2, 2);
         }
         drawPlayer();
         if (stick) drawStick();
@@ -1170,11 +1303,18 @@
       // ANY layout mutation (place / drag / connect / delete / gen / clear / biome) lands here:
       // the baked composite + nav + any probe walking the old world are all stale together.
       // The overlay silently vanishes (it only draws when chfNav exists); NAV re-bakes on demand.
+      // Phase B: the seeded encounter roll + the live fight state (walk view)
+      let encRoll = null, zone = null, foes = [], activeGates = null, activeEnc = null;
       function invalidateNav() {
         compBaked = null;
         navBlock = null;
         chfNav = null;
         probe = null;
+        encRoll = null;
+        zone = null;
+        foes = [];
+        activeGates = null;
+        activeEnc = null;
       }
       function bake() {
         probe = null; // a probe's path belongs to the previous bake, never the next
@@ -1198,6 +1338,16 @@
           '[nav] baked ' + navBlock.p.length + ' polys in ' + navMs.toFixed(0) + 'ms (' +
           GW + 'x' + GH + ' cells), hydrated for walk'
         );
+        // Phase B: the dive-seed encounter roll (decision 5: rolled at BAKE, fixed in
+        // play). The entrance room (walk spawn) is safe -- the donor's spawn-room law.
+        encRoll = rollEncounters(comp, chfNav, +seedEl.value || 1, {
+          excludeAt: { x: instances[0].x, y: instances[0].y },
+        });
+        zone = new DungeonZoneRuntime(encRoll.encounters);
+        foes = [];
+        activeGates = null;
+        activeEnc = null;
+        console.log('[enc] rolled ' + encRoll.encounters.length + ' encounters (seed ' + (+seedEl.value || 1) + ')');
       }
 
       // ---------------- view toggle + loop ----------------

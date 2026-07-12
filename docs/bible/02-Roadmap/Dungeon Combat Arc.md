@@ -319,6 +319,50 @@ wiring, numerical traces on the risky seams, suite grown 25 -> 31 asserts.
 
 ---
 
+## Phase B as built (shipped 2026-07-12)
+
+The seal-zone fights, pure core first, prototype proof second. Decision 5 is now
+code: every wave rolls from the dive seed at BAKE and is fixed in play.
+
+- **`src/dungeon/encounters.js`** -- `rollEncounters(comp, chf, seed, opts)`:
+  one encounter per combat component, component-salted mulberry32 streams
+  (raster order + member-order scans = byte-identical rolls per (comp, chf,
+  seed)); waves 2-4, spawns 2-5 each, slammer/lancer at 35% lancer (the
+  surface baseline; Phase C kinds are the spice); every spawn on a
+  NAV-WALKABLE cell inside its own component, 24u wave-internal spacing, 36u
+  door standoff. `opts.excludeAt` makes the entrance room safe (the donor's
+  spawn-room law). Gates: `gateRects` returns thin world rects across each
+  door opening; `pointInGates` is the one movement clause hosts add while
+  sealed. `DungeonZoneRuntime`: the surface ZoneRuntime law (one fight at a
+  time, enter-to-seal, cleared never re-arms) + the donor's wave ladder
+  (spawn latch fires exactly once per step; the next wave needs living AND
+  fading both zero; the seal lifts only off the final faded wave).
+- **`combatComponents(comp)`** (dungeonNav.js) -- the Phase A anchor flood
+  grown into the full component surface: id grid, member cells, bbox, anchor,
+  and each component's DOORS. Door mapping survived a real trace: the
+  connector carve is a BOX with half-width w/2 on BOTH axes, so it eats w/2
+  world units BACKWARD into the room (a 96u door strips 8 combat rows), so
+  doors probe inward past the carve depth. `combatAnchors` delegates;
+  Phase A pins unchanged.
+- **Prototype**: BAKE rolls encounters off the seed box (the dive seed) and
+  logs the roll; in WALK, stepping onto a fight room's combat floor SEALS it
+  -- pulsing red bars span every door and the gate rects become walls to the
+  player -- the wave spawns (kind-tinted slabs; the LOOK is Phase D's job),
+  slammers chase along the navmesh with ~0.5s repaths, lancers hold, contact
+  kills (the harness law until Phase C brings the grammar), corpses fade
+  0.4s, the ladder advances only over a clean floor, and the seal lifts on
+  the last faded wave. The hint line narrates: SEALED wave i/n -> CLEARED.
+- **Suite**: `test-harness/tests/dungeon-encounters.test.mjs` (23 asserts, in
+  `test:fast`): roll determinism + seed divergence + per-seed fight
+  guarantees + the safe entrance room; spawn legality (walkable, own
+  component, standoff, spacing) across 25 seeds; door mapping counts +
+  junction exclusion + gate rect geometry; a 10k-op lifecycle hammer holding
+  every invariant (one seal, no re-arm, no advance over bodies, exact-once
+  spawns, no tick past a pending spawn); a clean full run with per-spawn
+  routing to the anchor.
+
+---
+
 ## Resume / state
 
 - **Planning locked 2026-07-12.** Arc opened off Mac's direction (integrate
@@ -333,10 +377,13 @@ wiring, numerical traces on the risky seams, suite grown 25 -> 31 asserts.
 - **Phase A SHIPPED 2026-07-12** (see "Phase A as built"): composite extraction
   + the navmesh port + the adapter + prototype NAV/PATH proof + the 25-assert
   suite. The precompute pattern is live: BAKE bakes, the walk view hydrates.
-- **Next: Phase B** (encounters on the seal-zones): ZoneRuntime-style
-  seal/clear over the combat components, waves rolled from the dive seed at
-  BAKE (decision 5), slammer + Lancer as the baseline wave routing via
-  `findDungeonPath`.
+- **Phase B SHIPPED 2026-07-12** (see "Phase B as built"): the seeded
+  encounter roll, door gates, the seal/wave/release lifecycle, and the walk
+  view fight proof.
+- **Next: Phase C** (the roster, one kind at a time, husk first): each
+  archetype designed against the grammar with Mac, solo-tuned in a standalone
+  prototype, locked before the next begins. Phase B probes carry the
+  lifecycle; Phase C replaces contact-kill with the real telegraphs.
 - Pre-existing test failures on main, NOT this arc's (verified on clean HEAD,
   untouched by Phase A): surface-world (2: VERDANT/SCORCHED), class-editor-audit
   (10 across 18 bodies), inventory-items (2). Flagged to Mac 2026-07-12; they

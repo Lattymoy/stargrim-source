@@ -57,27 +57,28 @@ function borderColliders(comp, cs) {
   ];
 }
 
-// connected components of the combat mask (4-neighbour), each reduced to one anchor: the
-// component cell nearest its bounding-box centre, in world coords. Every seal-zone is a
-// place agents must live, so every component anchors the region election (the donor's
-// UNION rule: spawn + every fight keeps its nav; anchorless scenery dies).
-export function combatAnchors(comp) {
-  const { combat, GW, GH, WXMIN, WYMIN } = comp;
-  const seen = new Uint8Array(GW * GH);
-  const anchors = [];
+// connected components of the combat mask (4-neighbour) with everything Phase B needs:
+// per-component member cells + bbox + the anchor cell (nearest bbox centre), plus a
+// component-id grid (0 = none, else id) and each component's DOORS -- the connected
+// ports whose room-side cell lands in that component (the corridor carve zeroes combat,
+// so a door's one-cell inward step falls on room floor). Deterministic: raster scan order.
+export function combatComponents(comp) {
+  const { combat, GW, GH, WXMIN, WYMIN, doors } = comp;
+  const grid = new Int16Array(GW * GH);
+  const comps = [];
   const qx = new Int32Array(GW * GH),
     qy = new Int32Array(GW * GH);
   for (let sy = 0; sy < GH; sy++)
     for (let sx = 0; sx < GW; sx++) {
       const si = sy * GW + sx;
-      if (!combat[si] || seen[si]) continue;
-      // flood this component, tracking bbox + members
+      if (!combat[si] || grid[si]) continue;
+      const id = comps.length + 1;
       let head = 0,
         tail = 0;
       qx[tail] = sx;
       qy[tail] = sy;
       tail++;
-      seen[si] = 1;
+      grid[si] = id;
       let bx0 = sx,
         bx1 = sx,
         by0 = sy,
@@ -103,8 +104,8 @@ export function combatAnchors(comp) {
             ny = cy + dy;
           if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
           const ni = ny * GW + nx;
-          if (!combat[ni] || seen[ni]) continue;
-          seen[ni] = 1;
+          if (!combat[ni] || grid[ni]) continue;
+          grid[ni] = id;
           qx[tail] = nx;
           qy[tail] = ny;
           tail++;
@@ -123,12 +124,41 @@ export function combatAnchors(comp) {
           best = i;
         }
       }
-      anchors.push({
-        x: WXMIN + (mem[best] + 0.5) * CELL,
-        y: WYMIN + (mem[best + 1] + 0.5) * CELL,
+      comps.push({
+        id,
+        members: mem, // flat [gx, gy, ...] pairs
+        bbox: { x0: bx0, y0: by0, x1: bx1, y1: by1 },
+        anchor: {
+          x: WXMIN + (mem[best] + 0.5) * CELL,
+          y: WYMIN + (mem[best + 1] + 0.5) * CELL,
+        },
+        doors: [],
       });
     }
-  return anchors;
+  // door -> component: the connector carve is a BOX with half-width w/2 on both axes, so
+  // it reaches w/2 world units BACKWARD into the room, zeroing combat behind the door
+  // (traced 2026-07-12: a 96u-wide door strips 8 rows of combat inside the room). Probe
+  // inward along the door's inward normal starting past that carve depth; the first
+  // component cell wins. No hit within the ray = no mapping (honestly doorless).
+  for (const d of doors || []) {
+    const carve = d.w / 2;
+    let hit = 0;
+    for (let step = carve + CELL / 2; step <= carve + 8 * CELL; step += CELL) {
+      const ix = Math.floor((d.x - d.dx * step - WXMIN) / CELL),
+        iy = Math.floor((d.y - d.dy * step - WYMIN) / CELL);
+      if (ix < 0 || iy < 0 || ix >= GW || iy >= GH) break;
+      hit = grid[iy * GW + ix];
+      if (hit) break;
+    }
+    if (hit) comps[hit - 1].doors.push(d);
+  }
+  return { grid, comps };
+}
+
+// the Phase A surface, unchanged in behaviour (outputs pinned by the suite): one anchor
+// per combat component. Delegates to combatComponents.
+export function combatAnchors(comp) {
+  return combatComponents(comp).comps.map((c) => c.anchor);
 }
 
 // the full fresh pipeline: composite -> chf (queryable navmesh). entrance = the player
