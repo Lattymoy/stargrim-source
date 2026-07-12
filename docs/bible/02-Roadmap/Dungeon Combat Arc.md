@@ -431,46 +431,48 @@ same day at the shipped numbers; the husk now rolls into the seeded waves
 
 ---
 
-## Phase C, slice 2: the RAVAGER (built + reshaped 2026-07-12 -- DESIGNED, awaiting Mac's tune + lock)
+## Phase C, slice 2: the RAVAGER (built + reshaped x2, 2026-07-12 -- DESIGNED, awaiting Mac's tune + lock)
 
-First built as "the mobile Lancer" (repositioning between volleys). **Mac's
-call same day: ranged units stand still** -- the traversal came out whole
-(spot picking, ring band, mesh travel, the reposition law all deleted) and
-the ravager is now a PLANTED lane turret:
+Built as "the mobile Lancer", reshaped twice same day on Mac's calls: (1)
+**ranged units stand still** -- traversal deleted whole; (2) **twin lanes**
+(Mac picked the crossfire from three differentiator options) -- the ravager
+is now a PLANTED TWIN-LANE turret, and its dodge grammar is the inverse of
+the Lancer's:
 
-- **The cycle**: planted where it spawns, tracking the bearing while idle.
-  Player inside RANGE (280u) AND in line of sight -> the 1.0s charge stamps
-  the LANE at ignition (origin, direction, width 10u, length to the first
-  wall) and the fill races it; the volley rides the LOCKED lane blind
-  (3 rounds, 0.16s apart, 220 u/s, 9 dmg + 70 knock down-lane, walls stop
-  rounds); a 0.6s RECOVER beat paces the gun; the next charge fires from the
-  same ground, regated on reach + LOS. No sight = holds fire and waits.
-- **Framework** (unchanged from the first build): telegraph kinds 'circle' |
-  'lane'; shared losClear / laneEnd / makeShot / updateShot; the wall truth
-  for lanes + rounds is the pure hf threshold (gates + the border do not
-  stop shots -- lanes are honest).
-- **Suite** (42 asserts): THE PLANTED LAW (three volleys, position never
-  moves a unit; out of reach = holds, still planted), lane lock under a
-  sprinting player + blind-fire honesty, volley count + gaps + a standing
-  player eating all three knocked down-lane, walls (LOS breaks, lanes end at
-  the face, rounds die on rock), LOS holds fire until the wall falls then it
-  ignites in place, the recover pacing + same-ground re-fire, a mid-charge
-  kill drops the lane, frame-rate honesty.
-- **Live-verified** (Playwright): two full volley cycles, position pinned to
-  the spawn to the unit, hp drops standing in the lane, zero page errors.
-- **Open with Mac**: with mobility gone, what differentiates the ravager
-  from the surface Lancer inside a wave? (Options proposed in chat.)
+- **The V**: at ignition BOTH lanes stamp at +-th off the player's bearing,
+  th = asin((SEAM + LANE_W) / 2d) clamped [V_MIN, V_MAX] -- sized so the gap
+  between the lanes' INNER edges at the lock distance is exactly SEAM (16u,
+  just wider than a body). The player at lock stands centred in the seam:
+  **holding still THREADS the volley; the panic sidestep walks into a lane;
+  radial movement along the seam stays safe.** The Lancer punishes standing
+  still, the ravager punishes the lazy sidestep.
+- **The cycle**: planted, tracks while idle; reach 280u + LOS gate the 1.0s
+  charge (both bearings lock at ignition, fills race down both strips); the
+  volley fires in PAIRS -- each pull sends one round down EACH lane (3 pairs,
+  0.16s apart, 220 u/s, 9 dmg + 70 knock, walls stop rounds); 0.6s recover;
+  the next charge fires from the same ground. No sight = holds fire.
+- **Suite** (46 asserts): the planted law (three volleys, zero movement, 18
+  rounds), the twin geometry (the lock position sits in the seam of BOTH
+  lanes, measured point-to-ray), both bearings locked under a sprint,
+  blind-fire honesty, the dodge grammar all three ways (hold = zero hits,
+  sidestep = one full lane of three, radial retreat = threaded), pair
+  timing, walls, LOS hold-then-ignite-in-place, same-ground pacing,
+  mid-charge kill drops both lanes, frame-rate honesty.
+- **Live-verified** (Playwright): twin strips on screen, HOLDING the seam
+  through a full volley costs zero, the sidestep into a lane is punished.
 
 ### RAVAGER tuning block (every number is Mac's)
 
 | knob | value | note |
 | --- | --- | --- |
 | RANGE | 280 u | reach; ignites only in sight |
-| CHARGE | 1.0 s | Lancer parity; lane locks at ignition |
-| LANE_W / MAX | 10 / 320 u | walls cut the length |
-| VOLLEY | 3 x 0.16 s | Lancer parity |
+| CHARGE | 1.0 s | both lanes lock at ignition |
+| LANE_W / MAX | 10 / 320 u | per lane; walls cut the length |
+| SEAM | 16 u | the thread between inner edges at lock |
+| V clamp | 0.035-0.3 rad | half-angle bounds |
+| VOLLEY | 3 pairs x 0.16 s | one round down EACH lane per pull |
 | SHOT | 220 u/s, R4 | rounds die on rock |
-| DMG / KNOCK | 9 / 70 | Lancer parity, down-lane |
+| DMG / KNOCK | 9 / 70 | per round, down its lane |
 | RECOVER | 0.6 s | the between-volley approach window |
 | HP | 2 | fragile -- close the gap, flush it |
 

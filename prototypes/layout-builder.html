@@ -897,36 +897,38 @@
           if (!f.tele) continue;
           const T = f.tele,
             fill = 1 - T.t / T.total;
-          if (T.kind === 'lane') {
-            // the locked lane: full strip faint, the fill running down its length
-            const px = -T.dy,
-              py = T.dx,
-              hw = T.w / 2;
-            const strip = (len, style, fillIt) => {
-              const pts = [
-                [T.x + px * hw, T.y + py * hw],
-                [T.x - px * hw, T.y - py * hw],
-                [T.x - px * hw + T.dx * len, T.y - py * hw + T.dy * len],
-                [T.x + px * hw + T.dx * len, T.y + py * hw + T.dy * len],
-              ];
-              vctx.beginPath();
-              pts.forEach((q, i) => {
-                const sx = projX(q[0]),
-                  sy = projY(q[1], hfAt(q[0], q[1]));
-                i ? vctx.lineTo(sx, sy) : vctx.moveTo(sx, sy);
-              });
-              vctx.closePath();
-              if (fillIt) {
-                vctx.fillStyle = style;
-                vctx.fill();
-              } else {
-                vctx.strokeStyle = style;
-                vctx.lineWidth = 1;
-                vctx.stroke();
-              }
-            };
-            strip(T.len, 'rgba(190, 120, 255, 0.75)', false);
-            strip(T.len * fill, 'rgba(190, 120, 255, 0.3)', true);
+          if (T.kind === 'lanes') {
+            // the locked twin V: each strip faint, the fill running down its length
+            const hw = T.w / 2;
+            for (const ln of T.lanes) {
+              const px = -ln.dy,
+                py = ln.dx;
+              const strip = (len, style, fillIt) => {
+                const pts = [
+                  [T.x + px * hw, T.y + py * hw],
+                  [T.x - px * hw, T.y - py * hw],
+                  [T.x - px * hw + ln.dx * len, T.y - py * hw + ln.dy * len],
+                  [T.x + px * hw + ln.dx * len, T.y + py * hw + ln.dy * len],
+                ];
+                vctx.beginPath();
+                pts.forEach((q, i) => {
+                  const sx = projX(q[0]),
+                    sy = projY(q[1], hfAt(q[0], q[1]));
+                  i ? vctx.lineTo(sx, sy) : vctx.moveTo(sx, sy);
+                });
+                vctx.closePath();
+                if (fillIt) {
+                  vctx.fillStyle = style;
+                  vctx.fill();
+                } else {
+                  vctx.strokeStyle = style;
+                  vctx.lineWidth = 1;
+                  vctx.stroke();
+                }
+              };
+              strip(ln.len, 'rgba(190, 120, 255, 0.75)', false);
+              strip(ln.len * fill, 'rgba(190, 120, 255, 0.3)', true);
+            }
             continue;
           }
           const ring = [],
@@ -1644,7 +1646,7 @@
             y = player.y + Math.sin(th) * 110;
           if (walkable(x, y)) {
             foes.push(makeFoe(x, y, 'ravager', zone && zone.active ? zone.waveI : -1));
-            hint.textContent = 'RAVAGER spawned -- planted: LOS-gated lane, volley, holds its ground.';
+            hint.textContent = 'RAVAGER spawned -- planted twin lanes: hold the seam or step wide.';
             return;
           }
         }
@@ -1723,7 +1725,7 @@
             encounters: encRoll ? encRoll.encounters.map((e) => ({ id: e.id, anchor: e.anchor, waves: e.waves.length, doors: e.doors.length })) : [],
             sealed: activeEnc ? activeEnc.id : 0,
             foes: foes.map((f) => ({ x: f.x, y: f.y, kind: f.kind, dead: f.dead, atk: f.atk, z: f.z, hp: f.hp, touched: !!f._touched })),
-            tele: foes.filter((f) => f.tele).map((f) => ({ kind: f.tele.kind, x: f.tele.x, y: f.tele.y, r: f.tele.r, dx: f.tele.dx, dy: f.tele.dy, len: f.tele.len, w: f.tele.w, fill: 1 - f.tele.t / f.tele.total })),
+            tele: foes.filter((f) => f.tele).map((f) => ({ kind: f.tele.kind, x: f.tele.x, y: f.tele.y, r: f.tele.r, w: f.tele.w, lanes: f.tele.lanes ? f.tele.lanes.map((l) => ({ dx: l.dx, dy: l.dy, len: l.len })) : undefined, fill: 1 - f.tele.t / f.tele.total })),
             shots: shots.length,
             hp: hp,
             downs: downs,

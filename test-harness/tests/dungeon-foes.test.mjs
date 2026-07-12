@@ -289,7 +289,11 @@ const mkRavCtx = (player, dt, over = {}) => {
   }
   assert(volleys === 3, 'planted: three volleys inside the window', `${volleys}`);
   assert(!moved, 'planted: it NEVER moves -- every volley fires from its ground');
-  assert(shots.length === 9, 'planted: three 3-round volleys flew', `${shots.length}`);
+  assert(
+    shots.length === 18,
+    'planted: three volleys of 3 PAIRS flew (6 rounds each)',
+    `${shots.length}`,
+  );
   // out of reach: it tracks but never ignites
   const f2 = makeFoe(0, 0, 'ravager', 0);
   const far = { x: RAVAGER.RANGE + 60, y: 0 };
@@ -301,33 +305,57 @@ const mkRavCtx = (player, dt, over = {}) => {
   );
 }
 
-// ── R2. lane lock + blind-fire honesty ──
+// ── R2. THE TWIN V: seam geometry, both lanes lock, blind-fire honesty ──
 {
-  const P = { x: 100, y: 0 };
+  const P = { x: 150, y: 0 };
   const f = makeFoe(0, 0, 'ravager', 0);
   const { ctx, shots, hits } = mkRavCtx(P, 1 / 60);
-  // walk it into ignition
   while (f.atk !== 'root') updateFoe(f, ctx);
-  const L = { x: f.tele.x, y: f.tele.y, dx: f.tele.dx, dy: f.tele.dy };
-  // the player sprints perpendicular out of the lane -- the lane must not move
-  P.y += 400;
-  for (let i = 0; i < 200 && f.atk !== 'recover'; i++) updateFoe(f, ctx);
-  assert(shots.length === RAVAGER.VOLLEY, 'lane: the volley fired', `${shots.length}`);
+  assert(f.tele.kind === 'lanes' && f.tele.lanes.length === 2, 'twin: two lanes stamp at ignition');
+  // seam geometry: the player at lock stands OUTSIDE both lanes, inside the seam --
+  // distance from the player to each lane centreline sits in (W/2, W/2 + SEAM]
+  const distToLane = (ln) => {
+    // point-to-ray distance from the origin along (dx, dy)
+    const rx = P.x - f.tele.x,
+      ry = P.y - f.tele.y;
+    const t = Math.max(0, rx * ln.dx + ry * ln.dy);
+    return Math.hypot(rx - ln.dx * t, ry - ln.dy * t);
+  };
+  const d0 = distToLane(f.tele.lanes[0]),
+    d1 = distToLane(f.tele.lanes[1]);
+  const inSeam = (d) => d > RAVAGER.LANE_W / 2 && d <= RAVAGER.LANE_W / 2 + RAVAGER.SEAM;
   assert(
-    shots.every((s) => s.dx === L.dx && s.dy === L.dy),
-    'lane: every round rides the LOCKED direction (aim never re-tracks)',
+    inSeam(d0) && inSeam(d1),
+    'twin: the lock position sits in the seam between the lanes',
+    `${d0.toFixed(1)}, ${d1.toFixed(1)}`,
   );
-  // fly the shots: the player left the lane, so all three miss
+  // both lanes LOCK: the player sprints, neither bearing moves
+  const L0 = { ...f.tele.lanes[0] },
+    L1 = { ...f.tele.lanes[1] };
+  P.x += 300;
+  P.y -= 200;
+  for (let i = 0; i < 30; i++) updateFoe(f, ctx);
+  assert(
+    f.tele.lanes[0].dx === L0.dx &&
+      f.tele.lanes[0].dy === L0.dy &&
+      f.tele.lanes[1].dx === L1.dx &&
+      f.tele.lanes[1].dy === L1.dy,
+    'twin: both bearings are locked (aim never re-tracks)',
+  );
+  // fly the volley at the fled player: every round misses
+  for (let i = 0; i < 200 && f.atk !== 'recover'; i++) updateFoe(f, ctx);
+  assert(shots.length === RAVAGER.VOLLEY * 2, 'twin: the volley fired in pairs', `${shots.length}`);
   const sctx = { dt: 1 / 60, player: P, shotBlocked: () => false, onPlayerHit: ctx.onPlayerHit };
   let live = shots.slice();
   for (let i = 0; i < 400 && live.length; i++)
     live = live.filter((s) => updateShot(s, sctx) && Math.hypot(s.x, s.y) < 2000);
-  assert(hits.length === 0, 'lane: dodging the lane = zero damage (blind-fire honesty)');
+  assert(hits.length === 0, 'twin: a fled player is missed by every round (blind-fire honesty)');
 }
 
-// ── R3. volley timing + a standing hit ──
+// ── R3. THE DODGE GRAMMAR: holding the seam threads, the sidestep eats a lane ──
 {
-  const P = { x: 100, y: 0 };
+  // hold perfectly still: every round passes on both sides -- the thread
+  const P = { x: 150, y: 0 };
   const f = makeFoe(0, 0, 'ravager', 0);
   const { ctx, shots, hits } = mkRavCtx(P, 1 / 60);
   while (f.atk !== 'root') updateFoe(f, ctx);
@@ -339,28 +367,53 @@ const mkRavCtx = (player, dt, over = {}) => {
     t += 1 / 60;
     if (shots.length > n0) times.push(t);
   }
-  assert(times.length === 3, 'volley: exactly three rounds');
+  assert(times.length === 3, 'dodge: three pair-pulls');
   const gaps = [times[1] - times[0], times[2] - times[1]];
   assert(
     gaps.every((g) => Math.abs(g - RAVAGER.VOLLEY_GAP) <= 1 / 45),
-    'volley: rounds ride the 0.16s gap',
+    'dodge: pairs ride the 0.16s gap',
     gaps.map((g) => g.toFixed(3)).join(','),
   );
-  // fly them into the standing player: three hits of DMG with knock along the lane
   const sctx = { dt: 1 / 60, player: P, shotBlocked: () => false, onPlayerHit: ctx.onPlayerHit };
   let live = shots.slice();
-  for (let i = 0; i < 400 && live.length; i++) live = live.filter((s) => updateShot(s, sctx));
+  for (let i = 0; i < 400 && live.length; i++)
+    live = live.filter((s) => updateShot(s, sctx) && Math.hypot(s.x, s.y) < 2000);
+  assert(hits.length === 0, 'dodge: HOLDING the seam threads all six rounds');
+
+  // the panic sidestep: one seam-width lateral puts you in a lane -- rounds land
+  const P2 = { x: 150, y: 0 };
+  const f2 = makeFoe(0, 0, 'ravager', 0);
+  const { ctx: c2, shots: s2, hits: h2 } = mkRavCtx(P2, 1 / 60);
+  while (f2.atk !== 'root') updateFoe(f2, c2);
+  P2.y += RAVAGER.SEAM / 2 + RAVAGER.LANE_W / 2 + 1; // into the upper lane
+  for (let i = 0; i < 200 && f2.atk !== 'recover'; i++) updateFoe(f2, c2);
+  const sctx2 = { dt: 1 / 60, player: P2, shotBlocked: () => false, onPlayerHit: c2.onPlayerHit };
+  let live2 = s2.slice();
+  for (let i = 0; i < 400 && live2.length; i++)
+    live2 = live2.filter((s) => updateShot(s, sctx2) && Math.hypot(s.x, s.y) < 2000);
   assert(
-    hits.length === 3 &&
-      hits.every(
-        (h) =>
-          h.dmg === RAVAGER.DMG &&
-          Math.abs(h.nx - shots[0].dx) < 1e-9 &&
-          Math.abs(h.ny - shots[0].dy) < 1e-9,
-      ),
-    'volley: a standing player eats all three, knocked down the locked lane',
-    `${hits.length}`,
+    h2.length === 3 && h2.every((h) => h.dmg === RAVAGER.DMG),
+    'dodge: the sidestep eats one full lane (three rounds)',
+    `${h2.length}`,
   );
+
+  // radial retreat along the seam: still threaded
+  const P3 = { x: 150, y: 0 };
+  const f3 = makeFoe(0, 0, 'ravager', 0);
+  const { ctx: c3, shots: s3, hits: h3 } = mkRavCtx(P3, 1 / 60);
+  while (f3.atk !== 'root') updateFoe(f3, c3);
+  const step = 40 / 60; // walk-speed retreat straight down the bearing
+  for (let i = 0; i < 200 && f3.atk !== 'recover'; i++) {
+    P3.x += step;
+    updateFoe(f3, c3);
+  }
+  const sctx3 = { dt: 1 / 60, player: P3, shotBlocked: () => false, onPlayerHit: c3.onPlayerHit };
+  let live3 = s3.slice();
+  for (let i = 0; i < 500 && live3.length; i++) {
+    P3.x += step; // keeps retreating while rounds fly
+    live3 = live3.filter((s) => updateShot(s, sctx3) && Math.hypot(s.x, s.y) < 3000);
+  }
+  assert(h3.length === 0, 'dodge: radial movement along the seam stays threaded');
 }
 
 // ── R4. walls: lanes end at rock, shots die on it ──
