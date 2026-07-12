@@ -23,6 +23,7 @@ import {
   HUSK,
   RAVAGER,
   IDOL,
+  FLICKER,
   FLINCH_S,
   CORPSE_FADE_S,
   losClear,
@@ -587,6 +588,105 @@ const mkRavCtx = (player, dt, over = {}) => {
     return tl.join('>') + '|' + h3.length;
   };
   assert(run(30) === run(120), 'idol: 30fps and 120fps walk the same timeline');
+}
+
+// ═══════════════ THE FLICKER (slice 4) ═══════════════
+// ── F1. the cycle: solid window -> phase -> locked circle -> strike -> solid ──
+{
+  const P = { x: 60, y: 0 };
+  const f = makeFoe(0, 0, 'flicker', 0);
+  const { ctx, hits } = mkRavCtx(P, 1 / 60);
+  assert(!f.phased && f.atk === 'idle', 'flicker: spawns SOLID with the window running');
+  // ride the first window out
+  let t = 0;
+  while (f.atk === 'idle') {
+    updateFoe(f, ctx);
+    t += 1 / 60;
+  }
+  assert(
+    t >= FLICKER.SOLID - 1 / 30 && t <= FLICKER.SOLID + 1 / 30,
+    'flicker: the solid window runs full',
+    t.toFixed(2),
+  );
+  assert(f.phased && f.atk === 'phase', 'flicker: then it is OUT of the world');
+  // the gap, then the circle stamps ON the player
+  while (f.atk === 'phase') updateFoe(f, ctx);
+  assert(
+    f.tele && f.tele.x === P.x && f.tele.y === P.y,
+    'flicker: the circle stamps on the player',
+  );
+  const lock = { x: f.tele.x, y: f.tele.y };
+  P.x += 200; // sprint away: the circle must not move
+  for (let i = 0; i < 10; i++) updateFoe(f, ctx);
+  assert(
+    f.tele.x === lock.x && f.tele.y === lock.y,
+    'flicker: the circle is LOCKED (never re-tracks)',
+  );
+  // it fills, materializes at the centre -- the fled player is clean
+  while (f.atk === 'mat') updateFoe(f, ctx);
+  assert(
+    f.x === lock.x && f.y === lock.y && !f.phased,
+    'flicker: materializes at the locked centre, solid',
+  );
+  assert(hits.length === 0, 'flicker: dodging the circle = zero damage');
+}
+
+// ── F2. eating the materialize + phased untouchability ──
+{
+  const P = { x: 60, y: 0 };
+  const f = makeFoe(0, 0, 'flicker', 0);
+  const { ctx, hits } = mkRavCtx(P, 1 / 60);
+  // while SOLID it can be hurt
+  assert(
+    hitFoe(f, 1) === false && f.hp === FLICKER.HP - 1,
+    'flicker: solid = touchable (flinch, damage)',
+  );
+  while (f.atk !== 'phase') updateFoe(f, ctx);
+  // while PHASED it cannot -- no damage, no flinch, no kill
+  const hpBefore = f.hp;
+  assert(
+    hitFoe(f, 99) === false && f.hp === hpBefore && !f.dead && f.hitT <= 0,
+    'flicker: phased = untouchable',
+  );
+  // stand on the circle: eat the strike exactly once, knocked outward
+  while (f.atk !== 'mat') updateFoe(f, ctx);
+  for (let i = 0; i < 120 && f.atk === 'mat'; i++) updateFoe(f, ctx);
+  assert(
+    hits.length === 1 &&
+      hits[0].dmg === FLICKER.DMG &&
+      Math.abs(Math.hypot(hits[0].nx, hits[0].ny) - 1) < 1e-6,
+    'flicker: standing on the circle eats the strike once, unit knock',
+  );
+  // now SOLID: kill it in the window
+  assert(hitFoe(f, FLICKER.HP) === true && f.dead, 'flicker: the solid window is the kill');
+}
+
+// ── F3. range gate + frame honesty ──
+{
+  // player beyond RANGE at window end: it stays solid on re-check beats, never phases
+  const P = { x: FLICKER.RANGE + 100, y: 0 };
+  const f = makeFoe(0, 0, 'flicker', 0);
+  const { ctx } = mkRavCtx(P, 1 / 60);
+  for (let i = 0; i < 300; i++) updateFoe(f, ctx);
+  assert(!f.phased && f.atk === 'idle', 'flicker: out of range = stays solid, waiting');
+  const run = (fps) => {
+    const P2 = { x: 60, y: 0 };
+    const f2 = makeFoe(0, 0, 'flicker', 0);
+    const { ctx: c2, hits: h2 } = mkRavCtx(P2, 1 / fps);
+    let t = 0,
+      last = '',
+      tl = [];
+    while (t < 4) {
+      updateFoe(f2, c2);
+      t += 1 / fps;
+      if (f2.atk !== last) {
+        tl.push(f2.atk);
+        last = f2.atk;
+      }
+    }
+    return tl.join('>') + '|' + h2.length;
+  };
+  assert(run(30) === run(120), 'flicker: 30fps and 120fps walk the same timeline');
 }
 
 console.log(`\ndungeon-foes: ${passed} passed, ${failed} failed`);

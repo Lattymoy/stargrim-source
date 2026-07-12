@@ -17,7 +17,12 @@
 // HUSK (LOCKED 2026-07-12) -- "a second slammer + a telegraphed pounce": a faster
 // skirmisher that leaps from mid-range, the LANDING CIRCLE is the telegraph, aim locked
 // at the leap's ignition, rooted recovery on the ground after the crash.
-// IDOL (slice 3) -- the LONG locked lane, hitscan honest. A planted anchor with the
+// FLICKER (slice 4) -- the MATERIALIZE CIRCLE IS THE TELEGRAPH. It phases out of the
+// world (untouchable, unseen), a circle stamps ON the player's position (aim locks at
+// the stamp) and fills; at the fill it MATERIALIZES at the circle's centre with the
+// blade strike -- inside = hit, outside = clean -- then it is SOLID for a window: the
+// only time it can be touched, the punish that carries the kind. Then it phases again.
+// IDOL (slice 3, LOCKED by Mac 2026-07-12) -- the LONG locked lane, hitscan honest. A planted anchor with the
 // biggest read in the roster: a wall-to-wall lane stamps at ignition and fills over a
 // LONG charge; at the instant the fill meets the boundary the beam fires HITSCAN --
 // in the strip at that instant = hit, no travel time, no post-fire dodge. The honesty
@@ -73,6 +78,18 @@ export const IDOL = {
   HP: 4, // the anchor -- it takes commitment to drop
 };
 
+// ── the FLICKER tuning block (solo-tune surface; every number is Mac's to move) ───────
+export const FLICKER = {
+  RANGE: 220, // phases toward a strike only with the player inside this at phase-out
+  SOLID: 1.4, // the vulnerability window after materializing -- the whole counterplay
+  GAP: 0.5, // gone: the disorienting beat between vanishing and the circle stamping
+  CHARGE: 0.7, // the materialize circle's fill -- the twitchiest read in the roster
+  RADIUS: 18, // the strike circle
+  DMG: 12,
+  KNOCK: 120, // outward from the materialize point
+  HP: 2, // only touchable while SOLID
+};
+
 export const CORPSE_FADE_S = 0.4; // the surface fade law (mirrors encounters.CORPSE_FADE)
 export const FLINCH_S = 0.18; // hitT flinch length (the surface pattern)
 
@@ -84,7 +101,16 @@ export function makeFoe(x, y, kind, waveI) {
     y,
     kind,
     waveI,
-    hp: kind === 'husk' ? HUSK.HP : kind === 'ravager' ? RAVAGER.HP : kind === 'idol' ? IDOL.HP : 1,
+    hp:
+      kind === 'husk'
+        ? HUSK.HP
+        : kind === 'ravager'
+          ? RAVAGER.HP
+          : kind === 'idol'
+            ? IDOL.HP
+            : kind === 'flicker'
+              ? FLICKER.HP
+              : 1,
     hitT: 0, // flinch timer
     dead: false,
     fade: 1, // corpse fade 1 -> 0 after death
@@ -95,7 +121,7 @@ export function makeFoe(x, y, kind, waveI) {
     heading: 0,
     // attack state machine (kind-owned): 'idle' | 'root' | 'flight' | 'recover'
     atk: 'idle',
-    atkT: 0, // seconds remaining in the current attack state
+    atkT: kind === 'flicker' ? FLICKER.SOLID : 0, // flicker spawns SOLID, window running
     cd: 0, // cooldown until the next ignition may fire
     // the locked telegraph (set at ignition, NEVER re-tracked)
     tele: null, // { x, y, r, total, t } -- t counts down; fill = 1 - t/total
@@ -109,6 +135,7 @@ export function makeFoe(x, y, kind, waveI) {
     volleyN: 0, // rounds left in the current volley
     volleyT: 0, // time to the next round
     beam: null, // the idol's fired beam afterglow (render-only): { x, y, dx, dy, w, len, t }
+    phased: false, // the flicker: out of the world -- untouchable, undrawn
   };
 }
 
@@ -132,6 +159,7 @@ export function updateFoe(f, ctx) {
   if (f.kind === 'husk') return updateHusk(f, ctx);
   if (f.kind === 'ravager') return updateRavager(f, ctx);
   if (f.kind === 'idol') return updateIdol(f, ctx);
+  if (f.kind === 'flicker') return updateFlicker(f, ctx);
   // slammer / lancer remain Phase B contact probes until their own kind slices land:
   // slammers chase, lancers hold. (Their locked surface grammar ports in later slices.)
   if (f.kind === 'slammer') chaseAlongMesh(f, ctx, 36);
@@ -425,10 +453,73 @@ function updateIdol(f, ctx) {
   }
 }
 
+// ── the FLICKER ───────────────────────────────────────────────────────────────────────
+// atk states: 'idle' = SOLID (the vulnerability window; it just stands, blade out) ->
+// 'phase' = gone (untouchable, undrawn) -> 'mat' = the circle telegraph fills at the
+// LOCKED point -> materialize strike -> 'idle'. First spawn starts SOLID.
+function updateFlicker(f, ctx) {
+  const dt = ctx.dt,
+    P = ctx.player;
+  if (f.atk === 'idle') {
+    // SOLID: the punish window. It faces the player and waits it out.
+    f.heading = Math.atan2(P.y - f.y, P.x - f.x);
+    f.atkT -= dt;
+    if (f.atkT <= 0) {
+      const d = Math.hypot(P.x - f.x, P.y - f.y);
+      if (d > FLICKER.RANGE) {
+        f.atkT = 0.2; // player far: stay solid, re-check on a short beat
+        return;
+      }
+      f.phased = true; // OUT: untouchable, undrawn
+      f.atk = 'phase';
+      f.atkT = FLICKER.GAP;
+    }
+    return;
+  }
+  if (f.atk === 'phase') {
+    f.atkT -= dt;
+    if (f.atkT <= 0) {
+      // the circle stamps ON the player, NOW -- aim locks at the stamp
+      f.atk = 'mat';
+      f.tele = {
+        kind: 'circle',
+        x: P.x,
+        y: P.y,
+        r: FLICKER.RADIUS,
+        total: FLICKER.CHARGE,
+        t: FLICKER.CHARGE,
+      };
+    }
+    return;
+  }
+  if (f.atk === 'mat') {
+    f.tele.t = Math.max(0, f.tele.t - dt);
+    if (f.tele.t <= 0) {
+      // MATERIALIZE: the blade strike at the locked centre. Inside = hit, outward knock
+      // (a dead-centre hit knocks along the approach bearing, the husk's traced law).
+      f.x = f.tele.x;
+      f.y = f.tele.y;
+      f.phased = false;
+      const dx = P.x - f.tele.x,
+        dy = P.y - f.tele.y;
+      if (dx * dx + dy * dy <= FLICKER.RADIUS * FLICKER.RADIUS) {
+        const L = Math.hypot(dx, dy);
+        const nx = L > 1e-6 ? dx / L : Math.cos(f.heading),
+          ny = L > 1e-6 ? dy / L : Math.sin(f.heading);
+        ctx.onPlayerHit?.(FLICKER.DMG, FLICKER.KNOCK, nx, ny);
+      }
+      f.tele = null;
+      f.atk = 'idle';
+      f.atkT = FLICKER.SOLID; // the window opens
+    }
+  }
+}
+
 // damage a foe (the harness contact-hit today; the player weapon later). Returns true
 // on the killing blow. Flinch on every hit; the corpse starts its fade.
 export function hitFoe(f, dmg = 1) {
   if (f.dead) return false;
+  if (f.phased) return false; // out of the world: nothing to hit (the flicker law)
   f.hp -= dmg;
   f.hitT = FLINCH_S;
   if (f.hp <= 0) {

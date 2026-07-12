@@ -178,6 +178,9 @@
         <button id="idolSpawn" title="walk view: spawn one IDOL near the player (solo-tune)">
           IDOL
         </button>
+        <button id="flkSpawn" title="walk view: spawn one FLICKER near the player (solo-tune)">
+          FLK
+        </button>
       </div>
     </div>
     <div id="palette"><span class="empty">loading library...</span></div>
@@ -756,7 +759,7 @@
           const dx = player.x - f.x,
             dy = player.y - f.y,
             d2 = dx * dx + dy * dy;
-          if (d2 < 49 && f.z < 6) {
+          if (d2 < 49 && f.z < 6 && !f.phased) {
             if (!f._touched) {
               f._touched = true;
               hitFoe(f, 1);
@@ -981,6 +984,7 @@
         }
         // the foes -- kind-tinted slabs (the LOOK is Phase D's job); husks arc + read
         for (const f of foes) {
+          if (f.phased) continue; // the flicker is OUT of the world -- only its circle shows
           const z = hfAt(f.x, f.y) + (f.z || 0);
           const sx = projX(f.x) | 0,
             sy = projY(f.y, z) | 0;
@@ -994,6 +998,12 @@
                 : f.atk === 'recover'
                   ? 'rgba(120, 90, 150, ' + a + ')'
                   : 'rgba(190, 120, 255, ' + a + ')';
+          }
+          if (f.kind === 'flicker') {
+            col =
+              f.atk === 'idle'
+                ? 'rgba(140, 245, 225, ' + a + ')' // SOLID: the window, bright + touchable
+                : 'rgba(140, 245, 225, ' + a * 0.5 + ')';
           }
           if (f.kind === 'idol') {
             col =
@@ -1704,6 +1714,25 @@
         }
         hint.textContent = 'IDOL: no free ground nearby.';
       };
+      // FLICKER: the slice-4 solo-tune spawner. Rolls stay flicker-free until Mac locks.
+      document.getElementById('flkSpawn').onclick = () => {
+        if (viewMode !== 'walk') {
+          alert('enter WALK first');
+          return;
+        }
+        if (!chfNav) bake();
+        for (let a = 0; a < 12; a++) {
+          const th = (a / 12) * Math.PI * 2;
+          const x = player.x + Math.cos(th) * 90,
+            y = player.y + Math.sin(th) * 90;
+          if (walkable(x, y)) {
+            foes.push(makeFoe(x, y, 'flicker', zone && zone.active ? zone.waveI : -1));
+            hint.textContent = 'FLICKER spawned -- it vanishes; the circle IS the telegraph. Punish it while solid.';
+            return;
+          }
+        }
+        hint.textContent = 'FLICKER: no free ground nearby.';
+      };
       document.getElementById('exportLayout').onclick = () => {
         const out = {
           instances: instances.map((i) => ({
@@ -1776,7 +1805,7 @@
             baked: !!chfNav,
             encounters: encRoll ? encRoll.encounters.map((e) => ({ id: e.id, anchor: e.anchor, waves: e.waves.length, doors: e.doors.length })) : [],
             sealed: activeEnc ? activeEnc.id : 0,
-            foes: foes.map((f) => ({ x: f.x, y: f.y, kind: f.kind, dead: f.dead, atk: f.atk, z: f.z, hp: f.hp, touched: !!f._touched })),
+            foes: foes.map((f) => ({ x: f.x, y: f.y, kind: f.kind, dead: f.dead, atk: f.atk, z: f.z, hp: f.hp, phased: !!f.phased, touched: !!f._touched })),
             tele: foes.filter((f) => f.tele).map((f) => ({ kind: f.tele.kind, x: f.tele.x, y: f.tele.y, r: f.tele.r, w: f.tele.w, dx: f.tele.dx, dy: f.tele.dy, len: f.tele.len, fill: 1 - f.tele.t / f.tele.total })),
             shots: shots.length,
             beams: foes.filter((f) => f.beam).length,

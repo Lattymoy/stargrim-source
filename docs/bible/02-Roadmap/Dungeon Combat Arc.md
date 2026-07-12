@@ -469,11 +469,12 @@ works, lock it.** The shipped kind:
 
 ---
 
-## Phase C, slice 3: the IDOL (built 2026-07-12 -- DESIGNED, awaiting Mac's tune + lock)
+## Phase C, slice 3: the IDOL -- **LOCKED by Mac 2026-07-12** (numbers as shipped)
 
 The long locked lane, hitscan honest. A planted anchor with the roster's
-biggest read and its widest punish window. Rolls stay idol-free until the
-lock; the IDOL button solo-tunes.
+biggest read and its widest punish window. Locked same day at the shipped
+numbers; rolled into the seeded waves (IDOL_CHANCE 0.10 -- rare, heavy; mix
+now husk 0.20 / ravager 0.16 / idol 0.10 / lancer 0.22 / slammer 0.32).
 
 - **The grammar**: planted (the ranged rule), tracks while idle; player
   inside RANGE (340u) + LOS -> the lane stamps at ignition, effectively
@@ -508,6 +509,45 @@ lock; the IDOL button solo-tunes.
 
 ---
 
+## Phase C, slice 4: the FLICKER (built 2026-07-12 -- DESIGNED, awaiting Mac's tune + lock)
+
+The materialize circle IS the telegraph. Rolls stay flicker-free until the
+lock; the FLK button solo-tunes.
+
+- **The grammar**: it spawns SOLID with its window already running, then
+  PHASES OUT of the world entirely -- untouchable (hitFoe is a no-op, the
+  law lives in foes.js, not the harness), undrawn -- for a 0.5s disorienting
+  gap. Then the circle stamps ON the player's position (aim locks at the
+  stamp, the circle never re-tracks) and fills over 0.7s -- the twitchiest
+  read in the roster. At the fill it MATERIALIZES at the locked centre with
+  the blade strike: inside the circle = 12 dmg + 120 knock outward (the
+  husk's traced dead-centre fallback carried over), outside = clean. Then
+  it stands SOLID for 1.4s -- the ONLY time it can be touched, the punish
+  window that carries the kind (HP 2: two clean touches in windows kill).
+  Out of range at window end = it stays solid and waits.
+- **Suite** (71 total): the full cycle with the solid window measured, the
+  circle stamped on the player + locked under a sprint, dodge = zero, eat =
+  exactly once with unit knock, solid touchable / phased untouchable (no
+  damage, no flinch, no kill at 99), the kill inside the window, the range
+  gate, frame-rate honesty.
+- **Live-verified** (Playwright): it vanishes, the circle stamps, the
+  strike eats 12 exactly, and the hunt kills it in its windows (hp 2 -> 1
+  -> 0, instrumented).
+
+### FLICKER tuning block (every number is Mac's)
+
+| knob | value | note |
+| --- | --- | --- |
+| RANGE | 220 u | phases toward a strike only inside it |
+| SOLID | 1.4 s | the window -- the whole counterplay |
+| GAP | 0.5 s | gone, before the circle stamps |
+| CHARGE | 0.7 s | the twitchiest read |
+| RADIUS | 18 u | the strike circle |
+| DMG / KNOCK | 12 / 120 | outward from the centre |
+| HP | 2 | only touchable while SOLID |
+
+---
+
 ## Resume / state
 
 - **Planning locked 2026-07-12.** Arc opened off Mac's direction (integrate
@@ -531,11 +571,13 @@ lock; the IDOL button solo-tunes.
   harness stand-in).
 - **Phase C slice 2 (RAVAGER) LOCKED by Mac 2026-07-12** -- single-lane
   planted turret, final; rolled into the seeded waves (0.18).
-- **Phase C slice 3 (IDOL) BUILT 2026-07-12** -- designed + live-verified,
-  awaiting Mac's tune + lock (the IDOL button solo-tunes; rolls stay
-  idol-free until the lock).
-- **Next**: Mac tunes + locks the idol, then the FLICKER (the materialize
-  circle IS the telegraph).
+- **Phase C slice 3 (IDOL) LOCKED by Mac 2026-07-12**; rolled into the
+  seeded waves (0.10).
+- **Phase C slice 4 (FLICKER) BUILT 2026-07-12** -- designed +
+  live-verified, awaiting Mac's tune + lock (the FLK button solo-tunes;
+  rolls stay flicker-free until the lock).
+- **Next**: Mac tunes + locks the flicker, then the BULWARK (shield
+  pressure + the mortar circle + the core flank punish).
 - Pre-existing test failures on main, NOT this arc's (verified on clean HEAD,
   untouched by Phase A): surface-world (2: VERDANT/SCORCHED), class-editor-audit
   (10 across 18 bodies), inventory-items (2). Flagged to Mac 2026-07-12; they
