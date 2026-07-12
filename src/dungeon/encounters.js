@@ -30,10 +30,11 @@ export const SPAWN_MAX = 5;
 export const SPAWN_SPACING = 24; // min world units between spawns in a wave
 export const DOOR_STANDOFF = 36; // spawns keep this far from any door (no doorway camping)
 export const CORPSE_FADE = 0.4; // seconds a corpse lingers (the surface fade law)
-export const HUSK_CHANCE = 0.2; // per-spawn kind roll: locked spice on the baseline
-export const RAVAGER_CHANCE = 0.16; // locked 2026-07-12: the planted lane turret
-export const IDOL_CHANCE = 0.1; // locked 2026-07-12: the long-lane anchor (rare, heavy)
-export const LANCER_CHANCE = 0.22; // then lancer, else slammer (baseline mix)
+export const HUSK_CHANCE = 0.18; // per-spawn kind roll: locked spice on the baseline
+export const RAVAGER_CHANCE = 0.14; // locked 2026-07-12: the planted lane turret
+export const IDOL_CHANCE = 0.09; // locked 2026-07-12: the long-lane anchor (rare, heavy)
+export const FLICKER_CHANCE = 0.12; // locked 2026-07-12: the materialize assassin
+export const LANCER_CHANCE = 0.19; // then lancer, else slammer (baseline mix)
 
 // mulberry32 -- the house seeded RNG (morphgen / starfarer / GEN LAYOUT all carry it).
 export function mulberry32(a) {
@@ -109,9 +110,12 @@ export function rollEncounters(comp, chf, seed, opts = {}) {
                 ? 'ravager'
                 : r < HUSK_CHANCE + RAVAGER_CHANCE + IDOL_CHANCE
                   ? 'idol'
-                  : r < HUSK_CHANCE + RAVAGER_CHANCE + IDOL_CHANCE + LANCER_CHANCE
-                    ? 'lancer'
-                    : 'slammer';
+                  : r < HUSK_CHANCE + RAVAGER_CHANCE + IDOL_CHANCE + FLICKER_CHANCE
+                    ? 'flicker'
+                    : r <
+                        HUSK_CHANCE + RAVAGER_CHANCE + IDOL_CHANCE + FLICKER_CHANCE + LANCER_CHANCE
+                      ? 'lancer'
+                      : 'slammer';
           spawns.push({ x, y, kind });
         }
       }
