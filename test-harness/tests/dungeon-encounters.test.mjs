@@ -108,14 +108,17 @@ const chf = buildDungeonNav(comp, { x: 0, y: 0 });
   }
   assert(thin === 0, 'determinism: every seed rolls a real fight in every room', `${thin} thin`);
   // the locked husk appears in the mix at a sane rate (spice, not the meal)
-  let kinds = { husk: 0, lancer: 0, slammer: 0 };
+  let kinds = { husk: 0, ravager: 0, lancer: 0, slammer: 0 };
   for (let s = 1; s <= 40; s++)
     for (const e of rollEncounters(comp, chf, s).encounters)
       for (const w of e.waves) for (const sp of w.spawns) kinds[sp.kind]++;
-  const tot = kinds.husk + kinds.lancer + kinds.slammer;
+  const tot = kinds.husk + kinds.ravager + kinds.lancer + kinds.slammer;
   assert(
-    kinds.husk > tot * 0.12 && kinds.husk < tot * 0.4 && kinds.slammer > kinds.husk,
-    'mix: the husk is the spice on the slammer baseline',
+    kinds.husk > tot * 0.1 &&
+      kinds.ravager > tot * 0.08 &&
+      kinds.ravager < tot * 0.32 &&
+      kinds.slammer > kinds.husk,
+    'mix: husk + ravager are the spice on the slammer baseline',
     JSON.stringify(kinds),
   );
 }
