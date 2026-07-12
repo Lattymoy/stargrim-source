@@ -963,6 +963,7 @@
       }
       function removeInstance(i) {
         instances.splice(i, 1);
+        invalidateNav();
         for (let k = connectors.length - 1; k >= 0; k--) {
           const c = connectors[k];
           if (c.ai === i || c.bi === i) connectors.splice(k, 1);
@@ -985,13 +986,17 @@
             if (!sel) sel = hp;
             else if (sel.i !== hp.i) {
               connectors.push({ ai: sel.i, ap: sel.p, bi: hp.i, bp: hp.p });
+              invalidateNav();
               sel = null;
             } else sel = hp;
             drawLayout();
           }
         } else if (mode === 'delete') {
           const k = hitConnector(wx, wy);
-          if (k >= 0) connectors.splice(k, 1);
+          if (k >= 0) {
+            connectors.splice(k, 1);
+            invalidateNav();
+          }
           else {
             const i = hitInstance(wx, wy);
             if (i >= 0) removeInstance(i);
@@ -1005,6 +1010,7 @@
         const [wx, wy] = c2w(e.clientX, e.clientY);
         instances[drag.i].x = snap(wx - drag.ox);
         instances[drag.i].y = snap(wy - drag.oy);
+        invalidateNav();
         drawLayout();
       });
       layout.addEventListener('pointerup', () => (drag = null));
@@ -1013,6 +1019,7 @@
       // ---------------- palette ----------------
       function addInstance(block) {
         cascade = (cascade + 1) % 6;
+        invalidateNav();
         instances.push({
           block,
           x: snap(cascade * 70 - 200),
@@ -1073,6 +1080,7 @@
         return ax1 < bx2 && ax2 > bx1 && ay1 < by2 && ay2 > by1;
       }
       function generateLayout(count, seed) {
+        invalidateNav();
         const rnd = mulberry32(seed >>> 0 || 1);
         let pool = Object.values(loadLib());
         if (!pool.length) {
@@ -1159,7 +1167,17 @@
       let navBlock = null, chfNav = null, navMs = 0;
       let showNav = false; // NAV overlay toggle (layout view)
       let probe = null; // the PATH probe: { path, seg, t, x, y, goal } walking a live route
+      // ANY layout mutation (place / drag / connect / delete / gen / clear / biome) lands here:
+      // the baked composite + nav + any probe walking the old world are all stale together.
+      // The overlay silently vanishes (it only draws when chfNav exists); NAV re-bakes on demand.
+      function invalidateNav() {
+        compBaked = null;
+        navBlock = null;
+        chfNav = null;
+        probe = null;
+      }
       function bake() {
+        probe = null; // a probe's path belongs to the previous bake, never the next
         const comp = bakeComposite(instances, connectors, FLOOR, activeBiome.type === 'STATION');
         cells = comp.cells;
         combat = comp.combat;
@@ -1387,7 +1405,9 @@
       });
       biomeEl.onchange = (e) => {
         activeBiome = BIOMES[+e.target.value];
-        // wall profile (rounded cave vs vertical building) is baked, so re-bake if walking
+        // wall profile (rounded cave vs vertical building) is baked, so re-bake if walking;
+        // in layout view the baked composite + nav are simply stale now.
+        invalidateNav();
         if (viewMode === 'walk' && instances.length) bake();
       };
       if (!Object.keys(loadLib()).length) genSet(); // seed a starter set so the palette is never empty

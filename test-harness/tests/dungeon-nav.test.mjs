@@ -82,6 +82,14 @@ const sum = (a) => {
   assert(sum(comp.combat) === '836321072', 'extraction: combat checksum matches the oracle', sum(comp.combat));
   assert(sum(comp.hf) === '787234443', 'extraction: blurred hf checksum matches the oracle', sum(comp.hf));
   assert(comp.doors.length === 2, 'extraction: door list matches the oracle');
+  // the STATION path (building blit + the k=6.5 sheer steepen) against its own verbatim
+  // oracle run: identical cells/combat (rect rooms fill either way), a different hf.
+  const compS = bakeComposite(instances, connectors, FLOOR, true);
+  assert(sum(compS.hf) === '46905855', 'extraction: STATION steepen matches the oracle', sum(compS.hf));
+  assert(
+    sum(compS.cells) === '426245657' && sum(compS.combat) === '836321072',
+    'extraction: STATION cells/combat match the oracle'
+  );
 }
 
 // ── 2. the base64 codec roundtrips, including past call-arg-limit sizes ──
@@ -315,6 +323,67 @@ const gauntlet = () => {
   }
   assert(rings.length > 100, 'overlay: real poly count', `${rings.length}`);
   assert(bad === 0, 'overlay: every ring is a >=3-gon inside world bounds', `${bad} bad`);
+}
+
+// ── 8. audit pins (2026-07-12): the overlay reads a HYDRATED chf; the codec
+//       matches Buffer on every padding case; both walkable read paths agree ──
+{
+  const { comp } = gauntlet();
+  const entrance = { x: 0, y: 0 };
+  const chfF = buildDungeonNav(comp, entrance);
+  const nb = bakeDungeonNav(comp, entrance);
+  const chfH = hydrateDungeonNav(nb);
+  // the NAV overlay draws navPolysWorld(chfNav) where chfNav is HYDRATED -- pin that the
+  // hydrated rings are identical to the fresh ones (vert shape parity across the bake).
+  const rf = navPolysWorld(chfF),
+    rh = navPolysWorld(chfH);
+  let ringDiff = rf.length !== rh.length ? 1 : 0;
+  if (!ringDiff)
+    outer: for (let i = 0; i < rf.length; i++) {
+      if (rf[i].length !== rh[i].length) {
+        ringDiff = 1;
+        break;
+      }
+      for (let k = 0; k < rf[i].length; k++)
+        if (rf[i][k].x !== rh[i][k].x || rf[i][k].y !== rh[i][k].y) {
+          ringDiff = 1;
+          break outer;
+        }
+    }
+  assert(ringDiff === 0, 'audit: hydrated overlay rings are identical to fresh rings');
+  // encoder parity with Buffer at whatever modulo this mask lands on...
+  assert(
+    Buffer.from(chfH.walkmask).toString('base64') === nb.walk,
+    'audit: the self-contained encoder matches Buffer on the fixture mask'
+  );
+  // ...and across ALL THREE padding modulos, through the public surface: sweep tiny
+  // single-room composites until the walk byte-lengths cover len % 3 = 0, 1, 2.
+  const seenMod = new Set();
+  for (let gw = 10; gw <= 44 && seenMod.size < 3; gw += 2) {
+    const inst = [{ x: 0, y: 0, block: rect(gw, 12, 'arena') }];
+    const c = bakeComposite(inst, [], FLOOR, false);
+    const b = bakeDungeonNav(c, { x: 0, y: 0 });
+    const bytes = hydrateDungeonNav(b).walkmask;
+    seenMod.add(bytes.length % 3);
+    if (Buffer.from(bytes).toString('base64') !== b.walk) {
+      seenMod.add('MISMATCH');
+      break;
+    }
+  }
+  assert(
+    seenMod.size === 3 && !seenMod.has('MISMATCH'),
+    'audit: encoder matches Buffer across all three base64 padding modulos',
+    [...seenMod].join(',')
+  );
+  // the two walkable read paths (fresh spans vs hydrated walkmask) agree cell for cell
+  let readDiff = 0;
+  for (let iz = 0; iz < chfF.nz; iz++)
+    for (let ix = 0; ix < chfF.nx; ix++) {
+      const x = chfF.xmin + (ix + 0.5) * chfF.cs,
+        y = chfF.zmin + (iz + 0.5) * chfF.cs;
+      if (dungeonNavWalkable(chfF, x, y) !== dungeonNavWalkable(chfH, x, y)) readDiff++;
+    }
+  assert(readDiff === 0, 'audit: spans and walkmask read paths agree on every cell', `${readDiff}`);
 }
 
 console.log(`\ndungeon-nav: ${passed} passed, ${failed} failed`);

@@ -271,6 +271,54 @@ is live end to end: BAKE pays the full pipeline once, the walk view hydrates.
 
 ---
 
+### Phase A audit (2026-07-12, same day)
+
+Full pass over the shipped slice: static read of every new module + the prototype
+wiring, numerical traces on the risky seams, suite grown 25 -> 31 asserts.
+
+**Bugs found + fixed (both prototype staleness, both root-caused):**
+
+1. **Stale PATH probe across re-bakes.** A probe kept walking its old route after
+   any re-bake (biome change while walking, GEN LAYOUT, WALK re-entry), drawing a
+   path through the new world's walls. Fix: `bake()` kills the probe -- a probe's
+   path belongs to the previous bake, never the next.
+2. **Stale nav across layout mutations.** NAV / PATH guarded on `if (!navBlock)`,
+   so a mesh baked for a previous layout would overlay + route over a mutated
+   one. Fix at the root: one `invalidateNav()` choke point (nulls composite +
+   nav block + hydrated chf + probe) called from every mutation class -- place,
+   drag-move, connect, delete room, delete connector, `generateLayout`, biome
+   change (CLEAR already reset). The overlay silently vanishes on mutation
+   (draws only when a live chf exists); NAV re-bakes on demand.
+
+**Verified sound, now pinned in the suite:**
+
+- Hydrated mesh verts are shape-identical to fresh (`{x, z, y}` objects), so the
+  overlay reading a HYDRATED chf is safe -- pinned: hydrated `navPolysWorld`
+  rings byte-equal fresh rings.
+- The self-contained base64 emits output identical to node's Buffer for lengths
+  0..64 and a 200,003-byte stress (scratch trace), and the suite now pins
+  encoder-vs-Buffer across all three padding modulos through the public surface.
+- The two walkable read paths (fresh spans vs hydrated walkmask) agree cell for
+  cell across the gauntlet grid.
+- The STATION composite path (building blit + k=6.5 sheer steepen) is now
+  checksum-pinned against its own verbatim-oracle run (was cave-only).
+- The eslint `prefer-const` autofixes on the port are proven harmless: the
+  72/72 donor path parity ran AFTER them.
+
+**Semantics documented (Phase B contracts):**
+
+- **Endpoint snap:** `findPath` locates endpoints by containment, else
+  nearest-edge snap within 2 nav cells (12u at cs=6); beyond that, null. So a
+  player standing in the eroded wall band still routes; only a point buried in
+  rock fails. Enemy routing inherits this.
+- **Query budget:** on an 8-room GEN-LAYOUT-scale chain (132x386 cells, 5565
+  polys): nav bake 1.1s (BAKE-time, lawful), hydrate ~20ms, warm queries
+  ~0.8ms short-range / ~4.3ms full-dungeon, first query +24ms one-time (lazy
+  poly-centroid build -- worth a forced warm-up at hydrate if Phase B ever
+  feels it). Nav block ~175KB as JSON at that scale.
+
+---
+
 ## Resume / state
 
 - **Planning locked 2026-07-12.** Arc opened off Mac's direction (integrate
