@@ -218,6 +218,59 @@ value-noise treatments) every frame. Adopted here as binding:
 
 ---
 
+## Phase A as built (shipped 2026-07-12)
+
+Three modules + the prototype wiring + a 25-assert suite. The precompute pattern
+is live end to end: BAKE pays the full pipeline once, the walk view hydrates.
+
+- **`src/dungeon/composite.js`** -- the layout builder's `bake()` + `portWorld()`
+  extracted verbatim (blit, connector carve, 2-pass blur, per-type steepen,
+  doors) so the prototype, the headless tests, and the future runtime scene
+  share ONE implementation. Extraction is checksum-verified against a verbatim
+  transcription of the original math (grid dims, origin, cells/combat/hf sums,
+  door count all pinned in the suite).
+- **`src/dungeon/navmesh.js`** -- the project-final port, kept as close to the
+  donor as possible so its production proof carries (72/72 paths byte-identical
+  donor-vs-port on a shared collider fixture; the new base64 emits
+  character-identical output to the donor's Buffer codec). Three deliberate
+  diffs, each marked `STARGRIM DIFF` inline: (1) nullable `ground.at` = no
+  floor at that cell -- Stargrim walkability is a threshold on the blurred
+  field, which a height + step-limit floor cannot express (the blur's ramps
+  climb gently); (2) a self-contained base64 codec -- browser BAKE bakes >50k
+  masks where Buffer and btoa-spread both fail; (3) `surfaceY` inlined from the
+  donor's terrain.js so the file is dependency-free. The donor's (x, z) frame
+  is kept VERBATIM inside the file; only the adapter maps.
+- **`src/dungeon/dungeonNav.js`** -- the one place Stargrim's world meets the
+  nav frame (world y <-> nav z). THE WALKABILITY LAW, mirrored not reinvented:
+  `walkable(x, y) = inside the 8u border && hfAt(x, y) < -2`, exactly the walk
+  view's player predicate; the ground adapter IS that predicate, so an enemy
+  can never stand where the player couldn't. Heights are flat (2D movement);
+  four thin border-wall colliders both give `buildNav` its grid bounds and
+  enforce the border in the mesh. Region anchors = the entrance + one anchor
+  per combat-mask component (the donor's UNION rule: every seal-zone keeps its
+  nav, anchorless scenery is culled). Agent: cs = CELL (6u), radius = 6u (one
+  erosion ring; surface `ENEMY_R` parity).
+- **Prototype** (`prototypes/layout-builder.html`): the duplicated bake math is
+  gone (imports the extracted module); BAKE runs the nav precompute and logs
+  polys + ms; **NAV** button toggles the mesh overlay over the layout;
+  **PATH** button (walk view) routes a probe from the player to the farthest
+  combat anchor and walks it along the funnel path -- the living proof.
+  The layout EXPORT stays a recipe (instances + connectors); the nav block
+  ships with the baked composite in memory and will serialise at Phase E when
+  the runtime consumer exists.
+- **Numbers** (3-room jinked gauntlet, 114x202 cells): fresh pipeline ~380ms,
+  2195 polys; hydrate ~15ms; 0 law violations across 92k samples; every
+  clear-interior point findPath-reachable from the entrance; funnel paths cut
+  0 rock across dense per-segment sampling; bake -> hydrate paths
+  byte-identical (the atoll drift-guard pattern).
+- **Suite**: `test-harness/tests/dungeon-nav.test.mjs` (25 asserts, in
+  `test:fast`): extraction parity, codec determinism, the law (subset +
+  coverage), path containment, the precompute drift guard, the cull (detached
+  scenery dies, detached seal-zones keep honest island nav, severed connectors
+  sever routes), overlay geometry sanity.
+
+---
+
 ## Resume / state
 
 - **Planning locked 2026-07-12.** Arc opened off Mac's direction (integrate
@@ -229,4 +282,15 @@ value-noise treatments) every frame. Adopted here as binding:
 - Donor systems verified shipped in project-final this cycle: ground-aware nav +
   bake/hydrate precompute (commit `3d93c69`, byte-identical hydrate, drift
   guard), encounters/waves/dormant bosses, the five-archetype roster + warden.
-- **Next: Phase A** (nav into baked dungeons) in the layout builder harness.
+- **Phase A SHIPPED 2026-07-12** (see "Phase A as built"): composite extraction
+  + the navmesh port + the adapter + prototype NAV/PATH proof + the 25-assert
+  suite. The precompute pattern is live: BAKE bakes, the walk view hydrates.
+- **Next: Phase B** (encounters on the seal-zones): ZoneRuntime-style
+  seal/clear over the combat components, waves rolled from the dive seed at
+  BAKE (decision 5), slammer + Lancer as the baseline wave routing via
+  `findDungeonPath`.
+- Pre-existing test failures on main, NOT this arc's (verified on clean HEAD,
+  untouched by Phase A): surface-world (2: VERDANT/SCORCHED), class-editor-audit
+  (10 across 18 bodies), inventory-items (2). Flagged to Mac 2026-07-12; they
+  halt the `test:fast` && chain at surface-world, so everything downstream was
+  run individually to verify green.

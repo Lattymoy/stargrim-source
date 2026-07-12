@@ -165,6 +165,10 @@
         <button id="genSet">GEN SET</button>
         <button id="clearLayout">CLEAR</button>
         <button id="exportLayout">EXPORT</button>
+        <button id="navToggle" title="bake + show the navmesh over the layout">NAV</button>
+        <button id="pathProbe" title="walk view: path a probe from the player to the farthest fight">
+          PATH
+        </button>
       </div>
     </div>
     <div id="palette"><span class="empty">loading library...</span></div>
@@ -180,10 +184,20 @@
       import { BIOME_VARIANTS } from '../src/space/biomePalettes.js';
       import { figurePalette, renderFigure } from '../src/ui/figure.js';
       import { FLOOR, PORT_CELLS, MODULES, genModuleRoom } from './dungeonModules.js';
+      // the composite bake + navmesh (Dungeon Combat Arc, Phase A): the bake math this file
+      // used to own now lives in src/dungeon/composite.js (one source of truth for the
+      // prototype, the headless tests, and later the runtime scene); the nav pipeline is the
+      // project-final port. BAKE precomputes the navmesh; the walk view hydrates it.
+      import { bakeComposite, portWorld, CELL, ROCK } from '../src/dungeon/composite.js';
+      import {
+        bakeDungeonNav,
+        hydrateDungeonNav,
+        findDungeonPath,
+        combatAnchors,
+        navPolysWorld,
+      } from '../src/dungeon/dungeonNav.js';
       // ---------------- constants (lifted from cavern-builder / block-builder) ----------------
-      const CELL = 6;
-      const ROCK = 7,
-        FLOORMIN = -30;
+      const FLOORMIN = -30;
       const LIB_KEY = 'blockLib_v1';
       function smooth(t) {
         t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -727,6 +741,31 @@
           }
         }
         vctx.putImageData(frame, 0, 0);
+        // PATH probe draw (Phase A): the route polyline hugging the floor, the goal ring,
+        // and the probe dot walking it -- projected exactly like the player.
+        if (probe) {
+          vctx.strokeStyle = 'rgba(120, 235, 180, 0.8)';
+          vctx.lineWidth = 1;
+          vctx.beginPath();
+          for (let i = 0; i < probe.path.length; i++) {
+            const w = probe.path[i];
+            const sx = projX(w.x),
+              sy = projY(w.y, hfAt(w.x, w.y));
+            i ? vctx.lineTo(sx, sy) : vctx.moveTo(sx, sy);
+          }
+          vctx.stroke();
+          const g = probe.goal;
+          const gx = projX(g.x),
+            gy = projY(g.y, hfAt(g.x, g.y));
+          vctx.strokeStyle = 'rgba(255, 120, 110, 0.9)';
+          vctx.beginPath();
+          vctx.arc(gx, gy, 5 + Math.sin(tNow * 5) * 1.5, 0, Math.PI * 2);
+          vctx.stroke();
+          const px = projX(probe.x) | 0,
+            py = projY(probe.y, hfAt(probe.x, probe.y)) | 0;
+          vctx.fillStyle = probe.done ? 'rgba(255, 220, 120, 1)' : 'rgba(120, 235, 180, 1)';
+          vctx.fillRect(px - 2, py - 4, 4, 4);
+        }
         drawPlayer();
         if (stick) drawStick();
       }
@@ -804,17 +843,7 @@
           cy = ((py - r.top) / r.height) * LC;
         return [cx / lscale - LHALF, cy / lscale - LHALF];
       }
-      function portWorld(inst, p) {
-        const gw = inst.block.gw,
-          gh = inst.block.gh,
-          wl = inst.x - (gw * CELL) / 2,
-          wt = inst.y - (gh * CELL) / 2;
-        if (p.edge === 'T') return { x: wl + p.pos * CELL, y: wt, dir: [0, -1], w: p.width };
-        if (p.edge === 'B')
-          return { x: wl + p.pos * CELL, y: wt + gh * CELL, dir: [0, 1], w: p.width };
-        if (p.edge === 'L') return { x: wl, y: wt + p.pos * CELL, dir: [-1, 0], w: p.width };
-        return { x: wl + gw * CELL, y: wt + p.pos * CELL, dir: [1, 0], w: p.width };
-      }
+      // portWorld now imported from src/dungeon/composite.js (the extracted bake owns it)
       function drawLayout() {
         lctx.fillStyle = '#0a0c11';
         lctx.fillRect(0, 0, LC, LC);
@@ -878,7 +907,20 @@
             lctx.stroke();
           });
         });
-      }
+              // NAV overlay (Dungeon Combat Arc, Phase A): the baked navmesh polys, drawn in
+        // world space over the layout. Toggled by the NAV button (bakes first if needed).
+        if (showNav && chfNav) {
+          lctx.strokeStyle = 'rgba(90, 220, 160, 0.55)';
+          lctx.lineWidth = 1;
+          for (const ring of navPolysWorld(chfNav)) {
+            lctx.beginPath();
+            lctx.moveTo(w2cx(ring[0].x), w2cy(ring[0].y));
+            for (let k = 1; k < ring.length; k++) lctx.lineTo(w2cx(ring[k].x), w2cy(ring[k].y));
+            lctx.closePath();
+            lctx.stroke();
+          }
+        }
+}
 
       // ---------------- hit tests + pointer ----------------
       function hitPort(wx, wy) {
@@ -1109,116 +1151,35 @@
       }
 
       // ---------------- bake (blit rooms + carve connectors + blur) ----------------
+      // bake: the composite math lives in src/dungeon/composite.js (extracted, checksum-
+      // verified); this just unpacks it into the walk view's module state and then runs the
+      // NAV PRECOMPUTE -- the performance law in action: the full nav pipeline pays once
+      // here at BAKE, the walk view only ever hydrates.
+      let compBaked = null; // the last baked composite (nav + overlay read it)
+      let navBlock = null, chfNav = null, navMs = 0;
+      let showNav = false; // NAV overlay toggle (layout view)
+      let probe = null; // the PATH probe: { path, seg, t, x, y, goal } walking a live route
       function bake() {
-        let minx = 1e9,
-          maxx = -1e9,
-          miny = 1e9,
-          maxy = -1e9;
-        for (const inst of instances) {
-          const gw = inst.block.gw,
-            gh = inst.block.gh;
-          minx = Math.min(minx, inst.x - (gw * CELL) / 2);
-          maxx = Math.max(maxx, inst.x + (gw * CELL) / 2);
-          miny = Math.min(miny, inst.y - (gh * CELL) / 2);
-          maxy = Math.max(maxy, inst.y + (gh * CELL) / 2);
-        }
-        const M = 120;
-        WXMIN = minx - M;
-        WYMIN = miny - M;
-        WXMAX = maxx + M;
-        WYMAX = maxy + M;
-        GW = Math.round((WXMAX - WXMIN) / CELL);
-        GH = Math.round((WYMAX - WYMIN) / CELL);
-        cells = new Float32Array(GW * GH).fill(ROCK);
-        combat = new Uint8Array(GW * GH);
-        const building = activeBiome.type === 'STATION';
-        for (const inst of instances) {
-          const b = inst.block,
-            gw = b.gw,
-            gh = b.gh;
-          const bgx = Math.round((inst.x - (gw * CELL) / 2 - WXMIN) / CELL),
-            bgy = Math.round((inst.y - (gh * CELL) / 2 - WYMIN) / CELL);
-          const cb = b.type !== 'junction' ? 1 : 0;
-          for (let r = 0; r < gh; r++)
-            for (let c = 0; c < gw; c++)
-              // buildings: rectangular compartments (fill the whole footprint -> straight,
-              // axis-aligned walls, no outward angles). caves: the organic mask.
-              if (building || b.cells[r * gw + c]) {
-                const gx = bgx + c,
-                  gy = bgy + r;
-                if (gx >= 0 && gx < GW && gy >= 0 && gy < GH) {
-                  cells[gy * GW + gx] = FLOOR;
-                  combat[gy * GW + gx] = cb;
-                }
-              }
-        }
-        const STUB = 48;
-        function seg(x1, y1, x2, y2, w) {
-          const hw = w / 2;
-          const gxa = Math.floor((Math.min(x1, x2) - hw - WXMIN) / CELL),
-            gxb = Math.ceil((Math.max(x1, x2) + hw - WXMIN) / CELL),
-            gya = Math.floor((Math.min(y1, y2) - hw - WYMIN) / CELL),
-            gyb = Math.ceil((Math.max(y1, y2) + hw - WYMIN) / CELL);
-          for (let gy = gya; gy <= gyb; gy++)
-            for (let gx = gxa; gx <= gxb; gx++)
-              if (gx >= 0 && gx < GW && gy >= 0 && gy < GH) {
-                cells[gy * GW + gx] = FLOOR;
-                combat[gy * GW + gx] = 0; // corridors are gates, never seal-zones
-              }
-        }
-        for (const con of connectors) {
-          const A = portWorld(instances[con.ai], instances[con.ai].block.ports[con.ap]);
-          const B = portWorld(instances[con.bi], instances[con.bi].block.ports[con.bp]);
-          const ao = { x: A.x + A.dir[0] * STUB, y: A.y + A.dir[1] * STUB };
-          const bo = { x: B.x + B.dir[0] * STUB, y: B.y + B.dir[1] * STUB };
-          const w = Math.min(A.w, B.w) * CELL;
-          seg(A.x, A.y, ao.x, ao.y, w);
-          seg(ao.x, ao.y, bo.x, ao.y, w);
-          seg(bo.x, ao.y, bo.x, bo.y, w);
-          seg(bo.x, bo.y, B.x, B.y, w);
-        }
-        // door list: each connected port is an opening (entrance / doorway)
-        doors = [];
-        for (const con of connectors) {
-          const A = portWorld(instances[con.ai], instances[con.ai].block.ports[con.ap]);
-          const B = portWorld(instances[con.bi], instances[con.bi].block.ports[con.bp]);
-          doors.push({ x: A.x, y: A.y, dx: A.dir[0], dy: A.dir[1], w: A.w * CELL });
-          doors.push({ x: B.x, y: B.y, dx: B.dir[0], dy: B.dir[1], w: B.w * CELL });
-        }
-        // blur -> heightfield, then steepen the wall profile by dungeon type:
-        // caves keep rounded walls (a little steeper); buildings get sheer vertical walls.
-        hf = cells.slice();
-        let tmp = new Float32Array(GW * GH);
-        for (let pass = 0; pass < 2; pass++) {
-          for (let gy = 0; gy < GH; gy++)
-            for (let gx = 0; gx < GW; gx++) {
-              let s = 0,
-                n = 0;
-              for (let dy = -1; dy <= 1; dy++) {
-                const y = gy + dy;
-                if (y < 0 || y >= GH) continue;
-                for (let dx = -1; dx <= 1; dx++) {
-                  const x = gx + dx;
-                  if (x < 0 || x >= GW) continue;
-                  s += hf[y * GW + x];
-                  n++;
-                }
-              }
-              tmp[gy * GW + gx] = s / n;
-            }
-          const t = hf;
-          hf = tmp;
-          tmp = t;
-        }
-        // steepen around the floor/rock midpoint: k>1 sharpens the wall face.
-        const k = building ? 6.5 : 1.3;
-        const C = (FLOOR + ROCK) / 2;
-        for (let i = 0; i < GW * GH; i++) {
-          let v = C + (hf[i] - C) * k;
-          if (v < FLOOR) v = FLOOR;
-          else if (v > ROCK) v = ROCK;
-          hf[i] = v;
-        }
+        const comp = bakeComposite(instances, connectors, FLOOR, activeBiome.type === 'STATION');
+        cells = comp.cells;
+        combat = comp.combat;
+        hf = comp.hf;
+        doors = comp.doors;
+        WXMIN = comp.WXMIN;
+        WXMAX = comp.WXMAX;
+        WYMIN = comp.WYMIN;
+        WYMAX = comp.WYMAX;
+        GW = comp.GW;
+        GH = comp.GH;
+        compBaked = comp;
+        const t0 = performance.now();
+        navBlock = bakeDungeonNav(comp, { x: instances[0].x, y: instances[0].y });
+        chfNav = hydrateDungeonNav(navBlock);
+        navMs = performance.now() - t0;
+        console.log(
+          '[nav] baked ' + navBlock.p.length + ' polys in ' + navMs.toFixed(0) + 'ms (' +
+          GW + 'x' + GH + ' cells), hydrated for walk'
+        );
       }
 
       // ---------------- view toggle + loop ----------------
@@ -1230,6 +1191,29 @@
         }
         tNow = performance.now() / 1000;
         update();
+        // PATH probe: walk the funnel at ~1.4x player speed, segment by segment.
+        if (probe) {
+          let step = SPEED * 1.4;
+          while (step > 0 && probe.seg + 1 < probe.path.length) {
+            const a = probe.path[probe.seg],
+              b = probe.path[probe.seg + 1];
+            const L = Math.hypot(b.x - a.x, b.y - a.y) || 1e-6;
+            const remain = (1 - probe.t) * L;
+            if (step < remain) {
+              probe.t += step / L;
+              step = 0;
+            } else {
+              step -= remain;
+              probe.seg++;
+              probe.t = 0;
+            }
+          }
+          const a = probe.path[probe.seg],
+            b = probe.path[Math.min(probe.seg + 1, probe.path.length - 1)];
+          probe.x = a.x + (b.x - a.x) * probe.t;
+          probe.y = a.y + (b.y - a.y) * probe.t;
+          if (probe.seg + 1 >= probe.path.length) probe.done = true;
+        }
         renderView();
         requestAnimationFrame(loop);
       }
@@ -1301,7 +1285,56 @@
         connectors.length = 0;
         sel = null;
         cascade = 0;
+        navBlock = chfNav = compBaked = null;
+        showNav = false;
+        probe = null;
         drawLayout();
+      };
+      // NAV: bake (composite + navmesh precompute) and toggle the mesh overlay in layout view.
+      document.getElementById('navToggle').onclick = () => {
+        if (!instances.length) {
+          alert('place some rooms first');
+          return;
+        }
+        if (!navBlock) bake();
+        showNav = !showNav;
+        document.getElementById('navToggle').classList.toggle('on', showNav);
+        hint.textContent =
+          'NAV: ' + navBlock.p.length + ' polys, baked in ' + navMs.toFixed(0) + 'ms. ' +
+          (showNav ? 'Overlay on.' : 'Overlay off.');
+        if (viewMode !== 'layout') showLayout();
+        else drawLayout();
+      };
+      // PATH: in walk view, route a probe from the player to the FARTHEST combat anchor and
+      // let it walk the funnel path -- the living proof the navmesh matches the world.
+      document.getElementById('pathProbe').onclick = () => {
+        if (viewMode !== 'walk') {
+          alert('enter WALK first');
+          return;
+        }
+        if (!chfNav || !compBaked) bake();
+        const anchors = combatAnchors(compBaked);
+        if (!anchors.length) {
+          alert('no combat rooms in this layout');
+          return;
+        }
+        let goal = anchors[0],
+          bd = -1;
+        for (const a of anchors) {
+          const d = (a.x - player.x) ** 2 + (a.y - player.y) ** 2;
+          if (d > bd) {
+            bd = d;
+            goal = a;
+          }
+        }
+        const path = findDungeonPath(chfNav, { x: player.x, y: player.y }, goal);
+        if (!path || path.length < 2) {
+          hint.textContent = 'PATH: no route from here (off the mesh?)';
+          probe = null;
+          return;
+        }
+        probe = { path, seg: 0, t: 0, x: path[0].x, y: path[0].y, goal };
+        hint.textContent = 'PATH: ' + path.length + ' waypoints to the farthest fight.';
       };
       document.getElementById('exportLayout').onclick = () => {
         const out = {
