@@ -421,6 +421,61 @@ same day at the shipped numbers; the husk now rolls into the seeded waves
 
 ---
 
+## Phase C, slice 2: the RAVAGER (built 2026-07-12 -- DESIGNED, awaiting Mac's tune + lock)
+
+"The mobile Lancer": the Lancer's locked firing grammar carried whole, plus the
+reposition law that makes it the nav workout. Rolls stay ravager-free until the
+lock; the RAV button solo-tunes.
+
+- **The cycle**: pick a firing spot on the 70-130u ring around the player --
+  needs nav footing, LINE OF SIGHT, and >= 48u from the last spot fired
+  (NEVER twice from the same place) -- flanking bearings score highest so it
+  circles instead of backpedaling; travel there THROUGH the dungeon on the
+  mesh (40 u/s -- the travel is the opening); arrive, re-check LOS (repick if
+  it rotted), then IGNITE: the 1.0s charge (Lancer parity) stamps the LANE at
+  ignition -- origin, direction, width 10u, length to the first wall -- and
+  the fill runs it; the volley rides the LOCKED lane blind (3 rounds, 0.16s
+  apart, 220 u/s, 9 dmg + 70 knock down-lane, walls stop rounds); 0.35s
+  recover; the spot is spent; repeat. A tiny room with no legal spot yields
+  the law: it volleys from where it stands rather than going pacifist.
+- **Framework growth** (`foes.js`): telegraphs now carry `kind: 'circle' |
+  'lane'`; shared `losClear` / `laneEnd` / `makeShot` / `updateShot` (the
+  wall truth for lanes + rounds is the pure hf threshold -- gates and the
+  border deliberately do not stop shots; lanes are honest); ctx grows
+  `navWalkable`, `shotBlocked`, `spawnShot`.
+- **Harness**: lane telegraph render (faint full strip + the fill running its
+  length), live rounds, ravager slab tints (charge read / recover dim), the
+  RAV solo-tune button; the projectile list lives in the harness and flies
+  through the shared `updateShot`.
+- **Suite** (`dungeon-foes.test.mjs`, now 40 asserts): the full cycle with
+  the band + the reposition law across three volleys, lane lock under a
+  sprinting player + blind-fire honesty (all rounds miss a dodged lane),
+  volley count + the 0.16s gaps + a standing player eating all three knocked
+  down-lane, walls (LOS breaks, lanes end at the face, rounds die on rock),
+  LOS-gated spot picking (it repositions until it can see you), the
+  tiny-room fallback, a mid-charge kill dropping the lane, frame-rate
+  honesty.
+- **Live-verified** (Playwright): lane telegraph on screen, volleys land
+  (hp drops), consecutive fire spots 165u apart, a perpendicular sidestep
+  out of the locked lane costs zero. No page errors.
+
+### RAVAGER tuning block (every number is Mac's)
+
+| knob | value | note |
+| --- | --- | --- |
+| MOVE | 40 u/s | reposition travel; the opening |
+| BAND | 70-130 u | the firing ring |
+| MIN_MOVE | 48 u | never twice from one spot |
+| CHARGE | 1.0 s | Lancer parity; lane locks at ignition |
+| LANE_W / MAX | 10 / 320 u | walls cut the length |
+| VOLLEY | 3 x 0.16 s | Lancer parity |
+| SHOT | 220 u/s, R4 | rounds die on rock |
+| DMG / KNOCK | 9 / 70 | Lancer parity, down-lane |
+| RECOVER | 0.35 s | brief; travel is the real window |
+| HP | 2 | fragile -- flush it out |
+
+---
+
 ## Resume / state
 
 - **Planning locked 2026-07-12.** Arc opened off Mac's direction (integrate
@@ -442,8 +497,11 @@ same day at the shipped numbers; the husk now rolls into the seeded waves
   numbers; rolled into the seeded waves (HUSK_CHANCE 0.25). Open design
   question for Mac: the player's dungeon weapon (contact-kill is the
   harness stand-in).
-- **Next: the RAVAGER** (slice 2) -- the mobile Lancer that repositions
-  through the dungeon; it exercises the nav hardest.
+- **Phase C slice 2 (RAVAGER) BUILT 2026-07-12** -- designed +
+  live-verified, awaiting Mac's tune + lock (the RAV button solo-tunes;
+  rolls stay ravager-free until the lock).
+- **Next**: Mac tunes + locks the ravager, then the IDOL (the long locked
+  lane; hitscan legit because the lane is honest).
 - Pre-existing test failures on main, NOT this arc's (verified on clean HEAD,
   untouched by Phase A): surface-world (2: VERDANT/SCORCHED), class-editor-audit
   (10 across 18 bodies), inventory-items (2). Flagged to Mac 2026-07-12; they

@@ -13,9 +13,14 @@
 //     knock FROM enemy hits is the surface slammer's 175-knock pattern, kept.
 //
 // Kind slices land ONE AT A TIME (design + solo-tune + lock with Mac before the next).
-// First: the HUSK -- "a second slammer + a telegraphed pounce": a faster skirmisher
-// that leaps from mid-range, the LANDING CIRCLE is the telegraph, aim locked at the
-// leap's ignition, rooted recovery on the ground after the crash.
+// Telegraph shapes so far: 'circle' (a landing disc) and 'lane' (a locked firing strip).
+// HUSK (LOCKED 2026-07-12) -- "a second slammer + a telegraphed pounce": a faster
+// skirmisher that leaps from mid-range, the LANDING CIRCLE is the telegraph, aim locked
+// at the leap's ignition, rooted recovery on the ground after the crash.
+// RAVAGER (slice 2) -- "the mobile Lancer": the Lancer's locked firing grammar (charge
+// locks a LANE, a 3-round volley rides it) + the reposition law: it NEVER fires twice
+// from the same spot -- between volleys it paths through the dungeon to a new flanking
+// position in its ring with line of sight. The travel + the charge root are its openings.
 
 // ── the HUSK tuning block (solo-tune surface; every number is Mac's to move) ─────────
 export const HUSK = {
@@ -33,6 +38,25 @@ export const HUSK = {
   HP: 3, // harness hp (contact "hits" until the player weapon lands in a later slice)
 };
 
+// ── the RAVAGER tuning block (solo-tune surface; every number is Mac's to move) ───────
+export const RAVAGER = {
+  MOVE: 40, // reposition travel speed, u/s
+  BAND_MIN: 70, // the firing ring around the player
+  BAND_MAX: 130,
+  MIN_MOVE: 48, // never fires twice within this of the last firing spot
+  CHARGE: 1.0, // the Lancer's locked wind-up: lane stamps at ignition, fills over this
+  LANE_W: 10, // lane strip width
+  LANE_MAX: 320, // lane length cap (walls cut it shorter)
+  VOLLEY: 3, // rounds per volley
+  VOLLEY_GAP: 0.16, // seconds between rounds (Lancer parity)
+  SHOT_SPEED: 220, // projectile travel, u/s
+  SHOT_R: 4, // projectile hit radius vs the player
+  DMG: 9, // per round (Lancer parity)
+  KNOCK: 70,
+  RECOVER: 0.35, // brief rooted beat after the volley; the travel is the real opening
+  HP: 2, // fragile -- flushing it out is the counterplay
+};
+
 export const CORPSE_FADE_S = 0.4; // the surface fade law (mirrors encounters.CORPSE_FADE)
 export const FLINCH_S = 0.18; // hitT flinch length (the surface pattern)
 
@@ -44,7 +68,7 @@ export function makeFoe(x, y, kind, waveI) {
     y,
     kind,
     waveI,
-    hp: kind === 'husk' ? HUSK.HP : 1,
+    hp: kind === 'husk' ? HUSK.HP : kind === 'ravager' ? RAVAGER.HP : 1,
     hitT: 0, // flinch timer
     dead: false,
     fade: 1, // corpse fade 1 -> 0 after death
@@ -63,6 +87,11 @@ export function makeFoe(x, y, kind, waveI) {
     fx0: 0,
     fy0: 0, // leap origin
     z: 0, // render-only arc height
+    // reposition state (ravager): the chosen firing spot + the last spot fired from
+    spot: null, // {x, y}
+    lastFire: null, // {x, y}
+    volleyN: 0, // rounds left in the current volley
+    volleyT: 0, // time to the next round
   };
 }
 
@@ -80,6 +109,7 @@ export function updateFoe(f, ctx) {
   if (f.cd > 0) f.cd -= dt;
 
   if (f.kind === 'husk') return updateHusk(f, ctx);
+  if (f.kind === 'ravager') return updateRavager(f, ctx);
   // slammer / lancer remain Phase B contact probes until their own kind slices land:
   // slammers chase, lancers hold. (Their locked surface grammar ports in later slices.)
   if (f.kind === 'slammer') chaseAlongMesh(f, ctx, 36);
@@ -147,7 +177,7 @@ function updateHusk(f, ctx) {
       f.atk = 'root';
       f.atkT = HUSK.ROOT;
       const total = HUSK.ROOT + HUSK.FLIGHT;
-      f.tele = { x: P.x, y: P.y, r: HUSK.RADIUS, total, t: total };
+      f.tele = { kind: 'circle', x: P.x, y: P.y, r: HUSK.RADIUS, total, t: total };
       f.fx0 = f.x;
       f.fy0 = f.y;
       f.heading = Math.atan2(P.y - f.y, P.x - f.x);
@@ -198,6 +228,189 @@ function updateHusk(f, ctx) {
       f.atk = 'idle';
       f.cd = HUSK.COOLDOWN;
       f.path = null; // force a fresh path off the crash point
+      f.repath = 0;
+    }
+  }
+}
+
+// ── LOS + lanes + shots (shared by ranged kinds; the harness and the suite both use) ──
+// ctx.shotBlocked(x, y): true where a projectile stops -- the WALL truth (hf >= WALK_T),
+// deliberately ignoring gates + the world border (lanes are honest; fights are indoors).
+export function losClear(ctx, ax, ay, bx, by) {
+  const L = Math.hypot(bx - ax, by - ay);
+  const n = Math.max(2, Math.ceil(L / 3));
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    if (ctx.shotBlocked(ax + (bx - ax) * t, ay + (by - ay) * t)) return false;
+  }
+  return true;
+}
+// the lane's real length from (x, y) along (dx, dy): the first wall inside max wins.
+export function laneEnd(ctx, x, y, dx, dy, max) {
+  const step = 3;
+  for (let d = step; d <= max; d += step) {
+    if (ctx.shotBlocked(x + dx * d, y + dy * d)) return d - step;
+  }
+  return max;
+}
+// projectiles: pure per-frame. Returns false when the shot dies (wall or hit).
+export function makeShot(x, y, dx, dy, spec) {
+  return { x, y, dx, dy, speed: spec.speed, r: spec.r, dmg: spec.dmg, knock: spec.knock };
+}
+export function updateShot(s, ctx) {
+  const step = s.speed * ctx.dt;
+  const n = Math.max(1, Math.ceil(step / 3));
+  for (let i = 0; i < n; i++) {
+    s.x += (s.dx * step) / n;
+    s.y += (s.dy * step) / n;
+    if (ctx.shotBlocked(s.x, s.y)) return false;
+    const px = ctx.player.x - s.x,
+      py = ctx.player.y - s.y;
+    if (px * px + py * py <= s.r * s.r) {
+      ctx.onPlayerHit?.(s.dmg, s.knock, s.dx, s.dy);
+      return false;
+    }
+  }
+  return true;
+}
+
+// ── the RAVAGER ───────────────────────────────────────────────────────────────────────
+// pick the next firing spot: candidates on the ring around the player, needing nav
+// footing + LOS + real separation from the last firing spot; flanking bearings score
+// higher (it circles, never backpedals in place). null = no spot (tiny room fallback).
+function pickRavagerSpot(f, ctx) {
+  const P = ctx.player;
+  const bearing = Math.atan2(f.y - P.y, f.x - P.x);
+  let best = null,
+    bestScore = -Infinity;
+  for (let k = 0; k < 16; k++) {
+    // flank offsets first: +-50..130 degrees off the current bearing, alternating sides
+    const off = (0.9 + 1.4 * ((k >> 1) / 8)) * (k & 1 ? 1 : -1); // +-0.9..2.13 rad flanks
+    const th = bearing + off;
+    const r = RAVAGER.BAND_MIN + (((k * 7919) % 61) / 60) * (RAVAGER.BAND_MAX - RAVAGER.BAND_MIN);
+    const x = P.x + Math.cos(th) * r,
+      y = P.y + Math.sin(th) * r;
+    if (!ctx.navWalkable(x, y)) continue;
+    if (!losClear(ctx, x, y, P.x, P.y)) continue;
+    if (f.lastFire) {
+      const dx = x - f.lastFire.x,
+        dy = y - f.lastFire.y;
+      if (dx * dx + dy * dy < RAVAGER.MIN_MOVE * RAVAGER.MIN_MOVE) continue;
+    }
+    const score = Math.abs(off) - Math.hypot(x - f.x, y - f.y) / 400; // flank hard, travel cheap
+    if (score > bestScore) {
+      bestScore = score;
+      best = { x, y };
+    }
+  }
+  return best;
+}
+
+function updateRavager(f, ctx) {
+  const dt = ctx.dt,
+    P = ctx.player;
+  if (f.atk === 'idle') {
+    // arriving or arrived: needs a spot with footing + LOS, then ignites
+    if (!f.spot) f.spot = pickRavagerSpot(f, ctx);
+    const target = f.spot || { x: f.x, y: f.y };
+    const d = Math.hypot(target.x - f.x, target.y - f.y);
+    if (d > 3) {
+      // travel the mesh to the spot (the reposition -- nav's workout)
+      f.repath -= dt;
+      if (f.repath <= 0 || !f.path) {
+        f.path = ctx.findPath({ x: f.x, y: f.y }, target);
+        f.seg = 0;
+        f.repath = 0.6;
+      }
+      if (f.path && f.path.length > 1) {
+        let step = RAVAGER.MOVE * dt;
+        while (step > 0 && f.seg + 1 < f.path.length) {
+          const b = f.path[f.seg + 1];
+          const dx = b.x - f.x,
+            dy = b.y - f.y;
+          const L = Math.hypot(dx, dy) || 1e-6;
+          if (step < L) {
+            f.x += (dx / L) * step;
+            f.y += (dy / L) * step;
+            f.heading = Math.atan2(dy, dx);
+            step = 0;
+          } else {
+            f.x = b.x;
+            f.y = b.y;
+            f.seg++;
+            step -= L;
+          }
+        }
+      } else if (!f.path || f.path.length < 2) {
+        f.spot = null; // unreachable spot: repick next frame
+      }
+      return;
+    }
+    // at the spot: LOS may have rotted during travel -- repick, else IGNITE
+    if (!losClear(ctx, f.x, f.y, P.x, P.y)) {
+      f.spot = pickRavagerSpot(f, ctx);
+      return;
+    }
+    const ldx = P.x - f.x,
+      ldy = P.y - f.y;
+    const L = Math.hypot(ldx, ldy) || 1;
+    const dx = ldx / L,
+      dy = ldy / L;
+    f.atk = 'root'; // the CHARGE: the lane stamps NOW (aim locks at ignition) and fills
+    f.atkT = RAVAGER.CHARGE;
+    f.tele = {
+      kind: 'lane',
+      x: f.x,
+      y: f.y,
+      dx,
+      dy,
+      w: RAVAGER.LANE_W,
+      len: laneEnd(ctx, f.x, f.y, dx, dy, RAVAGER.LANE_MAX),
+      total: RAVAGER.CHARGE,
+      t: RAVAGER.CHARGE,
+    };
+    f.heading = Math.atan2(dy, dx);
+    return;
+  }
+  if (f.tele) f.tele.t = Math.max(0, f.tele.t - dt);
+  if (f.atk === 'root') {
+    f.atkT -= dt;
+    if (f.atkT <= 0) {
+      // the fill met the boundary: the volley rides the LOCKED lane, player moved or not
+      f.atk = 'volley';
+      f.volleyN = RAVAGER.VOLLEY;
+      f.volleyT = 0;
+    }
+    return;
+  }
+  if (f.atk === 'volley') {
+    f.volleyT -= dt;
+    if (f.volleyT <= 0 && f.volleyN > 0) {
+      f.volleyN--;
+      f.volleyT = RAVAGER.VOLLEY_GAP;
+      ctx.spawnShot?.(
+        makeShot(f.tele.x, f.tele.y, f.tele.dx, f.tele.dy, {
+          speed: RAVAGER.SHOT_SPEED,
+          r: RAVAGER.SHOT_R,
+          dmg: RAVAGER.DMG,
+          knock: RAVAGER.KNOCK,
+        }),
+      );
+    }
+    if (f.volleyN <= 0 && f.volleyT <= 0) {
+      f.lastFire = { x: f.x, y: f.y }; // this spot is spent -- the reposition law
+      f.tele = null;
+      f.atk = 'recover';
+      f.atkT = RAVAGER.RECOVER;
+    }
+    return;
+  }
+  if (f.atk === 'recover') {
+    f.atkT -= dt;
+    if (f.atkT <= 0) {
+      f.atk = 'idle';
+      f.spot = null; // force a fresh pick
+      f.path = null;
       f.repath = 0;
     }
   }

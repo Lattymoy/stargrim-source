@@ -172,6 +172,9 @@
         <button id="huskSpawn" title="walk view: spawn one HUSK near the player (solo-tune)">
           HUSK
         </button>
+        <button id="ravSpawn" title="walk view: spawn one RAVAGER near the player (solo-tune)">
+          RAV
+        </button>
       </div>
     </div>
     <div id="palette"><span class="empty">loading library...</span></div>
@@ -198,6 +201,8 @@
         findDungeonPath,
         combatAnchors,
         navPolysWorld,
+        dungeonNavWalkable,
+        WALK_T,
       } from '../src/dungeon/dungeonNav.js';
       import {
         rollEncounters,
@@ -206,7 +211,7 @@
         componentAt,
         DungeonZoneRuntime,
       } from '../src/dungeon/encounters.js';
-      import { makeFoe, updateFoe, hitFoe, HUSK } from '../src/dungeon/foes.js';
+      import { makeFoe, updateFoe, hitFoe, updateShot, HUSK } from '../src/dungeon/foes.js';
       // ---------------- constants (lifted from cavern-builder / block-builder) ----------------
       const FLOORMIN = -30;
       const LIB_KEY = 'blockLib_v1';
@@ -722,12 +727,16 @@
             hint.textContent = 'SEALED -- wave 1/' + enc.waves.length;
           }
         }
+        const shotBlocked = (x, y) => hfAt(x, y) >= WALK_T; // the wall truth: lanes are honest
         const ctx = {
           player: { x: player.x, y: player.y },
           dt,
           findPath: (a, b) => findDungeonPath(chfNav, a, b),
           repathS: 0.5,
           walkable: (x, y) => walkable(x, y) && !(activeGates && pointInGates(activeGates, x, y)),
+          navWalkable: (x, y) => dungeonNavWalkable(chfNav, x, y),
+          shotBlocked,
+          spawnShot: (s) => shots.push(s),
           onPlayerHit,
         };
         let living = 0,
@@ -752,6 +761,9 @@
           } else if (d2 > 144) f._touched = false;
         }
         foes = foes.filter((f) => !f.dead || f.fade > 0);
+        // fly the volleys: walls stop rounds, the player wears them
+        const sctx = { dt, player: { x: player.x, y: player.y }, shotBlocked, onPlayerHit };
+        shots = shots.filter((s) => updateShot(s, sctx));
         if (zone.active) {
           const r = zone.tick(living, fading);
           if (r === 'wave') {
@@ -880,11 +892,43 @@
           }
           vctx.lineWidth = 1;
         }
-        // the locked telegraphs: fixed circle + growing fill racing to meet it (the grammar)
+        // the locked telegraphs: a fixed shape + a growing fill racing to meet it
         for (const f of foes) {
           if (!f.tele) continue;
           const T = f.tele,
             fill = 1 - T.t / T.total;
+          if (T.kind === 'lane') {
+            // the locked lane: full strip faint, the fill running down its length
+            const px = -T.dy,
+              py = T.dx,
+              hw = T.w / 2;
+            const strip = (len, style, fillIt) => {
+              const pts = [
+                [T.x + px * hw, T.y + py * hw],
+                [T.x - px * hw, T.y - py * hw],
+                [T.x - px * hw + T.dx * len, T.y - py * hw + T.dy * len],
+                [T.x + px * hw + T.dx * len, T.y + py * hw + T.dy * len],
+              ];
+              vctx.beginPath();
+              pts.forEach((q, i) => {
+                const sx = projX(q[0]),
+                  sy = projY(q[1], hfAt(q[0], q[1]));
+                i ? vctx.lineTo(sx, sy) : vctx.moveTo(sx, sy);
+              });
+              vctx.closePath();
+              if (fillIt) {
+                vctx.fillStyle = style;
+                vctx.fill();
+              } else {
+                vctx.strokeStyle = style;
+                vctx.lineWidth = 1;
+                vctx.stroke();
+              }
+            };
+            strip(T.len, 'rgba(190, 120, 255, 0.75)', false);
+            strip(T.len * fill, 'rgba(190, 120, 255, 0.3)', true);
+            continue;
+          }
           const ring = [],
             inner = [];
           for (let a = 0; a < 18; a++) {
@@ -916,6 +960,14 @@
           const a = f.dead ? Math.max(0, f.fade) : 1;
           let col = 'rgba(235, 120, 90, ' + a + ')'; // slammer
           if (f.kind === 'lancer') col = 'rgba(110, 200, 235, ' + a + ')';
+          if (f.kind === 'ravager') {
+            col =
+              f.atk === 'root'
+                ? 'rgba(230, 180, 255, ' + a + ')' // the charge read
+                : f.atk === 'recover'
+                  ? 'rgba(120, 90, 150, ' + a + ')'
+                  : 'rgba(190, 120, 255, ' + a + ')';
+          }
           if (f.kind === 'husk') {
             col =
               f.atk === 'root'
@@ -930,6 +982,13 @@
           vctx.fillRect(sx - 3, sy - 8 + crouch, 6, 8 - crouch);
           vctx.fillStyle = 'rgba(20, 24, 32, ' + a * 0.9 + ')';
           vctx.fillRect(sx - 1, sy - 6 + crouch, 2, 2);
+        }
+        // the volleys: bright rounds riding their lanes
+        vctx.fillStyle = 'rgba(240, 200, 255, 1)';
+        for (const s of shots) {
+          const sx = projX(s.x) | 0,
+            sy = projY(s.y, hfAt(s.x, s.y) + 4) | 0;
+          vctx.fillRect(sx - 1, sy - 1, 2, 2);
         }
         // harness HP bar + hit flash
         if (hpFlash > 0) {
@@ -1351,6 +1410,7 @@
       // Phase B: the seeded encounter roll + the live fight state (walk view)
       let encRoll = null, zone = null, foes = [], activeGates = null, activeEnc = null;
       let hp = 100, hpFlash = 0, downs = 0, lastT = 0; // harness player health + real dt
+      let shots = []; // live projectiles (ravager volleys)
       function invalidateNav() {
         compBaked = null;
         navBlock = null;
@@ -1359,6 +1419,7 @@
         encRoll = null;
         zone = null;
         foes = [];
+        shots = [];
         activeGates = null;
         activeEnc = null;
       }
@@ -1570,6 +1631,25 @@
         }
         hint.textContent = 'HUSK: no free ground nearby.';
       };
+      // RAVAGER: the slice-2 solo-tune spawner. Rolls stay ravager-free until Mac locks.
+      document.getElementById('ravSpawn').onclick = () => {
+        if (viewMode !== 'walk') {
+          alert('enter WALK first');
+          return;
+        }
+        if (!chfNav) bake();
+        for (let a = 0; a < 12; a++) {
+          const th = (a / 12) * Math.PI * 2;
+          const x = player.x + Math.cos(th) * 110,
+            y = player.y + Math.sin(th) * 110;
+          if (walkable(x, y)) {
+            foes.push(makeFoe(x, y, 'ravager', zone && zone.active ? zone.waveI : -1));
+            hint.textContent = 'RAVAGER spawned -- it flanks, locks a lane, volleys, moves.';
+            return;
+          }
+        }
+        hint.textContent = 'RAVAGER: no free ground nearby.';
+      };
       document.getElementById('exportLayout').onclick = () => {
         const out = {
           instances: instances.map((i) => ({
@@ -1643,7 +1723,8 @@
             encounters: encRoll ? encRoll.encounters.map((e) => ({ id: e.id, anchor: e.anchor, waves: e.waves.length, doors: e.doors.length })) : [],
             sealed: activeEnc ? activeEnc.id : 0,
             foes: foes.map((f) => ({ x: f.x, y: f.y, kind: f.kind, dead: f.dead, atk: f.atk, z: f.z, hp: f.hp, touched: !!f._touched })),
-            tele: foes.filter((f) => f.tele).map((f) => ({ x: f.tele.x, y: f.tele.y, r: f.tele.r, fill: 1 - f.tele.t / f.tele.total })),
+            tele: foes.filter((f) => f.tele).map((f) => ({ kind: f.tele.kind, x: f.tele.x, y: f.tele.y, r: f.tele.r, dx: f.tele.dx, dy: f.tele.dy, len: f.tele.len, w: f.tele.w, fill: 1 - f.tele.t / f.tele.total })),
+            shots: shots.length,
             hp: hp,
             downs: downs,
             hint: hint.textContent,

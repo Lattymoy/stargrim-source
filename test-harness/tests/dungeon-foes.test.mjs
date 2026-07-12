@@ -21,8 +21,12 @@ import {
   updateFoe,
   hitFoe,
   HUSK,
+  RAVAGER,
   FLINCH_S,
   CORPSE_FADE_S,
+  losClear,
+  laneEnd,
+  updateShot,
 } from '../../src/dungeon/foes.js';
 
 let passed = 0;
@@ -241,6 +245,210 @@ const mkCtx = (player, dt, onPlayerHit) => ({
   const a = run(30),
     b = run(120);
   assert(a === b, 'honesty: 30fps and 120fps walk the same state timeline', `${a} vs ${b}`);
+}
+
+// ═══════════════ THE RAVAGER (slice 2) ═══════════════
+// an open-arena ctx: everything walkable, nothing blocks shots, straight paths,
+// a shot collector, and a hit log.
+const mkRavCtx = (player, dt, over = {}) => {
+  const shots = [];
+  const hits = [];
+  return {
+    ctx: {
+      player,
+      dt,
+      findPath: openPath,
+      repathS: 0.5,
+      navWalkable: () => true,
+      shotBlocked: () => false,
+      spawnShot: (s) => shots.push(s),
+      onPlayerHit: (dmg, knock, nx, ny) => hits.push({ dmg, knock, nx, ny }),
+      ...over,
+    },
+    shots,
+    hits,
+  };
+};
+
+// ── R1. the cycle: travel -> band ignition -> lane -> volley -> reposition law ──
+{
+  const P = { x: 0, y: 0 };
+  const f = makeFoe(300, 0, 'ravager', 0);
+  const { ctx, shots } = mkRavCtx(P, 1 / 60);
+  const fireSpots = [];
+  let t = 0;
+  let lastAtk = 'idle';
+  while (t < 26 && fireSpots.length < 3) {
+    updateFoe(f, ctx);
+    t += 1 / 60;
+    if (f.atk === 'root' && lastAtk !== 'root') {
+      const d = Math.hypot(f.x - P.x, f.y - P.y);
+      fireSpots.push({ x: f.x, y: f.y, d });
+    }
+    lastAtk = f.atk;
+  }
+  assert(
+    fireSpots.length === 3,
+    'ravager: three ignitions inside the window',
+    `${fireSpots.length}`,
+  );
+  let bandOk = true,
+    moveOk = true;
+  for (let i = 0; i < fireSpots.length; i++) {
+    const s = fireSpots[i];
+    if (s.d < RAVAGER.BAND_MIN - 4 || s.d > RAVAGER.BAND_MAX + 4) bandOk = false;
+    if (i) {
+      const p = fireSpots[i - 1];
+      if (Math.hypot(s.x - p.x, s.y - p.y) < RAVAGER.MIN_MOVE) moveOk = false;
+    }
+  }
+  assert(
+    bandOk,
+    'ravager: every ignition sits in the firing band',
+    JSON.stringify(fireSpots.map((s) => s.d.toFixed(0))),
+  );
+  assert(moveOk, 'ravager: NEVER fires twice within MIN_MOVE (the reposition law)');
+  for (let i = 0; i < 300 && f.atk !== 'recover'; i++) updateFoe(f, ctx); // finish volley 3
+  assert(shots.length === 9, 'ravager: three 3-round volleys flew', `${shots.length}`);
+}
+
+// ── R2. lane lock + blind-fire honesty ──
+{
+  const P = { x: 100, y: 0 };
+  const f = makeFoe(0, 0, 'ravager', 0);
+  const { ctx, shots, hits } = mkRavCtx(P, 1 / 60);
+  // walk it into ignition
+  while (f.atk !== 'root') updateFoe(f, ctx);
+  const L = { x: f.tele.x, y: f.tele.y, dx: f.tele.dx, dy: f.tele.dy };
+  // the player sprints perpendicular out of the lane -- the lane must not move
+  P.y += 400;
+  for (let i = 0; i < 200 && f.atk !== 'recover'; i++) updateFoe(f, ctx);
+  assert(shots.length === RAVAGER.VOLLEY, 'lane: the volley fired', `${shots.length}`);
+  assert(
+    shots.every((s) => s.dx === L.dx && s.dy === L.dy),
+    'lane: every round rides the LOCKED direction (aim never re-tracks)',
+  );
+  // fly the shots: the player left the lane, so all three miss
+  const sctx = { dt: 1 / 60, player: P, shotBlocked: () => false, onPlayerHit: ctx.onPlayerHit };
+  let live = shots.slice();
+  for (let i = 0; i < 400 && live.length; i++)
+    live = live.filter((s) => updateShot(s, sctx) && Math.hypot(s.x, s.y) < 2000);
+  assert(hits.length === 0, 'lane: dodging the lane = zero damage (blind-fire honesty)');
+}
+
+// ── R3. volley timing + a standing hit ──
+{
+  const P = { x: 100, y: 0 };
+  const f = makeFoe(0, 0, 'ravager', 0);
+  const { ctx, shots, hits } = mkRavCtx(P, 1 / 60);
+  while (f.atk !== 'root') updateFoe(f, ctx);
+  const times = [];
+  let t = 0;
+  while (f.atk !== 'recover') {
+    const n0 = shots.length;
+    updateFoe(f, ctx);
+    t += 1 / 60;
+    if (shots.length > n0) times.push(t);
+  }
+  assert(times.length === 3, 'volley: exactly three rounds');
+  const gaps = [times[1] - times[0], times[2] - times[1]];
+  assert(
+    gaps.every((g) => Math.abs(g - RAVAGER.VOLLEY_GAP) <= 1 / 45),
+    'volley: rounds ride the 0.16s gap',
+    gaps.map((g) => g.toFixed(3)).join(','),
+  );
+  // fly them into the standing player: three hits of DMG with knock along the lane
+  const sctx = { dt: 1 / 60, player: P, shotBlocked: () => false, onPlayerHit: ctx.onPlayerHit };
+  let live = shots.slice();
+  for (let i = 0; i < 400 && live.length; i++) live = live.filter((s) => updateShot(s, sctx));
+  assert(
+    hits.length === 3 &&
+      hits.every(
+        (h) =>
+          h.dmg === RAVAGER.DMG &&
+          Math.abs(h.nx - shots[0].dx) < 1e-9 &&
+          Math.abs(h.ny - shots[0].dy) < 1e-9,
+      ),
+    'volley: a standing player eats all three, knocked down the locked lane',
+    `${hits.length}`,
+  );
+}
+
+// ── R4. walls: lanes end at rock, shots die on it ──
+{
+  // a wall at x = 60: shotBlocked past it
+  const blocked = (x) => x >= 60;
+  const ctx = { shotBlocked: blocked };
+  assert(!losClear(ctx, 0, 0, 100, 0), 'walls: LOS breaks through rock');
+  assert(losClear(ctx, 0, 0, 50, 0), 'walls: LOS holds short of it');
+  const len = laneEnd(ctx, 0, 0, 1, 0, RAVAGER.LANE_MAX);
+  assert(len >= 51 && len <= 60, 'walls: the lane ends at the wall face', `${len}`);
+  const s = { x: 0, y: 0, dx: 1, dy: 0, speed: 220, r: 4, dmg: 9, knock: 70 };
+  const sctx = { dt: 1 / 60, player: { x: 500, y: 500 }, shotBlocked: blocked };
+  let alive = true;
+  for (let i = 0; i < 100 && alive; i++) alive = updateShot(s, sctx);
+  assert(!alive && s.x <= 63, 'walls: the round dies on the rock', s.x.toFixed(1));
+}
+
+// ── R5. LOS gates the spot: it repositions to see you ──
+{
+  // the player hides behind a wall at x >= 40 for y in [-20, 20]; spots on the far
+  // side fail LOS, so the pick must land off the wall's shadow.
+  const wall = (x, y) => x >= 40 && x <= 46 && y >= -20 && y <= 20;
+  const P = { x: 90, y: 0 };
+  const f = makeFoe(-60, 0, 'ravager', 0);
+  const { ctx } = mkRavCtx(P, 1 / 60, { shotBlocked: (x, y) => wall(x, y) });
+  let ignited = false;
+  for (let i = 0; i < 1200 && !ignited; i++) {
+    updateFoe(f, ctx);
+    if (f.atk === 'root') ignited = true;
+  }
+  assert(ignited, 'los: it repositions until it can see you');
+  assert(losClear(ctx, f.x, f.y, P.x, P.y), 'los: the ignition spot has a clear lane');
+}
+
+// ── R6. the tiny room: the reposition law yields to firing at all ──
+{
+  const P = { x: 80, y: 0 };
+  const f = makeFoe(0, 0, 'ravager', 0);
+  const { ctx, shots } = mkRavCtx(P, 1 / 60, { navWalkable: () => false }); // nowhere to go
+  let t = 0;
+  while (t < 6) {
+    updateFoe(f, ctx);
+    t += 1 / 60;
+  }
+  assert(shots.length >= 6, 'tiny room: it still volleys from where it stands', `${shots.length}`);
+}
+
+// ── R7. a mid-charge kill drops the lane; frame-rate honesty ──
+{
+  const P = { x: 100, y: 0 };
+  const f = makeFoe(0, 0, 'ravager', 0);
+  const { ctx } = mkRavCtx(P, 1 / 60);
+  while (f.atk !== 'root') updateFoe(f, ctx);
+  hitFoe(f, RAVAGER.HP);
+  assert(f.dead && f.tele === null, 'kill: a mid-charge death drops the locked lane');
+
+  const run = (fps) => {
+    const P2 = { x: 100, y: 0 };
+    const f2 = makeFoe(0, 0, 'ravager', 0);
+    const { ctx: c2, shots: s2 } = mkRavCtx(P2, 1 / fps);
+    let t = 0,
+      last = '',
+      tl = [];
+    while (t < 4) {
+      updateFoe(f2, c2);
+      t += 1 / fps;
+      if (f2.atk !== last) {
+        tl.push(f2.atk);
+        last = f2.atk;
+      }
+    }
+    return tl.join('>') + '|' + s2.length;
+  };
+  const a = run(30),
+    b = run(120);
+  assert(a === b, 'honesty: 30fps and 120fps walk the same ravager timeline', `${a} vs ${b}`);
 }
 
 console.log(`\ndungeon-foes: ${passed} passed, ${failed} failed`);
