@@ -574,7 +574,7 @@ animations, re-cameraed for the top-down walk view.
   (f._atkT0 stamped on atk change); heading -> the 8 bake yaws; flinch =
   a brightness filter flash; slabs remain the fallback (and slammer /
   lancer keep slabs -- no voxlight body assigned yet, Mac's pick).
-- **Scale knob**: FOE_HEIGHT_U = 28 stargrim units (Mac: 15 read way too small; 28 lands the bodies legible).
+- **Scale knob**: FOE_HEIGHT_U = 33 -- measured to MATCH the player figure (playerPx 29 / (T_HS * ZV * huskBodyPx/frameH) = 33.0). Foes and the human stand at one scale.
 - **Open with Mac**: (1) facing calibration under motion (the yaw offset
   is a constant, one look tells us), (2) slammer + lancer bodies
   (voxlight's generic rifle grunt is the natural lancer; the slammer

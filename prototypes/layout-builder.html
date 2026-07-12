@@ -1536,7 +1536,9 @@
         }
         console.warn('foe sprites unavailable -- slabs stay');
       })();
-      const FOE_HEIGHT_U = 28; // a standing body's height in stargrim units (the scale knob; Mac: 15 read way too small)
+      // a standing body's height in stargrim units. 33 makes the husk's opaque body height
+      // MATCH the player figure's measured 29px (playerPx / (T_HS * ZV * bodyPx/frameH)).
+      const FOE_HEIGHT_U = 33;
       // stargrim state -> voxlight action + u. Loops run on the wall clock via loopSec;
       // one-shots run on time-in-state (stamped below as f._atkT0).
       function foeAnim(f, tNow) {
