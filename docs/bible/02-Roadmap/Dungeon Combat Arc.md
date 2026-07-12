@@ -363,6 +363,63 @@ code: every wave rolls from the dive seed at BAKE and is fixed in play.
 
 ---
 
+## Phase C, slice 1: the HUSK (built 2026-07-12 -- DESIGNED, awaiting Mac's tune + lock)
+
+The kind framework + the first archetype, translated into the grammar. Seeded
+rolls stay husk-free until Mac locks the kind (design -> solo-tune -> lock).
+
+- **`src/dungeon/foes.js`** -- the framework: one state object per enemy
+  (`makeFoe`), kinds write only their own AI branch (`updateFoe`), `hitFoe`
+  carries the hitT flinch + the corpse fade, telegraphs are the grammar
+  contract made data: `{x, y, r, total, t}` stamped at ignition and NEVER
+  re-tracked. dt-driven throughout (30fps and 120fps walk the identical state
+  timeline -- pinned). Slammer/lancer remain Phase B contact probes until
+  their own slices.
+- **THE HUSK** -- "a second slammer + a telegraphed pounce": a faster
+  skirmisher (WALK 42 vs the slammer's 36) that leaps from mid-range. Idle ->
+  in the 40-96u band it ROOTS (0.25s crouch read, aim LOCKS on the player's
+  position), the landing circle (R 22) fills over ROOT + FLIGHT (0.85s
+  total), the leap flies the locked line (0.6s, render-only arc 26), lands
+  exactly on the circle: inside = 14 dmg + 140 knock outward (a dead-centre
+  hit knocks along the flight heading -- traced: the zero normal left the
+  player at dist 0 and contact suicided the husk in 3 frames), outside =
+  clean dodge. Then the punish window: 0.9s ROOTED recovery, 2.2s cooldown.
+  **The skirmish spacing law** (traced same day): inside the band minimum it
+  backs off toward the band, facing the player; a CORNERED husk (backpedal
+  blocked by rock) ignites point-blank rather than face-hugging forever.
+- **Harness**: player HP 100 + hit flash + knock (wall/gate aware) + downs
+  counter; contact "hits" foes ONE per touch event (separate 12u to reset --
+  the husk takes 3); the HUSK button spawns one near the player for
+  solo-tuning. **OPEN QUESTION for Mac: the player's dungeon weapon** --
+  contact-kill is the harness stand-in; the real kill mechanism is a design
+  call.
+- **Suite**: `dungeon-foes.test.mjs` (21 asserts, in `test:fast`): ignition
+  band, aim lock under a sprinting player, the fill race landing at fill = 1,
+  the dodge law both ways, the dead-centre normal, the spacing law + the
+  cornered ignition, the full punish window (rooted, no re-ignition under
+  cooldown), the lifecycle contract (flinch, mid-flight kill drops the
+  telegraph, the fade law), frame-rate honesty.
+- **Live-verified** (Playwright): eats the pounce dead-centre (hp 100 -> 86,
+  survives, punish window observed), re-spaces + re-ignites, a dodge past the
+  locked circle costs zero, three separated touches kill + fade. Zero page
+  errors.
+
+### HUSK tuning block (every number is Mac's)
+
+| knob | value | note |
+| --- | --- | --- |
+| WALK | 42 u/s | slammer is 36; the husk skirmishes |
+| POUNCE band | 40-96 u | roots + ignites inside it |
+| ROOT | 0.25 s | the crouch read |
+| FLIGHT | 0.6 s | fill total = 0.85 s |
+| RADIUS | 22 u | slammer's circle is 30 |
+| DMG / KNOCK | 14 / 140 | slammer is 18 / 175 |
+| RECOVER | 0.9 s | the punish window |
+| COOLDOWN | 2.2 s | between pounces |
+| HP | 3 | harness touches |
+
+---
+
 ## Resume / state
 
 - **Planning locked 2026-07-12.** Arc opened off Mac's direction (integrate
@@ -380,10 +437,12 @@ code: every wave rolls from the dive seed at BAKE and is fixed in play.
 - **Phase B SHIPPED 2026-07-12** (see "Phase B as built"): the seeded
   encounter roll, door gates, the seal/wave/release lifecycle, and the walk
   view fight proof.
-- **Next: Phase C** (the roster, one kind at a time, husk first): each
-  archetype designed against the grammar with Mac, solo-tuned in a standalone
-  prototype, locked before the next begins. Phase B probes carry the
-  lifecycle; Phase C replaces contact-kill with the real telegraphs.
+- **Phase C slice 1 (HUSK) BUILT 2026-07-12** -- designed + live-verified,
+  awaiting Mac's tune + lock (the HUSK button solo-tunes; rolls stay
+  husk-free until the lock). Open design question for Mac: the player's
+  dungeon weapon (contact-kill is the harness stand-in).
+- **Next**: Mac tunes + locks the husk, then ravager. The framework
+  (foes.js) is proven; each remaining kind is its own slice.
 - Pre-existing test failures on main, NOT this arc's (verified on clean HEAD,
   untouched by Phase A): surface-world (2: VERDANT/SCORCHED), class-editor-audit
   (10 across 18 bodies), inventory-items (2). Flagged to Mac 2026-07-12; they

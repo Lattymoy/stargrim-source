@@ -169,6 +169,9 @@
         <button id="pathProbe" title="walk view: path a probe from the player to the farthest fight">
           PATH
         </button>
+        <button id="huskSpawn" title="walk view: spawn one HUSK near the player (solo-tune)">
+          HUSK
+        </button>
       </div>
     </div>
     <div id="palette"><span class="empty">loading library...</span></div>
@@ -202,8 +205,8 @@
         pointInGates,
         componentAt,
         DungeonZoneRuntime,
-        CORPSE_FADE,
       } from '../src/dungeon/encounters.js';
+      import { makeFoe, updateFoe, hitFoe, HUSK } from '../src/dungeon/foes.js';
       // ---------------- constants (lifted from cavern-builder / block-builder) ----------------
       const FLOORMIN = -30;
       const LIB_KEY = 'blockLib_v1';
@@ -683,28 +686,31 @@
         camX += (player.x - camX) * 0.14;
         camY += (player.y + CAM_BACK - camY) * 0.14;
       }
-      // ── Phase B fight sim: seal on entry, seeded wave probes chase via the navmesh,
-      // contact kills, corpses fade, the ladder advances, the seal releases (surface law).
-      // Enemy LOOK is a Phase D placeholder: kind-tinted slabs, nothing more.
-      const FOE_SPEED = 0.6; // slammer chase, world units per frame (surface 36u/s at 60)
-      const REPATH_FRAMES = 30; // ~0.5s
+      // ── the fight sim (Phase C: foes.js framework owns every kind; the harness only
+      // spawns, feeds context, applies player damage, and reports to the zone ladder).
+      // Contact still "hits" foes (the player weapon is a later slice); husks take 3.
       function spawnWave(s) {
-        for (const sp of s.wave.spawns)
-          foes.push({
-            x: sp.x,
-            y: sp.y,
-            kind: sp.kind,
-            waveI: s.waveI,
-            dead: false,
-            fade: 1,
-            path: null,
-            seg: 0,
-            repath: 0,
-          });
+        for (const sp of s.wave.spawns) foes.push(makeFoe(sp.x, sp.y, sp.kind, s.waveI));
+      }
+      function onPlayerHit(dmg, knock, nx, ny) {
+        hp -= dmg;
+        hpFlash = 1;
+        // knock along the hit normal, wall + gate aware (the slammer's player-knock pattern)
+        const free = (x, y) => walkable(x, y) && !(activeGates && pointInGates(activeGates, x, y));
+        const kx = player.x + nx * knock * 0.08,
+          ky = player.y + ny * knock * 0.08;
+        if (free(kx, player.y)) player.x = kx;
+        if (free(player.x, ky)) player.y = ky;
+        if (hp <= 0) {
+          downs++;
+          hp = 100; // harness convenience: refill in place, count the down
+        }
       }
       function updateFight() {
+        const dt = Math.min(0.05, Math.max(0.001, tNow - lastT));
+        lastT = tNow;
+        if (hpFlash > 0) hpFlash -= dt * 3;
         if (!zone || !encRoll) return;
-        // entry: the component under the player seals its idle zone (one at a time)
         if (!activeEnc) {
           const cid = componentAt(encRoll.componentGrid, compBaked, player.x, player.y);
           const enc = zone.tryEnter(cid);
@@ -716,51 +722,36 @@
             hint.textContent = 'SEALED -- wave 1/' + enc.waves.length;
           }
         }
-        // foes: slammers chase along the mesh; lancers hold; contact = kill (harness law)
+        const ctx = {
+          player: { x: player.x, y: player.y },
+          dt,
+          findPath: (a, b) => findDungeonPath(chfNav, a, b),
+          repathS: 0.5,
+          walkable: (x, y) => walkable(x, y) && !(activeGates && pointInGates(activeGates, x, y)),
+          onPlayerHit,
+        };
         let living = 0,
           fading = 0;
         for (const f of foes) {
+          updateFoe(f, ctx);
           if (f.dead) {
-            f.fade -= 1 / (CORPSE_FADE * 60);
-            if (f.fade > 0 && f.waveI === (zone.active ? zone.waveI : f.waveI)) fading++;
+            if (f.fade > 0 && (!zone.active || f.waveI === zone.waveI)) fading++;
             continue;
           }
-          if (f.waveI === (zone.active ? zone.waveI : -1)) living++;
+          if (zone.active && f.waveI === zone.waveI) living++;
+          // contact hit (the harness kill until the player weapon slice): ONE hit per
+          // touch event -- you must separate past 12u before the next touch counts.
           const dx = player.x - f.x,
             dy = player.y - f.y,
-            d = Math.hypot(dx, dy);
-          if (d < 7) {
-            f.dead = true;
-            continue;
-          }
-          if (f.kind === 'slammer') {
-            if (--f.repath <= 0 || !f.path) {
-              f.path = findDungeonPath(chfNav, { x: f.x, y: f.y }, { x: player.x, y: player.y });
-              f.seg = 0;
-              f.repath = REPATH_FRAMES;
+            d2 = dx * dx + dy * dy;
+          if (d2 < 49 && f.z < 6) {
+            if (!f._touched) {
+              f._touched = true;
+              hitFoe(f, 1);
             }
-            if (f.path && f.path.length > 1) {
-              let step = FOE_SPEED;
-              while (step > 0 && f.seg + 1 < f.path.length) {
-                const a = f.path[f.seg],
-                  b = f.path[f.seg + 1];
-                const L = Math.hypot(b.x - f.x, b.y - f.y) || 1e-6;
-                if (step < L) {
-                  f.x += ((b.x - f.x) / L) * step;
-                  f.y += ((b.y - f.y) / L) * step;
-                  step = 0;
-                } else {
-                  f.x = b.x;
-                  f.y = b.y;
-                  f.seg++;
-                  step -= L;
-                }
-              }
-            }
-          }
+          } else if (d2 > 144) f._touched = false;
         }
         foes = foes.filter((f) => !f.dead || f.fade > 0);
-        // the ladder: next wave / release only over a clean floor (living + fading zero)
         if (zone.active) {
           const r = zone.tick(living, fading);
           if (r === 'wave') {
@@ -889,19 +880,69 @@
           }
           vctx.lineWidth = 1;
         }
-        // Phase B: the wave probes -- kind-tinted slabs (the LOOK is Phase D's job)
+        // the locked telegraphs: fixed circle + growing fill racing to meet it (the grammar)
         for (const f of foes) {
-          const z = hfAt(f.x, f.y);
+          if (!f.tele) continue;
+          const T = f.tele,
+            fill = 1 - T.t / T.total;
+          const ring = [],
+            inner = [];
+          for (let a = 0; a < 18; a++) {
+            const th = (a / 18) * Math.PI * 2;
+            const wx = T.x + Math.cos(th) * T.r,
+              wy = T.y + Math.sin(th) * T.r;
+            ring.push([projX(wx), projY(wy, hfAt(wx, wy))]);
+            const wx2 = T.x + Math.cos(th) * T.r * fill,
+              wy2 = T.y + Math.sin(th) * T.r * fill;
+            inner.push([projX(wx2), projY(wy2, hfAt(wx2, wy2))]);
+          }
+          vctx.strokeStyle = 'rgba(255, 80, 60, 0.9)';
+          vctx.lineWidth = 1;
+          vctx.beginPath();
+          ring.forEach((q, i) => (i ? vctx.lineTo(q[0], q[1]) : vctx.moveTo(q[0], q[1])));
+          vctx.closePath();
+          vctx.stroke();
+          vctx.fillStyle = 'rgba(255, 80, 60, 0.28)';
+          vctx.beginPath();
+          inner.forEach((q, i) => (i ? vctx.lineTo(q[0], q[1]) : vctx.moveTo(q[0], q[1])));
+          vctx.closePath();
+          vctx.fill();
+        }
+        // the foes -- kind-tinted slabs (the LOOK is Phase D's job); husks arc + read
+        for (const f of foes) {
+          const z = hfAt(f.x, f.y) + (f.z || 0);
           const sx = projX(f.x) | 0,
             sy = projY(f.y, z) | 0;
           const a = f.dead ? Math.max(0, f.fade) : 1;
-          vctx.fillStyle =
-            f.kind === 'lancer'
-              ? 'rgba(110, 200, 235, ' + a + ')'
-              : 'rgba(235, 120, 90, ' + a + ')';
-          vctx.fillRect(sx - 3, sy - 8, 6, 8);
+          let col = 'rgba(235, 120, 90, ' + a + ')'; // slammer
+          if (f.kind === 'lancer') col = 'rgba(110, 200, 235, ' + a + ')';
+          if (f.kind === 'husk') {
+            col =
+              f.atk === 'root'
+                ? 'rgba(255, 235, 130, ' + a + ')' // the crouch read
+                : f.atk === 'recover'
+                  ? 'rgba(150, 110, 80, ' + a + ')' // the punish window
+                  : 'rgba(220, 170, 60, ' + a + ')';
+          }
+          if (f.hitT > 0) col = 'rgba(255, 255, 255, ' + a + ')'; // flinch flash
+          vctx.fillStyle = col;
+          const crouch = f.kind === 'husk' && f.atk === 'root' ? 3 : 0;
+          vctx.fillRect(sx - 3, sy - 8 + crouch, 6, 8 - crouch);
           vctx.fillStyle = 'rgba(20, 24, 32, ' + a * 0.9 + ')';
-          vctx.fillRect(sx - 1, sy - 6, 2, 2);
+          vctx.fillRect(sx - 1, sy - 6 + crouch, 2, 2);
+        }
+        // harness HP bar + hit flash
+        if (hpFlash > 0) {
+          vctx.fillStyle = 'rgba(255, 40, 30, ' + hpFlash * 0.35 + ')';
+          vctx.fillRect(0, 0, RW, RH);
+        }
+        vctx.fillStyle = 'rgba(10, 12, 18, 0.8)';
+        vctx.fillRect(6, 6, 64, 7);
+        vctx.fillStyle = hp > 30 ? 'rgba(120, 235, 160, 1)' : 'rgba(255, 120, 90, 1)';
+        vctx.fillRect(7, 7, (62 * hp) / 100, 5);
+        if (downs > 0) {
+          vctx.fillStyle = 'rgba(255, 200, 120, 0.9)';
+          vctx.fillText('downs ' + downs, 74, 12);
         }
         drawPlayer();
         if (stick) drawStick();
@@ -1309,6 +1350,7 @@
       // The overlay silently vanishes (it only draws when chfNav exists); NAV re-bakes on demand.
       // Phase B: the seeded encounter roll + the live fight state (walk view)
       let encRoll = null, zone = null, foes = [], activeGates = null, activeEnc = null;
+      let hp = 100, hpFlash = 0, downs = 0, lastT = 0; // harness player health + real dt
       function invalidateNav() {
         compBaked = null;
         navBlock = null;
@@ -1508,6 +1550,26 @@
         probe = { path, seg: 0, t: 0, x: path[0].x, y: path[0].y, goal };
         hint.textContent = 'PATH: ' + path.length + ' waypoints to the farthest fight.';
       };
+      // HUSK: the Phase C solo-tune spawner -- one husk, 80u out along a free bearing.
+      // Seeded rolls stay husk-free until the kind LOCKS with Mac (design, tune, lock).
+      document.getElementById('huskSpawn').onclick = () => {
+        if (viewMode !== 'walk') {
+          alert('enter WALK first');
+          return;
+        }
+        if (!chfNav) bake();
+        for (let a = 0; a < 12; a++) {
+          const th = (a / 12) * Math.PI * 2;
+          const x = player.x + Math.cos(th) * 80,
+            y = player.y + Math.sin(th) * 80;
+          if (walkable(x, y)) {
+            foes.push(makeFoe(x, y, 'husk', zone && zone.active ? zone.waveI : -1));
+            hint.textContent = 'HUSK spawned -- it skirmishes, then pounces the locked circle.';
+            return;
+          }
+        }
+        hint.textContent = 'HUSK: no free ground nearby.';
+      };
       document.getElementById('exportLayout').onclick = () => {
         const out = {
           instances: instances.map((i) => ({
@@ -1580,7 +1642,10 @@
             baked: !!chfNav,
             encounters: encRoll ? encRoll.encounters.map((e) => ({ id: e.id, anchor: e.anchor, waves: e.waves.length, doors: e.doors.length })) : [],
             sealed: activeEnc ? activeEnc.id : 0,
-            foes: foes.map((f) => ({ x: f.x, y: f.y, kind: f.kind, dead: f.dead })),
+            foes: foes.map((f) => ({ x: f.x, y: f.y, kind: f.kind, dead: f.dead, atk: f.atk, z: f.z, hp: f.hp, touched: !!f._touched })),
+            tele: foes.filter((f) => f.tele).map((f) => ({ x: f.tele.x, y: f.tele.y, r: f.tele.r, fill: 1 - f.tele.t / f.tele.total })),
+            hp: hp,
+            downs: downs,
             hint: hint.textContent,
           };
         },
