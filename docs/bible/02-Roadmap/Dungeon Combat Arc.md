@@ -362,7 +362,7 @@ code: every wave rolls from the dive seed at BAKE and is fixed in play.
   kills (the harness law until Phase C brings the grammar), corpses fade
   0.4s, the ladder advances only over a clean floor, and the seal lifts on
   the last faded wave. The hint line narrates: SEALED wave i/n -> CLEARED.
-- **Suite**: `test-harness/tests/dungeon-encounters.test.mjs` (23 asserts, in
+- **Suite**: `test-harness/tests/dungeon-encounters.test.mjs` (23 asserts at ship, grown to 24 with the kind-mix pin, in
   `test:fast`): roll determinism + seed divergence + per-seed fight
   guarantees + the safe entrance room; spawn legality (walkable, own
   component, standoff, spacing) across 25 seeds; door mapping counts +
@@ -404,7 +404,7 @@ same day at the shipped numbers; the husk now rolls into the seeded waves
   solo-tuning. **OPEN QUESTION for Mac: the player's dungeon weapon** --
   contact-kill is the harness stand-in; the real kill mechanism is a design
   call.
-- **Suite**: `dungeon-foes.test.mjs` (21 asserts, in `test:fast`): ignition
+- **Suite**: `dungeon-foes.test.mjs` (21 asserts at slice 1, in `test:fast`; grown 21 -> 71 across the roster slices): ignition
   band, aim lock under a sprinting player, the fill race landing at fill = 1,
   the dodge law both ways, the dead-centre normal, the spacing law + the
   cornered ignition, the full punish window (rooted, no re-ignition under
@@ -563,7 +563,10 @@ animations, re-cameraed for the top-down walk view.
   x 0.6 - height x 0.86, exactly layout-builder's projY) in the cell
   rasterizer AND the bounds pass. 8 yaw views x per-action frames; husk /
   ravager / flicker / idol (bulwark omitted -- on hold). Atlases + manifest
-  committed into stargrim at `public/foes/` -- fully pre-rendered, zero
+  committed into stargrim at `public/foes/`. **Regenerate**: in
+  project-final run `node tools/stargrim-spritebake.mjs`, then copy
+  `public/sprites-stargrim/*` into stargrim `public/foes/` (rename the
+  manifest stays `stargrim-sprites.json`). Fully pre-rendered, zero
   runtime cost beyond drawImage (THE PERFORMANCE LAW).
 - **The billboard runtime** (layout-builder walk view): loader with a
   dev/deploy path fallback; state->action mapping per kind (husk
@@ -578,7 +581,7 @@ animations, re-cameraed for the top-down walk view.
 - **Open with Mac**: (1) facing calibration under motion (the yaw offset
   is a constant, one look tells us), (2) slammer + lancer bodies
   (voxlight's generic rifle grunt is the natural lancer; the slammer
-  needs a pick).
+  needs a pick). Size is settled (42).
 
 ---
 
@@ -599,24 +602,23 @@ animations, re-cameraed for the top-down walk view.
 - **Phase B SHIPPED 2026-07-12** (see "Phase B as built"): the seeded
   encounter roll, door gates, the seal/wave/release lifecycle, and the walk
   view fight proof.
-- **Phase C slice 1 (HUSK) LOCKED by Mac 2026-07-12** at the shipped
-  numbers; rolled into the seeded waves (HUSK_CHANCE 0.25). Open design
+- **Phase C slices 1-4 LOCKED by Mac 2026-07-12**: HUSK, RAVAGER
+  (single-lane planted turret, final), IDOL, FLICKER -- all at the shipped
+  numbers in their tuning tables. **The CURRENT wave mix** (chances shifted
+  as each kind rolled in; this is the live set): husk 0.18 / ravager 0.14 /
+  idol 0.09 / flicker 0.12 / lancer 0.19 / slammer 0.28. Open design
   question for Mac: the player's dungeon weapon (contact-kill is the
   harness stand-in).
-- **Phase C slice 2 (RAVAGER) LOCKED by Mac 2026-07-12** -- single-lane
-  planted turret, final; rolled into the seeded waves (0.18).
-- **Phase C slice 3 (IDOL) LOCKED by Mac 2026-07-12**; rolled into the
-  seeded waves (0.10).
-- **Phase C slice 4 (FLICKER) LOCKED by Mac 2026-07-12**; rolled into the
-  seeded waves (0.12).
 - **Slice 5 (BULWARK) ON HOLD by Mac 2026-07-12.** Working state parked on
   the `wip/bulwark` branch (shield law + pressure walk + ignition-stamped
   mortar; 87/87 headless, with ONE open discrepancy: the live frontal-touch
   block failed while headless passes -- resume there before any lock). Not
   on main, not in the rolls.
-- **Phase D slice 1 (voxlight billboards) BUILT 2026-07-12** -- the four
-  locked kinds render as voxlight bodies in the walk view; awaiting Mac's
-  eye (size / facing / slammer+lancer bodies).
+- **Phase D slice 1 (voxlight billboards) SHIPPED 2026-07-12** -- the four
+  locked kinds render as voxlight bodies in the walk view. Size settled by
+  Mac same day (FOE_HEIGHT_U 42, tuned up from the measured player match at
+  33). Still open: facing calibration under motion + the slammer/lancer
+  body picks.
 - The warden remains the last roster kind when Phase C slices resume.
 - Pre-existing test failures on main, NOT this arc's (verified on clean HEAD,
   untouched by Phase A): surface-world (2: VERDANT/SCORCHED), class-editor-audit
