@@ -1,0 +1,193 @@
+# Dungeon Combat Arc
+
+**Status:** OPENED 2026-07-12 (planning). Working name; Mac to finalize ("Dungeon
+Combat" vs "Deep Combat" vs a caverns-specific name). Builds directly on the
+[[Dungeon Assembler Arc]] (parked, prototype-complete through GEN LAYOUT) and the
+[[Ground Combat]] contract. Donor systems come from Mac's project-final (the Raum
+voxel FPS), which proved them in production this cycle.
+
+The assembler turns a block library into a walkable baked cavern. This arc turns
+that cavern into a **fight**: enemies that pathfind through the assembled dungeon,
+encounters that seal and release on the blocks' combat masks, a translated enemy
+roster that obeys Stargrim's charge-and-telegraph grammar, and (proposed) 3D
+billboard sprite rendering for the enemies in the top-down view.
+
+---
+
+## The decision this settles
+
+The assembler ships composites with a `combat` mask nothing consumes. Surface
+combat (the two morphs, the seal lifecycle, the wave) is proven but flat-arena:
+enemies walk straight lines on an open ellipse. A dungeon is corridors, bends,
+branches, and rooms, and an enemy that cannot route through them is a wall
+ornament. The missing pieces are exactly the ones project-final built and shipped
+this cycle:
+
+- **A navmesh + pathfinding pipeline** (heightfield in, convex-poly mesh out,
+  `findPath` A* + funnel string-pulling) that already eats a ground field, which
+  is precisely what a baked dungeon composite is.
+- **A precompute pattern** (bake the navmesh offline, hydrate at load in ~0.1s)
+  proven on a 600m map this week, byte-identical paths, with a staleness drift
+  guard. Assembled dungeons bake nav at BAKE time for free.
+- **An encounter system** (zones, waves, dormant bosses, spawn placement against
+  the walkable mask, a director) that maps onto the blocks' seal-zones.
+- **A five-archetype enemy roster + a boss** with distinct silhouettes and
+  behaviors, which this arc translates rather than ports (see the grammar law
+  below).
+
+We adopt all four, in that dependency order. Nothing works without nav; nothing
+spawns without encounters; the roster is the content; the billboard render is the
+look.
+
+---
+
+## The binding law: Stargrim's combat grammar (the translation constraint)
+
+Project-final is an FPS: strafing gunfights, suppression, hitscan beams, cover
+duels. **None of that grammar crosses over.** Stargrim ground combat is
+charge-based and telegraphed, and that is a law, not a style. Per [[Ground
+Combat]] as built:
+
+1. **Every attack is wind-up, commit, resolve, recover.** The wind-up draws a
+   fixed boundary (a circle, a lane) with a growing fill that races to meet it.
+   The dodge is always "clear the shape before the fill lands."
+2. **The commit is locked.** Aim locks at ignition (the Lancer's lane, the
+   slammer's circle at your spot). No re-tracking, no lead after lock. The
+   telegraph is truthful: where the shape shows is where the hit goes.
+3. **Enemies root to attack.** Movement and attacking never overlap; the rooted
+   recovery after a resolve is the punish window.
+4. **The enemy lifecycle contract is inherited whole:** one state object per
+   enemy, new kinds write only a grounded-AI branch; `hitT` flinch, knockback
+   **only on kill**, the LAUNCHED pinball (physics owns a killed body, it bounces
+   the arena, bowls the pack, settles, fades only after landing), and every kill
+   routes through `killEnemy`.
+5. **No untelegraphed damage, ever.** A hitscan resolve is legitimate only when
+   the locked lane was drawn during a full charge (the Lancer precedent).
+
+Every translated archetype below is a proposal expressed inside this grammar.
+Per the house workflow, **each kind is designed, prototyped, and locked one at a
+time with Mac**; the table sets direction, it approves nothing.
+
+---
+
+## The roster translation (proposals, one lock each)
+
+Project-final's five archetypes + boss, restated in Stargrim grammar. What each
+kind KEEPS is its role identity and approach behavior; what each kind LOSES is
+any FPS-ism (free-fire projectiles, re-tracking, untelegraphed contact damage).
+
+- **HUSK (melee bruiser) -> the second slammer.** Walks in, roots, growing-circle
+  maul: nearly the existing melee slammer's shape, so it translates almost 1:1.
+  Its identity add is the **pounce**: a locked-target leap whose LANDING circle
+  telegraphs during the crouch (fill races the boundary; clear it before
+  touchdown). Two circles, two dodges, one kind.
+- **BULWARK (shielded major) -> positional pressure + a punish window.** Presses
+  in slowly behind an impenetrable front shield (movement needs no telegraph,
+  the shield IS the readable threat); its attack is a **charged ballistic lob**
+  with a landing circle, the mortar grammar. The exposed back **core** is the
+  weakspot; its fast turn rate is what makes the flank a real play, and the lob's
+  rooted recovery is when you take the flank.
+- **FLICKER (blink melee) -> the blink is the telegraph.** It never walks. It
+  dematerializes, and a **materialize circle grows at the destination before it
+  appears**: clear the circle and the strike whiffs on arrival. The both-arm
+  crystal strike plays as a rooted beat with recovery, and the destructible
+  blade-arms carry over as the weakspot economy (shoot an arm off, the strike
+  gates down; arms regrow after an undamaged lull).
+- **RAVAGER (burst ranged) -> the mobile Lancer.** Charges with the honest
+  aim-lane telegraph (faint full beam + racing fill, locked at ignition), fires
+  its 6-round burst straight down the locked lane, then **repositions using the
+  dungeon**: the nav mesh finally gives "works cover like a trooper" a real
+  meaning, ducking behind block geometry between volleys. Cornered, it falls back
+  to a rooted telegraphed melee circle. This is the kind the dungeon itself makes
+  interesting.
+- **IDOL (beam sniper) -> the long lane.** Perches at range and charges a
+  piercing beam. Project-final already snapshot-locks its aim line at charge
+  start, so the translation is native: the locked line becomes a **full-length
+  lane telegraph** racing to the far wall, and the beam resolves down that line
+  only. Two dodges, exactly as designed: clear the line, or break LOS behind
+  dungeon geometry. Squishy; punish the perch.
+- **WARDEN (boss) -> the boss block's anchor.** Phases become telegraph SETS
+  (circles + lanes + rings composed per phase). Deferred to its own slice; the
+  boss is designed with Mac from scratch once the five kinds are locked.
+
+---
+
+## Phases
+
+Prototype-first throughout, matching how the assembler itself was built: every
+phase proves in the layout builder's BAKE -> WALK harness (where Mac's eye
+already lives), runtime wiring is its own final phase, and nothing touches the
+locked surface combat.
+
+- **Phase A: nav into baked dungeons.** Port project-final's `navmesh.js` (pure
+  JS, dependency-light): the ground-aware `buildNav` eats the baked composite
+  heightfield as its ground field, walls reject naturally via the step limit, so
+  a dungeon needs **zero colliders**. Regions anchored on the entrance + every
+  combat mask; polymesh + `findPath` on top. The precompute pattern comes with
+  it: BAKE bakes the navmesh into the composite (the assembler's output grows a
+  `nav` block), the walk view hydrates. Headless-verify with the flood-fill
+  oracle the assembler already uses: every mask cell nav-reachable from the
+  entrance on N seeded layouts.
+- **Phase B: encounters on the seal-zones.** The block combat mask becomes the
+  encounter zone: enter, seal (the existing seal lifecycle), waves spawn on
+  walkable cells inside the mask, release when every corpse has faded (the
+  surface law). Port the wave/dormant-boss structure from project-final's
+  encounters; the director (spawn pacing off player pressure) comes along as a
+  tunable. Enemies route to the player via Phase A's `findPath` instead of the
+  straight-line walk-in.
+- **Phase C: the roster, one kind at a time.** Each archetype above is its own
+  slice: design against the grammar with Mac, solo-tune in a standalone
+  prototype, lock, port, next. HUSK first (nearest the existing slammer, so it
+  proves the pipeline cheapest), then Mac picks the order. The two existing
+  morphs (slammer, Lancer) stay untouched as the surface roster.
+- **Phase D: 3D billboard sprites (top-down).** Proposed render treatment:
+  enemies as camera-facing billboard sprites standing in the compact renderer,
+  replacing flat top-down draws in dungeons. Open look question to prove FIRST
+  in a standalone prototype: whether an upright billboard reads under the
+  near-top-down camera, and whether sprites come from pre-rendered direction
+  sheets (the morph rigs baked to 8-direction frames) or live voxel draws.
+  Nothing is committed here until Mac sees it.
+- **Phase E: runtime wiring.** The assembled-dungeon-with-combat enters the live
+  game through the entrance -> scene machinery ([[Interior Scenes Arc]], ON
+  ICE). This phase un-ices that wiring and is gated on Mac calling it; phases
+  A-D neither need it nor touch the live runtime.
+
+---
+
+## What is explicitly NOT in this arc
+
+- No changes to surface combat, the two live morphs, or the locked feel layer.
+- No port of project-final's FPS grammar: no free-fire projectiles at the
+  player, no re-tracking aim, no suppression, no player-side changes at all.
+- No new player weapons or loadout work (the greatsword/heavybolt strings are
+  the player kit here too).
+- The assembler's generation levers (loops, recipe constraints) stay in the
+  [[Dungeon Assembler Arc]]; this arc consumes its output.
+
+---
+
+## Open questions for Mac
+
+1. Arc name.
+2. Phase C order after HUSK (proposal: ravager next, since it exercises the nav
+   hardest).
+3. Phase D direction sheets vs live voxel draws (cost/look trade; the prototype
+   will show both if cheap).
+4. Does the dungeon roster REPLACE the surface morphs inside caverns, or mix
+   with them (slammer/Lancer as the baseline wave, new kinds as the spice)?
+5. Director pacing: project-final's heat model, or the simpler fixed-wave
+   structure the surface uses today?
+
+---
+
+## Resume / state
+
+- **Planning only. Nothing built.** Arc opened off Mac's direction 2026-07-12:
+  integrate project-final's dungeon-relevant systems, with the explicit
+  constraint that enemy combat translates into the charge/telegraph grammar
+  rather than porting FPS behavior.
+- Donor systems verified shipped in project-final this cycle: ground-aware nav +
+  bake/hydrate precompute (commit `3d93c69`, byte-identical hydrate, drift
+  guard), encounters/waves/dormant bosses, the five-archetype roster + warden.
+- Next step: Mac reacts to the phase plan + translation table; first build
+  slice is Phase A in the layout builder harness.
