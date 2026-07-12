@@ -1536,7 +1536,7 @@
         }
         console.warn('foe sprites unavailable -- slabs stay');
       })();
-      const FOE_HEIGHT_U = 15; // a standing body's height in stargrim units (the scale knob)
+      const FOE_HEIGHT_U = 28; // a standing body's height in stargrim units (the scale knob; Mac: 15 read way too small)
       // stargrim state -> voxlight action + u. Loops run on the wall clock via loopSec;
       // one-shots run on time-in-state (stamped below as f._atkT0).
       function foeAnim(f, tNow) {
