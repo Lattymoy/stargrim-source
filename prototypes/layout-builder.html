@@ -326,6 +326,10 @@
       for (const [type, variants] of Object.entries(BIOME_VARIANTS)) {
         const tr = TYPE_TREAT[type] || 'rock';
         for (const v of variants) {
+          // a cavern biome needs a ground colour ramp. Dive-only types (GAS giants,
+          // added by the atmosphere-dive arc as {name, key} stubs) carry none and are
+          // not cavern biomes -- skip, never crash the tool on a schema they don't share.
+          if (!v.ramp) continue;
           let tintHex = null;
           if (tr === 'lava') tintHex = v.lavaHot || v.accent;
           else if (tr === 'ice') tintHex = v.accent;
@@ -1418,7 +1422,7 @@
           alert('place some rooms first');
           return;
         }
-        bake();
+        if (!chfNav) bake(); // a live bake is trusted: every layout mutation invalidates
         player.x = instances[0].x;
         player.y = instances[0].y;
         camX = player.x;
@@ -1559,6 +1563,27 @@
         // in layout view the baked composite + nav are simply stale now.
         invalidateNav();
         if (viewMode === 'walk' && instances.length) bake();
+      };
+      // dev hook (harness + console): the project-final __set precedent. Not a public API.
+      window.__lb = {
+        get player() {
+          return { x: player.x, y: player.y };
+        },
+        set(x, y) {
+          player.x = x;
+          player.y = y;
+          camX = x;
+          camY = y + CAM_BACK;
+        },
+        state() {
+          return {
+            baked: !!chfNav,
+            encounters: encRoll ? encRoll.encounters.map((e) => ({ id: e.id, anchor: e.anchor, waves: e.waves.length, doors: e.doors.length })) : [],
+            sealed: activeEnc ? activeEnc.id : 0,
+            foes: foes.map((f) => ({ x: f.x, y: f.y, kind: f.kind, dead: f.dead })),
+            hint: hint.textContent,
+          };
+        },
       };
       if (!Object.keys(loadLib()).length) genSet(); // seed a starter set so the palette is never empty
       renderPalette();
