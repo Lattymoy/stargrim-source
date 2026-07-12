@@ -469,6 +469,45 @@ works, lock it.** The shipped kind:
 
 ---
 
+## Phase C, slice 3: the IDOL (built 2026-07-12 -- DESIGNED, awaiting Mac's tune + lock)
+
+The long locked lane, hitscan honest. A planted anchor with the roster's
+biggest read and its widest punish window. Rolls stay idol-free until the
+lock; the IDOL button solo-tunes.
+
+- **The grammar**: planted (the ranged rule), tracks while idle; player
+  inside RANGE (340u) + LOS -> the lane stamps at ignition, effectively
+  wall-to-wall (cap 600u, rock cuts it, width 12u), and fills over the LONG
+  charge (1.4s -- the biggest read in the roster). At the instant the fill
+  meets the boundary the beam fires HITSCAN: in the strip at that instant =
+  one heavy hit (16 dmg + 120 knock down-lane), out = clean -- no travel
+  time, no post-fire dodge. Hitscan is legit because the lane is honest:
+  the read is long and the strip is exact. Stepping in AFTER the beam costs
+  nothing (one instant, not a lingering wall). Then 1.1s rooted RECOVER --
+  the widest punish window -- and HP 4 makes it the anchor worth committing
+  to. A render-only 0.12s beam afterglow flashes the fired strip.
+- **Suite** (58 total): planted + one-hit-exactly at the fill instant
+  (timing measured), knocked down-lane, honesty both ways (clear early =
+  zero, enter after = zero), the long lane (rock-cut vs full cap), behind
+  the muzzle is outside the beam, mid-charge kill drops the lane, LOS holds
+  fire planted, frame-rate honesty.
+- **Live-verified** (Playwright): standing eats exactly the beam (100 ->
+  84), the afterglow renders, clearing the strip during the charge costs
+  zero.
+
+### IDOL tuning block (every number is Mac's)
+
+| knob | value | note |
+| --- | --- | --- |
+| RANGE | 340 u | reach; ignites only in sight |
+| CHARGE | 1.4 s | the roster's longest read |
+| LANE_W / MAX | 12 / 600 u | wall-to-wall; rock cuts it |
+| DMG / KNOCK | 16 / 120 | one heavy hit, down-lane |
+| RECOVER | 1.1 s | the widest punish window |
+| HP | 4 | the anchor |
+
+---
+
 ## Resume / state
 
 - **Planning locked 2026-07-12.** Arc opened off Mac's direction (integrate
@@ -492,8 +531,11 @@ works, lock it.** The shipped kind:
   harness stand-in).
 - **Phase C slice 2 (RAVAGER) LOCKED by Mac 2026-07-12** -- single-lane
   planted turret, final; rolled into the seeded waves (0.18).
-- **Next: the IDOL** (slice 3) -- the long locked lane; hitscan legit
-  because the lane is honest.
+- **Phase C slice 3 (IDOL) BUILT 2026-07-12** -- designed + live-verified,
+  awaiting Mac's tune + lock (the IDOL button solo-tunes; rolls stay
+  idol-free until the lock).
+- **Next**: Mac tunes + locks the idol, then the FLICKER (the materialize
+  circle IS the telegraph).
 - Pre-existing test failures on main, NOT this arc's (verified on clean HEAD,
   untouched by Phase A): surface-world (2: VERDANT/SCORCHED), class-editor-audit
   (10 across 18 bodies), inventory-items (2). Flagged to Mac 2026-07-12; they

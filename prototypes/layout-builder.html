@@ -175,6 +175,9 @@
         <button id="ravSpawn" title="walk view: spawn one RAVAGER near the player (solo-tune)">
           RAV
         </button>
+        <button id="idolSpawn" title="walk view: spawn one IDOL near the player (solo-tune)">
+          IDOL
+        </button>
       </div>
     </div>
     <div id="palette"><span class="empty">loading library...</span></div>
@@ -211,7 +214,7 @@
         componentAt,
         DungeonZoneRuntime,
       } from '../src/dungeon/encounters.js';
-      import { makeFoe, updateFoe, hitFoe, updateShot, HUSK } from '../src/dungeon/foes.js';
+      import { makeFoe, updateFoe, hitFoe, updateShot, HUSK, IDOL } from '../src/dungeon/foes.js';
       // ---------------- constants (lifted from cavern-builder / block-builder) ----------------
       const FLOORMIN = -30;
       const LIB_KEY = 'blockLib_v1';
@@ -952,6 +955,30 @@
           vctx.closePath();
           vctx.fill();
         }
+        // the idol's fired beam: a bright afterglow down the whole strip
+        for (const f of foes) {
+          if (!f.beam) continue;
+          const B = f.beam,
+            px = -B.dy,
+            py = B.dx,
+            hw = B.w / 2;
+          const a = Math.max(0, B.t / 0.12);
+          const pts = [
+            [B.x + px * hw, B.y + py * hw],
+            [B.x - px * hw, B.y - py * hw],
+            [B.x - px * hw + B.dx * B.len, B.y - py * hw + B.dy * B.len],
+            [B.x + px * hw + B.dx * B.len, B.y + py * hw + B.dy * B.len],
+          ];
+          vctx.beginPath();
+          pts.forEach((q, i) => {
+            const sx = projX(q[0]),
+              sy = projY(q[1], hfAt(q[0], q[1]));
+            i ? vctx.lineTo(sx, sy) : vctx.moveTo(sx, sy);
+          });
+          vctx.closePath();
+          vctx.fillStyle = 'rgba(255, 250, 200, ' + a * 0.85 + ')';
+          vctx.fill();
+        }
         // the foes -- kind-tinted slabs (the LOOK is Phase D's job); husks arc + read
         for (const f of foes) {
           const z = hfAt(f.x, f.y) + (f.z || 0);
@@ -967,6 +994,14 @@
                 : f.atk === 'recover'
                   ? 'rgba(120, 90, 150, ' + a + ')'
                   : 'rgba(190, 120, 255, ' + a + ')';
+          }
+          if (f.kind === 'idol') {
+            col =
+              f.atk === 'root'
+                ? 'rgba(255, 245, 170, ' + a + ')' // the long charge read
+                : f.atk === 'recover'
+                  ? 'rgba(140, 130, 80, ' + a + ')' // the anchor punish window
+                  : 'rgba(230, 210, 110, ' + a + ')';
           }
           if (f.kind === 'husk') {
             col =
@@ -1650,6 +1685,25 @@
         }
         hint.textContent = 'RAVAGER: no free ground nearby.';
       };
+      // IDOL: the slice-3 solo-tune spawner. Rolls stay idol-free until Mac locks.
+      document.getElementById('idolSpawn').onclick = () => {
+        if (viewMode !== 'walk') {
+          alert('enter WALK first');
+          return;
+        }
+        if (!chfNav) bake();
+        for (let a = 0; a < 12; a++) {
+          const th = (a / 12) * Math.PI * 2;
+          const x = player.x + Math.cos(th) * 150,
+            y = player.y + Math.sin(th) * 150;
+          if (walkable(x, y)) {
+            foes.push(makeFoe(x, y, 'idol', zone && zone.active ? zone.waveI : -1));
+            hint.textContent = 'IDOL spawned -- the long lane fills, then the beam is INSTANT. Clear it early.';
+            return;
+          }
+        }
+        hint.textContent = 'IDOL: no free ground nearby.';
+      };
       document.getElementById('exportLayout').onclick = () => {
         const out = {
           instances: instances.map((i) => ({
@@ -1725,6 +1779,7 @@
             foes: foes.map((f) => ({ x: f.x, y: f.y, kind: f.kind, dead: f.dead, atk: f.atk, z: f.z, hp: f.hp, touched: !!f._touched })),
             tele: foes.filter((f) => f.tele).map((f) => ({ kind: f.tele.kind, x: f.tele.x, y: f.tele.y, r: f.tele.r, w: f.tele.w, dx: f.tele.dx, dy: f.tele.dy, len: f.tele.len, fill: 1 - f.tele.t / f.tele.total })),
             shots: shots.length,
+            beams: foes.filter((f) => f.beam).length,
             hp: hp,
             downs: downs,
             hint: hint.textContent,

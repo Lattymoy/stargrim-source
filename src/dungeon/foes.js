@@ -17,6 +17,12 @@
 // HUSK (LOCKED 2026-07-12) -- "a second slammer + a telegraphed pounce": a faster
 // skirmisher that leaps from mid-range, the LANDING CIRCLE is the telegraph, aim locked
 // at the leap's ignition, rooted recovery on the ground after the crash.
+// IDOL (slice 3) -- the LONG locked lane, hitscan honest. A planted anchor with the
+// biggest read in the roster: a wall-to-wall lane stamps at ignition and fills over a
+// LONG charge; at the instant the fill meets the boundary the beam fires HITSCAN --
+// in the strip at that instant = hit, no travel time, no post-fire dodge. The honesty
+// is the length of the read: you clear the lane before the fill lands, or you wear it.
+// Its recover is the roster's widest punish window.
 // RAVAGER (slice 2, LOCKED by Mac 2026-07-12) -- a PLANTED single-lane turret (his
 // rules: ranged units stand still; one lane, simple, works). It holds its ground; with
 // the player in reach and in sight the 1.0s charge stamps ONE locked lane whose fill
@@ -54,6 +60,19 @@ export const RAVAGER = {
   HP: 2, // fragile -- closing the gap and flushing it is the counterplay
 };
 
+// ── the IDOL tuning block (solo-tune surface; every number is Mac's to move) ──────────
+export const IDOL = {
+  RANGE: 340, // reach: ignites only with the player inside it AND in line of sight
+  CHARGE: 1.4, // the LONG read: the lane fills over this, then the beam is instant
+  LANE_W: 12, // the strip
+  LANE_MAX: 600, // effectively wall-to-wall; rock cuts it
+  DMG: 16, // one heavy hit
+  KNOCK: 120, // down-lane
+  BEAM_T: 0.12, // render-only afterglow of the fired beam
+  RECOVER: 1.1, // the roster's widest punish window
+  HP: 4, // the anchor -- it takes commitment to drop
+};
+
 export const CORPSE_FADE_S = 0.4; // the surface fade law (mirrors encounters.CORPSE_FADE)
 export const FLINCH_S = 0.18; // hitT flinch length (the surface pattern)
 
@@ -65,7 +84,7 @@ export function makeFoe(x, y, kind, waveI) {
     y,
     kind,
     waveI,
-    hp: kind === 'husk' ? HUSK.HP : kind === 'ravager' ? RAVAGER.HP : 1,
+    hp: kind === 'husk' ? HUSK.HP : kind === 'ravager' ? RAVAGER.HP : kind === 'idol' ? IDOL.HP : 1,
     hitT: 0, // flinch timer
     dead: false,
     fade: 1, // corpse fade 1 -> 0 after death
@@ -89,6 +108,7 @@ export function makeFoe(x, y, kind, waveI) {
     lastFire: null, // {x, y}
     volleyN: 0, // rounds left in the current volley
     volleyT: 0, // time to the next round
+    beam: null, // the idol's fired beam afterglow (render-only): { x, y, dx, dy, w, len, t }
   };
 }
 
@@ -105,8 +125,13 @@ export function updateFoe(f, ctx) {
   if (f.hitT > 0) f.hitT -= dt;
   if (f.cd > 0) f.cd -= dt;
 
+  if (f.beam) {
+    f.beam.t -= dt;
+    if (f.beam.t <= 0) f.beam = null;
+  }
   if (f.kind === 'husk') return updateHusk(f, ctx);
   if (f.kind === 'ravager') return updateRavager(f, ctx);
+  if (f.kind === 'idol') return updateIdol(f, ctx);
   // slammer / lancer remain Phase B contact probes until their own kind slices land:
   // slammers chase, lancers hold. (Their locked surface grammar ports in later slices.)
   if (f.kind === 'slammer') chaseAlongMesh(f, ctx, 36);
@@ -338,6 +363,64 @@ function updateRavager(f, ctx) {
     if (f.atkT <= 0) {
       f.atk = 'idle';
       f.cd = 0; // RECOVER is the between-volley beat; reach + LOS regate the next charge
+    }
+  }
+}
+
+// ── the IDOL ──────────────────────────────────────────────────────────────────────────
+// PLANTED. The long lane stamps at ignition (wall-to-wall), the fill runs the CHARGE,
+// and the beam is HITSCAN at the instant the fill lands: in the strip = hit, once.
+function updateIdol(f, ctx) {
+  const dt = ctx.dt,
+    P = ctx.player;
+  if (f.atk === 'idle') {
+    const d = Math.hypot(P.x - f.x, P.y - f.y);
+    f.heading = Math.atan2(P.y - f.y, P.x - f.x);
+    if (f.cd > 0 || d > IDOL.RANGE) return;
+    if (!losClear(ctx, f.x, f.y, P.x, P.y)) return;
+    const L = d || 1;
+    const dx = (P.x - f.x) / L,
+      dy = (P.y - f.y) / L;
+    f.atk = 'root';
+    f.atkT = IDOL.CHARGE;
+    f.tele = {
+      kind: 'lane',
+      x: f.x,
+      y: f.y,
+      dx,
+      dy,
+      w: IDOL.LANE_W,
+      len: laneEnd(ctx, f.x, f.y, dx, dy, IDOL.LANE_MAX),
+      total: IDOL.CHARGE,
+      t: IDOL.CHARGE,
+    };
+    return;
+  }
+  if (f.tele) f.tele.t = Math.max(0, f.tele.t - dt);
+  if (f.atk === 'root') {
+    f.atkT -= dt;
+    if (f.atkT <= 0) {
+      // THE BEAM: hitscan the locked strip at this instant. Point-in-strip: project the
+      // player onto the lane axis; inside [0, len] along it and within W/2 across = hit.
+      const T = f.tele;
+      const rx = P.x - T.x,
+        ry = P.y - T.y;
+      const along = rx * T.dx + ry * T.dy;
+      const across = Math.abs(rx * -T.dy + ry * T.dx);
+      if (along >= 0 && along <= T.len && across <= T.w / 2)
+        ctx.onPlayerHit?.(IDOL.DMG, IDOL.KNOCK, T.dx, T.dy);
+      f.beam = { x: T.x, y: T.y, dx: T.dx, dy: T.dy, w: T.w, len: T.len, t: IDOL.BEAM_T };
+      f.tele = null;
+      f.atk = 'recover';
+      f.atkT = IDOL.RECOVER;
+    }
+    return;
+  }
+  if (f.atk === 'recover') {
+    f.atkT -= dt;
+    if (f.atkT <= 0) {
+      f.atk = 'idle';
+      f.cd = 0; // reach + LOS regate the next charge
     }
   }
 }

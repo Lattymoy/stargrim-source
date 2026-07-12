@@ -22,6 +22,7 @@ import {
   hitFoe,
   HUSK,
   RAVAGER,
+  IDOL,
   FLINCH_S,
   CORPSE_FADE_S,
   losClear,
@@ -461,6 +462,131 @@ const mkRavCtx = (player, dt, over = {}) => {
   const a = run(30),
     b = run(120);
   assert(a === b, 'honesty: 30fps and 120fps walk the same ravager timeline', `${a} vs ${b}`);
+}
+
+// ═══════════════ THE IDOL (slice 3) ═══════════════
+// ── I1. planted + the long lane + hitscan grammar ──
+{
+  // stand in the strip: exactly one hit, at the fill instant, knocked down-lane
+  const P = { x: 200, y: 0 };
+  const f = makeFoe(0, 0, 'idol', 0);
+  const { ctx, hits } = mkRavCtx(P, 1 / 60);
+  let t = 0,
+    igniteT = -1,
+    hitT = -1;
+  while (t < 4 && hitT < 0) {
+    const h0 = hits.length;
+    updateFoe(f, ctx);
+    t += 1 / 60;
+    if (f.atk === 'root' && igniteT < 0) igniteT = t;
+    if (hits.length > h0) hitT = t;
+  }
+  assert(f.x === 0 && f.y === 0, 'idol: planted -- it never moved');
+  assert(
+    hits.length === 1 && hits[0].dmg === IDOL.DMG,
+    'idol: standing in the lane = exactly one heavy hit',
+  );
+  assert(
+    Math.abs(hitT - igniteT - IDOL.CHARGE) <= 1 / 30,
+    'idol: the beam fires at the instant the fill lands',
+    (hitT - igniteT).toFixed(3),
+  );
+  assert(
+    Math.abs(hits[0].nx - 1) < 1e-9 && hits[0].knock === IDOL.KNOCK,
+    'idol: knocked down the lane',
+  );
+  assert(f.atk === 'recover' && f.beam, 'idol: recover + the beam afterglow');
+  let rt = 0;
+  const lx = f.x;
+  while (f.atk === 'recover') {
+    updateFoe(f, ctx);
+    rt += 1 / 60;
+  }
+  assert(
+    rt >= IDOL.RECOVER - 1 / 30 && rt <= IDOL.RECOVER + 1 / 30 && f.x === lx,
+    'idol: the widest punish window, rooted',
+    rt.toFixed(2),
+  );
+}
+
+// ── I2. hitscan honesty: clear before the fill = zero; enter after = zero ──
+{
+  const P = { x: 200, y: 0 };
+  const f = makeFoe(0, 0, 'idol', 0);
+  const { ctx, hits } = mkRavCtx(P, 1 / 60);
+  while (f.atk !== 'root') updateFoe(f, ctx);
+  P.y += IDOL.LANE_W / 2 + 4; // clear the strip during the charge
+  while (f.atk === 'root') updateFoe(f, ctx);
+  assert(hits.length === 0, 'honesty: out of the strip at the instant = zero');
+  // re-enter right after the beam: still zero (hitscan is one instant, not a lingering wall)
+  P.y = 0;
+  for (let i = 0; i < 30; i++) updateFoe(f, ctx);
+  assert(hits.length === 0, 'honesty: stepping in AFTER the beam costs nothing');
+}
+
+// ── I3. the long lane: wall-to-wall reach, rock cuts it ──
+{
+  const wall = (x) => x >= 240;
+  const P = { x: 200, y: 0 };
+  const f = makeFoe(0, 0, 'idol', 0);
+  const { ctx } = mkRavCtx(P, 1 / 60, { shotBlocked: (x, y) => wall(x) });
+  while (f.atk !== 'root') updateFoe(f, ctx);
+  assert(
+    f.tele.len >= 231 && f.tele.len <= 240,
+    'long lane: runs to the rock face',
+    `${f.tele.len}`,
+  );
+  // open ground: the cap is the only limit
+  const f2 = makeFoe(0, 0, 'idol', 0);
+  const P2 = { x: 200, y: 0 };
+  const { ctx: c2 } = mkRavCtx(P2, 1 / 60);
+  while (f2.atk !== 'root') updateFoe(f2, c2);
+  assert(f2.tele.len === IDOL.LANE_MAX, 'long lane: open ground runs the full cap');
+  // a player BEHIND the idol relative to the lane: never hit (along < 0)
+  const P3 = { x: -60, y: 0 };
+  const f3 = makeFoe(0, 0, 'idol', 0);
+  const { ctx: c3, hits: h3 } = mkRavCtx(P3, 1 / 60);
+  while (f3.atk !== 'root') updateFoe(f3, c3);
+  P3.x = -40; // behind the muzzle along the (locked) bearing? the lane locked TOWARD -x...
+  // the lane locked toward the player at (-60, 0): dx = -1. Move the player PAST the idol
+  // to +x: now along < 0 -- behind the beam.
+  P3.x = 50;
+  while (f3.atk === 'root') updateFoe(f3, c3);
+  assert(h3.length === 0, 'long lane: behind the muzzle is outside the beam');
+}
+
+// ── I4. mid-charge kill drops the lane; LOS holds fire; frame honesty ──
+{
+  const P = { x: 200, y: 0 };
+  const f = makeFoe(0, 0, 'idol', 0);
+  const { ctx } = mkRavCtx(P, 1 / 60);
+  while (f.atk !== 'root') updateFoe(f, ctx);
+  hitFoe(f, IDOL.HP);
+  assert(f.dead && f.tele === null, 'idol: a mid-charge kill drops the lane');
+
+  const wallUpCtx = mkRavCtx({ x: 200, y: 0 }, 1 / 60, { shotBlocked: (x) => x >= 90 && x <= 96 });
+  const f2 = makeFoe(0, 0, 'idol', 0);
+  for (let i = 0; i < 240; i++) updateFoe(f2, wallUpCtx.ctx);
+  assert(f2.atk === 'idle' && !f2.tele && f2.x === 0, 'idol: no sight = holds fire, planted');
+
+  const run = (fps) => {
+    const P2 = { x: 200, y: 0 };
+    const f3 = makeFoe(0, 0, 'idol', 0);
+    const { ctx: c3, hits: h3 } = mkRavCtx(P2, 1 / fps);
+    let t = 0,
+      last = '',
+      tl = [];
+    while (t < 4) {
+      updateFoe(f3, c3);
+      t += 1 / fps;
+      if (f3.atk !== last) {
+        tl.push(f3.atk);
+        last = f3.atk;
+      }
+    }
+    return tl.join('>') + '|' + h3.length;
+  };
+  assert(run(30) === run(120), 'idol: 30fps and 120fps walk the same timeline');
 }
 
 console.log(`\ndungeon-foes: ${passed} passed, ${failed} failed`);
