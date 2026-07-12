@@ -509,10 +509,12 @@ now husk 0.20 / ravager 0.16 / idol 0.10 / lancer 0.22 / slammer 0.32).
 
 ---
 
-## Phase C, slice 4: the FLICKER (built 2026-07-12 -- DESIGNED, awaiting Mac's tune + lock)
+## Phase C, slice 4: the FLICKER -- **LOCKED by Mac 2026-07-12** (numbers as shipped)
 
-The materialize circle IS the telegraph. Rolls stay flicker-free until the
-lock; the FLK button solo-tunes.
+The materialize circle IS the telegraph. Locked same day at the shipped
+numbers; rolled into the seeded waves (FLICKER_CHANCE 0.12 -- mix now husk
+0.18 / ravager 0.14 / idol 0.09 / flicker 0.12 / lancer 0.19 / slammer
+0.28).
 
 - **The grammar**: it spawns SOLID with its window already running, then
   PHASES OUT of the world entirely -- untouchable (hitFoe is a no-op, the
@@ -573,11 +575,15 @@ lock; the FLK button solo-tunes.
   planted turret, final; rolled into the seeded waves (0.18).
 - **Phase C slice 3 (IDOL) LOCKED by Mac 2026-07-12**; rolled into the
   seeded waves (0.10).
-- **Phase C slice 4 (FLICKER) BUILT 2026-07-12** -- designed +
-  live-verified, awaiting Mac's tune + lock (the FLK button solo-tunes;
-  rolls stay flicker-free until the lock).
-- **Next**: Mac tunes + locks the flicker, then the BULWARK (shield
-  pressure + the mortar circle + the core flank punish).
+- **Phase C slice 4 (FLICKER) LOCKED by Mac 2026-07-12**; rolled into the
+  seeded waves (0.12).
+- **Slice 5 (BULWARK) ON HOLD by Mac 2026-07-12.** Working state parked on
+  the `wip/bulwark` branch (shield law + pressure walk + ignition-stamped
+  mortar; 87/87 headless, with ONE open discrepancy: the live frontal-touch
+  block failed while headless passes -- resume there before any lock). Not
+  on main, not in the rolls.
+- **Next**: Mac's call on what follows (the warden remains the last
+  roster kind when slices resume).
 - Pre-existing test failures on main, NOT this arc's (verified on clean HEAD,
   untouched by Phase A): surface-world (2: VERDANT/SCORCHED), class-editor-audit
   (10 across 18 bodies), inventory-items (2). Flagged to Mac 2026-07-12; they
