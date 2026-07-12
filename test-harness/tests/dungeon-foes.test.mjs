@@ -24,6 +24,7 @@ import {
   RAVAGER,
   IDOL,
   FLICKER,
+  BULWARK,
   FLINCH_S,
   CORPSE_FADE_S,
   losClear,
@@ -687,6 +688,106 @@ const mkRavCtx = (player, dt, over = {}) => {
     return tl.join('>') + '|' + h2.length;
   };
   assert(run(30) === run(120), 'flicker: 30fps and 120fps walk the same timeline');
+}
+
+// ═══════════════ THE BULWARK (slice 5) ═══════════════
+// ── B1. THE SHIELD LAW: frontal blocked (no damage, no flinch), the core lands ──
+{
+  const f = makeFoe(0, 0, 'bulwark', 0);
+  f.heading = 0; // shield faces +x
+  assert(
+    hitFoe(f, 1, 50, 0) === false && f.hp === BULWARK.HP && f.hitT <= 0,
+    'shield: a frontal hit is BLOCKED clean',
+  );
+  assert(
+    hitFoe(f, 1, 40, 30) === false && f.hp === BULWARK.HP,
+    'shield: inside the arc still blocked',
+  );
+  assert(
+    hitFoe(f, 1, -50, 0) === false && f.hp === BULWARK.HP - 1 && f.hitT > 0,
+    'core: a back hit lands + flinches',
+  );
+  assert(
+    hitFoe(f, 1, 0, 60) === false && f.hp === BULWARK.HP - 2,
+    'core: the flank (past the arc) lands',
+  );
+  assert(
+    hitFoe(f, 1) === false && f.hp === BULWARK.HP - 3,
+    'shield: an originless hit bypasses (callers must say where from)',
+  );
+  // kill from the core
+  assert(hitFoe(f, BULWARK.HP, -10, 0) === true && f.dead, 'core: the wall dies from behind');
+}
+
+// ── B2. the cycle: pressure walk -> heading LOCK at root -> the mortar -> recover ──
+{
+  const P = { x: 400, y: 0 };
+  const f = makeFoe(0, 0, 'bulwark', 0);
+  const { ctx, hits } = mkRavCtx(P, 1 / 60);
+  // far: it walks the pressure
+  for (let i = 0; i < 60; i++) updateFoe(f, ctx);
+  assert(f.x > 10 && f.atk === 'idle', 'bulwark: beyond the band it advances', f.x.toFixed(0));
+  // in band: roots + the heading locks; the flank window opens
+  P.x = f.x + 150;
+  updateFoe(f, ctx);
+  assert(f.atk === 'root', 'bulwark: in the band it roots');
+  assert(f.tele && f.tele.kind === 'circle', 'bulwark: the circle stamps AT ignition');
+  const lockedH = f.heading;
+  const rootX = f.x;
+  const lock = { x: f.tele.x, y: f.tele.y };
+  P.y += 500; // the player circles hard; neither the heading nor the circle may follow
+  while (f.atk === 'root') updateFoe(f, ctx);
+  assert(f.heading === lockedH, 'bulwark: the heading LOCKS at ignition (the flank window)');
+  for (let i = 0; i < 20; i++) updateFoe(f, ctx);
+  assert(f.tele.x === lock.x && f.tele.y === lock.y, 'bulwark: the circle never re-tracks');
+  while (f.atk === 'mortar') updateFoe(f, ctx);
+  assert(
+    hits.length === 0 && f.atk === 'recover',
+    'bulwark: the fled player is missed; recover follows',
+  );
+  let rt = 0;
+  while (f.atk === 'recover') {
+    updateFoe(f, ctx);
+    rt += 1 / 60;
+  }
+  assert(f.x === rootX, 'bulwark: rooted from ignition through recover -- it stood still to fire');
+  assert(
+    rt >= BULWARK.RECOVER - 1 / 30 && rt <= BULWARK.RECOVER + 1 / 30 && f.cd > 0,
+    'bulwark: recover runs full + the cooldown arms',
+    rt.toFixed(2),
+  );
+}
+
+// ── B3. the shell: standing in the locked circle eats it once ──
+{
+  const P = { x: 150, y: 0 };
+  const f = makeFoe(0, 0, 'bulwark', 0);
+  const { ctx, hits } = mkRavCtx(P, 1 / 60);
+  for (let i = 0; i < 400 && hits.length === 0; i++) updateFoe(f, ctx);
+  assert(
+    hits.length === 1 &&
+      hits[0].dmg === BULWARK.DMG &&
+      Math.abs(Math.hypot(hits[0].nx, hits[0].ny) - 1) < 1e-6,
+    'shell: standing in the circle = one heavy hit, unit knock',
+  );
+  const run = (fps) => {
+    const P2 = { x: 150, y: 0 };
+    const f2 = makeFoe(0, 0, 'bulwark', 0);
+    const { ctx: c2, hits: h2 } = mkRavCtx(P2, 1 / fps);
+    let t = 0,
+      last = '',
+      tl = [];
+    while (t < 5) {
+      updateFoe(f2, c2);
+      t += 1 / fps;
+      if (f2.atk !== last) {
+        tl.push(f2.atk);
+        last = f2.atk;
+      }
+    }
+    return tl.join('>') + '|' + h2.length;
+  };
+  assert(run(30) === run(120), 'bulwark: 30fps and 120fps walk the same timeline');
 }
 
 console.log(`\ndungeon-foes: ${passed} passed, ${failed} failed`);

@@ -181,6 +181,9 @@
         <button id="flkSpawn" title="walk view: spawn one FLICKER near the player (solo-tune)">
           FLK
         </button>
+        <button id="blwSpawn" title="walk view: spawn one BULWARK near the player (solo-tune)">
+          BLW
+        </button>
       </div>
     </div>
     <div id="palette"><span class="empty">loading library...</span></div>
@@ -762,7 +765,7 @@
           if (d2 < 49 && f.z < 6 && !f.phased) {
             if (!f._touched) {
               f._touched = true;
-              hitFoe(f, 1);
+              hitFoe(f, 1, player.x, player.y); // origin carries the bulwark shield law
             }
           } else if (d2 > 144) f._touched = false;
         }
@@ -999,6 +1002,14 @@
                   ? 'rgba(120, 90, 150, ' + a + ')'
                   : 'rgba(190, 120, 255, ' + a + ')';
           }
+          if (f.kind === 'bulwark') {
+            col =
+              f.atk === 'idle'
+                ? 'rgba(150, 170, 205, ' + a + ')' // the walking wall
+                : f.atk === 'recover'
+                  ? 'rgba(95, 110, 140, ' + a + ')'
+                  : 'rgba(200, 215, 245, ' + a + ')'; // rooted: the flank window
+          }
           if (f.kind === 'flicker') {
             col =
               f.atk === 'idle'
@@ -1027,6 +1038,12 @@
           vctx.fillRect(sx - 3, sy - 8 + crouch, 6, 8 - crouch);
           vctx.fillStyle = 'rgba(20, 24, 32, ' + a * 0.9 + ')';
           vctx.fillRect(sx - 1, sy - 6 + crouch, 2, 2);
+          if (f.kind === 'bulwark') {
+            // the shield: a bright edge on the heading side of the slab
+            const side = Math.cos(f.heading) >= 0 ? 3 : -4;
+            vctx.fillStyle = 'rgba(235, 245, 255, ' + a + ')';
+            vctx.fillRect(sx + side, sy - 8, 1, 8);
+          }
         }
         // the volleys: bright rounds riding their lanes
         vctx.fillStyle = 'rgba(240, 200, 255, 1)';
@@ -1732,6 +1749,25 @@
           }
         }
         hint.textContent = 'FLICKER: no free ground nearby.';
+      };
+      // BULWARK: the slice-5 solo-tune spawner. Rolls stay bulwark-free until Mac locks.
+      document.getElementById('blwSpawn').onclick = () => {
+        if (viewMode !== 'walk') {
+          alert('enter WALK first');
+          return;
+        }
+        if (!chfNav) bake();
+        for (let a = 0; a < 12; a++) {
+          const th = (a / 12) * Math.PI * 2;
+          const x = player.x + Math.cos(th) * 150,
+            y = player.y + Math.sin(th) * 150;
+          if (walkable(x, y)) {
+            foes.push(makeFoe(x, y, 'bulwark', zone && zone.active ? zone.waveI : -1));
+            hint.textContent = 'BULWARK spawned -- the shield blocks the front. Flank the core; dodge the mortar.';
+            return;
+          }
+        }
+        hint.textContent = 'BULWARK: no free ground nearby.';
       };
       document.getElementById('exportLayout').onclick = () => {
         const out = {

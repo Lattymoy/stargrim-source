@@ -17,7 +17,14 @@
 // HUSK (LOCKED 2026-07-12) -- "a second slammer + a telegraphed pounce": a faster
 // skirmisher that leaps from mid-range, the LANDING CIRCLE is the telegraph, aim locked
 // at the leap's ignition, rooted recovery on the ground after the crash.
-// FLICKER (slice 4) -- the MATERIALIZE CIRCLE IS THE TELEGRAPH. It phases out of the
+// BULWARK (slice 5) -- SHIELD PRESSURE + the MORTAR CIRCLE + the CORE FLANK PUNISH. The
+// wall that walks at you: a slow mesh advance behind a frontal shield that BLOCKS hits
+// inside its arc -- damage only lands from the flank or back (the core). On cadence,
+// with the player in its band, it ROOTS (heading LOCKS -- the flank window opens), a
+// mortar circle stamps on the player and fills, the shell lands, a rooted recover, then
+// the walk resumes. It stands still to fire (the ranged rule honoured); the walk is
+// pressure, never a reposition-to-fire.
+// FLICKER (slice 4, LOCKED by Mac 2026-07-12) -- the MATERIALIZE CIRCLE IS THE TELEGRAPH. It phases out of the
 // world (untouchable, unseen), a circle stamps ON the player's position (aim locks at
 // the stamp) and fills; at the fill it MATERIALIZES at the circle's centre with the
 // blade strike -- inside = hit, outside = clean -- then it is SOLID for a window: the
@@ -90,6 +97,22 @@ export const FLICKER = {
   HP: 2, // only touchable while SOLID
 };
 
+// ── the BULWARK tuning block (solo-tune surface; every number is Mac's to move) ───────
+export const BULWARK = {
+  WALK: 24, // the ponderous advance, u/s
+  SHIELD_ARC: 1.22, // radians each side of heading that BLOCKS damage (~70 deg)
+  MORTAR_MIN: 60, // the lob band: fires only with the player inside it
+  MORTAR_MAX: 240,
+  AIM: 0.3, // the root beat at ignition -- heading LOCKS, the flank window opens
+  CHARGE: 1.1, // the mortar circle's fill
+  RADIUS: 26, // the shell circle (bigger than the slam's 30? no -- 26, heavy but fair)
+  DMG: 15,
+  KNOCK: 150,
+  RECOVER: 0.7, // rooted after the shell -- still shielded, still flankable
+  COOLDOWN: 3.2, // between mortars
+  HP: 5, // the wall -- but only the core counts
+};
+
 export const CORPSE_FADE_S = 0.4; // the surface fade law (mirrors encounters.CORPSE_FADE)
 export const FLINCH_S = 0.18; // hitT flinch length (the surface pattern)
 
@@ -110,7 +133,9 @@ export function makeFoe(x, y, kind, waveI) {
             ? IDOL.HP
             : kind === 'flicker'
               ? FLICKER.HP
-              : 1,
+              : kind === 'bulwark'
+                ? BULWARK.HP
+                : 1,
     hitT: 0, // flinch timer
     dead: false,
     fade: 1, // corpse fade 1 -> 0 after death
@@ -160,6 +185,7 @@ export function updateFoe(f, ctx) {
   if (f.kind === 'ravager') return updateRavager(f, ctx);
   if (f.kind === 'idol') return updateIdol(f, ctx);
   if (f.kind === 'flicker') return updateFlicker(f, ctx);
+  if (f.kind === 'bulwark') return updateBulwark(f, ctx);
   // slammer / lancer remain Phase B contact probes until their own kind slices land:
   // slammers chase, lancers hold. (Their locked surface grammar ports in later slices.)
   if (f.kind === 'slammer') chaseAlongMesh(f, ctx, 36);
@@ -515,11 +541,80 @@ function updateFlicker(f, ctx) {
   }
 }
 
+// ── the BULWARK ───────────────────────────────────────────────────────────────────────
+// 'idle' = the pressure walk (mesh advance, heading tracks travel + the shield rides
+// it) -> 'root' (heading LOCKS -- the flank window) -> the mortar circle fills ->
+// shell -> 'recover' (rooted, still shielded on the locked heading) -> walk.
+function updateBulwark(f, ctx) {
+  const dt = ctx.dt,
+    P = ctx.player;
+  if (f.atk === 'idle') {
+    const d = Math.hypot(P.x - f.x, P.y - f.y);
+    if (f.cd <= 0 && d >= BULWARK.MORTAR_MIN && d <= BULWARK.MORTAR_MAX) {
+      // IGNITION: the heading LOCKS (the flank window) and the circle stamps NOW on the
+      // player -- the fill runs AIM + CHARGE (the husk's pattern: everything locks at
+      // ignition; the aim beat is part of the read, never a re-track window).
+      f.atk = 'root';
+      f.atkT = BULWARK.AIM;
+      f.heading = Math.atan2(P.y - f.y, P.x - f.x);
+      const total = BULWARK.AIM + BULWARK.CHARGE;
+      f.tele = { kind: 'circle', x: P.x, y: P.y, r: BULWARK.RADIUS, total, t: total };
+      return;
+    }
+    chaseAlongMesh(f, ctx, BULWARK.WALK); // the wall walks; the shield rides the heading
+    return;
+  }
+  if (f.tele) f.tele.t = Math.max(0, f.tele.t - dt);
+  if (f.atk === 'root') {
+    f.atkT -= dt;
+    if (f.atkT <= 0) f.atk = 'mortar'; // the circle is already down + filling
+    return;
+  }
+  if (f.atk === 'mortar') {
+    if (f.tele.t <= 0) {
+      // the shell lands: inside the locked circle = hit, outward knock (dead-centre
+      // falls back to the locked heading, the husk's traced law)
+      const dx = P.x - f.tele.x,
+        dy = P.y - f.tele.y;
+      if (dx * dx + dy * dy <= BULWARK.RADIUS * BULWARK.RADIUS) {
+        const L = Math.hypot(dx, dy);
+        const nx = L > 1e-6 ? dx / L : Math.cos(f.heading),
+          ny = L > 1e-6 ? dy / L : Math.sin(f.heading);
+        ctx.onPlayerHit?.(BULWARK.DMG, BULWARK.KNOCK, nx, ny);
+      }
+      f.tele = null;
+      f.atk = 'recover';
+      f.atkT = BULWARK.RECOVER;
+    }
+    return;
+  }
+  if (f.atk === 'recover') {
+    f.atkT -= dt;
+    if (f.atkT <= 0) {
+      f.atk = 'idle';
+      f.cd = BULWARK.COOLDOWN;
+      f.path = null;
+      f.repath = 0;
+    }
+  }
+}
+
 // damage a foe (the harness contact-hit today; the player weapon later). Returns true
 // on the killing blow. Flinch on every hit; the corpse starts its fade.
-export function hitFoe(f, dmg = 1) {
+export function hitFoe(f, dmg = 1, fromX, fromY) {
   if (f.dead) return false;
   if (f.phased) return false; // out of the world: nothing to hit (the flicker law)
+  // THE SHIELD LAW (bulwark): a hit whose origin sits inside the frontal arc is BLOCKED
+  // -- no damage, no flinch. Damage lands only from the flank or back (the core). Hits
+  // with no origin (fromX undefined) bypass the shield -- callers that know where they
+  // hit from must say so.
+  if (f.kind === 'bulwark' && fromX !== undefined) {
+    const a = Math.atan2(fromY - f.y, fromX - f.x);
+    let rel = a - f.heading;
+    while (rel > Math.PI) rel -= Math.PI * 2;
+    while (rel < -Math.PI) rel += Math.PI * 2;
+    if (Math.abs(rel) <= BULWARK.SHIELD_ARC) return false;
+  }
   f.hp -= dmg;
   f.hitT = FLINCH_S;
   if (f.hp <= 0) {
