@@ -593,6 +593,17 @@ banding (4-5 shade bands per material ramp), (3) deliberate texture
 (world-aligned stone courses / seams / cracks + ordered dither replacing
 hash speckle), (4) ledge ink (1px dark edges on height steps).
 
+**Movement-jitter fix SHIPPED 2026-07-12 (Mac's eye: too much jitter).**
+Root cause: the lo-res terrain re-rasterized under a CONTINUOUS camera --
+every sub-block move re-rolled which world sample each block got
+(shimmer). Fix: the terrain pass snaps each camera axis to its own
+lo-pixel quantum (x: 1/ZVL, depth: 1/(T_CT*ZVL), height: 1/(T_HS*ZVL));
+between crossings the raster is frame-identical, a crossing is a whole-
+block translation -- clean pixel-art scroll. Overlays keep the smooth
+camera (residual offset bounded by one lo block). Proven: 0.5u steps diff
+at 22 / 0 / 38787 / 2 changed pixels -- identical between quanta, one
+clean block step at the 2.27u crossing.
+
 **Piece 3 SHIPPED 2026-07-12 -- deliberate texture.** Noise becomes
 structure, all of it WORLD-ALIGNED: (a) ordered Bayer dither at the ramp
 band transitions (world-indexed 4x4 -- edges step in pattern, never

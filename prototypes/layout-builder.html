@@ -900,25 +900,34 @@
       }
       function renderView() {
         fb.set(bgFill);
+        // ── the SNAPPED terrain camera (jitter fix): the lo-res pass quantizes each camera
+        // axis to its own lo-pixel quantum (x: 1/ZVL, depth: 1/(T_CT*ZVL), height:
+        // 1/(T_HS*ZVL)). Between quantum crossings the raster is IDENTICAL frame to frame;
+        // a crossing is a whole-block translation -- clean pixel-art scroll, zero shimmer.
+        // Overlays (sprites / figure / telegraphs) keep the smooth camera; the residual
+        // terrain-vs-overlay offset is bounded by one lo block.
+        const camXs = Math.round(camX * ZVL) / ZVL;
+        const camYs = Math.round(camY * (T_CT * ZVL)) / (T_CT * ZVL);
+        const camZs = Math.round(camZ * (T_HS * ZVL)) / (T_HS * ZVL);
         const STEP = 2.0;
-        const farEdge = Math.max(WYMIN - 6, camY - 620);
+        const farEdge = Math.max(WYMIN - 6, camYs - 620);
         for (let sx = 0; sx < RWL; sx++) {
-          const wx = camX + (sx - RWL / 2) / ZVL;
+          const wx = camXs + (sx - RWL / 2) / ZVL;
           let sil = RHL;
-          for (let wy = camY; wy >= farEdge; wy -= STEP) {
+          for (let wy = camYs; wy >= farEdge; wy -= STEP) {
             const z = elev(wx, wy);
-            let top = (HL + (wy - camY) * T_CT * ZVL - (z - camZ) * T_HS * ZVL) | 0; // projY in lo space
+            let top = (HL + (wy - camYs) * T_CT * ZVL - (z - camZs) * T_HS * ZVL) | 0; // projY in lo space
             if (top < sil) {
               if (top < 0) top = 0;
               const base = shadeRGB(wx, wy, z);
               const slabH = sil - top || 1;
-              const A = HL + (wy - camY) * T_CT * ZVL; // inverse-projY column term
+              const A = HL + (wy - camYs) * T_CT * ZVL; // inverse-projY column term
               const wall = slabH > 2; // a tall span = a wall face; slivers = floor surface
               const wxi = Math.abs(Math.floor(wx * 1.5)) & 3;
               for (let yy = top; yy < sil; yy++) {
                 const t = (yy - top) / slabH;
                 // piece 3: the block variation rides WORLD height via Bayer (no screen swim)
-                const h = camZ + (A - yy) / (T_HS * ZVL);
+                const h = camZs + (A - yy) / (T_HS * ZVL);
                 const bv = BAYER4[wxi][Math.abs(Math.floor(h * 1.5)) & 3] / 16;
                 let f = (1 - 0.4 * t * t) * (0.9 + bv * 0.16);
                 if (wall) {
