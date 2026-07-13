@@ -283,23 +283,6 @@
       view.width = RW;
       view.height = RH;
       vctx.imageSmoothingEnabled = false;
-      const frame = vctx.createImageData(RW, RH);
-      const fb = frame.data;
-      const bgFill = new Uint8ClampedArray(RW * RH * 4);
-      for (let yy = 0; yy < RH; yy++) {
-        const tg = yy / RH;
-        const cr = 52 + 18 * tg,
-          cg = 49 + 17 * tg,
-          cb = 64 + 21 * tg;
-        for (let sx = 0; sx < RW; sx++) {
-          const g = 0.8 + ihash(sx, yy) * 0.35;
-          const i = (yy * RW + sx) * 4;
-          bgFill[i] = cr * g;
-          bgFill[i + 1] = cg * g;
-          bgFill[i + 2] = cb * g;
-          bgFill[i + 3] = 255;
-        }
-      }
       const ZV = 1.32,
         T_CT = 0.6,
         T_HS = 0.86;
@@ -310,6 +293,36 @@
       const camZ = -12,
         CAM_BACK = 120,
         HORIZON = RH;
+      // ── THE PIXEL GRID (dungeon pixel-art piece 1): the terrain renders into a buffer
+      // 1/PIX the view size and upscales nearest -- one sample per PIX x PIX block, so the
+      // per-pixel grain becomes a chunky mosaic. Sprites / telegraphs / UI stay at view res
+      // on top (they carry their own pixel identity). PIX is the chunkiness knob.
+      const PIX = 3;
+      const RWL = Math.round(RW / PIX),
+        RHL = Math.round(RH / PIX),
+        ZVL = ZV / PIX,
+        HL = RHL; // the lo-space horizon (HORIZON = RH in view space)
+      const loCanvas = document.createElement('canvas');
+      loCanvas.width = RWL;
+      loCanvas.height = RHL;
+      const loCtx = loCanvas.getContext('2d');
+      const frame = loCtx.createImageData(RWL, RHL);
+      const fb = frame.data;
+      const bgFill = new Uint8ClampedArray(RWL * RHL * 4);
+      for (let yy = 0; yy < RHL; yy++) {
+        const tg = yy / RHL;
+        const cr = 52 + 18 * tg,
+          cg = 49 + 17 * tg,
+          cb = 64 + 21 * tg;
+        for (let sx = 0; sx < RWL; sx++) {
+          const g = 0.8 + ihash(sx, yy) * 0.35;
+          const i = (yy * RWL + sx) * 4;
+          bgFill[i] = cr * g;
+          bgFill[i + 1] = cg * g;
+          bgFill[i + 2] = cb * g;
+          bgFill[i + 3] = 255;
+        }
+      }
       const LIGHT = norm3(0.16, 0.2, 0.97);
       const AMB = 0.32,
         DIR = 0.78;
@@ -838,12 +851,12 @@
         fb.set(bgFill);
         const STEP = 2.0;
         const farEdge = Math.max(WYMIN - 6, camY - 620);
-        for (let sx = 0; sx < RW; sx++) {
-          const wx = camX + (sx - RW / 2) / ZV;
-          let sil = RH;
+        for (let sx = 0; sx < RWL; sx++) {
+          const wx = camX + (sx - RWL / 2) / ZVL;
+          let sil = RHL;
           for (let wy = camY; wy >= farEdge; wy -= STEP) {
             const z = elev(wx, wy);
-            let top = projY(wy, z) | 0;
+            let top = (HL + (wy - camY) * T_CT * ZVL - (z - camZ) * T_HS * ZVL) | 0; // projY in lo space
             if (top < sil) {
               if (top < 0) top = 0;
               const base = shadeRGB(wx, wy, z);
@@ -851,7 +864,7 @@
               for (let yy = top; yy < sil; yy++) {
                 const t = (yy - top) / slabH;
                 const f = (1 - 0.4 * t * t) * (0.9 + ihash(sx, yy) * 0.16);
-                const idx = (yy * RW + sx) * 4;
+                const idx = (yy * RWL + sx) * 4;
                 fb[idx] = base[0] * f;
                 fb[idx + 1] = base[1] * f;
                 fb[idx + 2] = base[2] * f;
@@ -861,7 +874,9 @@
             }
           }
         }
-        vctx.putImageData(frame, 0, 0);
+        loCtx.putImageData(frame, 0, 0);
+        vctx.imageSmoothingEnabled = false;
+        vctx.drawImage(loCanvas, 0, 0, RW, RH); // nearest upscale: the pixel grid
         // PATH probe draw (Phase A): the route polyline hugging the floor, the goal ring,
         // and the probe dot walking it -- projected exactly like the player.
         if (probe) {

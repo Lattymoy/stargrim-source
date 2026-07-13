@@ -585,6 +585,27 @@ animations, re-cameraed for the top-down walk view.
 
 ---
 
+## Dungeon pixel-art pass (opened 2026-07-12 -- piece-by-piece, Mac locks each)
+
+Mac's direction: transform the walk view's granular look into pixel art.
+Four pieces, locked one at a time: (1) the global PIXEL GRID, (2) palette
+banding (4-5 shade bands per material ramp), (3) deliberate texture
+(world-aligned stone courses / seams / cracks + ordered dither replacing
+hash speckle), (4) ledge ink (1px dark edges on height steps).
+
+**Piece 1 SHIPPED 2026-07-12 -- the pixel grid.** The terrain renders into
+a buffer 1/PIX the view size (PIX = 3: 90x160 inside the 270x480 view) and
+upscales nearest: ONE sample per 3x3 block, so the per-pixel hash grain
+becomes a chunky per-block mosaic mechanically. Sprites, telegraphs, the
+figure, and UI stay at view res on top (they carry their own pixel
+identity). Proven live: 1398/1400 sampled floor blocks perfectly uniform
+3x3 AND differing from their neighbors (mosaic variation intact; the two
+outliers are overlay-covered blocks). Side effect: 9x fewer terrain
+samples per frame (the performance law smiles). PIX is Mac's chunkiness
+knob (2 subtler, 4 chunkier).
+
+---
+
 ## Resume / state
 
 - **Planning locked 2026-07-12.** Arc opened off Mac's direction (integrate
@@ -619,6 +640,9 @@ animations, re-cameraed for the top-down walk view.
   Mac same day (FOE_HEIGHT_U 42, tuned up from the measured player match at
   33). Still open: facing calibration under motion + the slammer/lancer
   body picks.
+- **Dungeon pixel-art pass opened 2026-07-12**; piece 1 (the PIXEL GRID)
+  shipped same day, proven block-uniform live. Next pieces on Mac's call:
+  palette banding, deliberate texture, ledge ink.
 - The warden remains the last roster kind when Phase C slices resume.
 - Pre-existing test failures on main, NOT this arc's (verified on clean HEAD,
   untouched by Phase A): surface-world (2: VERDANT/SCORCHED), class-editor-audit
