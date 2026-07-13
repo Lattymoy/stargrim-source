@@ -593,6 +593,18 @@ banding (4-5 shade bands per material ramp), (3) deliberate texture
 (world-aligned stone courses / seams / cracks + ordered dither replacing
 hash speckle), (4) ledge ink (1px dark edges on height steps).
 
+**Frame coherence SHIPPED 2026-07-12 (Mac's eye: still movement when
+walking).** Root cause: the TWO-CAMERA split -- terrain stepped on the
+snapped camera while overlays (sprites, figure, shadows, slabs, shots)
+glided on the smooth follow, a per-frame relative slide reading as ground
+movement. Fix: ONE display camera (the smooth follow snapped once per
+frame to the lo quanta) feeds projX/projY AND the terrain, and every
+world-anchored draw floors to the PIX grid. The whole frame steps as one.
+**Proven**: a sub-quantum walk step changes ZERO pixels outside the
+animated figure zone; a quantum crossing translates the frame at exactly
+12 view px with 100% match (42% at +-3px). Telegraphs stay smooth (they
+animate by design).
+
 **The SCROLL-CACHE SHIPPED 2026-07-12 (the performance law delivered;
 Mac: "bake the dithering and motion look").** The lo terrain raster now
 persists between frames, made EXACT by the snapped camera + world-locked
@@ -707,6 +719,9 @@ knob (2 subtler, 4 chunkier).
   Mac same day (FOE_HEIGHT_U 42, tuned up from the measured player match at
   33). Still open: facing calibration under motion + the slammer/lancer
   body picks.
+- **Frame coherence shipped 2026-07-12**: one snapped display camera for
+  terrain AND overlays + grid-floored anchored draws; sub-quantum steps
+  change zero pixels, crossings translate 100% whole-frame.
 - **The terrain SCROLL-CACHE shipped 2026-07-12** (the performance law's
   walk-view item): idle = zero march, horizontal motion = exposed columns
   only (~380x fewer column-marches walking east), depth/height crossings
