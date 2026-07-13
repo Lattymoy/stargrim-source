@@ -593,6 +593,17 @@ banding (4-5 shade bands per material ramp), (3) deliberate texture
 (world-aligned stone courses / seams / cracks + ordered dither replacing
 hash speckle), (4) ledge ink (1px dark edges on height steps).
 
+**Piece 2 SHIPPED 2026-07-12 -- palette banding.** The continuous
+gradients snap to flat cel bands, the sprites' own language: the biome
+ramp lookup quantizes to SHADE_BANDS (5) levels inside shadeRGB (the
+lambert + height factor fold in before the snap), the slab's vertical
+falloff x block-variation factor snaps to FALLOFF_STEPS (4) quarter
+steps, and the backdrop gradient bands (4 row steps + quarter-step
+variation). Measured on the same terrain window: 2253 distinct colors ->
+536 (4.2x fewer); the residual variety is treat()'s biome texture accents
++ door glows -- deliberately piece 3's territory. Knobs: SHADE_BANDS,
+FALLOFF_STEPS.
+
 **Piece 1 SHIPPED 2026-07-12 -- the pixel grid.** The terrain renders into
 a buffer 1/PIX the view size (PIX = 3: 90x160 inside the 270x480 view) and
 upscales nearest: ONE sample per 3x3 block, so the per-pixel hash grain
@@ -640,9 +651,10 @@ knob (2 subtler, 4 chunkier).
   Mac same day (FOE_HEIGHT_U 42, tuned up from the measured player match at
   33). Still open: facing calibration under motion + the slammer/lancer
   body picks.
-- **Dungeon pixel-art pass opened 2026-07-12**; piece 1 (the PIXEL GRID)
-  shipped same day, proven block-uniform live. Next pieces on Mac's call:
-  palette banding, deliberate texture, ledge ink.
+- **Dungeon pixel-art pass opened 2026-07-12**; pieces 1 (PIXEL GRID) and
+  2 (PALETTE BANDING) shipped same day, both proven mechanically (blocks
+  uniform; 2253 -> 536 colors). Next on Mac's call: deliberate texture,
+  ledge ink.
 - The warden remains the last roster kind when Phase C slices resume.
 - Pre-existing test failures on main, NOT this arc's (verified on clean HEAD,
   untouched by Phase A): surface-world (2: VERDANT/SCORCHED), class-editor-audit

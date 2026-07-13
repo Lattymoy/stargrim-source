@@ -298,6 +298,8 @@
       // per-pixel grain becomes a chunky mosaic. Sprites / telegraphs / UI stay at view res
       // on top (they carry their own pixel identity). PIX is the chunkiness knob.
       const PIX = 3;
+      const SHADE_BANDS = 5; // pixel-art piece 2: the ramp lookup snaps to this many bands
+      const FALLOFF_STEPS = 4; // the slab's vertical falloff + block variation snap to quarter steps
       const RWL = Math.round(RW / PIX),
         RHL = Math.round(RH / PIX),
         ZVL = ZV / PIX,
@@ -310,12 +312,12 @@
       const fb = frame.data;
       const bgFill = new Uint8ClampedArray(RWL * RHL * 4);
       for (let yy = 0; yy < RHL; yy++) {
-        const tg = yy / RHL;
+        const tg = Math.round((yy / RHL) * 4) / 4; // piece 2: the backdrop gradient bands too
         const cr = 52 + 18 * tg,
           cg = 49 + 17 * tg,
           cb = 64 + 21 * tg;
         for (let sx = 0; sx < RWL; sx++) {
-          const g = 0.8 + ihash(sx, yy) * 0.35;
+          const g = Math.round((0.8 + ihash(sx, yy) * 0.35) * 4) / 4;
           const i = (yy * RWL + sx) * 4;
           bgFill[i] = cr * g;
           bgFill[i + 1] = cg * g;
@@ -575,8 +577,12 @@
         let sh = AMB + DIR * lam;
         const hfac = (z - FLOORMIN) / (ROCK - FLOORMIN);
         sh *= 0.74 + 0.26 * smooth(hfac);
-        // paint the wall/floor through the active biome ramp (shadow -> lit maps dark -> light stop)
-        const col = rampRGB(activeBiome.rgb, (sh - 0.25) / 0.85);
+        // paint the wall/floor through the active biome ramp (shadow -> lit maps dark -> light
+        // stop). Pixel-art piece 2: the ramp parameter SNAPS to SHADE_BANDS levels -- the
+        // continuous lambert becomes flat cel bands (the sprites' own language).
+        let u = (sh - 0.25) / 0.85;
+        u = Math.max(0, Math.min(1, Math.round(u * (SHADE_BANDS - 1)) / (SHADE_BANDS - 1)));
+        const col = rampRGB(activeBiome.rgb, u);
         treat(activeBiome.treat, wx, wy, z, sh, lam, col, activeBiome.tint, activeBiome.glow);
         if (showZones && z < -2 && combatAt(wx, wy)) {
           col[0] = Math.min(255, col[0] + 20);
@@ -863,7 +869,9 @@
               const slabH = sil - top || 1;
               for (let yy = top; yy < sil; yy++) {
                 const t = (yy - top) / slabH;
-                const f = (1 - 0.4 * t * t) * (0.9 + ihash(sx, yy) * 0.16);
+                // piece 2: the falloff x block-variation factor snaps to quarter steps too
+                let f = (1 - 0.4 * t * t) * (0.9 + ihash(sx, yy) * 0.16);
+                f = Math.round(f * FALLOFF_STEPS) / FALLOFF_STEPS;
                 const idx = (yy * RWL + sx) * 4;
                 fb[idx] = base[0] * f;
                 fb[idx + 1] = base[1] * f;
