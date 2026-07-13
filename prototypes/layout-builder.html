@@ -324,6 +324,16 @@
       const loCtx = loCanvas.getContext('2d');
       const frame = loCtx.createImageData(RWL, RHL);
       const fb = frame.data;
+      // ── the SCROLL-CACHE (the performance law, made exact by the snapped camera +
+      // world-locked texture): the lo raster persists between frames. Same quantum key =
+      // pure blit (zero march). A horizontal crossing = shift the rows by whole blocks +
+      // march only the exposed columns (columns are occlusion-independent). A depth or
+      // height crossing = full re-march, but only at crossing rate (~26/s at a sprint vs
+      // 60/s before). Emissive treat flicker updates at crossings: the look BAKES.
+      let cacheKey = null; // { xB, yB, zB } in block units
+      let perfMarchCols = 0,
+        perfMarchMs = 0,
+        perfFrames = 0; // live profiler (exposed via __lb)
       const bgFill = new Uint8ClampedArray(RWL * RHL * 4);
       for (let yy = 0; yy < RHL; yy++) {
         const tg = Math.round((yy / RHL) * 4) / 4; // piece 2: the backdrop gradient bands too
@@ -901,16 +911,18 @@
         vctx.fill();
       }
       function renderView() {
-        fb.set(bgFill);
         // ── the SNAPPED terrain camera (jitter fix): the lo-res pass quantizes each camera
         // axis to its own lo-pixel quantum (x: 1/ZVL, depth: 1/(T_CT*ZVL), height:
         // 1/(T_HS*ZVL)). Between quantum crossings the raster is IDENTICAL frame to frame;
         // a crossing is a whole-block translation -- clean pixel-art scroll, zero shimmer.
         // Overlays (sprites / figure / telegraphs) keep the smooth camera; the residual
         // terrain-vs-overlay offset is bounded by one lo block.
-        const camXs = Math.round(camX * ZVL) / ZVL;
-        const camYs = Math.round(camY * (T_CT * ZVL)) / (T_CT * ZVL);
-        const camZs = Math.round(camZ * (T_HS * ZVL)) / (T_HS * ZVL);
+        const xB = Math.round(camX * ZVL),
+          yB = Math.round(camY * (T_CT * ZVL)),
+          zB = Math.round(camZ * (T_HS * ZVL));
+        const camXs = xB / ZVL;
+        const camYs = yB / (T_CT * ZVL);
+        const camZs = zB / (T_HS * ZVL);
         const STEP = 2.0;
         const farEdge = Math.max(WYMIN - 6, camYs - 620);
         const inkRow = (sx, yy) => {
@@ -921,11 +933,22 @@
           fb[idx + 1] = fb[idx + 1] * 0.14 + 6;
           fb[idx + 2] = fb[idx + 2] * 0.14 + 8;
         };
-        for (let sx = 0; sx < RWL; sx++) {
-          const wx = camXs + (sx - RWL / 2) / ZVL;
-          let sil = RHL;
-          let runRise = 0; // consecutive climbing rows (a wall face in progress)
-          for (let wy = camYs; wy >= farEdge; wy -= STEP) {
+        const marchCols = (cx0, cx1) => {
+          const t0 = performance.now();
+          for (let sx = cx0; sx < cx1; sx++) {
+            // background for this column first (the cache may hold stale content here)
+            for (let yy = 0; yy < RHL; yy++) {
+              const di = (yy * RWL + sx) * 4,
+                bi2 = di;
+              fb[di] = bgFill[bi2];
+              fb[di + 1] = bgFill[bi2 + 1];
+              fb[di + 2] = bgFill[bi2 + 2];
+              fb[di + 3] = 255;
+            }
+            const wx = camXs + (sx - RWL / 2) / ZVL;
+            let sil = RHL;
+            let runRise = 0; // consecutive climbing rows (a wall face in progress)
+            for (let wy = camYs; wy >= farEdge; wy -= STEP) {
             const z = elev(wx, wy);
             let top = (HL + (wy - camYs) * T_CT * ZVL - (z - camZs) * T_HS * ZVL) | 0; // projY in lo space
             if (top < sil) {
@@ -968,12 +991,40 @@
               }
               sil = top;
               if (sil <= 0) break;
+              }
+            }
+            // a run that meets the backdrop: the silhouette rim against the cavern dark
+            if (runRise >= 4 && sil >= 0 && sil < RHL) inkRow(sx, sil);
+          }
+          perfMarchCols += cx1 - cx0;
+          perfMarchMs += performance.now() - t0;
+        };
+        // ── the cache decision ──
+        perfFrames++;
+        let dirty = false;
+        if (!cacheKey || cacheKey.yB !== yB || cacheKey.zB !== zB || Math.abs(cacheKey.xB - xB) >= RWL) {
+          marchCols(0, RWL); // full re-march (first frame / depth or height crossing / teleport)
+          dirty = true;
+        } else if (cacheKey.xB !== xB) {
+          // horizontal crossing: shift the rows by whole blocks, march only the exposure
+          const dxB = xB - cacheKey.xB; // camera moved east -> content shifts left
+          const shift = -dxB;
+          for (let yy = 0; yy < RHL; yy++) {
+            const row = yy * RWL * 4;
+            if (shift > 0) {
+              fb.copyWithin(row + shift * 4, row, row + (RWL - shift) * 4);
+            } else {
+              fb.copyWithin(row, row - shift * 4, row + RWL * 4);
             }
           }
-          // a run that meets the backdrop: the silhouette rim against the cavern dark
-          if (runRise >= 4 && sil >= 0 && sil < RHL) inkRow(sx, sil);
+          if (dxB > 0) marchCols(RWL - dxB, RWL);
+          else marchCols(0, -dxB);
+          dirty = true;
         }
-        loCtx.putImageData(frame, 0, 0);
+        if (dirty) {
+          loCtx.putImageData(frame, 0, 0);
+          cacheKey = { xB, yB, zB };
+        }
         vctx.imageSmoothingEnabled = false;
         vctx.drawImage(loCanvas, 0, 0, RW, RH); // nearest upscale: the pixel grid
         // PATH probe draw (Phase A): the route polyline hugging the floor, the goal ring,
@@ -2037,6 +2088,7 @@
             tele: foes.filter((f) => f.tele).map((f) => ({ kind: f.tele.kind, x: f.tele.x, y: f.tele.y, r: f.tele.r, w: f.tele.w, dx: f.tele.dx, dy: f.tele.dy, len: f.tele.len, fill: 1 - f.tele.t / f.tele.total })),
             shots: shots.length,
             beams: foes.filter((f) => f.beam).length,
+            perf: { marchCols: perfMarchCols, marchMs: +perfMarchMs.toFixed(2), frames: perfFrames },
             hp: hp,
             downs: downs,
             hint: hint.textContent,
