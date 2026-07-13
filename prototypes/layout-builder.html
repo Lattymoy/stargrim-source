@@ -300,6 +300,18 @@
       const PIX = 3;
       const SHADE_BANDS = 5; // pixel-art piece 2: the ramp lookup snaps to this many bands
       const FALLOFF_STEPS = 4; // the slab's vertical falloff + block variation snap to quarter steps
+      // pixel-art piece 3: DELIBERATE TEXTURE -- world-aligned structure replacing noise
+      const BAYER4 = [
+        [0, 8, 2, 10],
+        [12, 4, 14, 6],
+        [3, 11, 1, 9],
+        [15, 7, 13, 5],
+      ]; // ordered dither at band transitions (indexed by WORLD coords, so it never swims)
+      const SEAM_S = 12, // floor slab grid, world units
+        SEAM_W = 0.9, // seam thickness
+        COURSE_H = 3.2, // wall stone course height, world units
+        BRICK_W = 7, // course brick width
+        QCH = 10; // post-treat channel snap: accents collapse into flat pixel clusters
       const RWL = Math.round(RW / PIX),
         RHL = Math.round(RH / PIX),
         ZVL = ZV / PIX,
@@ -581,9 +593,42 @@
         // stop). Pixel-art piece 2: the ramp parameter SNAPS to SHADE_BANDS levels -- the
         // continuous lambert becomes flat cel bands (the sprites' own language).
         let u = (sh - 0.25) / 0.85;
-        u = Math.max(0, Math.min(1, Math.round(u * (SHADE_BANDS - 1)) / (SHADE_BANDS - 1)));
+        // piece 3: ORDERED DITHER at the band transition -- the fractional band picks up or
+        // down against the world-indexed Bayer cell, so edges step in pattern, never noise
+        const bandF = Math.max(0, Math.min(1, u)) * (SHADE_BANDS - 1);
+        const bi = Math.floor(bandF);
+        const bay = BAYER4[Math.abs(Math.floor(wx * 1.5)) & 3][Math.abs(Math.floor(wy * 1.5)) & 3] / 16;
+        u = Math.min(SHADE_BANDS - 1, bi + (bandF - bi > bay ? 1 : 0)) / (SHADE_BANDS - 1);
         const col = rampRGB(activeBiome.rgb, u);
         treat(activeBiome.treat, wx, wy, z, sh, lam, col, activeBiome.tint, activeBiome.glow);
+        // piece 3: the FLOOR's deliberate structure -- slab seams on the world grid + rare
+        // crack runs, flat one-step darkenings (floor test: the normal points up)
+        if (n[2] >= 0.72 && z < -2) {
+          const mx = ((wx % SEAM_S) + SEAM_S) % SEAM_S,
+            my = ((wy % SEAM_S) + SEAM_S) % SEAM_S;
+          if (mx < SEAM_W || my < SEAM_W) {
+            col[0] *= 0.78;
+            col[1] *= 0.78;
+            col[2] *= 0.78;
+          } else {
+            const cxI = Math.floor(wx / SEAM_S),
+              cyI = Math.floor(wy / SEAM_S);
+            if (hash2(cxI, cyI) < 0.08) {
+              // a diagonal crack run through this slab cell
+              const d = Math.abs(mx - my - (hash2(cxI + 7, cyI) - 0.5) * SEAM_S * 0.6);
+              if (d < 0.8 && mx > 1.5 && mx < SEAM_S - 1.5) {
+                col[0] *= 0.7;
+                col[1] *= 0.7;
+                col[2] *= 0.7;
+              }
+            }
+          }
+        }
+        // piece 3: post-treat channel snap -- the biome accents (strata, grit, tints)
+        // collapse into flat pixel clusters instead of smooth mottle
+        col[0] = Math.round(col[0] / QCH) * QCH;
+        col[1] = Math.round(col[1] / QCH) * QCH;
+        col[2] = Math.round(col[2] / QCH) * QCH;
         if (showZones && z < -2 && combatAt(wx, wy)) {
           col[0] = Math.min(255, col[0] + 20);
           col[1] *= 0.84;
@@ -867,11 +912,27 @@
               if (top < 0) top = 0;
               const base = shadeRGB(wx, wy, z);
               const slabH = sil - top || 1;
+              const A = HL + (wy - camY) * T_CT * ZVL; // inverse-projY column term
+              const wall = slabH > 2; // a tall span = a wall face; slivers = floor surface
+              const wxi = Math.abs(Math.floor(wx * 1.5)) & 3;
               for (let yy = top; yy < sil; yy++) {
                 const t = (yy - top) / slabH;
-                // piece 2: the falloff x block-variation factor snaps to quarter steps too
-                let f = (1 - 0.4 * t * t) * (0.9 + ihash(sx, yy) * 0.16);
-                f = Math.round(f * FALLOFF_STEPS) / FALLOFF_STEPS;
+                // piece 3: the block variation rides WORLD height via Bayer (no screen swim)
+                const h = camZ + (A - yy) / (T_HS * ZVL);
+                const bv = BAYER4[wxi][Math.abs(Math.floor(h * 1.5)) & 3] / 16;
+                let f = (1 - 0.4 * t * t) * (0.9 + bv * 0.16);
+                if (wall) {
+                  // piece 3: stone COURSES on the wall face -- mortar lines every COURSE_H of
+                  // world height, brick joints staggered per course, flat one-step darkenings
+                  const hm = ((h % COURSE_H) + COURSE_H) % COURSE_H;
+                  if (hm < 0.55) f -= 0.25;
+                  else {
+                    const course = Math.floor(h / COURSE_H);
+                    const jx = (((wx + (course & 1) * (BRICK_W / 2)) % BRICK_W) + BRICK_W) % BRICK_W;
+                    if (jx < 0.7) f -= 0.25;
+                  }
+                }
+                f = Math.max(0.25, Math.round(f * FALLOFF_STEPS) / FALLOFF_STEPS);
                 const idx = (yy * RWL + sx) * 4;
                 fb[idx] = base[0] * f;
                 fb[idx + 1] = base[1] * f;

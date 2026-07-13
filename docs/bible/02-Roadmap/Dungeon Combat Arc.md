@@ -593,6 +593,22 @@ banding (4-5 shade bands per material ramp), (3) deliberate texture
 (world-aligned stone courses / seams / cracks + ordered dither replacing
 hash speckle), (4) ledge ink (1px dark edges on height steps).
 
+**Piece 3 SHIPPED 2026-07-12 -- deliberate texture.** Noise becomes
+structure, all of it WORLD-ALIGNED: (a) ordered Bayer dither at the ramp
+band transitions (world-indexed 4x4 -- edges step in pattern, never
+noise); (b) floor slab SEAMS on a 12u world grid + rare diagonal crack
+runs (8% of cells), flat one-step darkenings, floor-gated by the normal;
+(c) wall stone COURSES -- mortar lines every 3.2u of world height with
+brick joints staggered per course (7u bricks), applied in the slab fill
+via inverse-projected world height; (d) the block variation swaps
+screen-space ihash for world-height Bayer -- WHICH FIXES A REAL DEFECT:
+the old texture swam against camera motion (screen-static pattern under a
+scrolling world). Proven: a block-exact 9.09u camera shift aligns at
+exactly 4 lo blocks with 97% match (33-41% at every other shift) -- the
+texture rides the world. (e) a post-treat channel snap (QCH 10) collapses
+the biome accents (strata, grit, tints) into flat pixel clusters: 536 ->
+223 distinct colors. Knobs: SEAM_S, COURSE_H, BRICK_W, QCH.
+
 **Piece 2 SHIPPED 2026-07-12 -- palette banding.** The continuous
 gradients snap to flat cel bands, the sprites' own language: the biome
 ramp lookup quantizes to SHADE_BANDS (5) levels inside shadeRGB (the
@@ -651,10 +667,10 @@ knob (2 subtler, 4 chunkier).
   Mac same day (FOE_HEIGHT_U 42, tuned up from the measured player match at
   33). Still open: facing calibration under motion + the slammer/lancer
   body picks.
-- **Dungeon pixel-art pass opened 2026-07-12**; pieces 1 (PIXEL GRID) and
-  2 (PALETTE BANDING) shipped same day, both proven mechanically (blocks
-  uniform; 2253 -> 536 colors). Next on Mac's call: deliberate texture,
-  ledge ink.
+- **Dungeon pixel-art pass opened 2026-07-12**; pieces 1 (PIXEL GRID), 2
+  (PALETTE BANDING), and 3 (DELIBERATE TEXTURE) shipped same day, all
+  proven mechanically (blocks uniform; 2253 -> 536 -> 223 colors; the
+  world-lock swim test at 97%). Next on Mac's call: piece 4, ledge ink.
 - The warden remains the last roster kind when Phase C slices resume.
 - Pre-existing test failures on main, NOT this arc's (verified on clean HEAD,
   untouched by Phase A): surface-world (2: VERDANT/SCORCHED), class-editor-audit
