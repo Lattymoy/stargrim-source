@@ -311,7 +311,9 @@
         SEAM_W = 0.9, // seam thickness
         COURSE_H = 3.2, // wall stone course height, world units
         BRICK_W = 7, // course brick width
-        QCH = 10; // post-treat channel snap: accents collapse into flat pixel clusters
+        QCH = 10, // post-treat channel snap: accents collapse into flat pixel clusters
+        INK = 0.2; // pixel-art piece 4: LEDGE INK -- the height-step rim's flat darkness,
+      // deliberately below the darkest falloff step (0.25) so the line reads as drawn ink
       const RWL = Math.round(RW / PIX),
         RHL = Math.round(RH / PIX),
         ZVL = ZV / PIX,
@@ -911,9 +913,18 @@
         const camZs = Math.round(camZ * (T_HS * ZVL)) / (T_HS * ZVL);
         const STEP = 2.0;
         const farEdge = Math.max(WYMIN - 6, camYs - 620);
+        const inkRow = (sx, yy) => {
+          // piece 4: LEDGE INK -- the rim row goes to a FLAT near-dark (keeps a whisper of
+          // the material hue), consistent regardless of the band beneath: a drawn line
+          const idx = (yy * RWL + sx) * 4;
+          fb[idx] = fb[idx] * 0.14 + 6;
+          fb[idx + 1] = fb[idx + 1] * 0.14 + 6;
+          fb[idx + 2] = fb[idx + 2] * 0.14 + 8;
+        };
         for (let sx = 0; sx < RWL; sx++) {
           const wx = camXs + (sx - RWL / 2) / ZVL;
           let sil = RHL;
+          let runRise = 0; // consecutive climbing rows (a wall face in progress)
           for (let wy = camYs; wy >= farEdge; wy -= STEP) {
             const z = elev(wx, wy);
             let top = (HL + (wy - camYs) * T_CT * ZVL - (z - camZs) * T_HS * ZVL) | 0; // projY in lo space
@@ -947,10 +958,20 @@
                 fb[idx + 1] = base[1] * f;
                 fb[idx + 2] = base[2] * f;
               }
+              // piece 4: the CREST -- a climbing run (>= 3 rows of wall) that flattens
+              // into floor gets one lo pixel of ink on its rim row, the terrain's answer
+              // to the sprites' rim line
+              if (slabH >= 2) runRise += slabH;
+              else {
+                if (runRise >= 4) inkRow(sx, sil); // sil is still the run's top row here
+                runRise = 0;
+              }
               sil = top;
               if (sil <= 0) break;
             }
           }
+          // a run that meets the backdrop: the silhouette rim against the cavern dark
+          if (runRise >= 4 && sil >= 0 && sil < RHL) inkRow(sx, sil);
         }
         loCtx.putImageData(frame, 0, 0);
         vctx.imageSmoothingEnabled = false;

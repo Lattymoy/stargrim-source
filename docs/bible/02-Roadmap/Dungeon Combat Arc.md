@@ -593,6 +593,18 @@ banding (4-5 shade bands per material ramp), (3) deliberate texture
 (world-aligned stone courses / seams / cracks + ordered dither replacing
 hash speckle), (4) ledge ink (1px dark edges on height steps).
 
+**Piece 4 SHIPPED 2026-07-12 -- ledge ink.** One lo pixel of flat
+near-dark (a whisper of the material hue kept) on every height-step rim:
+a per-column CREST tracker in the march accumulates climbing rise (any
+span of 2+ rows), and when the run flattens (or meets the backdrop) with
+total rise >= 4 rows, the run's top row is inked post-hoc -- the
+terrain's answer to the sprites' rim line. Gradual ramps never ink; the
+rim correctly leaves the frame when the camera stands under a wall.
+Measured: 61 rim blocks across 53/90 columns tracing the start room's
+ledges (doorways + open floor account for the rest). The 4-piece
+pixel-art plan is COMPLETE pending Mac's overall eye. Knob: INK (0.2
+family; the flat dark).
+
 **Movement-jitter fix SHIPPED 2026-07-12 (Mac's eye: too much jitter).**
 Root cause: the lo-res terrain re-rasterized under a CONTINUOUS camera --
 every sub-block move re-rolled which world sample each block got
@@ -678,10 +690,11 @@ knob (2 subtler, 4 chunkier).
   Mac same day (FOE_HEIGHT_U 42, tuned up from the measured player match at
   33). Still open: facing calibration under motion + the slammer/lancer
   body picks.
-- **Dungeon pixel-art pass opened 2026-07-12**; pieces 1 (PIXEL GRID), 2
-  (PALETTE BANDING), and 3 (DELIBERATE TEXTURE) shipped same day, all
-  proven mechanically (blocks uniform; 2253 -> 536 -> 223 colors; the
-  world-lock swim test at 97%). Next on Mac's call: piece 4, ledge ink.
+- **Dungeon pixel-art pass COMPLETE 2026-07-12** (pending Mac's overall
+  eye): pieces 1-4 all shipped same day -- PIXEL GRID (blocks proven
+  uniform, jitter fixed via the snapped terrain camera), PALETTE BANDING
+  (2253 -> 536 colors), DELIBERATE TEXTURE (world-locked at 97%, 536 ->
+  223), LEDGE INK (61 rims / 53 columns traced).
 - The warden remains the last roster kind when Phase C slices resume.
 - Pre-existing test failures on main, NOT this arc's (verified on clean HEAD,
   untouched by Phase A): surface-world (2: VERDANT/SCORCHED), class-editor-audit
