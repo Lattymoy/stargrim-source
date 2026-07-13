@@ -593,6 +593,19 @@ banding (4-5 shade bands per material ramp), (3) deliberate texture
 (world-aligned stone courses / seams / cracks + ordered dither replacing
 hash speckle), (4) ledge ink (1px dark edges on height steps).
 
+**The SCROLL-CACHE SHIPPED 2026-07-12 (the performance law delivered;
+Mac: "bake the dithering and motion look").** The lo terrain raster now
+persists between frames, made EXACT by the snapped camera + world-locked
+texture: same quantum key = pure blit (zero march); a horizontal crossing
+= whole-block row shift + marching only the exposed columns (columns are
+occlusion-independent); a depth or height crossing = full re-march at
+crossing rate only. Emissive treat flicker updates at crossings -- the
+look bakes. Live profiler in the __lb hook. **Proven**: idle 2s = 120
+frames, ZERO columns marched, 0.0ms; scroll exactness = 7 differing
+pixels in 32,400 vs a forced full re-march (the sparse tNow glow cells);
+walking east 2s = 26 columns marched total vs 9,900 under the old
+every-frame march (~380x fewer).
+
 **Dither removal REVERTED same day (Mac).** The removal was tried and
 reverted whole (git revert 3662b348); the ordered dither + surface
 variation stand as piece 3 shipped them.
@@ -694,6 +707,10 @@ knob (2 subtler, 4 chunkier).
   Mac same day (FOE_HEIGHT_U 42, tuned up from the measured player match at
   33). Still open: facing calibration under motion + the slammer/lancer
   body picks.
+- **The terrain SCROLL-CACHE shipped 2026-07-12** (the performance law's
+  walk-view item): idle = zero march, horizontal motion = exposed columns
+  only (~380x fewer column-marches walking east), depth/height crossings
+  re-march at crossing rate. Exact by construction; glow flicker bakes.
 - **Dungeon pixel-art pass COMPLETE 2026-07-12** (pending Mac's overall
   eye): pieces 1-4 all shipped same day -- PIXEL GRID (blocks proven
   uniform, jitter fixed via the snapped terrain camera), PALETTE BANDING
