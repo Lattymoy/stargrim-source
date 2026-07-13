@@ -593,6 +593,10 @@ banding (4-5 shade bands per material ramp), (3) deliberate texture
 (world-aligned stone courses / seams / cracks + ordered dither replacing
 hash speckle), (4) ledge ink (1px dark edges on height steps).
 
+**Dither removal REVERTED same day (Mac).** The removal was tried and
+reverted whole (git revert 3662b348); the ordered dither + surface
+variation stand as piece 3 shipped them.
+
 **Piece 4 SHIPPED 2026-07-12 -- ledge ink.** One lo pixel of flat
 near-dark (a whisper of the material hue kept) on every height-step rim:
 a per-column CREST tracker in the march accumulates climbing rise (any
