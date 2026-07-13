@@ -593,6 +593,12 @@ banding (4-5 shade bands per material ramp), (3) deliberate texture
 (world-aligned stone courses / seams / cracks + ordered dither replacing
 hash speckle), (4) ledge ink (1px dark edges on height steps).
 
+**Dithering REMOVED 2026-07-12 (Mac's call).** Both Bayer applications
+came out: the band-transition ordered dither reverted to the hard snap
+(clean flat band edges) and the world-height surface variation deleted
+(surfaces are FLAT bands; the seams, courses, treat accents, and ink
+carry all texture). BAYER4 removed. 223 -> 143 distinct terrain colors.
+
 **Piece 4 SHIPPED 2026-07-12 -- ledge ink.** One lo pixel of flat
 near-dark (a whisper of the material hue kept) on every height-step rim:
 a per-column CREST tracker in the march accumulates climbing rise (any
@@ -690,11 +696,11 @@ knob (2 subtler, 4 chunkier).
   Mac same day (FOE_HEIGHT_U 42, tuned up from the measured player match at
   33). Still open: facing calibration under motion + the slammer/lancer
   body picks.
-- **Dungeon pixel-art pass COMPLETE 2026-07-12** (pending Mac's overall
-  eye): pieces 1-4 all shipped same day -- PIXEL GRID (blocks proven
-  uniform, jitter fixed via the snapped terrain camera), PALETTE BANDING
-  (2253 -> 536 colors), DELIBERATE TEXTURE (world-locked at 97%, 536 ->
-  223), LEDGE INK (61 rims / 53 columns traced).
+- **Dungeon pixel-art pass COMPLETE 2026-07-12**: pieces 1-4 shipped --
+  PIXEL GRID (jitter fixed via the snapped terrain camera), PALETTE
+  BANDING, DELIBERATE TEXTURE (world-locked at 97%), LEDGE INK -- then
+  Mac's tune: DITHERING REMOVED (both Bayer applications; flat bands,
+  hard edges). 2253 -> 143 distinct terrain colors end to end.
 - The warden remains the last roster kind when Phase C slices resume.
 - Pre-existing test failures on main, NOT this arc's (verified on clean HEAD,
   untouched by Phase A): surface-world (2: VERDANT/SCORCHED), class-editor-audit
