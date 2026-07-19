@@ -279,7 +279,14 @@
       // painted on it, so the march has nothing to special-case and `skyGround` -- the colour
       // of the outside -- is read by the painting instead.)
       const SHAFT_LIP = 8; // the shaft starts a little outside the mouth, so the sill is lit too
-      const DOOR_H = 0.62, // the painted opening's height, as a fraction of floor-to-rock
+      // THE DOOR'S PROPORTIONS (Mac 2026-07-19: "take the time and playtest what you're
+      // building"). The first cut painted the PORT's full width -- 96 world units, a whole
+      // corridor -- at 0.62 of a floor-to-rock span that is only 20 units to begin with. That
+      // is 127 screen px wide by 14 tall: a letterbox slot with a hard edge, which is what a
+      // sticker looks like. A door is TALLER than it is wide, so the painting takes its own
+      // width and the wall's full height.
+      const DOOR_W = 34, // world units across, regardless of how wide the port is
+        DOOR_H = 0.98, // the opening's height, as a fraction of floor-to-rock
         DOOR_STEPS = 6; // the opening's own flat bands, brightest at the top
       const GATE_H = 0.72, // the field's height as a fraction of the floor-to-rock span
         GATE_STEPS = 7; // the field's alpha climbs in this many flat bands, never a gradient
@@ -1315,7 +1322,7 @@
         // noon, molten at the horizon hours and a cold slot at night.
         for (let i = 0; i < openings.length; i++) {
           const o = openings[i];
-          const hw = o.w / 2;
+          const hw = Math.min(o.w, DOOR_W) / 2;
           // the doorway's feet, on the wall line, and the floor just inside it
           const ax = o.dx === 0 ? o.x - hw : o.x,
             ay = o.dx === 0 ? o.y : o.y - hw;
