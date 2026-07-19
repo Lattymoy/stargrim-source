@@ -249,7 +249,11 @@
       let cells = new Float32Array(1),
         combat = new Uint8Array(1),
         hf = new Float32Array(1);
-      const showZones = true;
+      // Mac 2026-07-19: "remove the colored indicators on the ground that show spawn, combat
+      // areas, etc". The zone wash was an EDITOR affordance that had been left hardcoded on,
+      // so it painted the walk view too. The mask itself is untouched -- encounters still seal
+      // and spawn off `combat`; only its colour on the floor is gone.
+      const showZones = false;
 
       function hfAt(wx, wy) {
         const fx = (wx - WXMIN) / CELL,
@@ -1126,7 +1130,29 @@
               if (sil <= 0) break;
               }
             }
-            // a run that meets the backdrop: the silhouette rim against the cavern dark
+            // ── NO VOID BEYOND THE PLAY SPACE (Mac 2026-07-19: "the extendable area outside
+            // of the entire play space should be wall coverage. No void.") ──────────────────
+            // A column stops when it runs out of world -- the far clip, or a wall top with
+            // nothing behind it -- and everything above stayed backdrop: measured 34.7% of the
+            // frame in the open start room. hfAt already answers ROCK for anything off the
+            // grid, so the mass IS there; the march simply never reached high enough to draw
+            // it, because ROCK stands only ~42px above a floor. The rest of the column is now
+            // that same mass, shaded as rock at the far edge and deepening upward, so the
+            // cavern closes over the player instead of opening onto a hole.
+            if (sil > 0) {
+              const base = shadeRGB(wx, farEdge, ROCK);
+              for (let yy = 0; yy < sil; yy++) {
+                const f = Math.max(
+                  0.25,
+                  Math.round((1 - 0.55 * (1 - yy / sil)) * FALLOFF_STEPS) / FALLOFF_STEPS,
+                );
+                const idx = (yy * BW + sx) * 4;
+                fb[idx] = base[0] * f;
+                fb[idx + 1] = base[1] * f;
+                fb[idx + 2] = base[2] * f;
+              }
+            }
+            // a run that meets the mass above: the silhouette rim against it
             if (runRise >= 4 && sil >= 0 && sil < BH) inkRow(sx, sil);
           }
           perfMarchCols += cx1 - cx0;
