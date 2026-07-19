@@ -87,8 +87,13 @@ export function chunkChannels() {
  * at once -- which is what the residency ring is for, and why it is a requirement rather
  * than an optimisation.
  */
+let _stepOverride = 0;
+/** Force a cell size (0 = use the measured default). `?fieldcell=1` / __fieldCell(1). */
+export function setCellStep(u) {
+  _stepOverride = u > 0 ? u : 0;
+}
 export function suggestedStep() {
-  return 0.5;
+  return _stepOverride || 0.5;
 }
 
 /**
@@ -300,20 +305,18 @@ export function gridEnsure(g, wx, wy, vx = 0, vy = 0, rowBudget = 32) {
     }
     return g.baked;
   }
-  for (const [i, j] of want) {
-    const k = ((i & 3) << 2) | (j & 3);
-    const cur = g.slots[k];
-    if (cur !== null && cur.ci === i && cur.cj === j) continue; // already resident
-    const c = beginChunk(i * g.span, j * g.span, g.cells, g.step);
-    c.ci = i;
-    c.cj = j;
+  const w = gridWant(g, wx, wy, vx, vy); // ONE definition of what the ring wants
+  if (w !== null) {
+    const k = ((w.ci & 3) << 2) | (w.cj & 3);
+    const c = beginChunk(w.x0, w.y0, w.n, w.step);
+    c.ci = w.ci;
+    c.cj = w.cj;
     if (bakeRows(c, left)) {
       g.slots[k] = c;
       g.baked++;
     } else {
       g.wip = c; // out of budget: resume next call, publish nothing yet
     }
-    break; // one chunk at a time; the budget is rows, not chunks
   }
   return g.baked;
 }
@@ -393,9 +396,19 @@ export function gridWant(g, wx, wy, vx = 0, vy = 0) {
     [-1, -1],
   ])
     want.push([ci + di, cj + dj]);
+  // LEAD. Two chunks downrange, and the two flanking it -- a fan, not a line, because the
+  // player steers. Reaching this far was not affordable while the bake sat on the main
+  // thread; off-thread it costs queue time, which is exactly the resource that is free
+  // when the ring is otherwise idle. The direct-mapped slot table holds 16, and the 3x3
+  // plus this fan is 13, so nothing here can evict something still in view.
   const li = vx > 0 ? 1 : vx < 0 ? -1 : 0,
     lj = vy > 0 ? 1 : vy < 0 ? -1 : 0;
-  if (li || lj) want.push([ci + li * 2, cj + lj * 2]);
+  if (li || lj) {
+    want.push([ci + li * 2, cj + lj * 2]);
+    if (li && lj) want.push([ci + li * 2, cj + lj], [ci + li, cj + lj * 2]);
+    else if (li) want.push([ci + li * 2, cj + 1], [ci + li * 2, cj - 1]);
+    else want.push([ci + 1, cj + lj * 2], [ci - 1, cj + lj * 2]);
+  }
   for (const [i, j] of want) {
     const cur = g.slots[((i & 3) << 2) | (j & 3)];
     if (cur !== null && cur.ci === i && cur.cj === j) continue;

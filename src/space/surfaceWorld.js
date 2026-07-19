@@ -92,6 +92,7 @@ import {
 import {
   createGrid,
   gridEnsure,
+  setCellStep,
   setFieldGrid,
   gridWant,
   gridPublish,
@@ -521,6 +522,19 @@ let USE_WORKER =
 let USE_FIELD_CACHE =
   typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('fieldcache') !== '0';
+// CELL SIZE, for the on-device A/B. 0.5u was chosen to minimise a STATIC pixel diff, and
+// static turned out to be the wrong judge -- what the player reads is the ground keeping up
+// with the camera. 1u halves the bake and QUADRUPLES the ground a chunk covers (span is
+// cells x step, so the ring reaches 512u instead of 256u per chunk), at roughly 4x the
+// pixel error the eye already passed at 0.5u. `?fieldcell=1` / window.__fieldCell(1).
+if (typeof window !== 'undefined') {
+  const fc = parseFloat(new URLSearchParams(window.location.search).get('fieldcell'));
+  if (fc > 0) setCellStep(fc);
+  window['__fieldCell'] = (u) => {
+    setCellStep(u);
+    return u;
+  };
+}
 let fieldGrid = null;
 const ROWS_PER_FRAME = 8; // main-thread fallback budget, used only where Worker is absent
 
