@@ -44,7 +44,23 @@
       <code>#0d0f14</code>. Measured 10.3px at full scroll on a 390&times;844 viewport.
     </p>
     <p>
-      Walk mode now takes the viewport whole: <code>#stage</code> goes fixed inset-0 on a dark
+      <strong>And then the bands went too (Mac: "Yeah, no bands").</strong> A fixed 270&times;480
+      view is 9:16; a 19.5:9 phone letterboxed it ~75px top and bottom. The view's HEIGHT now
+      follows the viewport &mdash; <code>RW</code> stays 270 (the design width every corridor has
+      been tuned against) and <code>RH</code> is derived, snapped to a multiple of
+      <code>PIX</code> so the lo buffer still upscales by exactly PIX. A taller screen gains
+      DISTANCE up the frame instead of black: the horizon sits at <code>RH</code> and the near
+      field at the bottom edge, so growth adds world above the player. 390&times;844 renders
+      270&times;585. Every height-keyed buffer rebuilds in <code>sizeWalkView()</code> and the
+      scroll-cache raster is dropped with it.
+    </p>
+    <p>
+      <strong>It costs nothing.</strong> Controlled against the same seed and start position:
+      12.0 vs 12.1 marched columns per frame, 0.999 vs 0.997 ms per frame. Each column's march
+      terminates at its own silhouette, so the added rows are backdrop fill, not ray work.
+    </p>
+    <p>
+      Walk mode also takes the viewport whole: <code>#stage</code> goes fixed inset-0 on a dark
       field, the document stops scrolling, and the canvas is fitted by
       <code>min(vw/RW, vh/RH)</code> in JS so the element box <em>equals</em> the painted box
       &mdash; which the joystick's own render depends on (it maps the touch point through
@@ -70,9 +86,12 @@
 
     <h2>Measured</h2>
     <p>
-      Aspect held exactly (0.5625 = the canvas's own) at 390&times;844, 393&times;852,
-      430&times;932, 360&times;800 and landscape 844&times;390; document scroll height equals the
-      viewport at every one. A touch drag moves the player (59.7 world units over the held press),
+      Zero gap on all four edges at 390&times;844, 393&times;852, 430&times;932, 360&times;800,
+      768&times;1024 and landscape 844&times;390; the backing store's aspect matches the viewport
+      to within 0.12% on phones (the PIX snap's residue, absorbed as an invisible stretch rather
+      than a visible band), and its height is PIX-exact at every one. Document scroll height
+      equals the viewport throughout, and an orientation flip mid-walk re-derives the store
+      (270&times;126 in landscape) with no gaps and no errors. A touch drag moves the player (59.7 world units over the held press),
       and the stick's rect mapping is exact &mdash; a touch at 25%/75% of the box lands at 67.5 /
       360 in canvas space, which is 25%/75% of 270&times;480.
     </p>
