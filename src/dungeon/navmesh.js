@@ -1294,13 +1294,23 @@ function locateScan(mesh, gx, gz, cand) {
   return bestD <= 2 ? best : -1; // snap within ~0.5m (covers the radius-eroded margin; tighter than the 0.5m walls)
 }
 
-// ── Slice 9 (AI-Engine-Arc): dynamic nav obstacles ──────────────────────────────────────────────────
+// ── Slice 9 (donor: project-final's AI-Engine-Arc): dynamic nav obstacles ───────────────────────────
+//
+// STATUS IN STARGRIM: PORTED, NOT YET WIRED. Nothing calls syncNavObstacles here — the boss AI, enemy
+// repathing (repathToward / e.pathEpoch) and the bulwark foe all live on project-final's side of the
+// port and arrive with Phase B+ of the [[Dungeon Combat Arc]]. This is deliberately kept: a dead-code
+// sweep WILL flag the three registration functions, and deleting them strands the consumption side
+// below (navOverlay + the overlay branches in findPath/polyAStar), which is live and reachable. That
+// trade was reviewed 2026-07-19 and Mac's call was to keep the slice whole. Cost while unwired is
+// nil — findPath skips the overlay entirely when the registry is empty, byte-identical to pre-slice.
+//
 // Runtime circles that BLOCK or COST-scale polys without touching the baked mesh: the boss's body, a
 // bulwark corpse while it physically exists. Host-local like the mesh itself (never replicated - clients
 // don't path). Registry lives on chf; every add/remove bumps chf.navEpoch, and the per-poly overlay
 // (blocked flag + cost multiplier + the blocking obstacle's numeric id) rebuilds LAZILY on first use
 // after a bump - O(polys x obstacles), and bumps are rare by design (the mobile boss re-registers only
-// after moving >1.5m, wired in main). A* consumes the overlay: blocked polys can't be ENTERED
+// after moving >1.5m — wired in the donor's main loop, not here yet). A* consumes the overlay: blocked
+// polys can't be ENTERED
 // (the start poly is always exitable, so an enemy standing inside a freshly-dropped disc walks out
 // instead of stranding), edge costs scale by the max of the two polys' multipliers, and a per-query
 // `ignore` id lets the boss path without dodging its own footprint. Path holders re-solve via the epoch

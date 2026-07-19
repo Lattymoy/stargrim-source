@@ -280,6 +280,33 @@ is live end to end: BAKE pays the full pipeline once, the walk view hydrates.
 
 ---
 
+### Slice 9 (dynamic nav obstacles) — PORTED, NOT WIRED
+
+Recorded 2026-07-19 after a dead-code sweep nearly removed it twice. `navmesh.js`
+carries the donor's dynamic-obstacle layer: runtime circles that BLOCK or cost-scale
+polys without touching the baked mesh — the boss's body, a bulwark corpse while it
+physically exists. Registry on `chf`, every add/remove bumps `chf.navEpoch`, the
+per-poly overlay rebuilds lazily on the next query after a bump, and A* consumes it
+so that **obstacles STEER, never SEVER**: a route existing only through a blocked
+disc is taken rather than reported impossible. The start poly is always exitable, so
+an enemy standing in a freshly-dropped disc walks out instead of stranding, and a
+per-query `ignore` id lets the boss path over its own footprint.
+
+**Nothing calls it here.** `syncNavObstacles` has no caller; the boss AI, enemy
+repathing (`repathToward` / `e.pathEpoch`) and the `bulwark` foe are all on
+project-final's side and arrive with Phase B+. So the slice reads as dead to any
+export-level scan, and it is not: the registration side (`syncNavObstacles`,
+`addNavObstacle`, `removeNavObstacle`) is uncalled, but the **consumption** side —
+`navOverlay` plus the overlay branches in `findPath`/`polyAStar` — is live and
+reachable. Deleting only the uncalled half leaves ~115 lines that compile and can
+never fire, which is worse than either extreme.
+
+Mac's call (2026-07-19): keep the slice whole. Cost while unwired is nil — `findPath`
+skips the overlay entirely when the registry is empty, byte-identical to pre-slice.
+When Phase B lands the boss and the bulwark, this is already built; the subtle parts
+(steer-never-sever, epoch invalidation without a geometry test) do not need
+re-deriving. The header comment in `navmesh.js` carries the same warning.
+
 ### Phase A audit (2026-07-12, same day)
 
 Full pass over the shipped slice: static read of every new module + the prototype
