@@ -19,7 +19,7 @@ import { makeRng, childSeed } from './cosmosSeeds.js';
 // Salt for the galactic-core system seed (the centre node). Shared so the core
 // node here and the in-system / schematic core detection all agree on one value.
 export const CORE_SALT = 0xc04e;
-import { pickStarClass } from '../systemGenerator.js';
+import { starClassFor } from '../systemGenerator.js';
 import { buildLinkGraph } from './linkGraph.js';
 // galaxyDensity is a pure fn of {type, params, orientation}. galaxyRender imports
 // this module, so this is a cycle — safe because it's only called inside functions
@@ -270,7 +270,7 @@ export function generateGalaxy(galaxySeed, forceType = null) {
     x: 0,
     y: 0,
     systemSeed: coreSeed,
-    starClass: pickStarClass(makeRng(coreSeed)),
+    starClass: starClassFor(coreSeed), // NEUTRON GATES: the shared derivation -- neutron is never generated terrain
     mag: 1,
     core: true,
   });
@@ -278,7 +278,7 @@ export function generateGalaxy(galaxySeed, forceType = null) {
   for (let i = 0; i < nodeCount; i++) {
     const [x, y] = placeNodeOnStructure(type, params, orientation, rng);
     const systemSeed = childSeed(seed, i + 1);
-    const starClass = pickStarClass(makeRng(systemSeed));
+    const starClass = starClassFor(systemSeed); // NEUTRON GATES: same derivation the system itself uses
     const r = Math.hypot(x, y);
     const mag = clamp01(1 - r * 0.55 + (rng() - 0.5) * 0.3);
     nodes.push({ x, y, systemSeed, starClass, mag });

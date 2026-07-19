@@ -13,6 +13,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { makeRng } from './rng.js';
+import { childSeed } from './map/cosmosSeeds.js';
 import { validateSystem } from './orbitalMechanics.js';
 import { scaleFor, worldRadius } from './scale.js';
 
@@ -388,6 +389,53 @@ export function pickStarClass(rng) {
   return chosen;
 }
 
+// ── NEUTRON GATES (2026-07-19) ──────────────────────────────────────────
+// A neutron star is never generated terrain. It exists ONLY where the run's
+// gate network says it does (src/space/neutronGates.js), so any seed that
+// rolls neutron takes a stable substitute instead.
+//
+// The substitution has to live HERE, at the derivation, because there are TWO
+// consumers of a system seed's class -- the galaxy node (galaxyGen) and the
+// system itself (generateSystem) -- and they derive it independently from the
+// same seed. Substituting in only one of them makes the map lie: the node
+// reads red dwarf and the system it opens generates a neutron star. Both call
+// this, so they cannot disagree.
+//
+// Every non-neutron system stays byte-identical: the callers consume the same
+// rng draw either way, and only the ~2% that rolled neutron change.
+
+/** Did this seed roll neutron before substitution? (The home gate is placed on
+ *  a node that WOULD have been one, so the map reads naturally.) */
+export function rollsNeutron(seed) {
+  return pickStarClass(makeRng(seed >>> 0)) === 'neutron_star';
+}
+
+/**
+ * A stable non-neutron class for a seed that rolled neutron. Re-rolls off a
+ * salted seed and takes the first non-neutron draw (the weights make that the
+ * first draw 98% of the time); the bounded loop can never hang.
+ * @param {number} seed
+ * @returns {string}
+ */
+export function substituteStarClass(seed) {
+  for (let i = 0; i < 8; i++) {
+    const c = pickStarClass(makeRng(childSeed(seed >>> 0, 0x5b0 ^ i)));
+    if (c !== 'neutron_star') return c;
+  }
+  return 'yellow_dwarf';
+}
+
+/**
+ * The class a system seed actually presents as — the roll, with neutron
+ * substituted away. THE one answer; both derivation points call it.
+ * @param {number} seed
+ * @returns {string}
+ */
+export function starClassFor(seed) {
+  const rolled = pickStarClass(makeRng(seed >>> 0));
+  return rolled === 'neutron_star' ? substituteStarClass(seed) : rolled;
+}
+
 // Planet render size by type (deterministic from rng).
 function planetSizeFor(type, rng) {
   if (type === 'gas_giant') return Math.round(90 + rng() * 30); // 90-120
@@ -420,7 +468,11 @@ export function generateSystem(seed) {
   const rng = makeRng(seed);
 
   // ── Star ──
-  const classId = pickStarClass(rng);
+  // NEUTRON GATES: consume the roll either way (so every non-neutron system
+  // stays byte-identical), then substitute a neutron away — a neutron system
+  // is never generated, only a gate presents as one.
+  const rolled = pickStarClass(rng);
+  const classId = rolled === 'neutron_star' ? substituteStarClass(seed) : rolled;
   const star = getStarClass(classId);
   const starName = generateStarName(rng);
   const center = {

@@ -197,13 +197,13 @@ export class MapScene extends Scene {
         anyR = r;
         anyRim = i;
       }
-      if (ns[i].starClass === 'neutron_star') continue; // never ARRIVE in a neutron (return-valve) system
+      if (ns[i].starClass === 'neutron_star') continue; // never ARRIVE in a GATE (a neutron IS a gate now — see neutronGates.js)
       if (r > rimR) {
         rimR = r;
         rim = i;
       }
     }
-    if (rimR < 0) rim = anyRim; // all-neutron galaxy (unreachable at 2%): outermost of ANY class, never the core (node 0)
+    if (rimR < 0) rim = anyRim; // every node a gate (unreachable): outermost of ANY class, never the core (node 0)
     game.location = this.map.locationOf(ns[rim]); // standalone galaxy + the rim system
     this._orbitSystem(rim);
     this._shipSeed = ns[rim].systemSeed >>> 0;
@@ -221,17 +221,14 @@ export class MapScene extends Scene {
     const here = this._selectedLocation;
     const gates = game && game.gates;
     const trip = resolveGateWarp(gates, this._selectedGate, here);
-    if (!trip) return;
+    if (!trip || !this.map) return;
     if (trip.bookmark) gates.lastWarp = { ...trip.bookmark };
     const dest = trip.to;
-    if (
-      dest.galaxySeed != null &&
-      this.map.galaxy &&
-      this.map.seed >>> 0 !== dest.galaxySeed >>> 0
-    ) {
+    if (dest.galaxySeed != null && this.map.seed >>> 0 !== dest.galaxySeed >>> 0) {
       // a different galaxy: bind it (the overlay re-applies, so its gates hold)
       this.map.setHomeBySeed(dest.galaxySeed >>> 0, dest.galaxyX, dest.galaxyY);
     }
+    if (!this.map.galaxy || !this.map.galaxy.nodes.length) return; // unbound: nothing to orbit
     game.location = { ...dest };
     this._orbitSystem(this._currentSystemIdx(game));
     this._shipSeed = (dest.systemSeed ?? 0) >>> 0;

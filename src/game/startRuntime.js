@@ -106,10 +106,13 @@ function randomOuterRimStart(universeSeed) {
   const nodes = generateGalaxy(gal.galaxySeed >>> 0, null).nodes;
   if (!nodes.length) return universeLocation(universeSeed);
   const ranked = nodes
-    .filter((n) => n.starClass !== 'neutron_star') // never spawn IN a neutron (return-valve) system
+    // (the old `starClass !== 'neutron_star'` filter is gone: since 2026-07-19 a
+    //  neutron is never generated terrain, so it never matched. What it protected
+    //  is now guaranteed at the source — pickHomeGate excludes the start system,
+    //  so the one gate in this galaxy can never be seated where you spawn.)
     .map((n) => ({ seed: n.systemSeed >>> 0, r: Math.hypot(n.x, n.y) }))
     .sort((a, b) => b.r - a.r);
-  if (!ranked.length) return universeLocation(universeSeed); // all-neutron galaxy (impossible at 2%)
+  if (!ranked.length) return universeLocation(universeSeed);
   const rim = ranked.slice(0, Math.max(1, Math.ceil(ranked.length * 0.25)));
   const pick = rim[Math.floor(Math.random() * rim.length)];
   return withSystem(

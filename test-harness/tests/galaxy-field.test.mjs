@@ -3,6 +3,11 @@
 
 import { generateGalaxy } from '../../src/space/map/galaxyGen.js';
 import { galaxyDanger, REGIONAL_INFLUENCE } from '../../src/space/map/galaxyField.js';
+import {
+  applyGateOverlay,
+  createGateState,
+  gateKey,
+} from '../../src/space/neutronGates.js';
 
 let pass = 0;
 let fail = 0;
@@ -57,19 +62,26 @@ ok('no black hole -> no core gradient', () => {
 
 // neutron regional warp: a neutron node far from the core elevates its
 // neighbourhood above the same-radius opposite side, and the bump falls off
+// A neutron is no longer generated terrain (2026-07-19): it exists only where the
+// run's GATE network puts one, so the influencer this clause needs is promoted the
+// way the game promotes it -- through applyGateOverlay -- rather than hunted for in
+// raw generator output, where it can no longer occur. The property under test is
+// unchanged: a regional influencer warps the field at its node and falls off.
 ok('neutron node warps + falls off', () => {
   let g = null;
   let neu = null;
   for (let s = 0; s < 8000 && !g; s++) {
     const cand = generateGalaxy(s * 53 + 11);
     if (!cand.hasBlackHole) continue;
-    const n = cand.nodes.find((nd) => nd.starClass === 'neutron_star' && Math.hypot(nd.x, nd.y) > 0.55);
+    const n = cand.nodes.find((nd) => Math.hypot(nd.x, nd.y) > 0.55);
     if (n) {
-      g = cand;
-      neu = n;
+      const gates = createGateState();
+      gates.field.push(gateKey(s * 53 + 11, n.systemSeed >>> 0));
+      g = applyGateOverlay(cand, s * 53 + 11, gates);
+      neu = g.nodes.find((nd) => (nd.systemSeed >>> 0) === (n.systemSeed >>> 0));
     }
   }
-  if (!g) return false;
+  if (!g || neu.starClass !== 'neutron_star') return false;
   const r = Math.hypot(neu.x, neu.y);
   const ang = Math.atan2(neu.y, neu.x) + Math.PI;
   const atNode = galaxyDanger(neu.x, neu.y, g);

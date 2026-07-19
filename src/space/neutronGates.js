@@ -19,9 +19,9 @@
 // Canon this fulfils: [[Universe Objects]] named the neutron system's
 // RETURN-VALVE role ahead of the build ("orbit it -> warp home"); the startup
 // spawn and the black-hole descent already refuse to place you inside one.
+import { substituteStarClass, rollsNeutron } from './systemGenerator.js';
 import { makeRng } from './rng.js';
 import { childSeed } from './map/cosmosSeeds.js';
-import { pickStarClass } from './systemGenerator.js';
 
 export const NEUTRON_CLASS = 'neutron_star';
 
@@ -96,7 +96,7 @@ export function pickHomeGate(nodes, startSystemSeed) {
     const n = nodes[i];
     if (n.systemSeed >>> 0 === start.systemSeed >>> 0) continue;
     const d = Math.hypot(n.x - start.x, n.y - start.y);
-    if (n.starClass === NEUTRON_CLASS && d < bestD) {
+    if (rollsNeutron(n.systemSeed) && d < bestD) {
       bestD = d;
       best = n;
     }
@@ -198,23 +198,11 @@ export function applyGateOverlay(galaxy, galaxySeed, gates) {
     if (gate) {
       n.starClass = NEUTRON_CLASS;
     } else if (n.starClass === NEUTRON_CLASS) {
-      n.starClass = substituteClass(n.systemSeed >>> 0);
+      n.starClass = substituteStarClass(n.systemSeed >>> 0);
     }
   }
   return galaxy;
 }
 
-/**
- * A stable non-neutron class for a node the generator rolled neutron. Re-rolls
- * off a salted seed and takes the first non-neutron draw (the weights make that
- * the first draw 98% of the time); the bounded loop can never hang.
- * @param {number} systemSeed
- * @returns {string}
- */
-export function substituteClass(systemSeed) {
-  for (let i = 0; i < 8; i++) {
-    const c = pickStarClass(makeRng(childSeed(systemSeed >>> 0, 0x5b0 ^ i)));
-    if (c !== NEUTRON_CLASS) return c;
-  }
-  return 'yellow_dwarf';
-}
+/** Re-export: the one substitution both derivation points use (systemGenerator). */
+export { substituteStarClass as substituteClass };

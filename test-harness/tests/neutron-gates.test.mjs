@@ -16,6 +16,7 @@
 //     off the overlaid nodes, so its neutron band tracks the real gates.
 // ═══════════════════════════════════════════════════════════════════════
 import { generateGalaxy } from '../../src/space/map/galaxyGen.js';
+import { generateSystem } from '../../src/space/systemGenerator.js';
 import { galaxyDanger } from '../../src/space/map/galaxyField.js';
 import {
   createGateState,
@@ -49,14 +50,22 @@ const SEEDS = [1, 7, 42, 913, 20260719];
 {
   let rolledTotal = 0;
   let leftTotal = 0;
+  let systemsTotal = 0;
   for (const s of SEEDS) {
     const raw = generateGalaxy(s >>> 0, null);
     rolledTotal += neutronsIn(raw).length;
     const overlaid = applyGateOverlay(generateGalaxy(s >>> 0, null), s >>> 0, createGateState());
     leftTotal += neutronsIn(overlaid).length;
+    // and the SYSTEM each node opens agrees -- the seam that made the map lie
+    for (const nd of raw.nodes) {
+      const sys = generateSystem(nd.systemSeed >>> 0);
+      if (sys.center.class === NEUTRON_CLASS) systemsTotal++;
+      if (sys.center.class !== nd.starClass) leftTotal += 1000; // divergence would swamp the count
+    }
   }
-  assert(rolledTotal > 0, 'the generator does roll neutrons (the law has something to suppress)', `${rolledTotal}`);
-  assert(leftTotal === 0, 'gateless galaxies carry ZERO neutron stars after the overlay', `${leftTotal}`);
+  assert(rolledTotal === 0, 'the GENERATOR never produces a neutron (substituted at the derivation)', `${rolledTotal}`);
+  assert(systemsTotal === 0, 'and no system generates as a neutron either -- none is enterable', `${systemsTotal}`);
+  assert(leftTotal === 0, 'gateless galaxies carry ZERO neutrons, and node class matches its system', `${leftTotal}`);
 }
 
 // ── 2. THE HOME GATE: exactly one, never the core, never the start ────────
