@@ -93,4 +93,22 @@ their power via [[Weapons]], and survival is a pilot stat.
 `inventory-grid.test.mjs`. `src/inventory/items.js` is now WIRED — the cargo panel reads
 it via `getItem` for the live greatsword + heavy bolt — but it still carries the old
 superseded entries (rifle/machete/ammo/suit/backpack); a catalog cleanup is a later pass.
-The `inventory-items.test.mjs` harness (still in `test:fast`) exercises the old schema.
+
+**Cleanup checklist (2026-07-19).** `inventory-items.test.mjs` used to assert the
+pre-pivot schema outright; it now covers the live weapons and pins the dead set in a
+`SUPERSEDED` const — `rifle`, `machete`, `ammo_light`, `ammo_heavy`, `scout_suit`,
+`satchel`, `rucksack` — asserted to be exactly that list, so it cannot silently grow.
+None are reachable in play: no loot path yields an item id (surface loot banks only
+`glint` and `cores`), and none appear anywhere in `src/` outside the catalog. They are
+inert data, so the cleanup is safe whenever it is wanted.
+
+Six assertions in that suite still describe the retired schema and pass only because
+these entries satisfy them — the `melee` / `suit` / `backpack` / `ammo` per-kind checks,
+`ammoForWeapon`, and `rifle/machete match combat-prototype stats`. **They must be deleted
+with the entries**, or the cleanup will report as six regressions.
+
+One live coupling to settle at cleanup time: `cargoPanelController` gates the equip tap on
+`kind === 'weapon'`, and `rifle` carries that kind, so it would be equippable if it ever
+reached the stash — `setPlayerWeapon` has no case for it and falls through to the
+greatsword combo. Deleting `rifle` closes this; it is latent only while the entry is
+unreachable.

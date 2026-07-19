@@ -70,6 +70,17 @@ Not built yet. Each is a new surface sampler on the shared model:
 
 - `src/space/celestial/` - `noise.js` (fbm + hashSeed), `palette.js` (star + gas ramps), `star.js` (LOCKED emissive star), `litBody.js` (shared lit-sphere core), `gasGiant.js` (body #2, LOCKED), `rocky.js` (body #3 barren/moon, LOCKED), `ice.js` (body #4 ice, LOCKED relief rework), `scorched.js` (body #5 scorched/emissive, LOCKED), `temperate.js` (body #6 multi-material, in tuning), `station.js` (body #7 station, LOCKED solid redesign), `blackHole.js` (exotic sprite, LOCKED) + `blackHoleField.js` (black-hole core field render: full in-system, opt-in `{ diskless }` -- void + photon ring only -- on the galaxy map) + `neutronStar.js` (exotic, LOCKED high-fidelity redesign 2026-06-19; render matched to the on-screen draw size + ~24fps-throttled for a mobile-safe per-frame cost), `index.js` (`renderBody` API). Tested via `test-harness/celestial.test.mjs` (`test:fast`).
 - `editors/class-editor.html` - design/tuning harness, imports the module (body #1 = star).
+  - **Neutron panel repaired 2026-07-19** (`7165536`). It had been misrepresenting a LOCKED
+    body: eight of its twelve sliders (VARIANCE + the black-hole jet/knot/ring set) exist in no
+    `NEUTRON_TUNING` key, so they snapped to their range minimum and moved nothing, and NATIVE's
+    locked 240 sat outside the shared [16,128] range, so opening the panel silently showed the
+    star at half its locked resolution. Dead sliders removed, per-body range [80,320,4] added.
+    **No tuning value was changed** — the lock is intact.
+  - OPEN, Mac's call: the panel now exposes four real knobs (NATIVE, CORE, GLOW, MAG_TILT) and
+    still leaves seventeen unexposed — the whole pulsar beam (BEAM_INT/W/LEN, SWEEP, SPIN,
+    HOTSPOT), accretion disk (DISK_IN/OUT/TILT/BRIGHT, DOPPLER), lensing (RING_R, RING_INT,
+    LENS_LIFT), FIELD, QUAKE, HALO. Which of these deserve sliders is a re-tune of a LOCKED
+    body and needs explicit approval per the design law below.
 - Slots into `prototypes/space-flight-prototype.html` (replaces placeholder discs) once bodies lock.
 - Language reference: `src/sprite/ship/palette.js` (ramps), [[Locked Specs]].
 
