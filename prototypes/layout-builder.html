@@ -273,6 +273,71 @@
       function elev(wx, wy) {
         return hfAt(wx, wy) + (hash2(Math.floor(wx * 0.3), Math.floor(wy * 0.3)) - 0.5) * 0.9;
       }
+      // ── THE APERTURE: a ray that leaves through a mouth sees OUTSIDE ──────────────────
+      // The carve gives the entrance and the exit a real gap in the wall, but everything past
+      // the composite's bound answers ROCK, so looking down a mouth showed a corridor ending
+      // in stone -- an opening onto nothing. `beyondMouth` asks whether a world point lies
+      // outside the grid AND within the lateral span of a mouth, projected along that mouth's
+      // own outward normal: if it does, the ray has left the dungeon and the march paints open
+      // ground under daylight there instead of the mass. Render-only by design -- hfAt is the
+      // MOVEMENT truth and stays untouched, so nav, walkability and the seal logic are
+      // unaffected and the player still cannot walk off the map.
+      // NO FLARE. The first cut widened the aperture with distance, and at the march's 620-unit
+      // reach that made the slot 265 units across: the whole far field beyond the map read as
+      // sky, 37% of the frame. It is also unnecessary. This projection has no perspective in x
+      // -- a column holds ONE world x for its whole length -- so "does this ray pass through
+      // the opening" is exactly "is this column inside the mouth's lateral span", and the
+      // aperture is the mouth's own width, no wider.
+      const OUT_Z = -26; // the outside sits BELOW the dungeon floor, so a mouth reads downhill
+      const SHAFT_LIP = 8; // the shaft starts a little outside the mouth, so the sill is lit too
+      // THE DAY (Mac: "light or shadow, depending on time of day"). One scalar, 0..1: 0 and 1
+      // are midnight, 0.25 dawn, 0.5 noon, 0.75 dusk. `?tod=` scrubs it; left alone it runs on
+      // the clock at DAY_SEC per full cycle so the mouth changes while you play.
+      const DAY_SEC = 240;
+      const TOD_PIN = new URLSearchParams(location.search).get('tod');
+      function todNow() {
+        return TOD_PIN != null ? +TOD_PIN : ((tNow / DAY_SEC) % 1) + 0;
+      }
+      // the sun's height, -1 at midnight to +1 at noon, and the daylight fraction over it
+      function sunEl() {
+        return -Math.cos(todNow() * 6.2831853);
+      }
+      function dayAmt() {
+        // 0 at midnight, ~0.35 at dawn and dusk (the sun on the horizon), 1 at noon. The first
+        // curve (sunEl * 2.2 + 0.15) saturated by mid-morning and left dawn barely above night.
+        return Math.max(0, Math.min(1, sunEl() * 1.6 + 0.35));
+      }
+      // the ground beyond a mouth: lit by the sky rather than by the dungeon, so it carries
+      // the day's own colour -- molten at the horizon hours, near-white at noon, a cold blue
+      // wash under a night sky -- and it BANDS like everything else (the quantise-last law).
+      function skyGround(wx, wy) {
+        const d = dayAmt(),
+          horizon = 1 - Math.abs(sunEl());
+        const warm = d * horizon;
+        let r = 26 + 210 * d + 40 * warm,
+          g = 32 + 200 * d + 6 * warm,
+          b = 48 + 176 * d - 26 * warm;
+        // the ground out there is not flat light: one banded step of its own, world-anchored
+        const v = hash2(Math.floor(wx / 14), Math.floor(wy / 14)) < 0.5 ? 0.94 : 1;
+        const q = 26; // the same flat-cluster discipline the interior gets
+        return [
+          Math.round((r * v) / q) * q,
+          Math.round((g * v) / q) * q,
+          Math.round((b * v) / q) * q,
+        ];
+      }
+      function beyondMouth(wx, wy) {
+        if (wx > WXMIN && wx < WXMAX && wy > WYMIN && wy < WYMAX) return false;
+        for (let i = 0; i < openings.length; i++) {
+          const o = openings[i];
+          // d: how far out along the mouth's normal. a: how far across it.
+          const d = (wx - o.x) * o.dx + (wy - o.y) * o.dy;
+          if (d <= 0) continue;
+          const a = Math.abs((wx - o.x) * -o.dy + (wy - o.y) * o.dx);
+          if (a <= o.w / 2) return true;
+        }
+        return false;
+      }
       function combatAt(wx, wy) {
         const gx = Math.round((wx - WXMIN) / CELL),
           gy = Math.round((wy - WYMIN) / CELL);
@@ -300,6 +365,7 @@
         camYd = 0;
       let tNow = 0; // seconds, for derelict-light flicker
       let doors = []; // { x, y, dx, dy, w } per connected port, for entrance/door detail
+      let openings = []; // { x, y, dx, dy, w, kind } -- the carved mouths to the outside
       const camZ = -12,
         CAM_BACK = 120,
         HORIZON = RH;
@@ -524,6 +590,12 @@
         rib: 1.7, // bulkhead ribs (brighter)
         fracture: 1.1, // ice grooves
         tintSteps: 4, // material mixes land in this many flat steps
+        // the mouth's shaft: reach in world units, the rest in quarter-of-the-ramp units.
+        // On the URL like every other dial -- ?shaftLight=0 turns the light off without
+        // touching the aperture, which is how the two were told apart when they were built.
+        shaftReach: 150, // how far the light throws at a horizon sun
+        shaftLight: 2.6, // bands ADDED at the threshold under a noon sun
+        shaftDark: 1.2, // bands REMOVED at the threshold under a night sky
         // piece 2, the floor's slab cell (all in quarter-of-the-ramp units, x BAND_SCALE)
         cell: 12, // slab size in world units (was SEAM_S, now the cell's own dial)
         joint: 0.055, // RETIRED from the floor (Mac: the lines go); the dome reads dEdge direct
@@ -719,6 +791,37 @@
             // naive neighbour test -- which is the metric being wrong, not the surface. Both
             // are on dials because only MAC's eye settles which one is the floor.
             if (TEX.dome) bandF += (dEdge / 0.5) * TEX.dome * BAND_SCALE;
+            // ── THE SHAFT: the light that comes IN through a mouth ────────────────────
+            // Expressed in BANDS, like every other accent, so it lands on the surface's own
+            // cel steps instead of spraying a smooth gradient over them (the quantise-last
+            // law from texture piece 1). Geometry: depth INTO the room along the mouth's
+            // inward normal, gated to the mouth's own lateral width -- the same slot the
+            // aperture uses, so what falls on the floor lines up with what you can see out
+            // of. The REACH rides the sun's height: a low sun throws a long finger down the
+            // corridor, a high sun a short pool at the threshold. And the sign follows the
+            // day -- at night the opening DRAINS light rather than adding it, so the mouth
+            // reads as a cold cut in the floor (Mac: "light or shadow, depending on time of
+            // day").
+            for (let oi = 0; oi < openings.length; oi++) {
+              const o = openings[oi];
+              const din = -((wx - o.x) * o.dx + (wy - o.y) * o.dy); // into the room
+              if (din < -SHAFT_LIP) continue;
+              const el = sunEl(),
+                day = dayAmt();
+              const reach = TEX.shaftReach * (0.45 + 0.85 * (1 - Math.abs(el)));
+              if (din > reach) continue;
+              const across = Math.abs((wx - o.x) * -o.dy + (wy - o.y) * o.dx);
+              if (across > o.w / 2) continue;
+              const t = 1 - Math.max(0, din) / reach;
+              const fall = t * t;
+              bandF += (day * TEX.shaftLight - (1 - day) * TEX.shaftDark) * fall * BAND_SCALE;
+              // the shaft carries the sky's colour too, quantised like any other material mix
+              if (day > 0.04) {
+                const horizon = 1 - Math.abs(el);
+                _tintCol = [255, 210 - 60 * horizon, 170 - 110 * horizon];
+                _tintAmt = Math.min(0.55, fall * day * 0.6);
+              }
+            }
             // a diagonal crack run through this slab cell
             if (hash2(cxI, cyI) < 0.08) {
               const mx = fx * cs,
@@ -1108,11 +1211,13 @@
             // the STEP lattice makes a world point's shading invariant: moving only changes
             // WHICH samples are on screen.
             for (let wy = Math.floor(camYs / STEP) * STEP; wy >= farEdge; wy -= STEP) {
-            const z = elev(wx, wy);
+            // OUTSIDE reads as open ground under the sky, not as the mass: the aperture.
+            const out = beyondMouth(wx, wy);
+            const z = out ? OUT_Z : elev(wx, wy);
             let top = (HL + (wy - camYs) * T_CT * ZVL - (z - camZs) * T_HS * ZVL) | 0; // projY in lo space
             if (top < sil) {
               if (top < 0) top = 0;
-              const base = shadeRGB(wx, wy, z);
+              const base = out ? skyGround(wx, wy) : shadeRGB(wx, wy, z);
               const slabH = sil - top || 1;
               const A = HL + (wy - camYs) * T_CT * ZVL; // inverse-projY column term
               const wall = slabH > 2; // a tall span = a wall face; slivers = floor surface
@@ -1948,6 +2053,7 @@
         combat = comp.combat;
         hf = comp.hf;
         doors = comp.doors;
+        openings = comp.openings; // the carved entrance / exit mouths (composite.js)
         WXMIN = comp.WXMIN;
         WXMAX = comp.WXMAX;
         WYMIN = comp.WYMIN;
@@ -2270,6 +2376,9 @@
       window.__lb = {
         get player() {
           return { x: player.x, y: player.y };
+        },
+        get openings() {
+          return openings; // the carved mouths, for probes that need to stand in one
         },
         set(x, y) {
           player.x = x;
