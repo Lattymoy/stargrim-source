@@ -580,70 +580,50 @@ Tests: `ambience.test.mjs` section 23 -- a glint builds its pip + sparkle, the c
 
 ---
 
-## The black-hole jump — EIGHT STEMS, TRANSIENT-ALIGNED (AS-BUILT 2026-07-19)
+## The black-hole jump — NINE STEMS, DREAD-SHAPED (AS-BUILT 2026-07-19)
 
-Mac: *"do something other than the click at the end. All the sounds need to time
-up perfectly with each element."* Both notes were correct, and both were
-measurable faults rather than matters of taste.
+Mac: *"try something other than high pitchness at the end and the buildup should
+be better. I really want this to have a certain dread feel to it."*
 
-### What the measurements found
+**"High pitchness" was measurable, and it had one main author.** Reading the
+spectral centroid of every stem found `bh-static` at **10,153 Hz with 95.9 % of
+its energy above 2 kHz** — a crackle, playing over the ending. `bh-vertical`
+was brighter than its low-frequency share suggested too (centroid 3,777 Hz,
+29 % above 2 kHz): the earlier "63.6 % below 200 Hz" figure was true and
+insufficient, because it never looked at what else was in there.
 
-Decoding the shipped stems and reading their envelopes exposed four:
+Replacements were chosen **by spectrum**: `bh-void` (centroid 133 Hz, 91 % sub)
+for the ending, and a new `bh-vertical` at **104 Hz, 0.7 % above 2 kHz**. The
+rendered ending now measures **255 Hz** where it measured 10,153.
 
-- the ending was **a 3 ms transient with a tail** — a click by construction;
-- `bh-horizon` peaked at **0.000 s**, so the "collapse hit" had no inward suck;
-- `bh-approach` peaked at **1.08 s and then died**, fading out before the
-  collapse it was supposed to be driving toward;
-- `bh-strain` **decayed** where the picture tightens.
+### Dread is a shape, not a texture
 
-### Level by role, and CHECK THE SUM
+The buildup gained `bh-pulse` — a reversed decay, so the thuds *approach* — but
+the shape is what does the work:
 
-Each stem is levelled for its job (bed −21, riser −25, hit −14, thump −16,
-crackle −27 dB RMS). That is necessary and was not sufficient: an offline render
-of the real schedule measured the six overlapping stems summing to a peak of
-**1.481 — clipping**. No stem was wrong alone. The master carries 0.60 of
-headroom, putting the worst case at 0.89.
+**Every buildup stem carries a fade to silence in its tail, and all of them are
+aligned to END on the collapse.** That leaves a HOLE of near-silence before the
+impact, and the impact erupts out of it. `bh-horizon` carries the same hole
+inside itself (a rising suck, then a 0.28 s duck to −18 dB, then the boom),
+because it is the one thing still sounding when the others have cut out — the
+first attempt faded the bed and the strain but left the suck filling the gap,
+and the render measured the "hole" **1.9 dB LOUDER than the build**.
 
-### The ending is a power-down, not a click
+Measured in the rendered mix, all four stems cut to a common target:
 
-Three candidates were generated and chosen **by spectrum, not by ear**: the
-winner puts **63.6 % of its energy below 200 Hz** (the others: 0.7 % and 1.3 %)
-— a chest thump with a body where the rejects were the thin click again. It
-ships as `bh-vertical`.
+| | measured |
+| --- | --- |
+| the hole vs the build | **−7.0 dB** |
+| the hit out of the hole | **+13.7 dB** |
+| loudest moment vs the 2.00 s collapse edge | **1.994 s** |
+| ending centroid | **255 Hz** (2.2 % above 2 kHz) |
 
-### Shaped deterministically where generation would not comply
+### The lesson worth keeping
 
-Prompting could not reliably produce monotonic envelopes, so the shapes are DSP,
-measured after: `bh-approach` takes a rising gain curve (now monotone −79 →
-−11 dB, cresting at 1.82 s); `bh-strain` is a **reversed** groan, which
-guarantees a riser; `bh-horizon` is `reverse(boom) + boom`, giving a real 0.59 s
-inward suck into the impact.
+**A stem must fit inside the phase it belongs to.** `bh-approach` was 2.05 s
+against a 2.00 s drag, so the schedule's non-negative clamp pushed its tail
+0.05 s PAST the collapse — the drop-out landed after the impact instead of
+before it. Trimmed to 1.94 s. Any stem aligned by its end wants to be shorter
+than its phase, and the suite now asserts the landing rather than trusting it.
 
-### Alignment is to the TRANSIENT, not the file
-
-`SPEAKS_AT` records the measured moment each stem speaks — the transient for a
-hit, the crest for a swell — and the schedule places `edge − speak-time`, so
-what lands on a beat is the sound itself. `STEM_DUR` exists because a **reversed**
-stem speaks from the other end; subtracting the forward figure put the arrival's
-unwinding cue 1.4 s early. Arrival edges are derived from the time reversal
-(`te = total − t`), which caught a second bug: named one phase off, the vertical
-snap sat 0.14 s late and rendered **quieter than the moment before it** (0.72×);
-corrected it is a 1.99× accent.
-
-### The proof
-
-An offline render of the real schedule, measured against the picture's own
-edges:
-
-| direction | edge | accent vs the prior 300 ms |
-| --- | --- | --- |
-| IN | the collapse (2.00 s) | **1.82×** — and the loudest moment of the whole mix sits at **1.994 s**, 6 ms from the edge |
-| IN | the vertical dies (2.40 s) | 1.43× |
-| IN | the dot (2.54 s) | 1.16× |
-| OUT | the vertical opens (0.50 s) | **1.99×** |
-| OUT | the unwinding (1.04 s) | 0.71× — correctly still building; the swell crests mid-unwind |
-
-Pinned by `test-harness/tests/collapse-audio.test.mjs` (27 asserts): the sound
-lands on the edge exactly, reversed stems speak from the other end, arrival
-edges follow the reversal, the schedule tracks the tuning without disturbing
-earlier cues, and no cue is negative across 1250 tunings × both directions.
+Pinned by `test-harness/tests/collapse-audio.test.mjs` (32 asserts).

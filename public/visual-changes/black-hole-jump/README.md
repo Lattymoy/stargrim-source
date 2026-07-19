@@ -37,22 +37,21 @@ lit-pixel median radius from the singularity: **53.6px at ZOOM 1 -> 59.1 at 1.9
 -> 66.6 at 3.2** (p90: 157 -> 172 -> 193). The content genuinely pushes outward
 past the camera.
 
-## Audio — eight stems, aligned to their transients
+## Audio — nine stems, dread-shaped
 
-Not one cue, and not aligned by file start. `SPEAKS_AT` records the measured
-moment each stem speaks and the schedule places `edge - speak-time`, so the
-collapse HIT lands on the singularity and the power-down THUMP lands on the
-dying vertical. Proof from an offline render of the real schedule: the loudest
-moment of the inbound mix sits at **1.994s against a 2.00s edge**, a 1.82x
-accent; the arrival's vertical snap is 1.99x.
+The ending's "high pitchness" had one main author: `bh-static` measured a
+**10,153 Hz centroid with 95.9% of its energy above 2 kHz**. It is gone,
+replaced by a deep void hum (133 Hz) and a dark power-down (104 Hz); the
+rendered ending now measures **255 Hz**.
 
-The ending is no longer a click: three power-down candidates were measured and
-the winner carries **63.6% of its energy below 200 Hz** (rejects: 0.7%, 1.3%).
-Levels are per-role, and the SUM is checked — six overlapping stems peaked at
-1.481 (clipping) before 0.60 of master headroom went in.
+Dread is a shape, not a texture. Every buildup stem fades to silence in its tail
+and all of them END on the collapse, leaving a HOLE the impact erupts out of.
+Measured in the rendered mix: the hole sits **-7.0 dB below the build**, the hit
+comes **+13.7 dB out of it**, and the loudest moment of the whole mix lands at
+**1.994s against a 2.00s edge**.
 
 Full detail in [[Sound]]; timing pinned by
-`test-harness/tests/collapse-audio.test.mjs` (27 asserts).
+`test-harness/tests/collapse-audio.test.mjs` (32 asserts).
 
 
 ## Locked, 2026-07-19

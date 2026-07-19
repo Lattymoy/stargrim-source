@@ -70,12 +70,13 @@ let _onComplete = null;
 // is present, a tail is quiet (measured means: approach -22.5, strain -26.5,
 // horizon -14.5, snap -18.4, flyback -24.4, powerup -18.4, release -18.4).
 export const STEM_IDS = [
-  'bh-approach', // the gravitational bed — a true crescendo into the collapse
+  'bh-pulse', // something enormous approaching — dread's own signature
+  'bh-approach', // the gravitational bed, rising and then CUTTING OUT
   'bh-strain', // space-time tightening (a reversed groan: guaranteed to rise)
   'bh-horizon', // the inward suck AND the collapse hit, in one shaped stem
-  'bh-vertical', // the picture tube discharging — a deep electromagnetic thump
-  'bh-static', // phosphor crackle thinning out
-  'bh-flyback', // the flyback whine falling away
+  'bh-vertical', // the picture tube discharging — a dark 104 Hz collapse
+  'bh-void', // the dread that is left: a deep hum, no crackle, no whine
+  'bh-flyback', // a trace of the tube dying, well under the void now
   'bh-powerup', // the set switching ON (arrival)
   'bh-release', // the outward swell as space floods back (arrival)
 ];
@@ -87,11 +88,18 @@ export const STEM_IDS = [
 // difference between cues that are "about right" and cues that hit the picture.
 // Regenerate a stem and this table must be re-measured with it.
 const SPEAKS_AT = {
-  'bh-approach': 1.822, // crest
-  'bh-strain': 1.466, // crest (it ends at its loudest)
-  'bh-horizon': 0.591, // the impact, after a 0.59s inward suck
-  'bh-vertical': 0.076, // the thump
-  'bh-static': 0.0, // starts speaking immediately
+  // THE BUILDUP SPEAKS AT ITS END, not its crest. Each of these carries a
+  // deliberate DROP-OUT — a fade to near-silence in its last fifth of a second
+  // — so aligning the file's END to the collapse leaves a HOLE of near-silence
+  // right before the impact. That hole is what makes the hit land; a wall of
+  // sound running straight into a boom just gets louder. It is the oldest
+  // dread move there is, and it only works if the silence is exact.
+  'bh-pulse': 1.7, // = duration
+  'bh-approach': 1.94, // = duration (trimmed UNDER the drag so it can never be clamped past the edge)
+  'bh-strain': 1.5, // = duration
+  'bh-horizon': 1.341, // the impact, after a 1.02s suck and a 0.28s DUCK to silence
+  'bh-vertical': 0.1, // the thump
+  'bh-void': 0.0,
   'bh-flyback': 0.0,
   'bh-powerup': 0.088, // the thunk
   'bh-release': 0.725, // crest
@@ -101,11 +109,12 @@ const SPEAKS_AT = {
  *  the forward figure on a reversed stem lands it in the wrong place entirely,
  *  which is exactly what it did before this table existed. */
 const STEM_DUR = {
-  'bh-approach': 2.05,
+  'bh-pulse': 1.7,
+  'bh-approach': 1.94,
   'bh-strain': 1.5,
-  'bh-horizon': 1.45,
-  'bh-vertical': 1.05,
-  'bh-static': 0.95,
+  'bh-horizon': 2.25,
+  'bh-vertical': 1.15,
+  'bh-void': 1.5,
   'bh-flyback': 1.2,
   'bh-powerup': 0.88,
   'bh-release': 2.48,
@@ -153,19 +162,20 @@ export function cueSheet(T, mode) {
     const unwindsAt = releasesAt + T.POINT_S; // point -> drag: space floods back
     return [
       speak('bh-powerup', 0.06), // the tube lighting
-      speak('bh-static', 0.02, 0.7), // crackle as it catches
+      speak('bh-void', 0.0, 0.55), // the dread still hanging as the set catches
       speak('bh-vertical', opensAt, 1.0), // the vertical snapping back open
       speak('bh-release', unwindsAt + T.DRAG_S * 0.45), // the swell crests mid-unwind
       speak('bh-strain', unwindsAt + T.DRAG_S * 0.3, 0.6, { rev: true }), // metal unbending
     ];
   }
   return [
-    speak('bh-approach', drag), // the bed CRESTS on the singularity
-    speak('bh-strain', drag, 0.9), // and so does the tightening
-    speak('bh-horizon', drag), // the impact lands ON the collapse
-    speak('bh-vertical', point), // the thump lands ON the dying vertical
-    speak('bh-flyback', point, 0.8), // the whine falls with it
-    speak('bh-static', line, 0.9), // crackle across the dot
+    speak('bh-pulse', drag, 0.95), // something approaching — cuts out into the hole
+    speak('bh-approach', drag), // the bed rises and cuts out into the hole
+    speak('bh-strain', drag, 0.9), // the tightening, same
+    speak('bh-horizon', drag), // the impact lands IN the hole, ON the collapse
+    speak('bh-vertical', point), // the dark thump lands ON the dying vertical
+    speak('bh-flyback', point, 0.45), // a trace of the tube, well under
+    speak('bh-void', line, 1.0), // what is LEFT: a deep hum, not a crackle
   ];
 }
 

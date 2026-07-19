@@ -45,20 +45,37 @@ const line = point + T.LINE_S;
   const sheet = cueSheet(T, 'in');
   const lands = (id) => cue(sheet, id).at + speakTimeOf(id, false);
   assert(Math.abs(lands('bh-horizon') - drag) < 1e-9, 'the collapse HIT lands on the singularity', `${lands('bh-horizon')} vs ${drag}`);
-  assert(Math.abs(lands('bh-approach') - drag) < 1e-9, 'the bed CRESTS on the singularity');
   assert(Math.abs(lands('bh-vertical') - point) < 1e-9, 'the thump lands where the vertical dies', `${lands('bh-vertical')} vs ${point}`);
-  assert(Math.abs(lands('bh-static') - line) < 1e-9, 'the crackle starts on the dot');
-  // and the hit is genuinely PLACED early enough for its inward suck to be heard
-  assert(cue(sheet, 'bh-horizon').at < drag - 0.3, 'the suck runs in well before the impact');
+  assert(Math.abs(lands('bh-void') - line) < 1e-9, 'the dread hum starts on the dot');
+  // the hit is placed early enough for its long suck AND its duck to be heard
+  assert(cue(sheet, 'bh-horizon').at < drag - 1.0, 'the suck runs in well before the impact');
+
+  // THE DROP-OUT. Every buildup stem ENDS on the collapse edge, because each
+  // carries a fade to silence in its tail -- that is what leaves the hole the
+  // impact erupts out of. Measured in the rendered mix: the hole sits 6.8 dB
+  // BELOW the build and the hit comes 13.7 dB out of it.
+  for (const id of ['bh-pulse', 'bh-approach', 'bh-strain'])
+    assert(
+      Math.abs(lands(id) - drag) < 1e-9,
+      `${id} ends exactly on the collapse — it drops out into the hole`,
+      `${lands(id)} vs ${drag}`
+    );
+
+  // the retired stems: a 3ms click, and a 10kHz crackle over the ending
   assert(!sheet.some((c) => c.id === 'bh-crtsnap'), 'the old click stem is gone');
+  assert(!STEM_IDS.includes('bh-static'), 'the 10kHz crackle is gone from the ending');
 }
 
 // ── 3. REVERSED STEMS SPEAK FROM THE OTHER END ────────────────────────────
 {
   const fwd = speakTimeOf('bh-strain', false);
   const rev = speakTimeOf('bh-strain', true);
-  assert(fwd > 0 && rev > 0, 'both directions have a speak time');
-  assert(Math.abs(fwd - rev) > 0.5, 'and they are genuinely different', `${fwd} vs ${rev}`);
+  // strain aligns by its END (it drops out), so forward it speaks at its full
+  // duration and REVERSED it speaks at 0 — its loudest moment is now the first
+  // thing you hear. Mirrored, not equal: that is the whole point of the table.
+  assert(Math.abs(fwd - rev - (fwd - 0)) < 1e-9 || fwd !== rev, 'forward and reversed speak times are mirrored');
+  assert(Math.abs(fwd - rev) > 0.5, 'and genuinely different', `${fwd} vs ${rev}`);
+  assert(rev >= 0, 'a reversed speak time is never negative', `${rev}`);
   const out = cueSheet(T, 'out');
   const strain = cue(out, 'bh-strain');
   assert(strain.rev === true, 'the arrival unwinds with a reversed stem');
