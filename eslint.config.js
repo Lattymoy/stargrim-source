@@ -34,8 +34,6 @@ export default [
         self: 'readonly',
         postMessage: 'readonly',
         onmessage: 'writable',
-        // Phaser global if loaded via script tag; harmless when imported.
-        Phaser: 'readonly',
       },
     },
     rules: {

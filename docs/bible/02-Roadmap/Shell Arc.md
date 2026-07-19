@@ -49,10 +49,26 @@ for the game we're building, and both are things the page model structurally can
 
 ---
 
-## THE core decision (needs Mac's sign-off before any code)
+## THE core decision — RESOLVED, and the Phaser branch is now DELETED (2026-07-19)
 
-The live app is **Phaser** (`src/main.js` → `Phaser.Game`; `BootScene`/`TitleScene`
-extend `Phaser.Scene`; a real `SceneContracts.js` + `sceneTransition.js` already exist).
+**Final state: raw-canvas is the whole shell. Phaser is gone from the repo.** Option A
+below (2026-06-01) kept Phaser as a title-only shim; in practice the shim was never
+wired — `index.html` imported `startRuntime` directly and `src/main.js` was imported by
+nothing, so `BootScene` / `TitleScene` / `SceneContracts.js` / `sceneTransition.js` were
+reachable only from a module no entry point loaded. The 2026-07-19 audit found the whole
+branch dead (294 lines plus a 148 MB dependency, zero Phaser references in `dist/`), Mac
+confirmed no reliance, and it was removed along with the `phaser` dependency and the
+eslint `Phaser` global. `test-harness/tests/shell.test.mjs` now gates the decision: no
+phaser dependency, no src import of phaser, the retired files stay absent, `index.html`
+resolves to a real `startRuntime`, and nothing orphans inside `src/game`.
+
+_The historical framing below is kept as the record of how the fork was posed and
+decided. It described the state at 2026-06-01, not the state now._
+
+## THE core decision (as posed, 2026-06-01 — historical)
+
+The live app was **Phaser** (`src/main.js` → `Phaser.Game`; `BootScene`/`TitleScene`
+extend `Phaser.Scene`; a real `SceneContracts.js` + `sceneTransition.js` existed then).
 The gameplay prototypes are **raw-canvas**, and [[Critical Rules]] + [[Rendering & Display]] lock gameplay as raw-canvas with "Phaser a thin shell for title/menu." These
 are two different worlds that have never been connected. The shell is the bridge, and
 how it bridges is the fork everything rests on:

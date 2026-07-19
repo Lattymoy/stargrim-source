@@ -18,11 +18,22 @@ Universal rules — proven across project-fist, starfire, vestige-gps. These are
 
 ## Scene lifecycle
 
-- Every `fadeTo` scene MUST call `cameras.main.fadeIn()` in `create()`.
-- Every `scene.start()` MUST be preceded by `SceneTransitionRenderer.cleanup(this)` + `validateTransition(target, data)`.
-- Every scene MUST have `shutdown()` that calls `SceneTransitionRenderer.cleanup(this)`.
-- Null ALL guarded refs in `init()` reset block. When `scene.start()` restarts, Phaser destroys objects but JS refs survive on `this` — guards like `if (this.X) return` see destroyed objects and skip recreation.
-- All renderer functions using `scene.add` must guard against destroyed scenes: `if (!scene || !scene.add) return`.
+Raw-canvas, per `src/game/Scene.js`. The Phaser rules that stood here until
+2026-07-19 (`cameras.main.fadeIn()`, `scene.start()`, `SceneTransitionRenderer.cleanup`,
+`validateTransition`, `scene.add` guards) named APIs that no longer exist — the Phaser
+branch is deleted, see [[Shell Arc]].
+
+- The runtime owns the canvas, the RAF loop, the input layer, and the persistent
+  `game` state. A scene owns **only its own transient state** and rebuilds anything
+  seed-derived from `game.location` in `enter()`.
+- The four hooks are `enter(game, ctx, W, H)` → `update(dt, game)` → `render(ctx, W, H, game)`
+  → `exit(game)`. `update` does no drawing; `render` draws no simulation.
+- `exit(game)` MUST persist anything that has to survive the swap back onto `game`.
+  `Runtime.goto` calls `prev.exit()` before `next.enter()`, and nothing else is retained.
+- A scene requests a swap by `requestTransition(req)`, never by mounting another scene
+  itself; the runtime reads `pendingTransition` after `update()` and performs it.
+- `render` is the only hard requirement of the contract (`isScene` duck-types on it plus
+  `key`); every other hook has a safe no-op default, so implement only what you need.
 
 ---
 

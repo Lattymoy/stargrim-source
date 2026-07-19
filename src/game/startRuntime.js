@@ -3,10 +3,11 @@
 // with all gameplay scenes registered (map / flight).
 //
 // One source of truth so both the standalone host (prototypes/shell.html)
-// and the live Phaser Title -> runtime handoff (src/main.js) start the
+// and the live entry (index.html, which imports this directly) start the
 // game identically. Returns { runtime, game } and exposes them on window
 // (__runtime / __game) for probes/debugging.
 //
+// Phaser was removed 2026-07-19 — the raw-canvas runtime is the only shell.
 // See src/game/Runtime.js, [[Shell Arc]] Phase 4.
 // ─────────────────────────────────────────────────────────────
 
