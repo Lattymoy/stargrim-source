@@ -86,21 +86,15 @@ export const STEM_IDS = [
 // what lands on a phase edge is the SOUND, never the file start. This is the
 // difference between cues that are "about right" and cues that hit the picture.
 // Regenerate a stem and this table must be re-measured with it.
-// HOW each layer wants to be placed against its edge:
-//   'end'       — it drops out into the hole, so its file END goes on the edge
-//   'transient' — its attack goes on the edge
-//   'crest'     — its loudest moment goes on the edge
-//   'start'     — it simply begins there
-const ALIGN_BY = {
-  'bh-approach': 'end',
-  'bh-pulse': 'end',
-  'bh-strain': 'end',
-  'bh-horizon': 'transient',
-  'bh-vertical': 'transient',
-  'bh-void': 'start',
-  'bh-powerup': 'transient',
-  'bh-release': 'crest',
-};
+// HOW each layer is placed against its edge — the intent behind the numbers
+// below, recorded here because it is what you need in order to RE-MEASURE them
+// after re-prepping a take (as prose, not as a table with no reader):
+//
+//   end        the file's END goes on the edge — it drops out into the hole
+//              (approach, pulse, strain)
+//   transient  its attack goes on the edge   (horizon, vertical, powerup)
+//   crest      its loudest moment goes there (release)
+//   start      it simply begins there        (void)
 
 // PER TAKE, measured off the shipped files. This HAS to be per take rather
 // than per layer: a recording's transient sits nowhere near where the synth's
@@ -239,9 +233,6 @@ export function takeFileFor(id) {
 
 export const speakTimeOf = (file, rev) =>
   rev ? Math.max(0, (STEM_DUR[file] || 0) - (SPEAKS_AT[file] || 0)) : SPEAKS_AT[file] || 0;
-
-/** How a layer is placed against its edge (see ALIGN_BY). */
-export const alignOf = (id) => ALIGN_BY[id] || 'start';
 
 /**
  * The cue sheet. Every offset is a function of the LIVE phase edges MINUS the
@@ -388,8 +379,22 @@ function playSheet(T, mode) {
   }
 }
 
-/** Cut every scheduled voice (a re-fire, or the sequence being abandoned). */
-export function stopAudio() {
+/**
+ * Abandon the sequence outright — the scene is leaving, or is being torn down
+ * mid-jump. Silences the schedule and clears the running flag so nothing is
+ * left half-played and no caller can be stranded waiting for a completion that
+ * is never coming.
+ */
+export function abortCollapse() {
+  _running = false;
+  _t = 0;
+  _onComplete = null;
+  stopAudio();
+}
+
+/** Cut every scheduled voice (a re-fire, or the sequence being abandoned).
+ *  Internal: abortCollapse is the way out from outside this module. */
+function stopAudio() {
   for (const v of _voices) {
     try {
       v.stop();
@@ -460,11 +465,6 @@ export function tickCollapse(dt) {
 
 export function collapseDone() {
   return !_running;
-}
-
-/** Progress 0..1 through the whole sequence (for a caller that wants it). */
-export function collapseProgress() {
-  return Math.min(1, _t / total(_tune));
 }
 
 /**

@@ -398,3 +398,35 @@ accumulated frame `dt`, and software rendering fires fewer frames while each
 still reports ~16.7 ms, so scene time lags real time. At 8 s of wall clock only
 3.5 s of scene time had passed. Any headless timing assertion on a transition
 must allow for it.
+
+### Audit (2026-07-19, same day)
+
+Full pass over the wired jump. The integration itself traced clean — the swap
+lands on the dead frame, the HUD gate works, the capture guard holds, render
+cost is 0.2 ms median. **Two real faults were found in paths that had not been
+driven**, both now fixed and both of the same family: *state that outlives the
+thing that owned it.*
+
+1. **A jump abandoned by leaving the map stranded the scene.** A scene instance
+   is REUSED across entries, and `exit()` cleared nothing — so walking out
+   mid-jump left `hud = false` and `_collapse` stuck at stage `'in'`, which
+   `update()` could never clear because it only cleared on `'out'`. Coming back
+   gave a headless, frozen map with no way out. Closed in three places rather
+   than one: `enter()` clears stale state on the way in, `exit()` abandons
+   cleanly on the way out, and the update guard now clears on ANY finished
+   stage so the scene can always recover. Driven and verified: leave mid-jump,
+   return, jump again — all clean.
+2. **Audio kept playing into the next scene.** `abortCollapse()` now silences
+   the schedule and drops the completion callback, so nothing is left
+   half-played and no caller waits on a completion that is never coming.
+
+**Three dead exports removed** rather than left looking load-bearing:
+`collapseProgress` (no caller anywhere), `alignOf` (none, including the suite),
+and `stopAudio` un-exported (internal callers only; `abortCollapse` is the way
+in from outside). `ALIGN_BY` lost its only reader with `alignOf` and became
+data nothing reads — it is now **prose in the header of the table it explains**,
+which is where someone re-measuring a take will actually look.
+
+Assets verified: 30 stems referenced, 30 on disk, no orphans and nothing
+missing. The retired single-file pair and the `bh-static` / `bh-flyback` layers
+are gone from disk as well as from the code.

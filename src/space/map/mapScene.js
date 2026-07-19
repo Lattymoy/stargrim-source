@@ -30,6 +30,7 @@ import {
   renderCollapse,
   collapseDone,
   preloadCollapseAudio,
+  abortCollapse,
 } from '../warp/collapseTransition.js';
 import { shortestPath } from './linkGraph.js';
 import {
@@ -107,6 +108,11 @@ export class MapScene extends Scene {
 
   enter(game, ctx, W, H) {
     this._game = game; // stashed so hudAction (no game arg) can drive the core descent
+    // A scene instance is REUSED across entries, so a jump abandoned by leaving
+    // the map would otherwise survive: `hud` stuck false and `_collapse` stuck
+    // at stage 'in', which update() can never clear (it only clears on 'out').
+    // The map would come back headless and frozen. Clear it on the way in.
+    this._abandonJump();
     // The vessel-traversal state (orbit / fly / descend) drives selection now, so
     // GalaxyMap needs no onSelect / onTravel callbacks: update() rewrites the descend
     // target + button from the orbit state every frame, and DESCEND calls
@@ -227,6 +233,14 @@ export class MapScene extends Scene {
     this._collapse = { stage: 'in', game };
   }
 
+  /** Drop any in-flight jump and put the scene back the way it was. */
+  _abandonJump() {
+    if (this._collapse) abortCollapse();
+    this._collapse = null;
+    this._capturing = false;
+    this.hud = true;
+  }
+
   /** Where the core sits on screen, 0..1 — so the picture collapses INTO the
    *  black hole you are orbiting rather than into the middle of the frame. */
   _corePoint() {
@@ -328,7 +342,11 @@ export class MapScene extends Scene {
       // the vessel, the orbit and the camera all hold still while the screen is
       // being eaten; only the transition advances
       tickCollapse(dt);
-      if (collapseDone() && this._collapse && this._collapse.stage === 'out') {
+      // clear on ANY finished stage, not just 'out'. The 'in' stage normally
+      // hands off to 'out' inside its own completion, but if that hand-off ever
+      // fails to happen the scene must still recover rather than sit headless
+      // and frozen forever.
+      if (collapseDone() && this._collapse) {
         this._collapse = null;
         this.hud = true;
       }
@@ -690,6 +708,9 @@ export class MapScene extends Scene {
   }
 
   exit(game) {
+    // leaving mid-jump: silence the schedule and drop the transition rather
+    // than leaving voices playing over whatever scene comes next
+    this._abandonJump();
     // persist the galaxy the map ended on (so a later return is coherent)
     if (this.map && this.map.home && this.map.home.galaxySeed != null && game.location) {
       game.location = {

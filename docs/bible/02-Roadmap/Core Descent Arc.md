@@ -184,3 +184,22 @@ the undefined `home.x` on descended galaxies and no-ops there — harmless, debu
 the universe route-web + reframes the gate), [[Morph Design]] (the locked danger → encounter
 derivation that escalates with depth), [[Starfarers]] (permadeath = the run-ender), [[Galaxy Redesign Arc]] (the black-hole-first core = the gate), [[Nebula Field Arc]] (the cross-scale field can drive
 the descent visual).
+
+---
+
+## The descent has a transition now (2026-07-19)
+
+The core jump no longer snaps. Reaching a galactic core and jumping plays the
+**collapse transition** ([[Warp & Travel]] § The black-hole jump): the picture
+you are looking at is dragged into the hole *where the hole actually is on
+screen*, the screen dies like a CRT, the galaxy is swapped at the one moment
+that is invisible, and the sequence runs backwards to reveal where you landed.
+
+Two consequences for this arc specifically:
+
+- **The jump is FREE** (Mac): it is not a lateral hop you buy, it is the descent
+  itself, the thing the run is for. Warp Cores gate lateral travel only.
+- **A freshly descended galaxy carries no neutron gates at all** until traversal
+  spawns one ([[Universe Objects]] § Neutron gates), so the rope home is
+  something you find down there rather than something waiting at the door. That
+  is the descent's risk curve doing its own work, without a difficulty dial.
