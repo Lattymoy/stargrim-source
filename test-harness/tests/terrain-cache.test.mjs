@@ -5,7 +5,17 @@
 // perfect. Each channel is asserted separately so a regression names itself.
 //
 // Run: node test-harness/tests/terrain-cache.test.mjs
-import { configure, elevAt, roverGroundH, lavaHeat } from '../../src/space/terrainKernel.js';
+import {
+  configure,
+  elevAt,
+  roverGroundH,
+  lavaHeat,
+  craterField,
+  megaCraterField,
+  giantCraterField,
+  setFieldChunk,
+  getFieldChunk,
+} from '../../src/space/terrainKernel.js';
 import {
   bakeChunk,
   sampleChunk,
@@ -285,6 +295,38 @@ ok('a 1024u chunk at 1u fits a phone budget in every biome', () => {
   }
   if (process.env.VERBOSE) console.log('  worst chunk:', (worst / 1048576).toFixed(1), 'MB');
   return worst < 24 * 1048576;
+});
+
+// ── the wiring: a chunk changes the raster's SOURCE, never its behaviour when absent ──
+ok('setFieldChunk(null) leaves the field evaluating live (the default is unchanged)', () => {
+  configure(BIOMES.ROCKY);
+  setFieldChunk(bakeChunk(X0, Y0, 64, 0.5));
+  setFieldChunk(null);
+  return getFieldChunk() === null;
+});
+ok('an installed chunk is what the kernel reports', () => {
+  configure(BIOMES.ROCKY);
+  const c = bakeChunk(X0, Y0, 64, 0.5);
+  setFieldChunk(c);
+  const got = getFieldChunk();
+  setFieldChunk(null);
+  return got === c;
+});
+ok('cv is carried and is genuinely non-zero (the crater-bowl AO input)', () => {
+  configure(BIOMES.ROCKY);
+  const st = suggestedStep();
+  const c = bakeChunk(X0, Y0, Math.round(N / st), st);
+  const s = makeSample();
+  let m = 0,
+    nonZero = false;
+  for (const [x, y] of probes) {
+    if (!sampleChunk(c, x, y, s)) continue;
+    const live = craterField(x, y) + megaCraterField(x, y) + giantCraterField(x, y);
+    const d = Math.abs(s.cv - live);
+    if (d > m) m = d;
+    if (Math.abs(live) > 0.01) nonZero = true;
+  }
+  return nonZero && m < 0.5;
 });
 
 console.log(`terrain-cache: ${pass} passed, ${fail} failed`);

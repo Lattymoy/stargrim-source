@@ -577,7 +577,90 @@ export const SURF_SPD = 0.0016,
 //    (putImageData) stays on the main thread; this fills terData32/depthBuf/heightBuf. Per-frame
 //    inputs + the per-surface palette + output buffers arrive via ctx (worker-ready). ──
 let nowT = 0; // animation clock (lava crust / foam drift), set per frame from ctx.nowT
-const _terrAux = { riverLava: 0, riverSpill: 0, lavaSpill: 0, contElev: 0 };
+const _terrAux = { riverLava: 0, riverSpill: 0, lavaSpill: 0, contElev: 0, riverDist: 0 };
+
+// ── THE FIELD CHUNK ────────────────────────────────────────────────────────────────────
+// A baked chunk of the static field (see terrainCache.js, which builds them). The sampler
+// lives in the kernel because rasterTerrain reads it and the kernel must not import the
+// cache -- that would be a cycle, and a second copy of the bilinear law would be a silent
+// twin. terrainCache re-exports these so callers have one import site.
+let _chunk = null;
+/** Install a baked chunk, or null to go back to evaluating the field live. */
+export function setFieldChunk(c) {
+  _chunk = c;
+}
+export function getFieldChunk() {
+  return _chunk;
+}
+export function makeSample() {
+  return {
+    wz: 0,
+    gh: 0,
+    cv: 0,
+    contElev: 0,
+    lavaG: 0,
+    lavaSpill: 0,
+    riverLava: 0,
+    riverSpill: 0,
+  };
+}
+/** True if (wx,wy) has a full bilinear neighbourhood inside the chunk. */
+export function chunkCovers(c, wx, wy) {
+  const fx = (wx - c.x0) * c.inv,
+    fy = (wy - c.y0) * c.inv;
+  return fx >= 0 && fy >= 0 && fx < c.n - 1 && fy < c.n - 1;
+}
+function bi8(a, o, o2, w00, w10, w01, w11) {
+  return (a[o] * w00 + a[o + 1] * w10 + a[o2] * w01 + a[o2 + 1] * w11) / 255;
+}
+/**
+ * Bilinear-sample every present channel into `out`. Returns false and leaves `out`
+ * untouched when the point is outside, so a caller falls through to live evaluation at a
+ * chunk edge instead of clamping and inventing terrain.
+ */
+export function sampleChunk(c, wx, wy, out) {
+  const fx = (wx - c.x0) * c.inv,
+    fy = (wy - c.y0) * c.inv;
+  if (!(fx >= 0 && fy >= 0 && fx < c.n - 1 && fy < c.n - 1)) return false;
+  const i = fx | 0,
+    j = fy | 0,
+    tx = fx - i,
+    ty = fy - j;
+  const n = c.n,
+    o = j * n + i,
+    o2 = o + n;
+  const w00 = (1 - tx) * (1 - ty),
+    w10 = tx * (1 - ty),
+    w01 = (1 - tx) * ty,
+    w11 = tx * ty;
+  out.wz = c.wz[o] * w00 + c.wz[o + 1] * w10 + c.wz[o2] * w01 + c.wz[o2 + 1] * w11;
+  out.gh = c.gh ? c.gh[o] * w00 + c.gh[o + 1] * w10 + c.gh[o2] * w01 + c.gh[o2 + 1] * w11 : out.wz;
+  out.cv = c.cv ? c.cv[o] * w00 + c.cv[o + 1] * w10 + c.cv[o2] * w01 + c.cv[o2 + 1] * w11 : 0;
+  out.contElev = c.contElev
+    ? c.contElev[o] * w00 +
+      c.contElev[o + 1] * w10 +
+      c.contElev[o2] * w01 +
+      c.contElev[o2 + 1] * w11
+    : 0;
+  if (c.lavaG) {
+    out.lavaG = c.lavaG[o] * w00 + c.lavaG[o + 1] * w10 + c.lavaG[o2] * w01 + c.lavaG[o2 + 1] * w11;
+    out.lavaSpill = bi8(c.lavaSpill, o, o2, w00, w10, w01, w11);
+    riverSignals(
+      c.riverDist[o] * w00 +
+        c.riverDist[o + 1] * w10 +
+        c.riverDist[o2] * w01 +
+        c.riverDist[o2 + 1] * w11,
+      out,
+    );
+  } else {
+    out.lavaG = 0;
+    out.lavaSpill = 0;
+    out.riverLava = 0;
+    out.riverSpill = 0;
+  }
+  return true;
+}
+const _cs = makeSample(); // the raster's reusable sample out-param
 function surfPhase(wx, wy) {
   return 0.5 + 0.5 * Math.sin(wx * SURF_KX + wy * SURF_KY - nowT * SURF_SPD);
 }
@@ -655,39 +738,62 @@ export function rasterTerrain(ctx) {
     const wx = cam.x + camShX + ((sx - TBW / 2) * RS) / ZV;
     let yhigh = TBH;
     let step = 2.0;
-    let prevWz = elevAt(wx, cam.y + NEARr + step);
+    let prevWz =
+      _chunk !== null && sampleChunk(_chunk, wx, cam.y + NEARr + step, _cs)
+        ? _cs.wz
+        : elevAt(wx, cam.y + NEARr + step);
     let lastShf = 1,
       shTick = true; // march on alternate depth steps, reuse between (depth coherence)
     for (let relY = NEARr; relY > FARr && yhigh > 0; relY -= step) {
       const wy = cam.y + relY;
-      const rvH = lavaAmt > 0 ? riverField(wx, wy, _terrAux) : 0;
+      // THE CHUNK PATH: every field value this sample needs, read back from the bake. A
+      // point outside the chunk falls through to live evaluation rather than clamping, so
+      // an edge is a slower frame and never invented terrain.
+      const hit = _chunk !== null && sampleChunk(_chunk, wx, wy, _cs);
+      const _csLavaG = hit ? _cs.lavaG : 0;
+      if (hit) {
+        _terrAux.riverLava = _cs.riverLava;
+        _terrAux.riverSpill = _cs.riverSpill;
+        _terrAux.lavaSpill = _cs.lavaSpill;
+        _terrAux.contElev = _cs.contElev; // the shader reads this off _terrAux further down
+      }
+      const rvH = hit ? 0 : lavaAmt > 0 ? riverField(wx, wy, _terrAux) : 0;
       const rvLava = _terrAux.riverLava;
       const rvSpill = _terrAux.riverSpill;
       // baseElev is HOISTED (it was the leftmost term, so it already evaluated first —
       // order is unchanged). It is now passed to temperateField explicitly instead of
       // being read back through shared module state, so the sum's terms can no longer
       // couple to each other through evaluation order.
-      const beZ = baseElev(wx, wy);
-      const baseZ =
-        beZ +
-        (barrenAmt > 0 ? barrenField(wx, wy) * barrenAmt : 0) +
-        (iceAmt > 0 ? iceField(wx, wy) * iceAmt : 0) +
-        (lavaAmt > 0 ? volcanoField(wx, wy) : 0) +
-        (tempAmt > 0 ? temperateField(wx, wy, _terrAux, beZ) : 0) +
-        rvH;
-      const cv =
-        craterAmt > 0
-          ? craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)
-          : 0;
-      const cvEff = cv * craterAmt; // crater contribution: negative in bowls, + on rims
-      const wz = baseZ + cvEff;
+      let cvEff, wz;
+      if (hit) {
+        cvEff = _cs.cv * craterAmt; // cv is a SHADING input too (the bowl AO below), not just height
+        wz = _cs.wz;
+      } else {
+        const beZ = baseElev(wx, wy);
+        const baseZ =
+          beZ +
+          (barrenAmt > 0 ? barrenField(wx, wy) * barrenAmt : 0) +
+          (iceAmt > 0 ? iceField(wx, wy) * iceAmt : 0) +
+          (lavaAmt > 0 ? volcanoField(wx, wy) : 0) +
+          (tempAmt > 0 ? temperateField(wx, wy, _terrAux, beZ) : 0) +
+          rvH;
+        const cv =
+          craterAmt > 0
+            ? craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)
+            : 0;
+        cvEff = cv * craterAmt; // crater contribution: negative in bowls, + on rims
+        wz = baseZ + cvEff;
+      }
       // TEMPERATE water: below sea level the visible surface is the flat water plane, not the
       // terrain (which becomes the lake/sea bed driving the water's depth colour).
       const underwater = tempAmt > 0 && wz < WATER_LVL;
       const surfH = underwater ? WATER_LVL : wz;
       let sY = (HORs + relY * CTs - (surfH - camZ - camVert) * HS) | 0;
       if (sY < yhigh) {
-        const dzx = (elevAt(wx + e, wy) - wz) / e;
+        const dzx =
+          ((_chunk !== null && sampleChunk(_chunk, wx + e, wy, _cs) ? _cs.wz : elevAt(wx + e, wy)) -
+            wz) /
+          e;
         const dzy = (prevWz - wz) / step;
         const nl = Math.hypot(dzx, dzy, 1);
         let diff = (-dzx * dir[0] - dzy * dir[1] + dir[2]) / nl;
@@ -697,7 +803,11 @@ export function rasterTerrain(ctx) {
           if (shTick) {
             let md = 4;
             for (let k = 0; k < 3; k++) {
-              if (roverGroundH(wx + sux * md, wy + suy * md) > wz + tanEl * md + 0.8) {
+              const px = wx + sux * md,
+                py = wy + suy * md;
+              const ph =
+                _chunk !== null && sampleChunk(_chunk, px, py, _cs) ? _cs.gh : roverGroundH(px, py);
+              if (ph > wz + tanEl * md + 0.8) {
                 shf = 0.4;
                 break;
               }
@@ -764,7 +874,8 @@ export function rasterTerrain(ctx) {
         let lavaG = 0,
           lavaSpill = 0;
         if (lavaAmt > 0) {
-          lavaG = lavaHeat(wx, wy, _terrAux); // crater lake
+          // the chunk carries lavaHeat's return and its halo; _terrAux was filled above
+          lavaG = hit ? _csLavaG : lavaHeat(wx, wy, _terrAux); // crater lake
           lavaSpill = _terrAux.lavaSpill;
           if (rvLava > lavaG) lavaG = rvLava; // river-bottom lava
           if (rvSpill > lavaSpill) lavaSpill = rvSpill;

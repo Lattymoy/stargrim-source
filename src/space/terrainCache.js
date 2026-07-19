@@ -15,6 +15,8 @@
 //
 // CHANNELS are biome-gated, because an unused channel is memory a phone does not have:
 //   wz         always     composed surface elevation (what the march paints)
+//   cv         craterAmt>0 raw crater contribution -- a SHADING input (bowl AO), not only
+//                          height, so folding it into wz would flatten every bowl
 //   gh         iceAmt>0   roverGroundH's height -- differs from wz ONLY here (iceBase vs
 //                         iceField), and it is what the shadow probe reads
 //   contElev   tempAmt>0  continental macro height: tells open ocean from inland water
@@ -36,11 +38,23 @@ import {
   roverGroundH,
   lavaHeat,
   riverDist,
-  riverSignals,
+  craterField,
+  megaCraterField,
+  giantCraterField,
   craterAmt,
   iceAmt,
   lavaAmt,
   tempAmt,
+} from './terrainKernel.js';
+
+// The SAMPLER lives in the kernel (rasterTerrain reads it, and the kernel must not import
+// this module). Re-exported here so callers have one import site for the whole feature.
+export {
+  sampleChunk,
+  chunkCovers,
+  makeSample,
+  setFieldChunk,
+  getFieldChunk,
 } from './terrainKernel.js';
 
 /** Which channels the currently-configured biome actually consumes. */
@@ -48,25 +62,31 @@ export function chunkChannels() {
   return {
     wz: true,
     gh: iceAmt > 0,
+    cv: craterAmt > 0,
     contElev: tempAmt > 0,
     lava: lavaAmt > 0,
   };
 }
 
 /**
- * World units per cell for the configured biome.
+ * World units per cell. 0.5u everywhere.
  *
- * Bilinear error scales with how sharp the field's features are, and the biomes are not
- * equal: measured max |cached - live| over a chunk, ICE runs 1.433 at 1u, 0.485 at 0.5u,
- * 0.209 at 0.25u (mean only 0.03 -- the error lives on isolated ridges, not everywhere),
- * while the others sit inside 0.5 at 1u. Ice therefore gets a finer cell.
+ * This was briefly per-biome (1u for everything but ice) on the strength of the HEIGHT
+ * error, where only ice missed tolerance at 1u. Rendering it proved that metric the wrong
+ * judge: measured as PIXELS DIFFERING from a live raster, 1u costs rocky 6.28% and
+ * scorched 6.82%, which 0.5u brings to 1.37% and 2.34%. Height error and pixel error are
+ * not the same question, because the shader reads the field's SLOPE, and a slope is a
+ * difference of two heights -- so an error small against the terrain is large against the
+ * quantity actually being shaded.
  *
  * Chunks are sized in CELLS, not world units, so a finer cell buys resolution by covering
- * less ground rather than by costing more memory. The residency ring absorbs that as more
- * chunks, which is the cheaper trade on a phone.
+ * less ground rather than by costing more memory: at 0.5u a 1024-cell chunk is 512 units
+ * of terrain and 17MB at worst. The view spans ~768 units, so several chunks are resident
+ * at once -- which is what the residency ring is for, and why it is a requirement rather
+ * than an optimisation.
  */
 export function suggestedStep() {
-  return iceAmt > 0 ? 0.5 : 1;
+  return 0.5;
 }
 
 /**
@@ -92,6 +112,9 @@ export function bakeChunk(x0, y0, n, step) {
     tempAmt, // stamped so a stale chunk is detectable
     wz: new Float32Array(cells),
     gh: ch.gh ? new Float32Array(cells) : null,
+    // cv is NOT just height: the shader reads it for crater-bowl ambient occlusion, so a
+    // cache that folded it into wz would flatten every bowl's shading.
+    cv: ch.cv ? new Float32Array(cells) : null,
     contElev: ch.contElev ? new Float32Array(cells) : null,
     lavaG: ch.lava ? new Float32Array(cells) : null,
     // riverLava is a STEP at the lava edge and does NOT converge under bilinear (measured:
@@ -120,6 +143,7 @@ export function bakeChunk(x0, y0, n, step) {
       const g = roverGroundH(wx, wy, aux);
       c.wz[o] = elevAt(wx, wy);
       if (c.gh) c.gh[o] = g;
+      if (c.cv) c.cv[o] = craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy);
       if (c.contElev) c.contElev[o] = aux.contElev;
       if (c.lavaG) {
         c.riverDist[o] = riverDist(wx, wy);
@@ -137,73 +161,10 @@ function clamp255(v) {
   return x < 0 ? 0 : x > 255 ? 255 : x | 0;
 }
 
-/** True if (wx,wy) has a full bilinear neighbourhood inside the chunk. */
-export function chunkCovers(c, wx, wy) {
-  const fx = (wx - c.x0) * c.inv,
-    fy = (wy - c.y0) * c.inv;
-  return fx >= 0 && fy >= 0 && fx < c.n - 1 && fy < c.n - 1;
-}
-
-/**
- * Bilinear-sample every present channel into `out`. Returns false (leaving `out`
- * untouched) when the point is outside, so the caller can fall through to live
- * evaluation at a chunk edge rather than clamping and inventing terrain.
- */
-export function sampleChunk(c, wx, wy, out) {
-  const fx = (wx - c.x0) * c.inv,
-    fy = (wy - c.y0) * c.inv;
-  if (!(fx >= 0 && fy >= 0 && fx < c.n - 1 && fy < c.n - 1)) return false;
-  const i = fx | 0,
-    j = fy | 0,
-    tx = fx - i,
-    ty = fy - j;
-  const n = c.n,
-    o = j * n + i,
-    o2 = o + n;
-  const w00 = (1 - tx) * (1 - ty),
-    w10 = tx * (1 - ty),
-    w01 = (1 - tx) * ty,
-    w11 = tx * ty;
-  out.wz = c.wz[o] * w00 + c.wz[o + 1] * w10 + c.wz[o2] * w01 + c.wz[o2 + 1] * w11;
-  out.gh = c.gh ? c.gh[o] * w00 + c.gh[o + 1] * w10 + c.gh[o2] * w01 + c.gh[o2 + 1] * w11 : out.wz;
-  out.contElev = c.contElev
-    ? c.contElev[o] * w00 +
-      c.contElev[o + 1] * w10 +
-      c.contElev[o2] * w01 +
-      c.contElev[o2 + 1] * w11
-    : 0;
-  if (c.lavaG) {
-    out.lavaG = c.lavaG[o] * w00 + c.lavaG[o + 1] * w10 + c.lavaG[o2] * w01 + c.lavaG[o2 + 1] * w11;
-    out.lavaSpill = bi8(c.lavaSpill, o, o2, w00, w10, w01, w11);
-    // interpolate the CONTINUOUS distance, then apply the field's own piecewise law
-    const d =
-      c.riverDist[o] * w00 +
-      c.riverDist[o + 1] * w10 +
-      c.riverDist[o2] * w01 +
-      c.riverDist[o2 + 1] * w11;
-    riverSignals(d, out);
-  } else {
-    out.lavaG = 0;
-    out.riverLava = 0;
-    out.riverSpill = 0;
-    out.lavaSpill = 0;
-  }
-  return true;
-}
-
-function bi8(a, o, o2, w00, w10, w01, w11) {
-  return (a[o] * w00 + a[o + 1] * w10 + a[o2] * w01 + a[o2 + 1] * w11) / 255;
-}
-
-/** A fresh out-param for sampleChunk. */
-export function makeSample() {
-  return { wz: 0, gh: 0, contElev: 0, lavaG: 0, riverLava: 0, riverSpill: 0, lavaSpill: 0 };
-}
-
 /** Bytes a chunk holds -- for budgeting the residency ring against a phone. */
 export function chunkBytes(c) {
   let b = 0;
-  for (const k of ['wz', 'gh', 'contElev', 'lavaG', 'riverDist', 'lavaSpill'])
+  for (const k of ['wz', 'gh', 'cv', 'contElev', 'lavaG', 'riverDist', 'lavaSpill'])
     if (c[k]) b += c[k].byteLength;
   return b;
 }
