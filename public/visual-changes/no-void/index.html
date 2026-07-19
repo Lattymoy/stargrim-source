@@ -14,6 +14,21 @@
     <h1>No void beyond the play space (Mac 2026-07-19)</h1>
     <p>Mac: "The extendable area outside of the entire play space should be wall coverage. No void."</p>
     <p>
+      <strong>The first cut was a band-aid and Mac said so:</strong> "I want the same texture,
+      not a bandaid cover." It painted the remaining rows with a flat rock tone and a falloff
+      &mdash; a lid over the hole rather than the wall itself, and it measured like one
+      (row-to-row variation 0.65 against the real surface's 2.37).
+    </p>
+    <p>
+      <strong>The mass was never missing from the world.</strong> <code>hfAt</code> answers
+      <code>ROCK</code> for everything off the grid. It was missing from the MARCH:
+      <code>farEdge</code> fenced the walk at <code>WYMIN - 6</code>, six units past the layout,
+      so a column left the play space and immediately ran out of samples with the top of the
+      frame still unpainted. Unfenced, the walk continues into that rock and the ordinary wall
+      path draws it &mdash; courses, brick joints, the band pipeline, the biome's own material
+      &mdash; because it is the same rock, sampled the same way. No synthetic fill at all.
+    </p>
+    <p>
       A column stops marching when it runs out of world &mdash; the far clip, or a wall top with
       nothing behind it &mdash; and everything above it stayed backdrop. Measured in the open
       start room: <strong>34.7% of the frame</strong> was void. <code>hfAt</code> already answers
@@ -35,7 +50,12 @@
         remainder is the HP bar's own dark plate, not terrain)</li>
       <li>deep rooms: 0.2&ndash;0.3% before and after</li>
       <li>top of frame: a blue-grey <code>[53,50,65]</code> becomes rock <code>[78,78,80]</code></li>
-      <li>march: 0.789 &rarr; 0.838 ms/frame</li>
+      <li>backdrop across five positions: 0.11&ndash;0.40%</li>
+      <li>top of frame: void <code>[53,50,65]</code> &rarr; lid <code>[79,79,81]</code> &rarr;
+        real rock <code>[118,119,122]</code>, with row-to-row variation 2.62 / 0.65 / 2.37</li>
+      <li>march: 0.789 &rarr; <strong>0.568</strong> ms/frame &mdash; FASTER than before,
+        because a column now terminates the moment the mass covers it instead of walking to the
+        far clip and never being covered at all</li>
     </ul>
     <h2>Before / after — the start room, seed 1</h2>
     <div class="pair"><img src="before.png" alt="before: void above the walls" /><img src="after.png" alt="after: rock closes the view" /></div>

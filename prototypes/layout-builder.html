@@ -1040,7 +1040,20 @@
         const camYs = camYd;
         const camZs = zB / (T_HS * ZVL);
         const STEP = 2.0;
-        const farEdge = Math.max(WYMIN - 6, camYs - 620);
+        // NO VOID BEYOND THE PLAY SPACE (Mac 2026-07-19: "the extendable area outside of the
+        // entire play space should be wall coverage. No void" -- then, on the first attempt:
+        // "I want the same texture, not a bandaid cover"). He was right about the first cut: it
+        // painted the remaining rows with a flat rock tone and a falloff, a lid over the hole
+        // rather than the wall itself.
+        // The mass was never missing from the WORLD -- hfAt answers ROCK for everything off the
+        // grid. It was missing from the MARCH: farEdge fenced the walk at WYMIN - 6, six units
+        // past the layout, so a column left the play space and immediately ran out of samples
+        // with the frame's top still unpainted. Unfenced, the walk continues into that rock and
+        // the ordinary wall path draws it -- courses, brick joints, the band pipeline, the
+        // biome's own material -- because it is the same rock, sampled the same way. The loop
+        // still breaks the moment a column is covered (sil <= 0), so the extra distance costs
+        // only the samples it takes to hit the mass.
+        const farEdge = camYs - 620;
         const inkRow = (sx, yy) => {
           // piece 4: LEDGE INK -- the rim row goes to a FLAT near-dark (keeps a whisper of
           // the material hue), consistent regardless of the band beneath: a drawn line
@@ -1130,29 +1143,7 @@
               if (sil <= 0) break;
               }
             }
-            // ── NO VOID BEYOND THE PLAY SPACE (Mac 2026-07-19: "the extendable area outside
-            // of the entire play space should be wall coverage. No void.") ──────────────────
-            // A column stops when it runs out of world -- the far clip, or a wall top with
-            // nothing behind it -- and everything above stayed backdrop: measured 34.7% of the
-            // frame in the open start room. hfAt already answers ROCK for anything off the
-            // grid, so the mass IS there; the march simply never reached high enough to draw
-            // it, because ROCK stands only ~42px above a floor. The rest of the column is now
-            // that same mass, shaded as rock at the far edge and deepening upward, so the
-            // cavern closes over the player instead of opening onto a hole.
-            if (sil > 0) {
-              const base = shadeRGB(wx, farEdge, ROCK);
-              for (let yy = 0; yy < sil; yy++) {
-                const f = Math.max(
-                  0.25,
-                  Math.round((1 - 0.55 * (1 - yy / sil)) * FALLOFF_STEPS) / FALLOFF_STEPS,
-                );
-                const idx = (yy * BW + sx) * 4;
-                fb[idx] = base[0] * f;
-                fb[idx + 1] = base[1] * f;
-                fb[idx + 2] = base[2] * f;
-              }
-            }
-            // a run that meets the mass above: the silhouette rim against it
+            // a run that meets the backdrop: the silhouette rim against the cavern dark
             if (runRise >= 4 && sil >= 0 && sil < BH) inkRow(sx, sil);
           }
           perfMarchCols += cx1 - cx0;
