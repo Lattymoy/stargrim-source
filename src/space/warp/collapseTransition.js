@@ -27,19 +27,19 @@
 // drives it through the same shape.
 
 /** Phase lengths in seconds, and the look knobs.
- *  MAC-LOCKED 2026-07-19 from the tuner's COPY: fast, chunky, hard-twisted,
- *  bright, with a long phosphor ghost. Re-tuning needs his word.
- *  (ZOOM was not in his block — his page predated the slider — so the camera
- *  push stays at its default until he calls it.) */
+ *  MAC-LOCKED 2026-07-19 (second pass, with the camera push in his hands): a
+ *  LONG deliberate drive into the hole (DRAG 2.0s at full ZOOM 4), then chunky,
+ *  hard-twisted, bright, with a long phosphor ghost. Re-tuning needs his word.
+ *  Total 3.04s — the audio schedule below is pinned to these phase edges. */
 export const COLLAPSE_TUNING = {
-  DRAG_S: 0.5, // space bending inward
+  DRAG_S: 2.0, // space bending inward
   POINT_S: 0.4, // held on the singularity
   LINE_S: 0.14, // the vertical dies — image to a scanline
   DOT_S: 0.5, // the line to a dot, bloom, afterglow
   RINGS: 6, // concentric slices the drag is built from
   PULL: 0.5, // how far the rings are dragged in before the point takes over
   TWIST: 6, // radians of swirl at the outer edge
-  ZOOM: 1.9, // camera push INTO the hole across the drag (1 = no push)
+  ZOOM: 4, // camera push INTO the hole across the drag (1 = no push)
   EASE: 6, // drag acceleration (higher = later, harder collapse)
   HOT: '#ffe6c4', // the scanline / dot phosphor
   GLOW: 2, // bloom strength on the dot
@@ -54,17 +54,66 @@ let _hx = 0.5,
 let _mode = 'in'; // 'in' = fall through; 'out' = arrive (the sequence reversed)
 let _onComplete = null;
 
-// ── AUDIO ────────────────────────────────────────────────────────────────
-// The pair authored for this sequence (ElevenLabs, the pipeline in [[Sound]]):
-// blackhole-in is the gravitational groan into the CRT snap and its dying
-// whine; blackhole-out is the set powering back on and space flooding in. Both
-// levelled to the shipped warp one-shots (~-17 dB mean) rather than the raw
-// generation, which came out ~12 dB hotter than everything else in the game.
-// Own AudioContext + master, the warpTransition idiom.
+// ── AUDIO — SEVEN AUTHORED STEMS, SCHEDULED ON THE PHASE EDGES ───────────
+// Mac asked for the audio in detail, so this is not one baked cue. Each moment
+// of the sequence has its own generated stem (ElevenLabs, the [[Sound]]
+// pipeline), and the module SCHEDULES them against the tuning's own phase
+// boundaries with Web Audio's sample-accurate start(when).
+//
+// That is the architecture, not a flourish. A single blob had to be REGENERATED
+// twice when Mac re-tuned the timing, because a placed event inside a fixed
+// file drifts off its picture the moment a phase length moves. Stems on a
+// schedule re-time themselves: change DRAG_S and the horizon hit still lands on
+// the singularity.
+//
+// Levelled by ROLE, not to one number — a bed sits under, a hit lands, a snap
+// is present, a tail is quiet (measured means: approach -22.5, strain -26.5,
+// horizon -14.5, snap -18.4, flyback -24.4, powerup -18.4, release -18.4).
+const STEMS = [
+  'bh-approach', // the gravitational bed, rising and pitching down
+  'bh-strain', // metal groaning as space-time tightens
+  'bh-horizon', // the inward suck and the collapse hit
+  'bh-crtsnap', // the vertical dying — a hard electrostatic crack
+  'bh-flyback', // the whine falling away, phosphor hiss
+  'bh-powerup', // the set switching ON (arrival)
+  'bh-release', // the outward swell as space floods back (arrival)
+];
+
+/**
+ * The cue sheet. Offsets are expressed as functions of the LIVE tuning, so the
+ * schedule follows the picture wherever Mac moves it.
+ * `rev` plays a reversed copy of the stem (metal unbending on the way out).
+ * Exported: it is the timing contract, and it is what the suite pins.
+ */
+export function cueSheet(T, mode) {
+  const drag = T.DRAG_S;
+  const point = drag + T.POINT_S;
+  const line = point + T.LINE_S;
+  if (mode === 'out') {
+    // arriving: the picture runs backwards, so the set powers on first
+    const dot = T.DOT_S; // the reversed dot phase occupies 0..DOT_S
+    return [
+      { id: 'bh-powerup', at: 0.02, gain: 1 },
+      { id: 'bh-crtsnap', at: dot, gain: 0.8 }, // the vertical snapping back open
+      { id: 'bh-release', at: dot + T.LINE_S * 0.5, gain: 1 },
+      { id: 'bh-strain', at: dot + T.LINE_S + T.POINT_S * 0.6, gain: 0.7, rev: true },
+    ];
+  }
+  return [
+    { id: 'bh-approach', at: 0, gain: 1 },
+    { id: 'bh-strain', at: drag * 0.28, gain: 1 },
+    { id: 'bh-horizon', at: Math.max(0, drag - 0.15), gain: 1 }, // the hit lands ON the singularity
+    { id: 'bh-crtsnap', at: point, gain: 1 }, // exactly when the vertical dies
+    { id: 'bh-flyback', at: Math.max(0, line - 0.02), gain: 1 }, // outlives the picture, deliberately
+  ];
+}
+
 let _actx = null;
 let _master = null;
-const _buf = { in: null, out: null };
+const _buf = {};
+const _rev = {};
 let _loading = false;
+let _voices = [];
 
 function audioCtx() {
   if (_actx) return _actx;
@@ -78,10 +127,21 @@ function audioCtx() {
   return _actx;
 }
 
-/** Preload both cues. Safe to call repeatedly; silent on failure (the visual
- *  never waits on audio). */
+/** A reversed copy, built once — the unwinding wants the metal running backwards. */
+function reversedOf(c, buf) {
+  const out = c.createBuffer(buf.numberOfChannels, buf.length, buf.sampleRate);
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const src = buf.getChannelData(ch);
+    const dst = out.getChannelData(ch);
+    for (let i = 0, n = src.length; i < n; i++) dst[i] = src[n - 1 - i];
+  }
+  return out;
+}
+
+/** Preload every stem. Safe to call repeatedly; silent on failure — the visual
+ *  never waits on audio. */
 export async function preloadCollapseAudio() {
-  if (_loading || (_buf.in && _buf.out)) return;
+  if (_loading) return;
   _loading = true;
   try {
     const c = audioCtx();
@@ -89,26 +149,52 @@ export async function preloadCollapseAudio() {
     // resolve against the app base, not the page — the runtime is served from
     // the site root while the tuner is served from /prototypes/
     const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
-    const grab = async (f) =>
-      c.decodeAudioData(await (await fetch(`${base}audio/signature/${f}`)).arrayBuffer());
-    if (!_buf.in) _buf.in = await grab('blackhole-in.mp3');
-    if (!_buf.out) _buf.out = await grab('blackhole-out.mp3');
-  } catch (e) {
-    void e;
+    for (const id of STEMS) {
+      if (_buf[id]) continue;
+      try {
+        const ab = await (await fetch(`${base}audio/signature/${id}.mp3`)).arrayBuffer();
+        _buf[id] = await c.decodeAudioData(ab);
+      } catch (e) {
+        void e; // one missing stem must not cost the others
+      }
+    }
+    if (_buf['bh-strain']) _rev['bh-strain'] = reversedOf(c, _buf['bh-strain']);
   } finally {
     _loading = false;
   }
 }
 
-function playCue(mode) {
+/** Fire the whole cue sheet at once, each stem scheduled to its own edge. */
+function playSheet(T, mode) {
   const c = audioCtx();
-  const b = _buf[mode];
-  if (!c || !b) return;
+  if (!c) return;
   if (c.state === 'suspended') c.resume().catch(() => {});
-  const src = c.createBufferSource();
-  src.buffer = b;
-  src.connect(_master);
-  src.start();
+  stopAudio();
+  const t0 = c.currentTime + 0.02; // a beat of headroom so the first cue is not clipped
+  for (const cue of cueSheet(T, mode)) {
+    const buf = cue.rev ? _rev[cue.id] : _buf[cue.id];
+    if (!buf) continue;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    const g = c.createGain();
+    g.gain.value = cue.gain == null ? 1 : cue.gain;
+    src.connect(g);
+    g.connect(_master);
+    src.start(t0 + Math.max(0, cue.at));
+    _voices.push(src);
+  }
+}
+
+/** Cut every scheduled voice (a re-fire, or the sequence being abandoned). */
+export function stopAudio() {
+  for (const v of _voices) {
+    try {
+      v.stop();
+    } catch (e) {
+      void e;
+    }
+  }
+  _voices = [];
 }
 let _frameBuf = null,
   _bctx = null;
@@ -153,8 +239,10 @@ export function startCollapse(opts = {}) {
   if (opts.audio !== false) {
     // fire the cue with the first frame; a cold buffer loads and simply misses
     // this one rather than holding the picture back
-    if (!_buf[_mode]) preloadCollapseAudio().then(() => {});
-    else playCue(_mode);
+    // a cold cache loads and simply misses this play rather than holding the
+    // picture back — the visual never waits on audio
+    if (!_buf[STEMS[0]]) preloadCollapseAudio().then(() => {});
+    else playSheet(_tune, _mode);
   }
 }
 

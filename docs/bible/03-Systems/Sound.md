@@ -580,31 +580,43 @@ Tests: `ambience.test.mjs` section 23 -- a glint builds its pip + sparkle, the c
 
 ---
 
-## The black-hole jump pair (AS-BUILT 2026-07-19)
+## The black-hole jump — SEVEN STEMS ON A SCHEDULE (AS-BUILT 2026-07-19)
 
-Authored for the collapse transition ([[Universe Objects]], the core descent):
+Mac: *"I really want you to be as detailed as possible with the audio."* So the
+jump is not one cue. Each moment has its own generated stem, and
+`collapseTransition` schedules them against the tuning's own phase edges with
+sample-accurate `start(when)`.
 
-| file | moment | prompt direction |
+| stem | moment | role level (mean) |
 | --- | --- | --- |
-| `blackhole-in.mp3` | falling through — the drag, the point, the screen dying | sub-bass gravitational groan rising and pitching down, metallic space-time strain, a hard electrical CRT snap, a thin dying phosphor whine |
-| `blackhole-out.mp3` | arriving — the set powering on, space unwinding | CRT power-on thunk and high-voltage whine, a vast sub-bass swell blooming outward, metallic shimmer settling |
+| `bh-approach` | the gravitational bed, rising and pitching down | −22.5 dB (sits under) |
+| `bh-strain` | metal groaning as space-time tightens | −26.5 dB (texture) |
+| `bh-horizon` | the inward suck and the collapse hit | −14.5 dB (lands) |
+| `bh-crtsnap` | the vertical dying — a hard electrostatic crack | −18.4 dB (present) |
+| `bh-flyback` | the whine falling away, phosphor hiss | −24.4 dB (tail) |
+| `bh-powerup` | the set switching ON (arrival) | −18.4 dB |
+| `bh-release` | the outward swell as space floods back (arrival) | −18.4 dB |
 
-Both **1.65s** stereo against the MAC-LOCKED 1.54s sequence, `prompt_influence`
-0.5 (one-shot cues, per the pipeline note above). The first pair was authored at
-2.2s against the pre-lock 2.09s timing; when Mac's tuning shortened the sequence
-to 1.54s the cues were **regenerated, not trimmed** — the CRT snap is a placed
-event inside the cue, and a fade would have left it landing after the screen was
-already dead. **A timing lock on a sequence re-opens its audio.**
+**LEVEL BY ROLE, NOT TO A NUMBER.** The raw generations came back spanning
+−4.4 to −33.1 dB mean. Flattening them all to one figure would have buried the
+hit and shouted the tail; each was placed for its job in the mix instead.
 
-**LEVELLING IS PART OF THE PIPELINE, not an afterthought.** The raw generations
-came back at -3.9 / -5.1 dB mean — roughly **12 dB hotter** than the shipped
-warp one-shots (`warp.mp3` -15.7, `warp-arrival.mp3` -18.5). Shipping them raw
-would have blown the mix the moment the jump played. Both were re-encoded to
-**-17.2 dB mean** to sit in the family. Worth adding to the verification step:
-check the level against a shipped neighbour, not just that the file is
-non-silent.
+**THE SCHEDULE IS THE ARCHITECTURE, and it was earned.** A single baked cue had
+to be regenerated TWICE as Mac re-tuned the timing, because a placed event
+inside a fixed file drifts off its picture the moment a phase length moves.
+Stems on a schedule re-time themselves: `cueSheet(tuning, mode)` expresses every
+offset as a function of the live phase edges, so the collapse hit still lands on
+the singularity and the snap still lands on the dying vertical whatever Mac does
+to `DRAG_S`. **This supersedes the earlier single-file pair** (`blackhole-in` /
+`blackhole-out`, retired) and the rule written for it — a timing lock no longer
+re-opens the audio.
 
-Playback lives in `src/space/warp/collapseTransition.js` (own AudioContext +
-master, the `warpTransition` idiom): `preloadCollapseAudio()` decodes both,
-`startCollapse` fires the one matching its direction, and a cold buffer misses
-that play rather than holding the picture back — the visual never waits on audio.
+Arrival gets its own sheet (the picture runs backwards, so the set powers on
+first) and uses a **reversed** copy of the strain stem — metal unbending as
+space unwinds.
+
+Pinned by `test-harness/tests/collapse-audio.test.mjs` (18 asserts): the cues
+land on the picture, the schedule tracks the tuning (a 1.5s drag change moves
+the snap by exactly 1.5s), arrival powers on first, and no cue is negative
+across 1250 tunings x both directions — which is how a real edge was caught, the
+flyback going negative when every earlier phase collapses to zero.

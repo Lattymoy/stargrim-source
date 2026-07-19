@@ -37,23 +37,16 @@ lit-pixel median radius from the singularity: **53.6px at ZOOM 1 -> 59.1 at 1.9
 -> 66.6 at 3.2** (p90: 157 -> 172 -> 193). The content genuinely pushes outward
 past the camera.
 
-## Audio
+## Audio — seven stems on a schedule
 
-`public/audio/signature/blackhole-in.mp3` / `blackhole-out.mp3` — ElevenLabs,
-the [[Sound]] pipeline. IN: a sub-bass gravitational groan pitching down into a
-hard CRT snap and a dying phosphor whine. OUT: the set powering on, then a swell
-blooming outward as space floods back. Both 1.65s stereo (the sequence is 1.54s),
-levelled to **-17.2 dB mean** to sit with the shipped warp one-shots (-15.7 /
--18.5); the raw generations came out ~12 dB hotter than anything else in the
-game. Verified fetching 200 and decoding in-page.
+Not one cue. `bh-approach` / `bh-strain` / `bh-horizon` / `bh-crtsnap` /
+`bh-flyback` (+ `bh-powerup` / `bh-release` for arrival), each generated for its
+own moment and scheduled against the live phase edges — so the collapse hit
+lands ON the singularity and the CRT snap lands exactly where the vertical dies,
+whatever the tuning does. Levelled by role (bed −22.5 dB, hit −14.5, snap −18.4,
+tail −24.4). Arrival plays a reversed strain: metal unbending. Full detail in
+[[Sound]]; timing pinned by `test-harness/tests/collapse-audio.test.mjs`.
 
-Tuner: `prototypes/black-hole-jump.html` — PLAY / DIR (IN|OUT) / LOOP / SCRUB,
-live sliders, COPY emits the tuning block.
-Module: `src/space/warp/collapseTransition.js`.
-
-**NOT YET WIRED** — the look wants Mac's eye before the port into the Runtime's
-transition dispatch, per the house workflow (design -> solo-tune -> lock ->
-port; the warp transition took the same path).
 
 ## Locked, 2026-07-19
 
