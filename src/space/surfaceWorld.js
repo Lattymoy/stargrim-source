@@ -503,9 +503,22 @@ let USE_WORKER =
 // frame is the same answer recomputed each time the camera moves a pixel. A baked residency
 // ring replaces that: measured 199ms -> 46ms on ROCKY and 374ms -> 93ms on SCORCHED.
 //
-// ON BY DEFAULT since 2026-07-19 (Mac, on device: "this looks insanely better quality" +
-// "nothing hitches"). Disable per-load via `?fieldcache=0` or at runtime via
-// window.__fieldCache(false), exactly as `?worker=0` disables the raster worker.
+// BACK TO OPT-IN 2026-07-19 (Mac: "I test on my browser which has lower performance than
+// my [phone], and it hitches... as in how it worked before"). It had been defaulted on
+// after Mac approved it on the faster device. That was one device, and the approval did not
+// transfer. `?fieldcache=1` re-enables it.
+//
+// THE SUSPECT is CPU contention, not the cache. There are now two workers: the raster
+// worker, which must finish a terrain frame promptly or the ground visibly trails the
+// foreground, and the bake worker, which is a long CPU-bound job. On a machine with cores
+// to spare they coexist; on one without, the bake steals the raster's core, terrain frames
+// slow down, and the ground starts trailing again -- which is precisely "how it worked
+// before". The widened prefetch fan made it worse by asking for more chunks sooner.
+//
+// The fix is a throttle, not a smaller ring: bake only when the frame has headroom, using
+// the dtEMA the quality controller already maintains. Not built yet -- the default is off
+// until it is, because a feature that helps a fast device and hurts a slow one is worse
+// than no feature.
 //
 // It shipped as an opt-in switch first because bilinear sampling differs from live
 // evaluation on ~2% of pixels, concentrated on the near ground rather than in the fog --
@@ -521,7 +534,7 @@ let USE_WORKER =
 // covered -- degradation, never a hitch.
 let USE_FIELD_CACHE =
   typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('fieldcache') !== '0';
+  new URLSearchParams(window.location.search).get('fieldcache') === '1';
 // CELL SIZE, for the on-device A/B. 0.5u was chosen to minimise a STATIC pixel diff, and
 // static turned out to be the wrong judge -- what the player reads is the ground keeping up
 // with the camera. 1u halves the bake and QUADRUPLES the ground a chunk covers (span is
