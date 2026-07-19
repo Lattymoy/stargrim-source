@@ -38,3 +38,12 @@ Swap or extend a layer by dropping another prepped take into
 `public/audio/signature/` as `bh-<layer>-fsN.mp3` and adding it to
 `LAYER_TAKES` in `src/space/warp/collapseTransition.js` — the desk picks it up
 automatically.
+
+## Prepped further than trimmed
+
+`bh-vertical-fs2` (the CRT on/off button) ships **low-passed at 1.1 kHz**. Raw it
+carried **37.7 % of its power above 4 kHz** — the only stem in the mix with any
+real high content, and audibly a CLICK, which is the one thing this sequence has
+been told twice not to be. Filtered it keeps its thunk and a defined 29 ms
+attack at a 509 Hz centroid. The unfiltered original is one command away
+(`ffmpeg -i <freesound 693859 preview> ...`) if the bite is ever wanted back.

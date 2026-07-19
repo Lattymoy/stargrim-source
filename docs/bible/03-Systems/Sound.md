@@ -702,3 +702,21 @@ pre-roll.
 first, and Mac's picks lean on it: at the previous 0.45 master his mix peaked
 1.080 on arrival. Master is 0.37, set from an offline render of the ACTUAL mix.
 Re-render and re-set it whenever the mix changes.
+
+#### The click, found by spectrum (2026-07-19)
+
+Mac, on the wired jump: *"I don't like the clicking noise."* Measuring the
+ACTIVE mix rather than guessing put it in one place immediately —
+`bh-vertical-fs2`, the CRT on/off recording, carrying **37.7 % of its power
+above 4 kHz** where every other stem in the mix sat at 0.0–0.3 %.
+
+It is a take Mac picked himself, and it was still the right call to change the
+sound rather than the pick: *no clicking* is a standing direction he has given
+twice, and it outranks a take index. Low-passed at 1.1 kHz it keeps its thunk
+and a 29 ms attack; the rendered mix now measures **0.0 % above 4 kHz in both
+directions**, centroid 140 Hz inbound.
+
+**Filtering is not free either.** Removing that content dropped the mix peak
+from 0.89 to 0.47 — the whole jump would have shipped ~5 dB quieter than
+intended for no reason. Master 0.37 → 0.70, re-rendered and re-checked. Any
+change to the mix, the blends, OR the filtering re-opens the master.

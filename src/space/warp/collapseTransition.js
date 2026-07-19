@@ -300,11 +300,12 @@ function audioCtx() {
   _actx = new AC();
   _master = _actx.createGain();
   // HEADROOM, set from an offline render of the ACTUAL mix rather than guessed.
-  // Mac's picks lean on BLEND, and a blend adds a second voice at full base
-  // gain on top of the first — at 0.45 the arrival peaked 1.080 and the inbound
-  // sat at 0.985, a hair off. 0.37 puts the worst case near 0.89. Re-render
-  // and re-set this whenever the mix changes; a blend is not free.
-  _master.gain.value = 0.37;
+  // Re-render and re-set it whenever the mix changes: a blend is not free (it
+  // adds a second voice at full base gain), and neither is filtering — taking
+  // the click out of the power-down dropped the peak from 0.89 to 0.47, which
+  // would have shipped the whole jump 5 dB quieter than intended for no reason.
+  // 0.70 puts the worst case near 0.87 again.
+  _master.gain.value = 0.7;
   _master.connect(_actx.destination);
   return _actx;
 }
