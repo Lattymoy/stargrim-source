@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — the dither comes out</title>
+    <style>
+      body { background:#0a0805; color:#f7b34d; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; line-height:1.6; padding:1em; }
+      img { max-width:100%; image-rendering:pixelated; border:1px solid #3a2a12; display:block; margin:.4em 0 1.2em; }
+      h2 { color:#ffd08a; } .pair img { max-width:48%; display:inline-block; margin:0 .5% 1em; } code { color:#ffd08a; }
+    </style>
+  </head>
+  <body>
+    <h1>The dither comes out (Mac 2026-07-19)</h1>
+    <p>Mac: "We can honestly remove the dithering lines."</p>
+    <p>
+      <strong>This reverses an earlier call, deliberately.</strong> A dither removal shipped on
+      2026-07-12 and was git-reverted whole the same day. What changed is underneath it. Then, a
+      band transition had nothing to land on, so an undithered edge was a bare contour drawn
+      across empty tone and the ordered pattern was carrying the transition. The floor has a CELL
+      now (texture piece 2), so a band edge falls on a joint, a face or a body it belongs to --
+      and the 4&times;4 lattice is just a pattern drawn over structure that no longer needs it.
+    </p>
+    <p>
+      Both halves go, which is what the earlier removal took too: the band-transition ordered
+      Bayer pick becomes plain nearest-band rounding, and the world-height block variation --
+      the same lattice, drawn straight down a wall face -- comes off the slab falloff.
+      <code>BAYER4</code> stays declared, unread, because it is the table both passes were built
+      on and the last removal of this pass lasted a day.
+    </p>
+    <h2>Measured — floor patch, Verdant, seed 1</h2>
+    <ul>
+      <li>period-4 (Bayer) energy: <strong>93.9 &rarr; 63.8</strong></li>
+      <li>distinct tones: 27 &rarr; 19</li>
+      <li>pixel-to-pixel grain: 3.22 &rarr; 2.78</li>
+    </ul>
+    <h2>Before / after</h2>
+    <div class="pair"><img src="before.png" alt="before" /><img src="after.png" alt="after" /></div>
+    <h2>The floor, 6&times;</h2>
+    <div class="pair"><img src="before-6x.png" alt="before, magnified" /><img src="after-6x.png" alt="after, magnified" /></div>
+  </body>
+</html>

@@ -313,6 +313,9 @@
       const BAND_SCALE = (SHADE_BANDS - 1) / 4; // TEX deltas were tuned against a 5-band ramp
       const FALLOFF_STEPS = 4; // the slab's vertical falloff + block variation snap to quarter steps
       // pixel-art piece 3: DELIBERATE TEXTURE -- world-aligned structure replacing noise
+      // BAYER4 has no reader since the dither came out (Mac 2026-07-19). Kept declared, not
+      // deleted: it is the table both removed passes were built on and the one a future
+      // treatment would reach for, and the last removal of this pass was reverted within a day.
       const BAYER4 = [
         [0, 8, 2, 10],
         [12, 4, 14, 6],
@@ -695,11 +698,15 @@
             }
           }
         }
-        // piece 3: ORDERED DITHER at the band transition -- the fractional band picks up or
-        // down against the world-indexed Bayer cell, so edges step in pattern, never noise
-        const bi = Math.floor(bandF);
-        const bay = BAYER4[Math.abs(Math.floor(wx * 1.5)) & 3][Math.abs(Math.floor(wy * 1.5)) & 3] / 16;
-        const bq = Math.max(0, Math.min(SHADE_BANDS - 1, bi + (bandF - bi > bay ? 1 : 0)));
+        // THE DITHER IS GONE (Mac 2026-07-19: "we can honestly remove the dithering lines").
+        // Recorded because this reverses an earlier call: a removal shipped on 2026-07-12 and
+        // Mac git-reverted it whole the same day. What changed is underneath it -- the band
+        // transition had nothing to land on then, so an undithered edge was a bare contour
+        // across empty tone. The floor now has a CELL (texture piece 2), so a band edge falls
+        // on a joint, a face or a body it belongs to, and the ordered pattern that used to
+        // carry the transition is just a 4x4 lattice drawn over structure that no longer needs
+        // it. Plain nearest-band rounding.
+        const bq = Math.max(0, Math.min(SHADE_BANDS - 1, Math.round(bandF)));
         const col = rampRGB(activeBiome.rgb, bq / (SHADE_BANDS - 1));
         // the material slot: one mix, its amount quantised, so a vein or a lichen patch lands
         // as flat clusters rather than a smooth wash
@@ -1045,13 +1052,14 @@
               const slabH = sil - top || 1;
               const A = HL + (wy - camYs) * T_CT * ZVL; // inverse-projY column term
               const wall = slabH > 2; // a tall span = a wall face; slivers = floor surface
-              const wxi = Math.abs(Math.floor(wx * 1.5)) & 3;
               for (let yy = top; yy < sil; yy++) {
                 const t = (yy - top) / slabH;
-                // piece 3: the block variation rides WORLD height via Bayer (no screen swim)
+                // the world-height BLOCK VARIATION rode the same Bayer lattice and goes with it
+                // (it was the other half of what the 2026-07-12 removal took): a 4x4 ordered
+                // pattern reads as dithering wherever it lands, and on a wall face it was
+                // drawing the lattice straight down the stone. The falloff stands alone.
                 const h = camZs + (A - yy) / (T_HS * ZVL);
-                const bv = BAYER4[wxi][Math.abs(Math.floor(h * 1.5)) & 3] / 16;
-                let f = (1 - 0.4 * t * t) * (0.9 + bv * 0.16);
+                let f = 1 - 0.4 * t * t;
                 if (wall) {
                   // piece 3: stone COURSES on the wall face -- mortar lines every COURSE_H of
                   // world height, brick joints staggered per course, flat one-step darkenings
