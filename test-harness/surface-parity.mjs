@@ -66,6 +66,77 @@ const SCENARIOS = [
   { name: 'VERDANT+arrival', biome: 'VERDANT', vi: 0, arrival: true, time: 0 },
   // GAS takes the terrain-free backdrop branch of renderSurface entirely
   { name: 'GAS/jovian', biome: 'GAS', vi: 0, arrival: true, time: 0 },
+
+  // ── DRIVEN: these tick the sim so updateMorph and the combat/flight branches of
+  // renderMorph are actually exercised. Without them the golden guards 29% of
+  // renderMorph and 0% of updateMorph, which is not a net worth refactoring behind.
+  {
+    name: 'ROVER/drive',
+    biome: 'VERDANT',
+    vi: 0,
+    arrival: false,
+    time: 900,
+    drive: true,
+    ticks: 120,
+    joy: { x: 0.6, y: -0.9 },
+    seed: 4242,
+  },
+  {
+    name: 'ROVER/liquid',
+    biome: 'VERDANT',
+    vi: 0,
+    arrival: false,
+    time: 1500,
+    drive: true,
+    ticks: 240,
+    joy: { x: -0.8, y: -1 },
+    seed: 909,
+  },
+  {
+    name: 'SCORCHED/drive',
+    biome: 'SCORCHED',
+    vi: 0,
+    arrival: false,
+    time: 1200,
+    drive: true,
+    ticks: 150,
+    joy: { x: 0.2, y: -1 },
+    seed: 77,
+  },
+  {
+    name: 'COMBAT/sealed',
+    biome: 'VERDANT',
+    vi: 0,
+    arrival: false,
+    time: 600,
+    drive: true,
+    wave: true,
+    ticks: 90,
+    joy: { x: 0, y: 0 },
+    seed: 2024,
+  },
+  {
+    name: 'COMBAT/greatsword',
+    biome: 'VERDANT',
+    vi: 0,
+    arrival: false,
+    time: 1800,
+    drive: true,
+    wave: true,
+    weapon: 'greatsword',
+    ticks: 300,
+    joy: { x: 0.3, y: -0.6 },
+    seed: 1337,
+  },
+  // COMBAT/heavybolt is deliberately ABSENT. It reproduces on most runs and not on
+  // others — measured across tick counts 30/60/120/180/240/300, determinism broke
+  // somewhere past 60 ticks and came and went. Everything obvious is already pinned
+  // (seeded RNG, injected clock, fresh module per scenario, a priming frame so the sim
+  // sees real render-space state), and the sim reads no wall clock, so the moving input
+  // is something else in the heavy-bolt path. A flaky golden scenario is worse than none
+  // — it trips the gate at random and trains you to ignore it. Flagged as an open finding
+  // 2026-07-19: a combat path that does not reproduce from identical inputs is worth
+  // understanding on its own terms, not buried in harness config.
 ];
 
 const W = 480;
@@ -73,8 +144,21 @@ const H = 320;
 
 const PAGE = `<!doctype html><meta charset="utf-8"><canvas id="c"></canvas>
 <script type="module">
-import { createSurface, renderSurface } from '/stargrim-source/src/space/surfaceWorld.js';
+import {
+  createSurface, renderSurface, updateMorph, resetMorphState, setPlayerWeapon,
+} from '/stargrim-source/src/space/surfaceWorld.js';
 import { BIOME_VARIANTS } from '/stargrim-source/src/space/biomePalettes.js';
+
+// The sim path calls Math.random 126 times — particles, flame flicker, dust, spark
+// scatter, loot rolls. A ticked capture is only reproducible if that stream is. Swap in
+// a seeded PRNG and reseed per scenario, so scenarios stay independent of sweep order.
+const mulberry32 = (a) => () => {
+  a |= 0; a = (a + 0x6d2b79f5) | 0;
+  let t = Math.imul(a ^ (a >>> 15), 1 | a);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const reseed = (n) => { Math.random = mulberry32(n); };
 const c = document.getElementById('c');
 c.width = ${W}; c.height = ${H};
 const ctx = c.getContext('2d', { willReadFrequently: true });
@@ -86,9 +170,26 @@ function hash(buf) {
 }
 window.__capture = (scn) => {
   ctx.clearRect(0, 0, ${W}, ${H});
+  reseed(scn.seed ?? 12345);
   const vs = BIOME_VARIANTS[scn.biome] || [];
   const variant = vs[scn.vi] ?? vs[0] ?? null;
   createSurface(scn.biome, variant, scn.arrival);
+  // Driven scenarios tick the sim before the frame is taken, so updateMorph and the
+  // combat/flight branches of renderMorph are actually entered. A static capture leaves
+  // updateMorph at 0% executed and most FX sections in single digits.
+  if (scn.drive) {
+    // Prime one frame BEFORE ticking. The real loop renders then updates, so the sim can
+    // read render-space state (projX / BW appear in the slug hit test at surfaceWorld
+    // ~4332). Ticking a never-rendered world puts the sim in a state the game never has,
+    // and it showed up as the heavybolt scenario refusing to reproduce.
+    renderSurface(ctx, ${W}, ${H}, { time: scn.time });
+    resetMorphState();
+    if (scn.weapon) setPlayerWeapon(scn.weapon);
+    if (scn.wave && window.__forceWave) window.__forceWave();
+    const dt = 1 / 60;
+    const joy = scn.joy || { x: 0, y: 0 };
+    for (let i = 0; i < scn.ticks; i++) updateMorph(dt, joy);
+  }
   renderSurface(ctx, ${W}, ${H}, { time: scn.time });
   const d = ctx.getImageData(0, 0, ${W}, ${H}).data;
   // Distinct colours, not opaque pixels: the terrain fogs edge to edge, so every frame is
@@ -102,7 +203,13 @@ window.__capture = (scn) => {
 window.__ready = true;
 </script>`;
 
-async function sweep(browser, server) {
+// A FRESH PAGE PER SCENARIO. This is not caution for its own sake: createSurface() +
+// resetMorphState() do NOT fully reset the sim. Tracks, dust, sparks, drops and the
+// arena survive them, so a second capture in the same page inherits residue from the
+// first and hashes differently — measured directly (run0 differed, runs 1-3 agreed as
+// the residue converged). Reloading gives each scenario a clean module instance, which
+// is what a golden needs anyway: scenarios that cannot couple through module state.
+async function capture(browser, scn) {
   const page = await browser.newPage({ viewport: { width: W + 40, height: H + 40 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -113,14 +220,15 @@ async function sweep(browser, server) {
     waitUntil: 'networkidle',
   });
   await page.waitForFunction(() => window.__ready === true, { timeout: 30000 });
-  const out = {};
-  for (const scn of SCENARIOS) {
-    const a = await page.evaluate((s) => window.__capture(s), scn);
-    const b = await page.evaluate((s) => window.__capture(s), scn); // same page, twice
-    out[scn.name] = { ...a, stableInRun: a.hash === b.hash };
-  }
+  const r = await page.evaluate((s) => window.__capture(s), scn);
   await page.close();
-  if (errors.length) throw new Error('page errors: ' + errors.join(' | '));
+  if (errors.length) throw new Error(`${scn.name}: ` + errors.join(' | '));
+  return r;
+}
+
+async function sweep(browser) {
+  const out = {};
+  for (const scn of SCENARIOS) out[scn.name] = await capture(browser, scn);
   return out;
 }
 
@@ -130,10 +238,8 @@ const browser = await chromium.launch();
 
 let runA, runB;
 try {
-  runA = await sweep(browser, server);
-  const ctx2 = await browser.newContext(); // a genuinely separate session
-  await ctx2.close();
-  runB = await sweep(browser, server);
+  runA = await sweep(browser);
+  runB = await sweep(browser); // every scenario captured twice, each in a clean page
 } finally {
   await browser.close();
   await server.close();
@@ -144,7 +250,7 @@ const rows = [];
 for (const scn of SCENARIOS) {
   const a = runA[scn.name],
     b = runB[scn.name];
-  const stable = a.stableInRun && b.stableInRun && a.hash === b.hash;
+  const stable = a.hash === b.hash;
   if (!stable) bad++;
   rows.push({ name: scn.name, hash: a.hash, ink: a.ink, stable });
 }

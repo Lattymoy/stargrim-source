@@ -61,6 +61,24 @@ write a baseline.
 
 Sensitive enough to catch one RGB channel of one palette constant moving by 1.
 
+**Ten scenarios are static and five are DRIVEN** — they tick the sim before the frame
+is taken, which is the difference between a net and a decoration. Measured with V8
+coverage: the static-only sweep executed **29% of `renderMorph` and 0% of
+`updateMorph`**, leaving blade smear, muzzle work, plumes, beacons, sparks and the
+entire update path unguarded. With the driven scenarios that is **57% and 52%**.
+
+Driven scenarios need three things pinned that static ones do not:
+
+- **Seeded `Math.random`** — the sim calls it 126 times (flame flicker, dust, spark
+  scatter, loot rolls). Reseeded per scenario so sweep order cannot couple them.
+- **A fresh page per scenario.** `createSurface()` + `resetMorphState()` do NOT fully
+  reset the sim; tracks, dust, sparks and the arena survive them, so a second capture
+  in the same page inherits residue and hashes differently. Reloading is the only
+  honest fix, and it makes scenarios genuinely independent.
+- **A priming frame before ticking.** The real loop renders then updates, so the sim
+  reads render-space state (`projX` / `BW` appear in the slug hit test). Ticking a
+  never-rendered world puts it in a state the game never has.
+
 Cross-platform caveat: the terrain raster is pure JS into `ImageData`, but the morph
 and FX layers use canvas 2D ops whose antialiasing can vary by OS. The baseline is
 generated on Linux, matching CI. A mismatch on macOS is expected, not a regression.
