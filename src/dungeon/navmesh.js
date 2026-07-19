@@ -55,23 +55,6 @@ export const AGENT = {
 // Bound the nav grid for very large maps: an open field (the Atoll ~300m) at 0.25m cells is ~600k cells,
 // a multi-second bake. Once the raw count clears BUDGET (set well above every arena/dive, so they keep
 // AGENT.cs and stay byte-identical) coarsen cs to land near TARGET. Open terrain does not need fine cells.
-export function coarsenAgent(colliders, agent = AGENT, budget = 250000, target = 80000) {
-  let xmn = Infinity,
-    xmx = -Infinity,
-    zmn = Infinity,
-    zmx = -Infinity;
-  for (const c of colliders) {
-    if (c.rayOnly) continue;
-    if (c.x0 < xmn) xmn = c.x0;
-    if (c.x1 > xmx) xmx = c.x1;
-    if (c.z0 < zmn) zmn = c.z0;
-    if (c.z1 > zmx) zmx = c.z1;
-  }
-  const raw = ((xmx - xmn) / agent.cs) * ((zmx - zmn) / agent.cs);
-  if (raw <= budget) return undefined;
-  const cs = Math.min(1.05, agent.cs * Math.sqrt(raw / target)); // capped at structure scale: coarser than ~1m and one erosion ring seals doorways, bridge decks, and stall gaps - the cap trades bake time for a nav that can still enter buildings
-  return { ...agent, cs };
-}
 
 export function buildNav(colliders, agent = AGENT, holes = [], ground = null) {
   const { cs, ch } = agent;
@@ -198,46 +181,10 @@ export function buildNav(colliders, agent = AGENT, holes = [], ground = null) {
 }
 
 // world height of a cell's top solid surface (top of its highest span), or null if the cell is empty
-export function cellTopY(nav, ix, iz) {
-  const list = nav.cells[ix + iz * nav.nx];
-  if (!list || !list.length) return null;
-  return nav.ymin + list[list.length - 1].smax * nav.ch;
-}
 
 // ── debug-draw: the top solid surface of each column as an up-facing quad, height-coloured ──────────
 // "Seen, not trusted" - this shows what the voxelizer captured (floor, box tops, the ramp as ch-stepped
 // bands, the plateau, the wall strips), lifted a hair off the real surface to avoid z-fighting.
-export function navDebugFaces(nav) {
-  if (!nav) return []; // a hydrated (compiled) map keeps no raw heightfield - the __nav overlay simply has nothing to draw
-  const { cs, ch, xmin, zmin, ymin, nx, nz } = nav;
-  const out = [];
-  const lo = [40, 90, 140],
-    hi = [245, 130, 60]; // height ramp: low -> high
-  let maxTop = ymin + ch;
-  for (let i = 0; i < nx * nz; i++) {
-    const y = cellTopY(nav, i % nx, (i / nx) | 0);
-    if (y != null && y > maxTop) maxTop = y;
-  }
-  const span = maxTop - ymin || 1;
-  for (let iz = 0; iz < nz; iz++)
-    for (let ix = 0; ix < nx; ix++) {
-      const yTop = cellTopY(nav, ix, iz);
-      if (yTop == null) continue;
-      const t = (yTop - ymin) / span,
-        y = yTop + 0.02;
-      const col = [
-        lo[0] + (hi[0] - lo[0]) * t,
-        lo[1] + (hi[1] - lo[1]) * t,
-        lo[2] + (hi[2] - lo[2]) * t,
-      ];
-      const x0 = xmin + ix * cs,
-        x1 = x0 + cs,
-        z0 = zmin + iz * cs,
-        z1 = z0 + cs;
-      out.push({ p: [x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1], n: [0, 1, 0], c: col });
-    }
-  return out;
-}
 
 // ── 4.2: compact heightfield - walkable surface + step links + radius erosion ─────────────────────
 // Invert the solid spans into the open surface above each one: a compact span sits on a solid top with
@@ -355,33 +302,6 @@ export function buildCompact(nav, agent = nav.agent) {
 }
 
 // ── debug-draw: the walkable surface after erosion, coloured by the distance field (edge -> interior) ─
-export function compactDebugFaces(chf) {
-  const { cs, ch, xmin, zmin, ymin, nx, nz, spans } = chf;
-  let maxD = 1;
-  for (let i = 0; i < nx * nz; i++)
-    for (const a of spans[i]) if (a.walkable && a.dist < 0xffff && a.dist > maxD) maxD = a.dist;
-  const edge = [70, 200, 90],
-    mid = [240, 220, 70]; // near a wall (low dist) -> deep interior (high dist)
-  const out = [];
-  for (let iz = 0; iz < nz; iz++)
-    for (let ix = 0; ix < nx; ix++)
-      for (const a of spans[ix + iz * nx]) {
-        if (!a.walkable) continue;
-        const t = Math.min(1, a.dist / maxD),
-          y = ymin + a.floor * ch + 0.03;
-        const col = [
-          edge[0] + (mid[0] - edge[0]) * t,
-          edge[1] + (mid[1] - edge[1]) * t,
-          edge[2] + (mid[2] - edge[2]) * t,
-        ];
-        const x0 = xmin + ix * cs,
-          x1 = x0 + cs,
-          z0 = zmin + iz * cs,
-          z1 = z0 + cs;
-        out.push({ p: [x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1], n: [0, 1, 0], c: col });
-      }
-  return out;
-}
 
 // ── 4.3a: regions - watershed partition of the walkable surface (Recast rcBuildRegions in spirit) ──
 // Flood the distance field from its ridges down to the borders, growing regions one water level at a
@@ -649,43 +569,6 @@ export function buildRegions(chf, opts = {}) {
 }
 
 // ── debug-draw: the walkable surface coloured by region id (golden-ratio hue spacing -> distinct rooms) ─
-export function regionDebugFaces(chf) {
-  const { cs, ch, xmin, zmin, ymin, nx, nz, spans } = chf;
-  const colour = (r) => {
-    const h = ((r * 0.61803398875) % 1) * 6,
-      x = 1 - Math.abs((h % 2) - 1);
-    const [R, G, B] =
-      h < 1
-        ? [1, x, 0]
-        : h < 2
-          ? [x, 1, 0]
-          : h < 3
-            ? [0, 1, x]
-            : h < 4
-              ? [0, x, 1]
-              : h < 5
-                ? [x, 0, 1]
-                : [1, 0, x];
-    return [55 + R * 185, 55 + G * 185, 55 + B * 185];
-  };
-  const out = [];
-  for (let iz = 0; iz < nz; iz++)
-    for (let ix = 0; ix < nx; ix++)
-      for (const s of spans[ix + iz * nx]) {
-        if (!s.walkable || !s.reg) continue;
-        const y = ymin + s.floor * ch + 0.04;
-        const x0 = xmin + ix * cs,
-          x1 = x0 + cs,
-          z0 = zmin + iz * cs,
-          z1 = z0 + cs;
-        out.push({
-          p: [x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1],
-          n: [0, 1, 0],
-          c: colour(s.reg),
-        });
-      }
-  return out;
-}
 
 // ── 4.3b: contours - trace each region's boundary and simplify it to a polygon outline ──
 // Walk the region/void edges of a region into a closed CCW loop of cell-corner vertices (Recast
@@ -862,74 +745,6 @@ export function buildContours(chf, opts = {}) {
 }
 
 // ── debug-draw: the simplified contour polygons as thin ribbons + corner pips, coloured per region ──────
-export function contourDebugFaces(chf) {
-  const { cs, xmin, zmin, spans } = chf;
-  void spans;
-  const colour = (r) => {
-    const h = ((r * 0.61803398875) % 1) * 6,
-      x = 1 - Math.abs((h % 2) - 1);
-    const [R, G, B] =
-      h < 1
-        ? [1, x, 0]
-        : h < 2
-          ? [x, 1, 0]
-          : h < 3
-            ? [0, 1, x]
-            : h < 4
-              ? [0, x, 1]
-              : h < 5
-                ? [x, 0, 1]
-                : [1, 0, x];
-    return [55 + R * 200, 55 + G * 200, 55 + B * 200];
-  };
-  const out = [],
-    W = 0.05,
-    LIFT = 0.07;
-  for (const c of chf.contours || []) {
-    const col = colour(c.reg),
-      v = c.verts;
-    for (let j = 0; j < v.length; j++) {
-      const a = v[j],
-        b = v[(j + 1) % v.length];
-      const ax = xmin + a.x * cs,
-        az = zmin + a.z * cs,
-        ay = a.y + LIFT;
-      const bx = xmin + b.x * cs,
-        bz = zmin + b.z * cs,
-        by = b.y + LIFT;
-      const dx = bx - ax,
-        dz = bz - az;
-      const len = Math.hypot(dx, dz) || 1;
-      const px = (-dz / len) * W,
-        pz = (dx / len) * W;
-      out.push({
-        p: [ax + px, ay, az + pz, bx + px, by, bz + pz, bx - px, by, bz - pz, ax - px, ay, az - pz],
-        n: [0, 1, 0],
-        c: col,
-      });
-      // a small pip at each corner so the simplified vertices are visible
-      out.push({
-        p: [
-          ax - W * 2,
-          ay + 0.01,
-          az - W * 2,
-          ax + W * 2,
-          ay + 0.01,
-          az - W * 2,
-          ax + W * 2,
-          ay + 0.01,
-          az + W * 2,
-          ax - W * 2,
-          ay + 0.01,
-          az + W * 2,
-        ],
-        n: [0, 1, 0],
-        c: [250, 250, 250],
-      });
-    }
-  }
-  return out;
-}
 
 // ── 4.3c: poly mesh - triangulate + merge the contours into convex polygons with portal adjacency ──────
 // For each region: ear-clip its (CCW, integer-corner) contour into triangles, then greedily merge triangles
@@ -1091,7 +906,7 @@ export function buildPolyMesh(chf, opts = {}) {
   // bound polys - the ear-clip SEEDS room-spanning triangles (a D-P contour has few verts) - and per-poly
   // cuts mint T-junctions that kill the edge-key portal match. One lattice = identical cuts on both sides
   // of every shared edge, vid welds them, adjacency pairs every sub-edge. Steiner y is a placeholder -
-  // buildPolyMeshDetail owns real heights.
+  // heights are flat by design here (see 4.3d below); the detail-height layer was removed 2026-07-19.
   const pitch = Math.max(2, Math.floor(Math.sqrt(opts.maxArea ?? 12) / chf.cs)); // lattice pitch in grid cells
   const clipHalf = (ring, ax, c, keepLE) => {
     // Sutherland-Hodgman vs one axis line: keep the <=c (or >=c) side
@@ -1373,108 +1188,22 @@ function buildLocateIndex(mesh) {
 
 // a hydrated mesh ships with v.y = 0 (findPath never reads it). The dev overlays below DO draw at v.y,
 // so snap the verts onto the surface on first use and clear the flag - dev-only cost, zero on load.
-function ensureMeshHeights(chf) {
-  if (!chf._flatHeights || !chf.colliders) return;
-  const { cs, xmin, zmin, colliders } = chf;
-  for (const v of chf.mesh.verts) v.y = surfH(colliders, xmin + v.x * cs, zmin + v.z * cs);
-  chf._flatHeights = false;
-}
 
 // ── debug-draw: filled convex polys (per-region hue, per-poly lightness) + white edge ribbons ───────────
-export function polyMeshDebugFaces(chf) {
-  const mesh = chf.mesh;
-  if (!mesh) return [];
-  ensureMeshHeights(chf);
-  const { cs, xmin, zmin } = chf;
-  const colour = (r) => {
-    const h = ((r * 0.61803398875) % 1) * 6,
-      x = 1 - Math.abs((h % 2) - 1);
-    const [R, G, B] =
-      h < 1
-        ? [1, x, 0]
-        : h < 2
-          ? [x, 1, 0]
-          : h < 3
-            ? [0, 1, x]
-            : h < 4
-              ? [0, x, 1]
-              : h < 5
-                ? [x, 0, 1]
-                : [1, 0, x];
-    return [40 + R * 175, 40 + G * 175, 40 + B * 175];
-  };
-  const out = [],
-    LIFT = 0.05;
-  for (let pi = 0; pi < mesh.polys.length; pi++) {
-    const p = mesh.polys[pi],
-      base = colour(p.reg),
-      j = 0.65 + 0.35 * ((pi * 0.61803398875) % 1);
-    const col = [
-      Math.min(255, base[0] * j),
-      Math.min(255, base[1] * j),
-      Math.min(255, base[2] * j),
-    ];
-    const wp = p.verts.map((gi) => {
-      const v = mesh.verts[gi];
-      return [xmin + v.x * cs, v.y + LIFT, zmin + v.z * cs];
-    });
-    for (let k = 1; k + 1 < wp.length; k++)
-      out.push({ p: [...wp[0], ...wp[k], ...wp[k + 1], ...wp[k + 1]], n: [0, 1, 0], c: col }); // fan fill
-    for (let e = 0; e < wp.length; e++) {
-      const a = wp[e],
-        b = wp[(e + 1) % wp.length];
-      const dx = b[0] - a[0],
-        dz = b[2] - a[2],
-        L = Math.hypot(dx, dz) || 1,
-        px = (-dz / L) * 0.03,
-        pz = (dx / L) * 0.03;
-      out.push({
-        p: [
-          a[0] + px,
-          a[1] + 0.02,
-          a[2] + pz,
-          b[0] + px,
-          b[1] + 0.02,
-          b[2] + pz,
-          b[0] - px,
-          b[1] + 0.02,
-          b[2] - pz,
-          a[0] - px,
-          a[1] + 0.02,
-          a[2] - pz,
-        ],
-        n: [0, 1, 0],
-        c: [245, 245, 245],
-      });
-    }
-  }
-  return out;
-}
 
 // ── 4.3d: detail height - the nav's height layer ────────────────────────────────────────────────────
 // Recast triangulates a detail mesh at this stage because it discards the source geometry: the nav must
 // carry its own height surface. We keep terrain.surfaceY - the exact, deterministic plane the mover already
 // walks - so baking a lossy triangle mesh would only re-encode (with cracks + boundary-edge subdivision to
-// get right) data we already hold perfectly. The height layer queries the surface instead: buildPolyMeshDetail
-// snaps every poly-mesh vertex onto the true surface (curing the ~0.4m voxel/dedup stepping the flat mesh
-// carried) and stashes the colliders, so polyHeight(poly, x, z) returns the exact draped height the agent
-// rides. surfaceY is a pure function of the shared colliders, so every client computes identical heights (the
-// "identical baked nav" the migration story relies on), and 4.1 already reads the colliders - no new coupling.
-export function buildPolyMeshDetail(chf, colliders) {
-  const mesh = chf.mesh;
-  if (!mesh) return null;
-  const { cs, xmin, zmin } = chf;
-  for (const v of mesh.verts) v.y = surfH(colliders, xmin + v.x * cs, zmin + v.z * cs); // snap onto the real surface
-  chf.colliders = colliders; // the height query samples the surface directly
-  return mesh;
-}
+// get right) data we already hold perfectly. The height layer was BUILT for this - buildPolyMeshDetail snapped
+// every poly-mesh vertex onto the true surface and polyHeight() read the draped height back - but Stargrim's
+// dungeons are flat, so buildDungeonNav never called it and the bake never serialised heights. Both were
+// removed 2026-07-19 as dead. If a non-flat interior ever lands, this is the stage to rebuild: surfaceY is a
+// pure function of the shared colliders, so every client would compute identical heights, and 4.1 already
+// reads the colliders - no new coupling.
 
 // the highest walkable-surface height at world (wx,wz): the draped height the agent rides across a poly.
 // (`pi` is reserved for picking among stacked walkable surfaces later; this arena has none, so highest wins.)
-export function polyHeight(chf, pi, wx, wz) {
-  void pi;
-  return chf.colliders ? surfH(chf.colliders, wx, wz) : null;
-}
 
 // the one surface sampler: the tallest collider top whose footprint covers (wx,wz), else the ground at 0.
 function surfH(colliders, wx, wz) {
@@ -1490,52 +1219,6 @@ function surfH(colliders, wx, wz) {
 
 // ── debug-draw: every walkable cell as a quad at its four corners' true heights, per-region hue - so the
 //    ramps read as draped inclines where __polys shows only flat convex tops ─────────────────────────────
-export function detailDebugFaces(chf) {
-  const mesh = chf.mesh;
-  if (!mesh || !chf.colliders) return [];
-  const { cs, xmin, zmin, nx, nz, spans } = chf,
-    cols = chf.colliders,
-    LIFT = 0.06;
-  const colour = (r) => {
-    const h = ((r * 0.61803398875) % 1) * 6,
-      x = 1 - Math.abs((h % 2) - 1);
-    const [R, G, B] =
-      h < 1
-        ? [1, x, 0]
-        : h < 2
-          ? [x, 1, 0]
-          : h < 3
-            ? [0, 1, x]
-            : h < 4
-              ? [0, x, 1]
-              : h < 5
-                ? [x, 0, 1]
-                : [1, 0, x];
-    return [40 + R * 175, 40 + G * 175, 40 + B * 175];
-  };
-  const wy = (gx, gz) => [
-    xmin + gx * cs,
-    surfH(cols, xmin + gx * cs, zmin + gz * cs) + LIFT,
-    zmin + gz * cs,
-  ];
-  const out = [];
-  for (let iz = 0; iz < nz; iz++)
-    for (let ix = 0; ix < nx; ix++) {
-      let reg = 0;
-      for (const s of spans[ix + iz * nx])
-        if (s.walkable && s.reg) {
-          reg = s.reg;
-          break;
-        }
-      if (!reg) continue;
-      out.push({
-        p: [...wy(ix, iz), ...wy(ix + 1, iz), ...wy(ix + 1, iz + 1), ...wy(ix, iz + 1)],
-        n: [0, 1, 0],
-        c: colour(reg),
-      });
-    }
-  return out;
-}
 // ── 4.4: query - locate endpoints, A* the poly graph, funnel the corridor into a taut path ──────────
 // findPath(chf, start, goal) is the AI's one entry point. World start/goal ([x,y,z], y ignored) ->
 // [[x,y,z]...] waypoints (heights sampled off the true surface so the path rides ramps) | null when an
@@ -1576,15 +1259,8 @@ function locatePoly(chf, wx, wz) {
   return locateScan(mesh, gx, gz, cand);
 }
 
-export const __locatePolyIndexed = (chf, wx, wz) => locatePoly(chf, wx, wz); // test seam: the indexed production query, for the equivalence sweep only
-
 // exported ONLY as the equivalence oracle for test/game/navIndex.test.js - the pre-index linear scan,
 // byte-for-byte the old locatePoly. Production queries go through the indexed locatePoly above.
-export function locatePolyLinear(chf, wx, wz) {
-  const mesh = chf.mesh,
-    { cs, xmin, zmin } = chf;
-  return locateScan(mesh, (wx - xmin) / cs, (wz - zmin) / cs, null);
-}
 
 // the shared kernel: containment + nearest-edge snap over a candidate id list (null = all polys).
 // EXACTLY the old loop body - first inside wins; strict < keeps the lowest id on distance ties.
@@ -1900,75 +1576,3 @@ export function findPath(chf, start, goal, opts) {
 
 // debug-draw a path query: the corridor polys tinted blue + the pulled path as a raised yellow ribbon
 // with red waypoint pips, so a set start/goal shows the corridor and the taut path through it.
-export function pathDebugFaces(chf, start, goal) {
-  const sol = solvePath(chf, start, goal);
-  if (!sol) return [];
-  const mesh = chf.mesh,
-    { cs, xmin, zmin } = chf,
-    cols = chf.colliders,
-    out = [];
-  const W = (q, lift) => [
-    xmin + q.x * cs,
-    (cols ? surfH(cols, xmin + q.x * cs, zmin + q.z * cs) : 0) + lift,
-    zmin + q.z * cs,
-  ];
-  for (const pi of sol.polys) {
-    const v = mesh.polys[pi].verts.map((gi) => mesh.verts[gi]);
-    for (let k = 1; k + 1 < v.length; k++)
-      out.push({
-        p: [...W(v[0], 0.08), ...W(v[k], 0.08), ...W(v[k + 1], 0.08), ...W(v[k + 1], 0.08)],
-        n: [0, 1, 0],
-        c: [70, 110, 205],
-      });
-  }
-  const P = sol.points;
-  for (let i = 0; i + 1 < P.length; i++) {
-    const a = P[i],
-      b = P[i + 1],
-      dx = b[0] - a[0],
-      dz = b[2] - a[2],
-      len = Math.hypot(dx, dz) || 1,
-      nx = (-dz / len) * 0.13,
-      nz = (dx / len) * 0.13;
-    out.push({
-      p: [
-        a[0] + nx,
-        a[1] + 0.2,
-        a[2] + nz,
-        b[0] + nx,
-        b[1] + 0.2,
-        b[2] + nz,
-        b[0] - nx,
-        b[1] + 0.2,
-        b[2] - nz,
-        a[0] - nx,
-        a[1] + 0.2,
-        a[2] - nz,
-      ],
-      n: [0, 1, 0],
-      c: [255, 228, 60],
-    });
-  }
-  for (const p of P) {
-    const s = 0.2;
-    out.push({
-      p: [
-        p[0] - s,
-        p[1] + 0.22,
-        p[2] - s,
-        p[0] + s,
-        p[1] + 0.22,
-        p[2] - s,
-        p[0] + s,
-        p[1] + 0.22,
-        p[2] + s,
-        p[0] - s,
-        p[1] + 0.22,
-        p[2] + s,
-      ],
-      n: [0, 1, 0],
-      c: [255, 90, 90],
-    });
-  }
-  return out;
-}

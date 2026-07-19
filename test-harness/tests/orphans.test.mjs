@@ -25,14 +25,6 @@ const KNOWN = {
   'src/starfarer/synth.js':
     'Shelved in-tree per [[Sound]] / [[abandoned-explorations]] — the procedural ' +
     'combat-voice experiment, superseded by the baked combat audio. Kept deliberately.',
-  // 2026-07-19: a tuner (prototypes/procedural-base.html) was built to give Piece 6 an
-  // entry point again; Mac removed it — the procedural base body is old work. The modules
-  // are unreachable by decision, not by accident. Whether they are deleted is open.
-  'src/sprite/anatomy.js': 'Procedural base body — old, entry point removed by Mac 2026-07-19.',
-  'src/sprite/bake.js': 'Procedural base body — old, entry point removed by Mac 2026-07-19.',
-  'src/sprite/compose.js': 'Procedural base body — old, entry point removed by Mac 2026-07-19.',
-  'src/sprite/index.js': 'Procedural base body — old, entry point removed by Mac 2026-07-19.',
-  'src/sprite/palette.js': 'Procedural base body — old, entry point removed by Mac 2026-07-19.',
 };
 
 let pass = 0;
