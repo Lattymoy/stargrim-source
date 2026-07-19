@@ -89,7 +89,14 @@ import {
   lavaAmt,
   tempAmt,
 } from './terrainKernel.js';
-import { createGrid, gridEnsure, setFieldGrid } from './terrainCache.js';
+import {
+  createGrid,
+  gridEnsure,
+  setFieldGrid,
+  gridWant,
+  gridPublish,
+  attachBaked,
+} from './terrainCache.js';
 import {
   tick as workerTick,
   needsSyncFrame as workerNeedsSync,
@@ -507,7 +514,49 @@ let USE_FIELD_CACHE =
   typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('fieldcache') === '1';
 let fieldGrid = null;
-const ROWS_PER_FRAME = 8;
+const ROWS_PER_FRAME = 8; // main-thread fallback budget, used only where Worker is absent
+
+// The bake worker. One chunk in flight at a time -- more would not finish sooner and would
+// hold several chunks' memory at once. Where Worker is unavailable the ring falls back to
+// main-thread row slices, which is slower to fill but never wrong.
+let bakeWorker = null;
+let bakeInFlight = false;
+function bakeWorkerTick(px, py, vx, vy) {
+  if (fieldGrid === null) return false;
+  if (bakeWorker === null) {
+    if (typeof Worker === 'undefined') return false;
+    try {
+      bakeWorker = new Worker(new URL('./terrainBakeWorker.js', import.meta.url), {
+        type: 'module',
+      });
+      bakeWorker.onmessage = (e) => {
+        bakeInFlight = false;
+        // a surface change while a bake was in flight makes its chunk meaningless: the
+        // amounts it baked under no longer describe this world, so drop it.
+        if (fieldGrid !== null && e.data.step === fieldGrid.step) {
+          gridPublish(fieldGrid, attachBaked(e.data));
+        }
+      };
+      bakeWorker.onerror = () => {
+        bakeWorker = null; // fall back to the main-thread path for the rest of the session
+        bakeInFlight = false;
+      };
+    } catch {
+      bakeWorker = null;
+      return false;
+    }
+  }
+  if (bakeInFlight) return true; // busy: the ring simply fills a little later
+  const want = gridWant(fieldGrid, px, py, vx, vy);
+  if (want === null) return true; // neighbourhood already resident
+  bakeInFlight = true;
+  bakeWorker.postMessage({ ...want, id: ++bakeSeq, amounts: currentAmounts() });
+  return true;
+}
+let bakeSeq = 0;
+function currentAmounts() {
+  return { craterAmt, barrenAmt, iceAmt, lavaAmt, tempAmt };
+}
 if (typeof window !== 'undefined')
   window['__fieldCache'] = (on) => {
     USE_FIELD_CACHE = on !== false;
@@ -3245,7 +3294,7 @@ function updateMorph(dt, joy) {
   // Keep the field ring resident around the player, leading along the velocity vector so
   // ground arrives before it is looked at. buggy carries the position in BOTH modes --
   // driveFigure walks the same object when on foot -- so there is no second case here.
-  if (fieldGrid !== null)
+  if (fieldGrid !== null && !bakeWorkerTick(buggy.x, buggy.y, buggy.vx, buggy.vy))
     gridEnsure(fieldGrid, buggy.x, buggy.y, buggy.vx, buggy.vy, ROWS_PER_FRAME);
   if (onFoot) {
     driveFigure(dt, joy);
@@ -5181,6 +5230,7 @@ export function createSurface(biome, variant, arrival = true) {
     fieldGrid = null;
     setFieldGrid(null);
   }
+  bakeInFlight = false; // any in-flight bake belongs to the previous surface
   arrivalAtmo = biome !== 'LUNAR'; // moons (LUNAR) airless; gas giants reuse the deck as their atmosphere
   cloudLayers = null; // rebuilt on the first arrival frame, seeded per world below
   {

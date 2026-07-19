@@ -324,3 +324,89 @@ export function gridBytes(g) {
   for (const c of g.slots) if (c !== null) b += chunkBytes(c);
   return b;
 }
+
+// ── OFF-THREAD BAKING ────────────────────────────────────────────────────────────────
+// A chunk is ~500ms. Slicing it into 8-row frame budgets keeps the main thread alive but
+// still spends real time there, and that budget is a guess against one device -- on a
+// slower phone the slices are the one thing left that can hitch, during the first seconds
+// of every surface. A dedicated worker removes the risk instead of tuning around it.
+//
+// Chunks are plain typed arrays, so they cross the boundary zero-copy by transfer.
+
+/** The chunk's channels as raw buffers + the transfer list. Used by the bake worker. */
+export function chunkBuffers(c) {
+  const channels = {};
+  const transfer = [];
+  for (const k of ['wz', 'gh', 'cv', 'contElev', 'lavaG', 'riverDist', 'lavaSpill']) {
+    if (!c[k]) continue;
+    channels[k] = c[k].buffer;
+    transfer.push(c[k].buffer);
+  }
+  return { channels, transfer };
+}
+
+/** Rebuild a chunk from a bake worker's reply. Inverse of chunkBuffers. */
+export function attachBaked(msg) {
+  const f = (b) => (b ? new Float32Array(b) : null);
+  const u = (b) => (b ? new Uint8Array(b) : null);
+  const ch = msg.channels;
+  return {
+    x0: msg.x0,
+    y0: msg.y0,
+    n: msg.n,
+    step: msg.step,
+    inv: 1 / msg.step,
+    craterAmt: msg.amounts.craterAmt,
+    iceAmt: msg.amounts.iceAmt,
+    lavaAmt: msg.amounts.lavaAmt,
+    tempAmt: msg.amounts.tempAmt,
+    ci: msg.ci,
+    cj: msg.cj,
+    rows: msg.n, // arrives complete or not at all
+    wz: f(ch.wz),
+    gh: f(ch.gh),
+    cv: f(ch.cv),
+    contElev: f(ch.contElev),
+    lavaG: f(ch.lavaG),
+    riverDist: f(ch.riverDist),
+    lavaSpill: u(ch.lavaSpill),
+  };
+}
+
+/**
+ * Which chunk the grid wants next, or null if its neighbourhood is already resident.
+ * Pure -- it bakes nothing. The caller decides who does the work: gridEnsure on the main
+ * thread, or a bake worker off it.
+ */
+export function gridWant(g, wx, wy, vx = 0, vy = 0) {
+  const ci = Math.floor(wx * g.inv),
+    cj = Math.floor(wy * g.inv);
+  const want = [[ci, cj]];
+  for (const [di, dj] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+    [1, 1],
+    [1, -1],
+    [-1, 1],
+    [-1, -1],
+  ])
+    want.push([ci + di, cj + dj]);
+  const li = vx > 0 ? 1 : vx < 0 ? -1 : 0,
+    lj = vy > 0 ? 1 : vy < 0 ? -1 : 0;
+  if (li || lj) want.push([ci + li * 2, cj + lj * 2]);
+  for (const [i, j] of want) {
+    const cur = g.slots[((i & 3) << 2) | (j & 3)];
+    if (cur !== null && cur.ci === i && cur.cj === j) continue;
+    return { ci: i, cj: j, x0: i * g.span, y0: j * g.span, n: g.cells, step: g.step };
+  }
+  return null;
+}
+
+/** Publish a completed chunk into the grid. Evicts whatever shared its slot. */
+export function gridPublish(g, c) {
+  g.slots[((c.ci & 3) << 2) | (c.cj & 3)] = c;
+  g.baked++;
+  return g.baked;
+}

@@ -31,6 +31,10 @@ import {
   gridResident,
   gridChunkAt,
   gridBytes,
+  chunkBuffers,
+  attachBaked,
+  gridWant,
+  gridPublish,
 } from '../../src/space/terrainCache.js';
 
 let pass = 0;
@@ -425,6 +429,79 @@ ok('a small row budget spreads the bake and NEVER publishes a partial chunk', ()
   }
   return calls > 1; // it genuinely took several calls, i.e. the budget did something
 });
+
+// ── OFF-THREAD BAKING: the round trip must not lose or corrupt a channel ──
+ok('a chunk survives the worker round trip byte-for-byte, every channel', () => {
+  configure(BIOMES.SCORCHED); // the biome with the most channels
+  const c = bakeChunk(3000, 4000, 48, 1);
+  const before = {};
+  for (const k of ['wz', 'cv', 'lavaG', 'riverDist', 'lavaSpill'])
+    if (c[k]) before[k] = c[k].slice();
+  c.ci = 7;
+  c.cj = -3;
+  const { channels, transfer } = chunkBuffers(c);
+  if (!transfer.length) return false;
+  const back = attachBaked({
+    ci: c.ci,
+    cj: c.cj,
+    x0: c.x0,
+    y0: c.y0,
+    n: c.n,
+    step: c.step,
+    amounts: { craterAmt: 0.4, barrenAmt: 0.5, iceAmt: 0, lavaAmt: 1, tempAmt: 0 },
+    channels,
+  });
+  for (const k of Object.keys(before)) {
+    if (!back[k] || back[k].length !== before[k].length) return false;
+    for (let i = 0; i < before[k].length; i++) if (back[k][i] !== before[k][i]) return false;
+  }
+  return back.ci === 7 && back.cj === -3 && back.inv === 1 / c.step && back.rows === c.n;
+});
+ok('a round-tripped chunk samples identically to the original', () => {
+  configure(BIOMES.VERDANT);
+  const c = bakeChunk(3000, 4000, 48, 1);
+  c.ci = 0;
+  c.cj = 0;
+  const a = makeSample();
+  sampleChunk(c, 3020.3, 4020.7, a);
+  const { channels } = chunkBuffers(c);
+  const back = attachBaked({
+    ci: 0,
+    cj: 0,
+    x0: c.x0,
+    y0: c.y0,
+    n: c.n,
+    step: c.step,
+    amounts: { craterAmt: 0, barrenAmt: 0.3, iceAmt: 0, lavaAmt: 0, tempAmt: 1 },
+    channels,
+  });
+  const b = makeSample();
+  sampleChunk(back, 3020.3, 4020.7, b);
+  return a.wz === b.wz && a.contElev === b.contElev;
+});
+ok('gridWant names the next chunk and goes null once the neighbourhood is resident', () => {
+  configure(BIOMES.ROCKY);
+  const g = createGrid(32, 1);
+  let guard = 0;
+  let w;
+  while ((w = gridWant(g, 100, 100, 0, 0)) !== null && guard++ < 40) gridPublish(g, bakeAt(g, w));
+  return guard > 0 && guard < 40 && gridWant(g, 100, 100, 0, 0) === null;
+});
+ok('gridWant bakes nothing itself (it is a pure request)', () => {
+  configure(BIOMES.ROCKY);
+  const g = createGrid(32, 1);
+  const before = g.baked;
+  gridWant(g, 100, 100, 1, 0);
+  gridWant(g, 100, 100, 1, 0);
+  return g.baked === before && gridResident(g) === 0;
+});
+
+function bakeAt(g, w) {
+  const c = bakeChunk(w.x0, w.y0, w.n, w.step);
+  c.ci = w.ci;
+  c.cj = w.cj;
+  return c;
+}
 
 console.log(`terrain-cache: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
