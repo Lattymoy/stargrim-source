@@ -648,17 +648,24 @@ export class MapScene extends Scene {
     // before it is pressed rather than a press that does nothing.
     const needsCore = !!this._plan; // only a lateral route is bought; the core jump is free
     const broke = needsCore && !canAffordWarp(this._game);
+    // orbiting the core: the button IS the descent, so say so. It fired before
+    // this and worked, but it read MENU — the one action the whole run is aimed
+    // at was the least discoverable thing on the screen.
+    const atCore =
+      !this._plan && !!this._vessel && this._vessel.mode === 'orbit' && !!this._selectedIsCore;
     const ctx = broke
       ? 'no_cores'
-      : this._plan
-        ? 'plan'
-        : gateTrip
-          ? this._selectedGate === 'field'
-            ? 'gate_return'
-            : 'gate_resume'
-          : canEmbark
-            ? 'view_system'
-            : 'other';
+      : atCore
+        ? 'core_jump'
+        : this._plan
+          ? 'plan'
+          : gateTrip
+            ? this._selectedGate === 'field'
+              ? 'gate_return'
+              : 'gate_resume'
+            : canEmbark
+              ? 'view_system'
+              : 'other';
     if (this._descend && sel) {
       return {
         level: 'system',

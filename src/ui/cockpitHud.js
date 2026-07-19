@@ -96,6 +96,7 @@ export const CENTER_BY_CONTEXT = {
   orbit_star: { label: 'WARP', icon: 'warp' },
   view_system: { label: 'EMBARK', icon: 'land' },
   plan: { label: 'PLAN', icon: 'warp' },
+  core_jump: { label: 'DESCEND', icon: 'warp' }, // orbiting a galactic core: fall through it
   gate_return: { label: 'RETURN', icon: 'warp' }, // a field neutron gate: warp home
   gate_resume: { label: 'RESUME', icon: 'warp' }, // the home gate: back to where you left off
   no_cores: { label: 'NO CORES', icon: 'warp' }, // the purse is empty -- the jump is refused before it is pressed

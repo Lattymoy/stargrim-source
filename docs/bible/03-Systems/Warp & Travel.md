@@ -430,3 +430,25 @@ which is where someone re-measuring a take will actually look.
 Assets verified: 30 stems referenced, 30 on disk, no orphans and nothing
 missing. The retired single-file pair and the `bh-static` / `bh-flyback` layers
 are gone from disk as well as from the code.
+
+### Testing the jump (debug flags)
+
+Reaching a galactic core in normal play means traversing there and paying a
+Warp Core a hop, which makes the transition awkward to look at. Two
+query-string flags, following the house convention (`?worker`, `?fieldcache`)
+and only ever ADDING reach — a boot with no flags is byte-for-byte the normal
+one:
+
+| flag | does |
+| --- | --- |
+| `?cores=N` | set the Warp Core stash |
+| `?atcore=1` | boot into the MAP already orbiting this galaxy's core, so the jump is one tap |
+
+`?atcore=1&cores=99` puts you on the button.
+
+**And it exposed a real gap.** While orbiting a core the centre medallion read
+**MENU** — it fired the descent correctly, but the one action the entire run is
+aimed at was the least discoverable thing on screen. It now reads **DESCEND**
+(`core_jump` in `CENTER_BY_CONTEXT`, the same table the gate labels use). Found
+only by pressing the button the way a player would rather than calling the
+method directly.

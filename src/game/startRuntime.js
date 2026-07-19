@@ -71,7 +71,14 @@ export function startRuntime(canvas, opts = {}) {
   // now that the start system is known (the pick is relative to it). Every other
   // rolled neutron in the game is overlaid away; see src/space/neutronGates.js.
   seatHomeGate(game);
-  runtime.goto(opts.start || 'flight');
+  applyDebugFlags(game);
+  // ?atcore=1 boots straight to the map, already orbiting the core, so the jump
+  // is one tap away rather than a traversal you have to pay for
+  const atCore =
+    typeof window !== 'undefined' &&
+    window.location &&
+    new URLSearchParams(window.location.search).get('atcore') === '1';
+  runtime.goto(opts.start || (atCore ? 'map' : 'flight'));
   runtime.start();
 
   // expose for probes/debugging
@@ -79,6 +86,37 @@ export function startRuntime(canvas, opts = {}) {
   window['__game'] = game;
 
   return { runtime, game };
+}
+
+// ── DEBUG FLAGS ──────────────────────────────────────────────────────────
+// Query-string only, and only ever ADD reach — nothing here changes a normal
+// boot. Following the house convention (surfaceWorld's ?worker / ?fieldcache).
+//
+//   ?cores=N   set the Warp Core stash (lateral travel costs one a hop)
+//   ?atcore=1  boot ORBITING this galaxy's core black hole, so the jump is one
+//              tap on the centre button — otherwise reaching a core means
+//              traversing there and paying a core a hop to do it
+//
+// Example: ?atcore=1&cores=99
+function applyDebugFlags(game) {
+  if (typeof window === 'undefined' || !window.location) return;
+  const q = new URLSearchParams(window.location.search);
+
+  const cores = parseInt(q.get('cores') || '', 10);
+  if (Number.isFinite(cores) && cores >= 0 && game.ship && Array.isArray(game.ship.cargo)) {
+    const slot = game.ship.cargo.find((c) => c && c.id === 'warpcore');
+    if (slot) slot.qty = cores;
+    else if (cores > 0) game.ship.cargo.push({ id: 'warpcore', qty: cores });
+  }
+
+  if (q.get('atcore') === '1' && game.location && game.location.galaxySeed != null) {
+    // the core is node 0 of every galaxy (galaxyGen tags it core:true), so this
+    // is the same system isCoreSystem() recognises
+    const nodes = generateGalaxy(game.location.galaxySeed >>> 0, null).nodes;
+    if (nodes.length) {
+      setLocation(game, withSystem(game.location, nodes[0].systemSeed >>> 0));
+    }
+  }
 }
 
 // Seat the ONE home gate in the starting galaxy, relative to the start system.
