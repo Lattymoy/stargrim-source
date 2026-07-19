@@ -58,7 +58,6 @@ export default defineConfig({
         nebulaColors: resolve(__dirname, 'prototypes/nebula-colors.html'),
         neutronStar: resolve(__dirname, 'prototypes/neutron-star.html'),
         neutronMap: resolve(__dirname, 'prototypes/neutron-map.html'),
-        proceduralBase: resolve(__dirname, 'prototypes/procedural-base.html'),
         surfaceCombat: resolve(__dirname, 'prototypes/surface-combat.html'),
         lootDropsPrototype: resolve(__dirname, 'prototypes/loot-drops-prototype.html'),
         buggyModeler: resolve(__dirname, 'prototypes/buggy-modeler.html'),
