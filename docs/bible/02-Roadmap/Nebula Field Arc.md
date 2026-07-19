@@ -171,6 +171,15 @@ inertia, so `_drag.active` is the complete motion signal. Both res values tunabl
   adaptive-res win, and pan is now cheap.
 - An **off-main-thread nebula worker** (cf. [[Renderer Performance Arc]] terrain worker) is the
   heavy-hammer option if the field ever needs full-res real-time.
+  - **AUDIT 2026-07-19: read that precedent with its ending.** The terrain worker shipped, worked,
+    and was RETIRED on 2026-07-19 once the field cache made the raster fast enough to run inline.
+    A render worker does not make work cheaper, it moves it -- and it pays for smoothness with
+    LAG, because the main thread blits the most-recent COMPLETED frame, so the layer always
+    trails everything drawn beside it. On terrain that read as the ground sliding under the
+    things standing on it, and Mac reported it repeatedly as "the land lags". Before reaching
+    for a worker here, ask whether the field can be made cheap enough not to need one; a nebula
+    is a BACKDROP, so it may tolerate trailing far better than terrain did, but that is a
+    judgement to make deliberately rather than inherit.
 
 ## Audit (2026-06-19)
 

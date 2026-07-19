@@ -1,6 +1,9 @@
 # Renderer Performance Arc
 
-**Status:** PAUSED 2026-06-19 at a clean stopping point (Mac's call). Opened 2026-06-18.
+**Status:** RESUMED and largely delivered 2026-07-19. Opened 2026-06-18, paused 2026-06-19,
+resumed 2026-07-19. Piece 1 (the terrain worker) is now **retired in place** -- it shipped,
+it worked, and the field cache removed the reason it existed. See "2026-07-19: the field
+cache, and the worker's retirement" below.
 The dedicated performance arc: make the raw-canvas runtime faster **without changing a
 single pixel of what stands**. Mac's mandate, verbatim: zero quality change, zero
 guesswork, only provably-best changes. Claude leads; Mac approves each piece.
@@ -127,6 +130,19 @@ The FX pass is **24% in combat, not the 7%** the idle baseline showed (an 11x ju
 1.4ms). (Confound: combat reframes the camera tilt AND it is a different planet, so the
 absolute terrain ms also rose; the robust, hardware-independent takeaway is the FX SHARE,
 7% -> 24%.)
+
+> **AUDIT 2026-07-19 -- the atmo row of this baseline is MISLEADING, and it cost us.**
+> Both tables show the cloud deck at ~0.05ms, ~0% of frame, which is why nothing in this arc
+> ever looked at it. That number was measured LANDED AND IDLE. `renderArrivalAtmo` fades the
+> deck to clear by hover altitude (`gFade` from `camAlt`), so at rest on the ground the clouds
+> are not drawn AT ALL and the profiler was timing an early return. In FLIGHT -- the state
+> that was never profiled -- the cruise deck was a full-viewport per-pixel pattern resample,
+> every frame, per layer. Mac found it by eye on 2026-07-19 ("heavy throughout and even in
+> flight, the ground is buttery smooth") after the terrain had been fixed and the clouds
+> hadn't. **The lesson is about the rig, not the clouds: a profiler that only samples one
+> game state measures that state, and every pass whose cost depends on the state was
+> unmeasured.** Anything read off these tables should be re-checked in flight before it is
+> trusted.
 
 **Conclusion (measure-first):** terrain is still the work order (76% in combat, 93% idle), so
 the terrain worker (was Piece 3) is promoted to **Piece 1**. The glow + actor FX caches are
@@ -264,6 +280,72 @@ caveat: `qCooldown` freezes while the worker is on (the worker-on branch never d
 *runtime* `__terrainWorker(false)` toggle takes a few seconds to start cranking RS; the shipped
 `?worker=0`-at-load path is unaffected (qCooldown drains normally from createSurface). Dev-only, not
 worth a change unless the toggle's resume lag ever matters.
+
+## 2026-07-19: the field cache, and the worker's retirement
+
+The terrain raster re-derived the elevation field from ~25 noise functions for **every march
+sample, every frame** -- 58,560 samples at 480x270/RS2, 74ms of the frame. The field is static
+for a given surface, so that was the same answer recomputed each time the camera moved a pixel.
+It is now baked per world cell into a residency ring and read back: **ROCKY 199ms -> 46ms,
+SCORCHED 374ms -> 93ms.**
+
+**It is not a heightmap, and that is the whole finding.** The field functions are DUAL-PURPOSE:
+they return a height AND write shade side-channels the shader consumes. Caching height alone
+and skipping the calls puts VERDANT 44.87% of pixels wrong -- and that error does NOT shrink
+with a finer cell, which is how it is told apart from sampling error. Eight channels are baked
+(`wz`, `gh`, `cv`, `contElev`, `riverDist`, `lavaG`, `lavaSpill`), biome-gated so no world pays
+for a channel it never reads. Three separate functions turned out to be dual-purpose --
+`contElev`, the river signals, and `cv` (crater bowls feed the ambient occlusion, not just
+height) -- and the pattern is the finding, not the instances.
+
+**Discontinuities cannot be interpolated.** `riverLava` steps at the lava edge, and its error
+refused to converge: 0.451 at 1u, 0.450 at 0.5u, 0.599 at 0.25u. A finer cell narrows the bad
+band without shrinking the error, which is the signature. `riverField` was split into a
+continuous `riverDist()` plus a shared `riverSignals()`; the cache stores the distance and
+re-derives the signals through the field's own law. **0.451 -> 0.004.**
+
+**Cell size: 0.5u, and the metric that chose it was nearly the wrong one.** The HEIGHT error
+said 1u was fine everywhere but ice. The PIXEL error said 1u costs ROCKY 6.28% and SCORCHED
+6.82%. The shader reads the field's SLOPE, and a slope is a difference of two heights, so an
+error small against the terrain is large against the shaded quantity.
+
+**THE WORKER IS OFF (`?worker=1` restores it).** It was never the goal -- it was a workaround
+for a raster too slow to run inline, and it buys smoothness with lag: it blits the most-recent
+COMPLETED terrain, so the ground always trails the foreground by one worker render. Every "the
+land lags" report across this arc is that trade, not a bug. Terrain now rasters in the frame,
+so the ground is exactly as current as everything standing on it. With the worker off the
+adaptive resolution governor comes back to life (it was pinned while the worker ran) and
+coarsens per device: roughly RS 3-4 on ROCKY, 4-5 on SCORCHED.
+
+**Why it read as better QUALITY, which is the most important entry here.** On the numbers the
+cache should look slightly WORSE -- bilinear differs from live evaluation on ~2% of pixels.
+Mac's verdict on device was "this looks insanely better quality". The cause was never fidelity:
+at 200-400ms the worker produced ground at 2-5fps under a 60fps foreground, sliding beneath
+everything standing on it. **Every measurement taken while building this arc was a STATIC
+FRAME** -- pixel diffs, fingerprints, per-biome error, all one frame with a fixed camera -- and
+the real win was temporal, so none of them could see it. The rig could not have predicted the
+result the player actually got.
+
+**Dead hypotheses, recorded so they are not re-derived.** The residency ring first measured
+1.3x, and the cause was none of: the missing diagonal in the want list, a hidden-class
+transition from adding `ci`/`cj` after construction, or the resolve arithmetic (hoisting it
+per-column changed nothing). It was that chunks were read straight out of an array holding
+nulls AND objects, so the read was typed generically and every property load in `sampleChunk`
+went megamorphic -- 117ms a frame. Routing through one monomorphic binding: **1.3x -> 4.3x**,
+and it sped the single-chunk path up too, so it was never a grid workaround.
+
+**Clouds (same day, after the terrain).** The cruise deck filled a repeating pattern with the
+~9x scale already on the transform, so the browser resampled per destination pixel across the
+whole viewport, every frame, per layer. The scale factors are constant, so the magnification
+never needed redoing. Tiling into a texel-sized buffer and magnifying with one `drawImage`
+takes a 480x270 viewport from 130k resampled pixels per layer to 2.3k. Separately, the arrival
+cloud textures (six-octave fbm at 220x220, three per world and ten per gas giant) were built
+lazily on the descent's FIRST frame -- a synchronous stall inside 5.5s of authored animation
+with nothing to hide behind. They now build in the scene's `enter()`.
+
+**Still open:** the march itself is untouched. At RS2 with the field free, ROCKY still costs
+35ms, so the per-column occlusion walk and the shading are what stand between inline terrain
+and RS2. Piece 2 (the glow + actor FX caches, ~24% in combat) was never started.
 
 ## Open questions / decisions (raise with Mac)
 - **The budget per platform:** what is the fps floor on desktop and on mobile (they differ in
