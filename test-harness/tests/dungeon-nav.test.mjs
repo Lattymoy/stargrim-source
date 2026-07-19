@@ -69,6 +69,15 @@ const sum = (a) => {
 // Checksums produced by running the layout builder's bake() + portWorld() transcribed
 // VERBATIM (prototypes/layout-builder.html ~807 / ~1112-1222) on this exact fixture.
 // If composite.js ever drifts from the prototype math, this is what screams.
+//
+// RE-PINNED 2026-07-19, deliberately, for the ENTRANCE/EXIT carve (Mac: entrances and
+// exits should be visible openings). bakeComposite now carves a mouth from the layout's
+// two extreme UNCONNECTED ports out to the world bound, so this fixture -- whose rooms
+// each carry four ports with one connector between them -- gains two corridors it did
+// not have. The move was proved to be exactly that and nothing else before these numbers
+// were touched: of the floor cells lying beyond the layout's AABB, 680 fall inside a
+// carved mouth and 0 fall anywhere else. Previous values, for the record:
+//   cells 426245657 · combat 836321072 · hf 787234443 · STATION hf 46905855
 {
   const instances = [
     { x: 0, y: 0, block: rect(40, 30, 'arena') },
@@ -78,16 +87,27 @@ const sum = (a) => {
   const comp = bakeComposite(instances, connectors, FLOOR, false);
   assert(comp.GW === 94 && comp.GH === 136, 'extraction: grid dims match the oracle', `${comp.GW}x${comp.GH}`);
   assert(comp.WXMIN === -240 && comp.WYMIN === -210, 'extraction: world origin matches the oracle');
-  assert(sum(comp.cells) === '426245657', 'extraction: cells checksum matches the oracle', sum(comp.cells));
-  assert(sum(comp.combat) === '836321072', 'extraction: combat checksum matches the oracle', sum(comp.combat));
-  assert(sum(comp.hf) === '787234443', 'extraction: blurred hf checksum matches the oracle', sum(comp.hf));
+  assert(sum(comp.cells) === '92032690', 'extraction: cells checksum matches the oracle', sum(comp.cells));
+  assert(sum(comp.combat) === '849754803', 'extraction: combat checksum matches the oracle', sum(comp.combat));
+  assert(sum(comp.hf) === '44861915', 'extraction: blurred hf checksum matches the oracle', sum(comp.hf));
   assert(comp.doors.length === 2, 'extraction: door list matches the oracle');
+  // the openings the carve chose: the spawn room's free port nearest instances[0] is the
+  // entrance, the farthest free port is the exit, and both carry their outward normal.
+  assert(comp.openings.length === 2, 'extraction: one entrance and one exit', String(comp.openings.length));
+  assert(
+    comp.openings[0].kind === 'entrance' && comp.openings[0].x === 0 && comp.openings[0].y === -90 && comp.openings[0].dy === -1,
+    'extraction: the entrance is the spawn room\'s nearest free port'
+  );
+  assert(
+    comp.openings[1].kind === 'exit' && comp.openings[1].x === 96 && comp.openings[1].y === 484 && comp.openings[1].dy === 1,
+    'extraction: the exit is the farthest free port'
+  );
   // the STATION path (building blit + the k=6.5 sheer steepen) against its own verbatim
   // oracle run: identical cells/combat (rect rooms fill either way), a different hf.
   const compS = bakeComposite(instances, connectors, FLOOR, true);
-  assert(sum(compS.hf) === '46905855', 'extraction: STATION steepen matches the oracle', sum(compS.hf));
+  assert(sum(compS.hf) === '22005151', 'extraction: STATION steepen matches the oracle', sum(compS.hf));
   assert(
-    sum(compS.cells) === '426245657' && sum(compS.combat) === '836321072',
+    sum(compS.cells) === '92032690' && sum(compS.combat) === '849754803',
     'extraction: STATION cells/combat match the oracle'
   );
 }

@@ -15,6 +15,10 @@
 //            the per-type wall steepen, clamped [FLOOR, ROCK]. THE ground truth:
 //            walkability everywhere in Stargrim dungeons is `hfAt < WALK_T`.
 //   doors  : each connected port as {x, y, dx, dy, w} (world coords).
+//   openings: the UNCONNECTED ports carved out to the world bound -- the dungeon's
+//            entrance (nearest the spawn room) and exit (farthest), as
+//            {x, y, dx, dy, w, kind}. Carved before the blur, so they are real
+//            geometry: nav, walkability and the seal logic all see them.
 //   bounds : WXMIN/WXMAX/WYMIN/WYMAX (world), GW/GH (grid), all on CELL spacing.
 
 // Locked constants (pinned to the locked cavern renderer + the seam numbers in the
@@ -108,6 +112,63 @@ export function bakeComposite(instances, connectors, floor, building) {
     seg(bo.x, ao.y, bo.x, bo.y, w);
     seg(bo.x, bo.y, B.x, B.y, w);
   }
+  // ── ENTRANCE AND EXIT: the layout's openings to the outside ──────────────────────
+  // A port with no connector is not a doorway. Nothing carves it, so it stays solid rock
+  // and the dungeon has no relationship at all with the world outside it -- there is no
+  // datum anywhere in the bake meaning "here is where this place meets the sky". Mac wants
+  // entrances and exits to be visible openings with light coming in, so they have to exist
+  // as GEOMETRY first: carving them here, before the blur, puts them in the heightfield and
+  // therefore in nav, in walkability, in the component flood and in the seal logic for
+  // free, instead of being painted over a wall that is still solid underneath.
+  //
+  // WHICH PORTS. Every unconnected port is a candidate. The one nearest the SPAWN room --
+  // instances[0], where the walk view puts the player -- is the ENTRANCE; the one farthest
+  // from it is the EXIT. Deterministic: candidates are visited in instance order then port
+  // order, and ties keep the first seen, so the same layout always yields the same pair.
+  // Only those two are carved: every unconnected port would swiss-cheese the walls.
+  const usedPorts = new Set();
+  for (const con of connectors) {
+    usedPorts.add(con.ai + ':' + con.ap);
+    usedPorts.add(con.bi + ':' + con.bp);
+  }
+  const freePorts = [];
+  for (let i = 0; i < instances.length; i++) {
+    const ps = instances[i].block.ports || [];
+    for (let pi = 0; pi < ps.length; pi++) {
+      if (usedPorts.has(i + ':' + pi)) continue;
+      freePorts.push(portWorld(instances[i], ps[pi]));
+    }
+  }
+  const openings = [];
+  if (freePorts.length && instances.length) {
+    const s = instances[0];
+    const d2 = (P) => (P.x - s.x) * (P.x - s.x) + (P.y - s.y) * (P.y - s.y);
+    let near = freePorts[0],
+      far = freePorts[0];
+    for (const P of freePorts) {
+      if (d2(P) < d2(near)) near = P;
+      if (d2(P) > d2(far)) far = P;
+    }
+    const mouth = (P, kind) => ({
+      x: P.x,
+      y: P.y,
+      dx: P.dir[0],
+      dy: P.dir[1],
+      w: P.w * CELL,
+      kind,
+    });
+    openings.push(mouth(near, 'entrance'));
+    if (far !== near) openings.push(mouth(far, 'exit'));
+    // the carve: straight out along the port's own normal, to the world bound and one cell
+    // past it, so the mouth genuinely leaves the map rather than dead-ending in the apron.
+    // seg clamps to the grid, and it zeroes `combat` as it goes -- a mouth is a corridor,
+    // never a seal-zone, so an encounter can never roll inside one.
+    for (const P of openings.map((o) => o)) {
+      const ex = P.dx < 0 ? WXMIN - CELL : P.dx > 0 ? WXMAX + CELL : P.x;
+      const ey = P.dy < 0 ? WYMIN - CELL : P.dy > 0 ? WYMAX + CELL : P.y;
+      seg(P.x, P.y, ex, ey, P.w);
+    }
+  }
   // door list: each connected port is an opening (entrance / doorway)
   const doors = [];
   for (const con of connectors) {
@@ -150,7 +211,7 @@ export function bakeComposite(instances, connectors, floor, building) {
     else if (v > ROCK) v = ROCK;
     hf[i] = v;
   }
-  return { cells, combat, hf, doors, WXMIN, WXMAX, WYMIN, WYMAX, GW, GH };
+  return { cells, combat, hf, doors, openings, WXMIN, WXMAX, WYMIN, WYMAX, GW, GH };
 }
 
 // bilinear heightfield sampler over a composite -- the walk view's hfAt, verbatim.
