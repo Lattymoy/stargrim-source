@@ -285,6 +285,7 @@
       // is 127 screen px wide by 14 tall: a letterbox slot with a hard edge, which is what a
       // sticker looks like. A door is TALLER than it is wide, so the painting takes its own
       // width and the wall's full height.
+      const FAR_FACE = 1.15; // bands of tonal spread on the mass beyond the map
       const DOOR_W = 34, // world units across, regardless of how wide the port is
         DOOR_H = 0.98, // the opening's height, as a fraction of floor-to-rock
         DOOR_STEPS = 6; // the opening's own flat bands, brightest at the top
@@ -728,6 +729,23 @@
         // drift off its steps.
         let bandF = Math.max(0, Math.min(1, u0)) * (SHADE_BANDS - 1);
         bandF += treatBand(activeBiome.treat, wx, wy, z, sh, lam, activeBiome.tint, activeBiome.glow) * BAND_SCALE;
+        // ── THE MASS BEYOND THE PLAY SPACE GETS A FACE ──────────────────────────────────
+        // Off the grid hfAt answers a flat ROCK, so the rock closing the view was ONE constant
+        // height and therefore one constant tone: 26 straight rows of identical luminance in a
+        // playtest frame, the top 60% of the screen dead. It is the largest area on screen and
+        // it was carrying nothing.
+        // The fix is NOT relief. Real height variation there was tried twice -- interpolated
+        // noise, then cheap block hashes -- and cost the march 0.5 -> 5.7 and then 8.5 ms per
+        // frame, because a varying silhouette stops columns terminating the moment the mass
+        // covers them, which is exactly what made closing the void cheap in the first place.
+        // So the geometry stays flat and its SHADING varies instead: two world-anchored block
+        // hashes moving the band, at the cost of two hashes per drawn pixel and not one extra
+        // sample.
+        if (z >= ROCK - 0.8 && (wx <= WXMIN || wx >= WXMAX || wy <= WYMIN || wy >= WYMAX)) {
+          const m = hash2(Math.floor(wx / 68), Math.floor(wy / 68)),
+            f2 = hash2(Math.floor(wx / 21) + 31, Math.floor(wy / 21) + 17);
+          bandF += ((m - 0.5) * FAR_FACE + (f2 - 0.5) * FAR_FACE * 0.55) * BAND_SCALE;
+        }
         // ── TEXTURE PIECE 2: THE FLOOR IS SLABS, NOT STATIC ────────────────────────────
         // Piece 1 posterised the floor but left its grain untouched (3.02 -> 3.26 mean
         // difference between horizontal neighbours): the accents were still sampled at about
