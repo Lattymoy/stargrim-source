@@ -82,6 +82,8 @@
 
     <script type="module">
       import { generate } from '../src/starfarer/generator.js';
+      import { recruit } from '../src/starfarer/roster.js';
+      import { glintPerSystem } from '../src/starfarer/wages.js';
       import { STAT_KEYS } from '../src/starfarer/data.js';
       import { PALETTE } from '../src/ui/cockpitHud.js';
       import { drawText, measureText, GLYPH_H } from '../src/ui/pixelText.js';
@@ -96,13 +98,13 @@
 
       // ── the station's bays. Selecting one opens it in the field; you never enter.
       const BAYS = [
-        { id: 'crew', name: 'CREW', sub: 'STATION ROSTER' },
+        { id: 'hire', name: 'HIRE', sub: 'STATION ROSTER' },
+        { id: 'crew', name: 'CREW', sub: 'ABOARD' },
         { id: 'mech', name: 'MECHANIC', sub: 'HULL FINISH + COLOUR' },
         { id: 'shop', name: 'SHOP', sub: 'NOT DEVELOPED' },
-        { id: 'dock', name: 'DOCK', sub: 'NOT DEVELOPED' },
       ];
 
-      let sel = 'crew';
+      let sel = 'hire';
       let picked = 0;
       let scroll = 0;
       let drag = null;
@@ -161,8 +163,32 @@
         g.restore();
       }
 
-      let crew = [];
-      for (let i = 0; i < 11; i++) crew.push({ sf: generate(7000 + i * 37) });
+      // TWO lists. The station's pool is what you can hire from; the roster is who is
+      // aboard. Hiring moves a person between them, dismissing moves them back --
+      // dismissal is a deliberate act at a station, so they stay on that station's
+      // books. That is NOT how quitting works: unpaid crew disappear (see wages.js
+      // and the Station Arc), because walking out is not the same as being let go.
+      const station = [];
+      for (let i = 0; i < 11; i++) station.push(generate(7000 + i * 37));
+      const roster = { starfarers: [], activeId: null };
+
+      const listFor = (bay) => (bay === 'crew' ? roster.starfarers : station);
+      function hire(sf) {
+        const i = station.indexOf(sf);
+        if (i < 0) return;
+        station.splice(i, 1);
+        recruit(roster, sf); // the shipped roster op, so recruitedAt + active follow
+        picked = Math.min(picked, Math.max(0, station.length - 1));
+      }
+      function dismiss(sf) {
+        const i = roster.starfarers.indexOf(sf);
+        if (i < 0) return;
+        roster.starfarers.splice(i, 1);
+        if (roster.activeId === sf.id)
+          roster.activeId = roster.starfarers.length ? roster.starfarers[0].id : null;
+        station.push(sf);
+        picked = Math.min(picked, Math.max(0, roster.starfarers.length - 1));
+      }
 
       // ── frame, lifted from descendPanel: rounded BOTTOM only, the visor is the top
       const RAD = 9;
@@ -197,6 +223,7 @@
         const n = BAYS.length;
         const bw = L.w / n;
         L.bays = [];
+        L.action = null;
         for (let i = 0; i < n; i++) {
           const b = BAYS[i];
           const bx = L.x0 + i * bw;
@@ -245,8 +272,14 @@
           y = L.fieldY + 6,
           w = L.w - 20,
           h = L.fieldH - 6;
-        if (sel === 'crew') drawCrewCard(x, y, w, h);
-        else {
+        if (sel === 'crew' || sel === 'hire') {
+          let hh = h;
+          if (sel === 'crew') {
+            drawUpkeep(x, y + h - GLYPH_H, w);
+            hh = h - GLYPH_H - 6;
+          }
+          drawCrewCard(x, y, w, hh);
+        } else {
           const b = BAYS.find((z) => z.id === sel);
           drawText(g, b.name, x, y + 4, {
             scale: 2,
@@ -262,8 +295,17 @@
       }
 
       function drawCrewCard(x, y, w, h) {
-        const sf = crew[picked] && crew[picked].sf;
-        if (!sf) return;
+        const list = listFor(sel);
+        const sf = list[picked];
+        if (!sf) {
+          drawText(g, sel === 'crew' ? 'NO CREW ABOARD' : 'NOBODY HERE', x, y + 8, {
+            scale: 1,
+            color: P.label,
+            baseline: 'top',
+            tracking: 1,
+          });
+          return;
+        }
         drawText(g, String(sf.name || '').toUpperCase(), x, y, {
           scale: 2,
           color: P.labelActive,
@@ -334,6 +376,42 @@
           baseline: 'top',
           tracking: 1,
         });
+
+        // ACTION: hire from the station's books, dismiss from the roster
+        const aboard = sel === 'crew';
+        const label = aboard ? 'DISMISS' : 'HIRE';
+        const bw = 96,
+          bh = GLYPH_H + 12;
+        const bx = x + w - bw,
+          by = y + 2;
+        L.action = { x: bx, y: by, w: bw, h: bh, sf, aboard };
+        g.fillStyle = aboard ? 'rgba(20,14,5,0.85)' : 'rgba(60,42,12,0.5)';
+        g.fillRect(bx, by, bw, bh);
+        g.strokeStyle = aboard ? P.edgeDim : P.edge;
+        g.lineWidth = 1;
+        g.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+        drawText(g, label, bx + bw / 2, by + 6, {
+          scale: 1,
+          color: aboard ? P.label : P.labelActive,
+          align: 'center',
+          baseline: 'top',
+          tracking: 1,
+        });
+      }
+
+      // What the crew aboard costs per system: the two wage factors collapsed onto one
+      // rate, which is the only way a dear-but-rare hand and a cheap-but-frequent one
+      // can be compared. Straight from the shipped wages.js.
+      function drawUpkeep(x, y, w) {
+        const rate = glintPerSystem(roster.starfarers);
+        drawText(g, 'UPKEEP', x, y, { scale: 1, color: P.label, baseline: 'top', tracking: 1 });
+        drawText(g, rate.toFixed(1) + ' GLINT/SYSTEM', x + w, y, {
+          scale: 1,
+          color: rate > 0 ? P.accentBright : P.label,
+          align: 'right',
+          baseline: 'top',
+          tracking: 1,
+        });
       }
 
       function drawStrip() {
@@ -358,7 +436,8 @@
           padX = 12,
           pitch = iconW + gap;
         Object.assign(L, { pitch, iconW, padX, stripX: x, stripW: w });
-        const contentW = padX * 2 + (crew.length ? crew.length * pitch - gap : 0);
+        const list = listFor(sel === 'crew' ? 'crew' : 'hire');
+        const contentW = padX * 2 + (list.length ? list.length * pitch - gap : 0);
         L.maxScroll = Math.max(0, contentW - w);
         scroll = Math.max(0, Math.min(L.maxScroll, scroll));
 
@@ -366,12 +445,12 @@
         g.beginPath();
         g.rect(x, y, w, h);
         g.clip();
-        for (let i = 0; i < crew.length; i++) {
+        for (let i = 0; i < list.length; i++) {
           const ix = x + padX - scroll + i * pitch;
           if (ix + iconW < x || ix > x + w) continue;
           const on = i === picked;
-          drawPortraitSlot(ix, y + padY, iconW, iconH, poolPick(crew[i].sf.id), on);
-          const nm = String(crew[i].sf.name || '').toUpperCase();
+          drawPortraitSlot(ix, y + padY, iconW, iconH, poolPick(list[i].id), on);
+          const nm = String(list[i].name || '').toUpperCase();
           drawText(g, nm, ix + iconW / 2, y + padY + iconH + 2, {
             scale: 1,
             color: on ? P.labelActive : P.label,
@@ -408,8 +487,18 @@
           drag = { x: p.x, s: scroll, moved: 0 };
           return;
         }
+        const a = L.action;
+        if (a && p.x >= a.x && p.x <= a.x + a.w && p.y >= a.y && p.y <= a.y + a.h) {
+          if (a.aboard) dismiss(a.sf);
+          else hire(a.sf);
+          return;
+        }
         for (const b of L.bays)
-          if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) sel = b.id;
+          if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) {
+            sel = b.id;
+            picked = 0;
+            scroll = 0;
+          }
       });
       cv.addEventListener('pointermove', (e) => {
         if (!drag) return;
@@ -421,10 +510,7 @@
         if (drag && drag.moved < 5) {
           const p = at(e);
           const i = Math.floor((p.x - L.stripX - L.padX + scroll) / L.pitch);
-          if (i >= 0 && i < crew.length) {
-            picked = i;
-            sel = 'crew';
-          }
+          if (i >= 0 && i < listFor(sel).length) picked = i;
         }
         drag = null;
       });
