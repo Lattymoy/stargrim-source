@@ -28,6 +28,7 @@ import {
   DEFAULT_UNIVERSE_SEED,
 } from '../space/map/cosmosSpine.js';
 import { randomShipSpec, sanitizeSpec } from '../sprite/ship/index.js';
+import { createGateState } from '../space/neutronGates.js';
 
 /**
  * @typedef {object} GameState
@@ -39,6 +40,9 @@ import { randomShipSpec, sanitizeSpec } from '../sprite/ship/index.js';
  * @property {{id: string, qty: number}[]} surfaceInv on-person surface loot (stacking items), stored to cargo at the vessel + lost on death
  * @property {object} ship    persistent ship: { spec, hull, fuel, cargo, weapon }
  * @property {object} crew    persistent crew roster (from starfarer/roster)
+ * @property {object} gates   the neutron-gate network: { home, field, lastWarp, traversals }
+ *   -- where the return valves are and the bookmark home sends you back to
+ *   (src/space/neutronGates.js). Persistent: placement IS run state, not terrain.
  * @property {object} progress persistent run progress (discovered, missions, flags)
  * @property {number} rootSeed the seed the whole save was born from (for resets)
  */
@@ -70,6 +74,7 @@ export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
       ], // [{ id, qty }] — weapons (one equipped, one stashed) plus a starting Warp Core stash; see Economy & Loot
       weapon: 'greatsword', // equipped weapon id (greatsword | heavybolt); swapped by the cockpit cargo panel
     },
+    gates: createGateState(), // NEUTRON GATES: the return-valve network's placement + bookmark (see src/space/neutronGates.js)
     crew: { starfarers: [], activeId: null }, // seeded by StargazeScene when the player picks
     progress: {
       discovered: {}, // keyed by galaxySeed/systemSeed -> true

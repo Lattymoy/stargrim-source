@@ -100,7 +100,7 @@ export class MapScene extends Scene {
     // target + button from the orbit state every frame, and DESCEND calls
     // requestTransition directly. GalaxyMap's own tap-select still fires but is
     // overridden each frame, so it has no visible effect.
-    this.map = new GalaxyMap();
+    this.map = new GalaxyMap({ gatesOf: () => (this._game ? this._game.gates : null) });
     this.map.setViewport(W, H, this._dpr);
     // bind to the galaxy the player is in, if the location carries one
     if (game.location && game.location.galaxySeed != null) {

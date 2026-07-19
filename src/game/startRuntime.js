@@ -25,6 +25,7 @@ import { MapScene } from '../space/map/mapScene.js';
 import { VesselScene } from '../space/vesselScene.js';
 import { SurfaceScene } from '../space/surfaceScene.js';
 import { queryUniverse } from '../space/map/universeGen.js';
+import { createGateState, pickHomeGate } from '../space/neutronGates.js';
 import { generateGalaxy } from '../space/map/galaxyGen.js';
 import {
   universeLocation,
@@ -65,6 +66,10 @@ export function startRuntime(canvas, opts = {}) {
       game.location.universeSeed != null ? game.location.universeSeed : DEFAULT_UNIVERSE_SEED;
     setLocation(game, randomOuterRimStart(uSeed));
   }
+  // NEUTRON GATES: the starting galaxy carries exactly ONE gate -- HOME -- seated
+  // now that the start system is known (the pick is relative to it). Every other
+  // rolled neutron in the game is overlaid away; see src/space/neutronGates.js.
+  seatHomeGate(game);
   runtime.goto(opts.start || 'flight');
   runtime.start();
 
@@ -73,6 +78,18 @@ export function startRuntime(canvas, opts = {}) {
   window['__game'] = game;
 
   return { runtime, game };
+}
+
+// Seat the ONE home gate in the starting galaxy, relative to the start system.
+// Idempotent: an existing home gate (a loaded save) is never re-seated.
+function seatHomeGate(game) {
+  if (!game.gates) game.gates = createGateState();
+  if (game.gates.home) return;
+  const loc = game.location;
+  if (!loc || loc.galaxySeed == null || loc.systemSeed == null) return;
+  const nodes = generateGalaxy(loc.galaxySeed >>> 0, null).nodes;
+  const seed = pickHomeGate(nodes, loc.systemSeed >>> 0);
+  if (seed != null) game.gates.home = { galaxySeed: loc.galaxySeed >>> 0, systemSeed: seed };
 }
 
 // Pick a coherent random start: a random galaxy within the map's universe search band, then

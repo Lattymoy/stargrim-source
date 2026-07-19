@@ -16,6 +16,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { generateGalaxy, GALAXY_TYPES } from './galaxyGen.js';
+import { applyGateOverlay } from '../neutronGates.js';
 import { renderGalaxy, GALAXY_RENDER_TUNING } from './galaxyRender.js';
 import { renderBlackHoleField } from '../celestial/blackHoleField.js';
 import { queryUniverse, CHUNK } from './universeGen.js';
@@ -81,6 +82,11 @@ export class GalaxyMap {
     this.universeSeed = (opts.universeSeed ?? T.UNIVERSE_SEED) >>> 0;
     this.onSelect = opts.onSelect || null;
     this.onTravel = opts.onTravel || null;
+    // NEUTRON GATES: a getter for the run's gate state, injected the same way the
+    // callbacks are so the map stays decoupled from game state. Every galaxy this
+    // map binds is overlaid through it, so the ONLY neutron stars drawn (and the
+    // only ones galaxyField reads for regional influence) are real gates.
+    this.gatesOf = opts.gatesOf || (() => null);
 
     this.seed = 0x51a2b;
     this.typeIdx = -1;
@@ -129,14 +135,21 @@ export class GalaxyMap {
     return best;
   }
 
+  // The ONE choke point every galaxy bind passes through: rewrite node classes so
+  // the only neutron stars present are the run's gates. Pure over the run state,
+  // so re-binding the same galaxy always yields the same map.
+  _overlayGates(galaxy) {
+    return applyGateOverlay(galaxy, this.seed >>> 0, this.gatesOf());
+  }
+
   buildGalaxy() {
     if (!this.home) this.home = this.pickHomeNear(0, 0);
     if (this.home) {
       this.seed = this.home.galaxySeed >>> 0;
-      this.galaxy = generateGalaxy(this.seed, null);
+      this.galaxy = this._overlayGates(generateGalaxy(this.seed, null));
     } else {
       const forceType = this.typeIdx >= 0 ? GALAXY_TYPES[this.typeIdx] : null;
-      this.galaxy = generateGalaxy(this.seed >>> 0, forceType);
+      this.galaxy = this._overlayGates(generateGalaxy(this.seed >>> 0, forceType));
     }
     this.cam.panX = 0;
     this.cam.panY = 0;
@@ -345,7 +358,7 @@ export class GalaxyMap {
     const gs = seed >>> 0;
     this.home = { galaxySeed: gs, wx: null, wy: null };
     this.seed = gs;
-    this.galaxy = generateGalaxy(gs, null);
+    this.galaxy = this._overlayGates(generateGalaxy(gs, null));
     this.cam.panX = 0;
     this.cam.panY = 0;
     this.cam.zoom = 1;
