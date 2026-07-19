@@ -340,28 +340,28 @@ ok('cv is carried and is genuinely non-zero (the crater-bowl AO input)', () => {
 ok("gridEnsure makes the player's own chunk resident first", () => {
   configure(BIOMES.ROCKY);
   const g = createGrid(64, 1); // small cells: these assertions are about residency, not fidelity
-  gridEnsure(g, 100, 100, 0, 0, 1);
+  gridEnsure(g, 100, 100, 0, 0, 64);
   return gridChunkAt(g, 100, 100) !== null;
 });
-ok('the bake budget is respected (a caller can spread work across frames)', () => {
+ok('a full row budget completes exactly one chunk per call', () => {
   configure(BIOMES.ROCKY);
   const g = createGrid(64, 1);
-  const n = gridEnsure(g, 100, 100, 0, 0, 2);
-  return n === 2 && gridResident(g) === 2;
+  const n = gridEnsure(g, 100, 100, 0, 0, 64); // 64 rows = one whole 64-cell chunk
+  return n === 1 && gridResident(g) === 1;
 });
 ok('an already-resident neighbourhood bakes nothing (idle costs zero)', () => {
   configure(BIOMES.ROCKY);
   const g = createGrid(64, 1);
-  for (let i = 0; i < 12; i++) gridEnsure(g, 100, 100, 0, 0, 4);
+  for (let i = 0; i < 12; i++) gridEnsure(g, 100, 100, 0, 0, 64);
   const before = g.baked;
-  gridEnsure(g, 100, 100, 0, 0, 4);
+  gridEnsure(g, 100, 100, 0, 0, 64);
   return g.baked === before;
 });
 ok('prefetch leads along the velocity vector, not behind it', () => {
   configure(BIOMES.ROCKY);
   const g = createGrid(64, 1);
   const span = g.span;
-  for (let i = 0; i < 12; i++) gridEnsure(g, span * 4 + 10, span * 4 + 10, 1, 0, 4);
+  for (let i = 0; i < 12; i++) gridEnsure(g, span * 4 + 10, span * 4 + 10, 1, 0, 64);
   const ahead = gridChunkAt(g, span * 6 + 10, span * 4 + 10); // two chunks downrange
   const behind = gridChunkAt(g, span * 2 + 10, span * 4 + 10); // two chunks back
   return ahead !== null && behind === null;
@@ -369,7 +369,7 @@ ok('prefetch leads along the velocity vector, not behind it', () => {
 ok('a stale slot occupant reads as a MISS, never as the wrong chunk', () => {
   configure(BIOMES.ROCKY);
   const g = createGrid(64, 1);
-  gridEnsure(g, 10, 10, 0, 0, 1); // chunk (0,0)
+  gridEnsure(g, 10, 10, 0, 0, 64); // chunk (0,0)
   const far = g.span * 4 + 10; // (4,0) -> the SAME direct-mapped slot as (0,0)
   const got = gridChunkAt(g, far, 10);
   return got === null; // must not hand back chunk (0,0) for a point 4 chunks away
@@ -377,7 +377,7 @@ ok('a stale slot occupant reads as a MISS, never as the wrong chunk', () => {
 ok('the 2x2 the view can touch becomes resident as the player moves', () => {
   configure(BIOMES.ROCKY);
   const g = createGrid(64, 1);
-  for (let i = 0; i < 20; i++) gridEnsure(g, g.span + 5, g.span + 5, 0, 0, 4);
+  for (let i = 0; i < 20; i++) gridEnsure(g, g.span + 5, g.span + 5, 0, 0, 64);
   const c = gridChunkAt(g, g.span + 5, g.span + 5);
   const n = gridChunkAt(g, g.span + 5, g.span * 2 + 5);
   const w = gridChunkAt(g, 5, g.span + 5);
@@ -386,7 +386,7 @@ ok('the 2x2 the view can touch becomes resident as the player moves', () => {
 ok('a resident chunk answers with the right terrain for its own ground', () => {
   configure(BIOMES.ROCKY);
   const g = createGrid(128, 1);
-  gridEnsure(g, 5000, 5000, 0, 0, 1);
+  gridEnsure(g, 5000, 5000, 0, 0, 128);
   const c = gridChunkAt(g, 5000, 5000);
   if (!c) return false;
   const s = makeSample();
@@ -405,11 +405,25 @@ ok('a full resident ring at the SHIPPING default fits a phone budget in the wors
   configure(BIOMES.SCORCHED);
   const g = createGrid(); // the default is what ships -- assert on that, not on a size
   // chosen to pass. At 1024 cells this same ring holds 170MB, which is why 512 is default.
-  for (let i = 0; i < 20; i++) gridEnsure(g, 5000, 5000, 1, 0, 4);
+  for (let i = 0; i < 20; i++) gridEnsure(g, 5000, 5000, 1, 0, 512);
   const mb = gridBytes(g) / 1048576;
   if (process.env.VERBOSE)
     console.log('  ring:', gridResident(g), 'chunks,', mb.toFixed(0), 'MB,', g.span, 'u span');
   return mb < 140;
+});
+
+ok('a small row budget spreads the bake and NEVER publishes a partial chunk', () => {
+  configure(BIOMES.ROCKY);
+  const g = createGrid(64, 1);
+  let calls = 0;
+  while (gridResident(g) === 0) {
+    gridEnsure(g, 100, 100, 0, 0, 8); // 8 rows a call
+    calls++;
+    // the half-built chunk must be invisible until it is whole
+    if (gridResident(g) === 0 && gridChunkAt(g, 100, 100) !== null) return false;
+    if (calls > 50) return false;
+  }
+  return calls > 1; // it genuinely took several calls, i.e. the budget did something
 });
 
 console.log(`terrain-cache: ${pass} passed, ${fail} failed`);

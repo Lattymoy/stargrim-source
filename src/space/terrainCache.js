@@ -97,7 +97,7 @@ export function suggestedStep() {
  * @param n      cells per side
  * @param step   world units per cell
  */
-export function bakeChunk(x0, y0, n, step) {
+export function beginChunk(x0, y0, n, step) {
   const ch = chunkChannels();
   const cells = n * n;
   const c = {
@@ -133,8 +133,27 @@ export function bakeChunk(x0, y0, n, step) {
     riverDist: ch.lava ? new Float32Array(cells) : null,
     lavaSpill: ch.lava ? new Uint8Array(cells) : null,
   };
+  c.rows = 0; // rows filled so far -- a chunk is only readable once rows === n
+  return c;
+}
+
+/**
+ * Fill up to `maxRows` more rows of a chunk begun by beginChunk. Returns true when the
+ * chunk is complete.
+ *
+ * Baking is row-resumable because it is far too big to be atomic: a 512-cell chunk is
+ * 262,144 cells, measured at ~260ms, which is sixteen frames. A caller spends whatever
+ * budget it has and comes back -- and because a partial chunk never enters the grid, the
+ * terrain renders from live evaluation meanwhile instead of from half a chunk.
+ */
+export function bakeRows(c, maxRows) {
+  const n = c.n,
+    step = c.step,
+    x0 = c.x0,
+    y0 = c.y0;
+  const end = Math.min(n, c.rows + maxRows);
   const aux = { riverLava: 0, riverSpill: 0, lavaSpill: 0, contElev: 0 };
-  for (let j = 0; j < n; j++) {
+  for (let j = c.rows; j < end; j++) {
     const wy = y0 + j * step;
     const row = j * n;
     for (let i = 0; i < n; i++) {
@@ -160,6 +179,14 @@ export function bakeChunk(x0, y0, n, step) {
       }
     }
   }
+  c.rows = end;
+  return end === n;
+}
+
+/** Bake a whole chunk in one call. The blocking path: setup, tests, and the worker. */
+export function bakeChunk(x0, y0, n, step) {
+  const c = beginChunk(x0, y0, n, step);
+  bakeRows(c, n);
   return c;
 }
 
@@ -207,7 +234,8 @@ export function createGrid(cells = 512, step = suggestedStep()) {
     span,
     inv: 1 / span,
     slots: new Array(16).fill(null),
-    baked: 0, // lifetime counter, for budgeting and tests
+    wip: null, // the chunk under construction, if any
+    baked: 0, // lifetime counter of COMPLETED chunks, for budgeting and tests
   };
 }
 
@@ -229,11 +257,12 @@ export function gridChunkAt(g, wx, wy) {
 /**
  * Make the neighbourhood around (wx,wy) resident, biased along (vx,vy).
  *
- * Returns the number of chunks baked, so a caller can stop when its budget is spent and
- * come back next frame -- the terrain still renders meanwhile, because an uncovered
- * sample falls through to live evaluation rather than failing.
+ * The budget is ROWS, not chunks: a whole chunk is ~260ms, sixteen frames, so chunk
+ * granularity cannot be spread. Returns the lifetime count of COMPLETED chunks. A chunk
+ * under construction is never published, so the terrain renders from live evaluation until
+ * it is whole rather than from half a bake.
  */
-export function gridEnsure(g, wx, wy, vx = 0, vy = 0, maxBakes = 1) {
+export function gridEnsure(g, wx, wy, vx = 0, vy = 0, rowBudget = 32) {
   const ci = Math.floor(wx * g.inv),
     cj = Math.floor(wy * g.inv);
   // THE FULL 3x3, diagonals included. A plus-shape is the obvious residency set and it is
@@ -258,20 +287,33 @@ export function gridEnsure(g, wx, wy, vx = 0, vy = 0, maxBakes = 1) {
   const li = vx > 0 ? 1 : vx < 0 ? -1 : 0,
     lj = vy > 0 ? 1 : vy < 0 ? -1 : 0;
   if (li || lj) want.push([ci + li * 2, cj + lj * 2]);
-  let baked = 0;
+  // Finish what is already started before opening anything new -- a half-built chunk is
+  // memory held for no benefit, since it cannot be read until it is complete.
+  const left = rowBudget;
+  if (g.wip !== null) {
+    if (bakeRows(g.wip, left)) {
+      g.slots[((g.wip.ci & 3) << 2) | (g.wip.cj & 3)] = g.wip; // publish; evicts the slot's old occupant
+      g.baked++;
+      g.wip = null;
+    }
+    return g.baked;
+  }
   for (const [i, j] of want) {
-    if (baked >= maxBakes) break;
     const k = ((i & 3) << 2) | (j & 3);
     const cur = g.slots[k];
     if (cur !== null && cur.ci === i && cur.cj === j) continue; // already resident
-    const c = bakeChunk(i * g.span, j * g.span, g.cells, g.step);
+    const c = beginChunk(i * g.span, j * g.span, g.cells, g.step);
     c.ci = i;
     c.cj = j;
-    g.slots[k] = c; // direct-mapped: baking evicts whatever shared the slot
-    g.baked++;
-    baked++;
+    if (bakeRows(c, left)) {
+      g.slots[k] = c;
+      g.baked++;
+    } else {
+      g.wip = c; // out of budget: resume next call, publish nothing yet
+    }
+    break; // one chunk at a time; the budget is rows, not chunks
   }
-  return baked;
+  return g.baked;
 }
 
 /** Total bytes held across every resident chunk -- the number to budget against a phone. */
