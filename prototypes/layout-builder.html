@@ -529,9 +529,6 @@
         dome: 0, // the crown's lift over the joint (0 = the flat-zone slab)
         faceAt: 0.28, // where the lit / dark faces begin, in cell fractions from centre
         face: 1.0, // the lit face / dark opposing face step
-        vary: 0.2, // per-cell body tone spread (Mac 2026-07-19: at 0.5 two neighbouring cells
-        // could land a full band apart and the slab read as a rectangle of SHADOW; at 0.2 the
-        // cell reads as texture. The one value; nothing else in this commit.)
       };
       // THE JUDGE SWITCH (the pattern this repo already uses for ?probe=1): every TEX dial is
       // settable from the query string, so the floor is tuned on the device it ships to --
@@ -705,8 +702,12 @@
             // tone, a lit band, a dark band -- and simply stops drawing a grid over the room.
             // TEX.seam still drives the STATION hull's panel seams in treatBand; only the
             // floor's own joint retires.
-            // ONE body tone per cell (this is the variation that used to be per texel)
-            bandF += (hash2(cxI, cyI) - 0.5) * TEX.vary * BAND_SCALE;
+            // THE CELL'S BODY TONE IS GONE (Mac 2026-07-19: "get rid of visible cell tones
+            // altogether"). One flat tone per cell, snapped, meant a cell could round to a
+            // different band than its neighbour -- and a flat plateau with a hard edge on the
+            // cell's own 12-unit border reads as a grey rectangle, not as texture. Lowering it
+            // only made the step rarer; removing it makes the step impossible. The line is in
+            // git if the cell ever wants a body again.
             // THE LIT FACE and THE DARK FACE: flat bands of the cell's own width, so the block
             // carries thickness instead of a one-pixel rim that dissolves into grain
             if (along > TEX.faceAt) bandF += TEX.face * BAND_SCALE;
