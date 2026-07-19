@@ -23,6 +23,7 @@ import { Scene } from '../../game/Scene.js';
 import { GalaxyMap } from './galaxyMap.js';
 import { isCoreSystem } from './galaxyGen.js';
 import { gateKindAt, resolveGateWarp } from '../neutronGates.js';
+import { spendCores, canAffordWarp, CORES_PER_DESCENT } from '../warpCores.js';
 import { shortestPath } from './linkGraph.js';
 import {
   startOrbit,
@@ -180,6 +181,9 @@ export class MapScene extends Scene {
   // galaxy and arrive at its OUTER RIM, orbiting the outermost system. One-way deeper; the
   // run KEEPs its accumulation. (Depth-ramped core influence + a cinematic gate come later.)
   _descendThroughCore(game) {
+    // WARP CORES: the galaxy-sized jump costs one, blocked at zero (the button
+    // reads NO CORES, so pressing it here is already refused up front).
+    if (!spendCores(game, CORES_PER_DESCENT)) return;
     const newSeed = (Math.random() * 0xffffffff) >>> 0;
     this.map.bindStandaloneGalaxy(newSeed);
     const ns = this.map.galaxy.nodes;
@@ -257,9 +261,15 @@ export class MapScene extends Scene {
     // multi-hop routing: a hop just landed -> advance the queued route to the next
     // waypoint, so the ship walks the link graph instead of halting at the first hop.
     if (wasTransit && this._vessel.mode === 'orbit' && this._route && this._route.length) {
-      const next = this._route.shift();
-      if (!this._route.length) this._route = null;
-      this._vessel = selectTarget(this._vessel, next, (id) => this._posOf(id), 0, T, null);
+      // WARP CORES: pay for the next leg on arrival. Run dry and the route HALTS
+      // here — you stop at the system you made, which is the honest end of range.
+      if (spendCores(this._game)) {
+        const next = this._route.shift();
+        if (!this._route.length) this._route = null;
+        this._vessel = selectTarget(this._vessel, next, (id) => this._posOf(id), 0, T, null);
+      } else {
+        this._route = null;
+      }
     }
     const pose = vesselPose(this._vessel, (id) => this._posOf(id), 0, T);
     // ease the rendered heading + plume so the transit<->orbit handoff turns and
@@ -522,15 +532,22 @@ export class MapScene extends Scene {
     const gateTrip = atGate
       ? resolveGateWarp(this._game && this._game.gates, this._selectedGate, sel)
       : null;
-    const ctx = this._plan
-      ? 'plan'
-      : gateTrip
-        ? this._selectedGate === 'field'
-          ? 'gate_return'
-          : 'gate_resume'
-        : canEmbark
-          ? 'view_system'
-          : 'other';
+    // WARP CORES: a jump you cannot pay for is refused up front — the medallion
+    // says NO CORES instead of PLAN / EMBARK-at-the-core, so the block is read
+    // before it is pressed rather than a press that does nothing.
+    const needsCore = !!this._plan || (canEmbark === false && this._selectedIsCore);
+    const broke = needsCore && !canAffordWarp(this._game);
+    const ctx = broke
+      ? 'no_cores'
+      : this._plan
+        ? 'plan'
+        : gateTrip
+          ? this._selectedGate === 'field'
+            ? 'gate_return'
+            : 'gate_resume'
+          : canEmbark
+            ? 'view_system'
+            : 'other';
     if (this._descend && sel) {
       return {
         level: 'system',
@@ -688,6 +705,12 @@ export class MapScene extends Scene {
     if (this._vessel.mode === 'orbit') {
       // orbiting -> kick the first hop now; transiting -> the in-flight hop to `anchor`
       // (its toId) finishes first, then update() advances the queue.
+      // WARP CORES: each hop is charged as it starts. Nothing to pay with = the
+      // route never leaves (the button already reads NO CORES).
+      if (!spendCores(this._game)) {
+        this._route = null;
+        return;
+      }
       const next = this._route.shift();
       if (!this._route.length) this._route = null;
       this._vessel = selectTarget(this._vessel, next, posOf, 0, T, null);
