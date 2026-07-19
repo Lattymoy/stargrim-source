@@ -494,19 +494,24 @@ function sizeBuffers(w, h) {
 // Step D: off-thread terrain raster, ON by default (Mac approved 2026-06-19 after feel-testing).
 // Falls back to the sync path where Worker is unavailable; disable per-load via `?worker=0`, or at
 // runtime via window.__terrainWorker(false).
+// OFF by default 2026-07-19 (Mac). The worker kept the main thread smooth by blitting the
+// most-recent COMPLETED terrain, which means the ground always trails the foreground by one
+// worker render -- the land lag. Rendering inline removes the trailing entirely. That is
+// only affordable because the field cache took terrain from 200-400ms to 46-93ms, and the
+// RS governor (which is gated on !USE_WORKER) is live again to trade resolution for frame
+// rate where it still needs to. Re-enable per load with `?worker=1`.
 let USE_WORKER =
   typeof window !== 'undefined' &&
   typeof Worker !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('worker') !== '0';
+  new URLSearchParams(window.location.search).get('worker') === '1';
 // ── THE FIELD CACHE ────────────────────────────────────────────────────────────────────
 // The terrain field is static, so the raster re-deriving it from ~25 noise functions every
 // frame is the same answer recomputed each time the camera moves a pixel. A baked residency
 // ring replaces that: measured 199ms -> 46ms on ROCKY and 374ms -> 93ms on SCORCHED.
 //
-// BACK TO OPT-IN 2026-07-19 (Mac: "I test on my browser which has lower performance than
-// my [phone], and it hitches... as in how it worked before"). It had been defaulted on
-// after Mac approved it on the faster device. That was one device, and the approval did not
-// transfer. `?fieldcache=1` re-enables it.
+// ON by default, and now load-bearing rather than an optimisation: with the raster worker
+// off, terrain rasters INSIDE the frame, and without the cache that is 200-400ms a frame.
+// `?fieldcache=0` disables it, which only makes sense together with `?worker=1`.
 //
 // THE SUSPECT is CPU contention, not the cache. There are now two workers: the raster
 // worker, which must finish a terrain frame promptly or the ground visibly trails the
@@ -532,9 +537,10 @@ let USE_WORKER =
 // ROWS_PER_FRAME is the bake budget. A chunk is far too big to bake atomically, so the ring
 // fills over a few seconds of play while the terrain renders LIVE from any ground not yet
 // covered -- degradation, never a hitch.
+// ON by default: with the raster inline, the cache is what makes it affordable at all.
 let USE_FIELD_CACHE =
   typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('fieldcache') === '1';
+  new URLSearchParams(window.location.search).get('fieldcache') !== '0';
 // CELL SIZE, for the on-device A/B. 0.5u was chosen to minimise a STATIC pixel diff, and
 // static turned out to be the wrong judge -- what the player reads is the ground keeping up
 // with the camera. 1u halves the bake and QUADRUPLES the ground a chunk covers (span is
