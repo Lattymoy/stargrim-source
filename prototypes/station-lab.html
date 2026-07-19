@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <title>station-lab — Station Arc, Piece 0</title>
+    <!--
+      STATION LAB (Station Arc, Piece 0).
+
+      Tuning surface for what a station INTERIOR looks like, before any of it is slotted
+      into the top panel. Per house convention (cockpit-hud.html, cargo-panel.html,
+      atmos-entry-lab.html): the look is tuned standalone with Mac first.
+
+      WHAT IS REAL HERE, not mocked:
+        - the captain is figure.js, the omnidirectional voxel pilot, drawn through the
+          shared rover rasterizer, turning with its heading
+        - the crew are vesselCrew.js's own records and its own stepCrew() walker. That
+          function follows k.path (a list of {col,row}) and does not care where the path
+          came from, which is the seam a station hosts on: the ship supplies paths from
+          its module graph, a station supplies them from its floor.
+        - starfarers come from the real generate(seed) -- name, grade, personality,
+          baseStats are all the shipped record
+
+      WHAT IS PROTOTYPE-ONLY, and flagged so nothing here is mistaken for a decision:
+        - WAGE. It exists nowhere in the codebase. The number shown is derived locally
+          from grade + stats purely so the card has something to lay out. It is NOT a
+          schema proposal; see the Station Arc's open questions.
+        - the floor layout is authored inline here to be dragged around by eye
+    -->
+    <style>
+      :root {
+        --amber: #f7b34d;
+        --amberdim: rgba(247, 179, 77, 0.45);
+        --bg: #0a0a0e;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--amber);
+        font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace;
+        overflow: hidden;
+      }
+      #wrap {
+        display: flex;
+        height: 100%;
+      }
+      #stage {
+        flex: 1;
+        position: relative;
+        display: grid;
+        place-items: center;
+      }
+      canvas {
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+      #side {
+        width: 250px;
+        padding: 12px;
+        border-left: 1px solid var(--amberdim);
+        overflow-y: auto;
+        background: #07070b;
+      }
+      h1 {
+        font-size: 12px;
+        letter-spacing: 0.16em;
+        margin: 0 0 10px;
+        text-transform: uppercase;
+      }
+      .row {
+        margin: 9px 0;
+      }
+      label {
+        display: block;
+        opacity: 0.75;
+        margin-bottom: 3px;
+        font-size: 11px;
+      }
+      input[type='range'] {
+        width: 100%;
+        accent-color: var(--amber);
+      }
+      .v {
+        float: right;
+        opacity: 0.95;
+      }
+      .hint {
+        opacity: 0.5;
+        font-size: 10.5px;
+        line-height: 1.6;
+        border-top: 1px solid var(--amberdim);
+        margin-top: 12px;
+        padding-top: 10px;
+      }
+      button {
+        width: 100%;
+        background: transparent;
+        border: 1px solid var(--amberdim);
+        color: var(--amber);
+        padding: 6px;
+        font: inherit;
+        cursor: pointer;
+        margin-top: 6px;
+      }
+      button:hover {
+        background: rgba(247, 179, 77, 0.1);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="wrap">
+      <div id="stage"><canvas id="c"></canvas></div>
+      <div id="side">
+        <h1>Station Lab</h1>
+        <div class="row">
+          <label>cell size <span class="v" id="vCell"></span></label>
+          <input type="range" id="cell" min="10" max="40" step="1" />
+        </div>
+        <div class="row">
+          <label>figure scale <span class="v" id="vFig"></span></label>
+          <input type="range" id="fig" min="0.4" max="2.2" step="0.05" />
+        </div>
+        <div class="row">
+          <label>floor rows <span class="v" id="vRows"></span></label>
+          <input type="range" id="rows" min="8" max="26" step="1" />
+        </div>
+        <div class="row">
+          <label>crew count <span class="v" id="vCrew"></span></label>
+          <input type="range" id="crew" min="0" max="24" step="1" />
+        </div>
+        <div class="row">
+          <label>grid opacity <span class="v" id="vGrid"></span></label>
+          <input type="range" id="grid" min="0" max="1" step="0.02" />
+        </div>
+        <div class="row">
+          <label>sun <span class="v" id="vSun"></span></label>
+          <input type="range" id="sun" min="0" max="360" step="5" />
+        </div>
+        <button id="reseed">reseed crew</button>
+        <div class="hint">
+          <b>WASD / arrows</b> walk the captain.<br />
+          Walk into a <b>building</b> along the top to interact.<br />
+          Walk up to a <b>starfarer</b> to open their card.<br /><br />
+          Crew walk, idle, and pause to face each other — driven by vesselCrew's own
+          stepCrew().<br /><br />
+          <b>wage is fabricated here.</b> It exists nowhere in the codebase; shown only so the
+          card has something to lay out.
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      import { CREW_PAL, stepCrew, drawCrewFigure } from '../src/ui/vesselCrew.js';
+      import { figurePalette, buildFigure } from '../src/ui/figure.js';
+      import { renderRoverSprite } from '../src/morph/rover.js';
+      import { generate } from '../src/starfarer/generator.js';
+      import { STAT_KEYS } from '../src/starfarer/data.js';
+
+      const cv = document.getElementById('c');
+      const g = cv.getContext('2d');
+
+      const P = {
+        cell: 22,
+        fig: 1.0,
+        rows: 16,
+        crew: 12,
+        grid: 0.18,
+        sun: 55,
+        cols: 30,
+      };
+
+      // ── the floor ────────────────────────────────────────────────────────────
+      // Buildings sit along the TOP. You do not enter them: each owns a strip of the
+      // top edge and an APPROACH ROW in front of it. Standing on that row is the
+      // interaction. Everything below is the social floor.
+      const BUILDINGS = [
+        { name: 'MECHANIC', col: 1, w: 7, fn: 'ship visual + colour language' },
+        { name: 'SHOP', col: 10, w: 6, fn: 'deferred' },
+        { name: 'REGISTRY', col: 18, w: 5, fn: 'undeveloped' },
+        { name: 'DOCK', col: 24, w: 5, fn: 'undeveloped' },
+      ];
+      const BUILD_H = 3; // rows deep
+      const APPROACH_ROW = BUILD_H; // the row you stand on to interact
+
+      const cap = { cc: 15, cr: 10, heading: -Math.PI / 2, phase: 0, mov: 0 };
+      let crew = [];
+      let seedBase = 7000;
+
+      function makeCrew(n) {
+        crew = [];
+        for (let i = 0; i < n; i++) {
+          const sf = generate(seedBase + i * 37);
+          crew.push({
+            // vesselCrew's own record shape, so its stepCrew drives these unchanged
+            cc: 2 + Math.random() * (P.cols - 4),
+            cr: APPROACH_ROW + 1 + Math.random() * (P.rows - APPROACH_ROW - 2),
+            heading: -Math.PI / 2,
+            phase: Math.random() * 6,
+            pose: null,
+            home: -1,
+            path: null,
+            pi: 0,
+            state: 'idle',
+            dwell: 1 + Math.random() * 4,
+            sf, // the real starfarer record
+            wage: fabricateWage(sf), // PROTOTYPE ONLY -- see header
+          });
+        }
+      }
+      // NOT A SCHEMA PROPOSAL. Purely so the card has a number to lay out.
+      function fabricateWage(sf) {
+        let t = 0;
+        for (const k of STAT_KEYS) t += sf.baseStats[k] || 0;
+        return Math.round((t * 3 + (sf.grade ? sf.grade.length * 7 : 0)) / 5) * 5;
+      }
+
+      // Station-side pathing. The ship supplies stepCrew's paths from its module
+      // graph; a station supplies them from its floor. stepCrew itself is untouched.
+      function wander(k) {
+        const col = 1.5 + Math.random() * (P.cols - 3);
+        const row = APPROACH_ROW + 1 + Math.random() * (P.rows - APPROACH_ROW - 2);
+        k.path = [{ col: col - 0.5, row }];
+        k.pi = 0;
+        k.state = 'walk';
+      }
+
+      // Two crew close and idle -> they turn to face each other and hold. The one
+      // behaviour on Mac's list with no precedent in vesselCrew (ship crew work
+      // consoles alone), so it is prototyped here to be looked at before it is real.
+      function socialise(dt) {
+        for (let i = 0; i < crew.length; i++) {
+          const a = crew[i];
+          if (a.state !== 'idle') continue;
+          for (let j = i + 1; j < crew.length; j++) {
+            const b = crew[j];
+            if (b.state !== 'idle') continue;
+            const dx = b.cc - a.cc,
+              dy = b.cr - a.cr;
+            if (Math.hypot(dx, dy) < 2.2) {
+              a.heading = dx > 0 ? -Math.PI / 2 : Math.PI / 2;
+              b.heading = dx > 0 ? Math.PI / 2 : -Math.PI / 2;
+              a.dwell = Math.max(a.dwell, 1.2);
+              b.dwell = Math.max(b.dwell, 1.2);
+            }
+          }
+        }
+        void dt;
+      }
+
+      const keys = new Set();
+      addEventListener('keydown', (e) => {
+        keys.add(e.key.toLowerCase());
+        if (e.key.startsWith('Arrow')) e.preventDefault();
+      });
+      addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+
+      let capFaces = null;
+      function ensureCaptain() {
+        if (capFaces) return capFaces;
+        const pal = figurePalette({});
+        capFaces = { faces: buildFigure(pal, { phase: 0, mov: 0, t: 0 }), pal };
+        return capFaces;
+      }
+
+      function step(dt) {
+        // captain
+        let mx = 0,
+          my = 0;
+        if (keys.has('a') || keys.has('arrowleft')) mx -= 1;
+        if (keys.has('d') || keys.has('arrowright')) mx += 1;
+        if (keys.has('w') || keys.has('arrowup')) my -= 1;
+        if (keys.has('s') || keys.has('arrowdown')) my += 1;
+        const m = Math.hypot(mx, my);
+        cap.mov += ((m > 0 ? 1 : 0) - cap.mov) * Math.min(1, dt * 9);
+        if (m > 0) {
+          const SP = 6.5; // cells/sec
+          cap.cc += (mx / m) * SP * dt;
+          cap.cr += (my / m) * SP * dt;
+          if (Math.abs(mx) > 0.01) cap.heading = mx > 0 ? -Math.PI / 2 : Math.PI / 2;
+          cap.phase += dt * 7;
+        }
+        cap.cc = Math.max(0.6, Math.min(P.cols - 0.6, cap.cc));
+        cap.cr = Math.max(APPROACH_ROW, Math.min(P.rows - 0.6, cap.cr));
+
+        // crew: idle -> dwell down -> wander. stepCrew does the walking.
+        for (const k of crew) {
+          if (k.state === 'idle') {
+            k.dwell -= dt;
+            if (k.dwell <= 0) {
+              wander(k);
+              k.dwell = 2 + Math.random() * 5;
+            }
+          }
+        }
+        stepCrew(crew, dt);
+        socialise(dt);
+      }
+
+      function nearestCrew() {
+        let best = null,
+          bd = 1.8;
+        for (const k of crew) {
+          const d = Math.hypot(k.cc - cap.cc, k.cr - cap.cr);
+          if (d < bd) {
+            bd = d;
+            best = k;
+          }
+        }
+        return best;
+      }
+      function buildingUnder() {
+        if (Math.abs(cap.cr - APPROACH_ROW) > 0.7) return null;
+        for (const b of BUILDINGS)
+          if (cap.cc >= b.col && cap.cc <= b.col + b.w) return b;
+        return null;
+      }
+
+      const A = (a) => `rgba(247,179,77,${a})`;
+      function draw() {
+        const W = P.cols * P.cell,
+          H = P.rows * P.cell;
+        if (cv.width !== W || cv.height !== H) {
+          cv.width = W;
+          cv.height = H;
+        }
+        g.clearRect(0, 0, W, H);
+        g.fillStyle = '#0b0b11';
+        g.fillRect(0, 0, W, H);
+
+        // the deck grid -- the station keeps the ship interiors' cell theme
+        g.strokeStyle = A(P.grid);
+        g.lineWidth = 1;
+        for (let c = 0; c <= P.cols; c++) {
+          g.beginPath();
+          g.moveTo(c * P.cell + 0.5, 0);
+          g.lineTo(c * P.cell + 0.5, H);
+          g.stroke();
+        }
+        for (let r = 0; r <= P.rows; r++) {
+          g.beginPath();
+          g.moveTo(0, r * P.cell + 0.5);
+          g.lineTo(W, r * P.cell + 0.5);
+          g.stroke();
+        }
+
+        // buildings along the top
+        const here = buildingUnder();
+        for (const b of BUILDINGS) {
+          const x = b.col * P.cell,
+            w = b.w * P.cell,
+            h = BUILD_H * P.cell;
+          const on = here === b;
+          g.fillStyle = on ? A(0.16) : A(0.07);
+          g.fillRect(x, 0, w, h);
+          g.strokeStyle = A(on ? 0.95 : 0.4);
+          g.lineWidth = on ? 2 : 1;
+          g.strokeRect(x + 0.5, 0.5, w - 1, h - 1);
+          g.fillStyle = A(on ? 1 : 0.65);
+          g.font = '10px ui-monospace, monospace';
+          g.textAlign = 'center';
+          g.fillText(b.name, x + w / 2, h / 2 + 3);
+          // approach lip
+          g.strokeStyle = A(on ? 0.8 : 0.22);
+          g.beginPath();
+          g.moveTo(x + 4, h + APPROACH_ROW * 0 + P.cell * 0.5);
+          g.lineTo(x + w - 4, h + P.cell * 0.5);
+          g.stroke();
+        }
+
+        // crew, back to front
+        const order = [...crew].sort((a, b) => a.cr - b.cr);
+        for (const k of order) {
+          drawCrewFigure(
+            g,
+            k,
+            k.cc * P.cell,
+            (k.cr + 1) * P.cell,
+            P.cell * P.fig * 0.9,
+            1,
+            CREW_PAL,
+            P.sun,
+          );
+        }
+
+        // captain -- the real voxel figure, turning with heading
+        const cf = ensureCaptain();
+        const faces = buildFigure(cf.pal, { phase: cap.phase, mov: cap.mov, t: performance.now() / 1000 });
+        const z = P.cell * P.fig;
+        const N = Math.ceil(18 * z) + 8;
+        const buf = document.createElement('canvas');
+        buf.width = N;
+        buf.height = N;
+        renderRoverSprite(buf, faces, cf.pal, {
+          heading: cap.heading,
+          scale: z / 1,
+          sun: P.sun,
+          anchorY: N - 2,
+        });
+        g.drawImage(
+          buf,
+          Math.round(cap.cc * P.cell - N / 2),
+          Math.round((cap.cr + 1) * P.cell - (N - 2)),
+        );
+
+        // prompts
+        g.textAlign = 'left';
+        g.font = '11px ui-monospace, monospace';
+        if (here) {
+          g.fillStyle = A(0.95);
+          g.fillText(`▸ ${here.name} — ${here.fn}`, 8, H - 10);
+        }
+        const near = nearestCrew();
+        if (near) drawCard(near, W, H);
+      }
+
+      // The card: face, grade, stats, wage. shipPanel.js's portrait strip is the
+      // in-game precedent for this ("the portraits ARE the NPCs").
+      function drawCard(k, W, H) {
+        const cw = 152,
+          ch = 108;
+        const x = W - cw - 8,
+          y = H - ch - 8;
+        g.fillStyle = 'rgba(8,8,12,0.92)';
+        g.fillRect(x, y, cw, ch);
+        g.strokeStyle = A(0.7);
+        g.lineWidth = 1;
+        g.strokeRect(x + 0.5, y + 0.5, cw - 1, ch - 1);
+
+        // face: the same voxel figure, head-on and cropped to the head
+        g.save();
+        g.beginPath();
+        g.rect(x + 6, y + 6, 34, 34);
+        g.clip();
+        drawCrewFigure(g, { ...k, heading: 0 }, x + 23, y + 74, 30, 1, CREW_PAL, P.sun);
+        g.restore();
+        g.strokeStyle = A(0.35);
+        g.strokeRect(x + 6.5, y + 6.5, 33, 33);
+
+        const sf = k.sf;
+        g.fillStyle = A(0.95);
+        g.font = '10px ui-monospace, monospace';
+        g.fillText(String(sf.name || '—').slice(0, 16), x + 46, y + 17);
+        g.fillStyle = A(0.6);
+        g.fillText(`GRADE ${sf.grade}`, x + 46, y + 30);
+        g.fillText(`${sf.personality ? sf.personality.label : ''}`.slice(0, 14), x + 46, y + 42);
+
+        let sy = y + 56;
+        g.font = '9px ui-monospace, monospace';
+        for (const key of STAT_KEYS) {
+          const v = sf.baseStats[key] || 0;
+          g.fillStyle = A(0.5);
+          g.fillText(key.toUpperCase(), x + 8, sy);
+          g.fillStyle = A(0.9);
+          const bw = Math.max(0, Math.min(1, v / 12)) * 62;
+          g.fillRect(x + 40, sy - 6, bw, 4);
+          g.fillStyle = A(0.75);
+          g.fillText(String(v), x + 108, sy);
+          sy += 9;
+        }
+        g.fillStyle = A(0.95);
+        g.font = '10px ui-monospace, monospace';
+        g.fillText(`WAGE ${k.wage}`, x + 8, y + ch - 7);
+        g.fillStyle = A(0.35);
+        g.font = '8px ui-monospace, monospace';
+        g.fillText('(fabricated)', x + 74, y + ch - 7);
+      }
+
+      // ── controls ──────────────────────────────────────────────────────────────
+      const bind = (id, key, fmt = (v) => v) => {
+        const el = document.getElementById(id),
+          out = document.getElementById('v' + id[0].toUpperCase() + id.slice(1));
+        el.value = P[key];
+        const upd = () => {
+          P[key] = parseFloat(el.value);
+          if (out) out.textContent = fmt(P[key]);
+          if (key === 'crew') makeCrew(P.crew | 0);
+        };
+        el.addEventListener('input', upd);
+        upd();
+      };
+      bind('cell', 'cell');
+      bind('fig', 'fig', (v) => v.toFixed(2));
+      bind('rows', 'rows');
+      bind('crew', 'crew');
+      bind('grid', 'grid', (v) => v.toFixed(2));
+      bind('sun', 'sun');
+      document.getElementById('reseed').addEventListener('click', () => {
+        seedBase = (Math.random() * 1e6) | 0;
+        makeCrew(P.crew | 0);
+      });
+
+      makeCrew(P.crew | 0);
+      let last = performance.now();
+      (function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        step(dt);
+        draw();
+        requestAnimationFrame(loop);
+      })(performance.now());
+    </script>
+  </body>
+</html>
