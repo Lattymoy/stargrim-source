@@ -529,7 +529,9 @@
         dome: 0, // the crown's lift over the joint (0 = the flat-zone slab)
         faceAt: 0.28, // where the lit / dark faces begin, in cell fractions from centre
         face: 1.0, // the lit face / dark opposing face step
-        vary: 0.5, // per-cell body tone spread
+        vary: 0.2, // per-cell body tone spread (Mac 2026-07-19: at 0.5 two neighbouring cells
+        // could land a full band apart and the slab read as a rectangle of SHADOW; at 0.2 the
+        // cell reads as texture. The one value; nothing else in this commit.)
       };
       // THE JUDGE SWITCH (the pattern this repo already uses for ?probe=1): every TEX dial is
       // settable from the query string, so the floor is tuned on the device it ships to --
