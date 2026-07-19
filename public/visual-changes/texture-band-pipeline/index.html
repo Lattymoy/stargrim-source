@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — texture piece 1: the material layer joins the bands</title>
+    <style>
+      body {
+        background: #0a0805;
+        color: #f7b34d;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.6;
+        padding: 1em;
+      }
+      img {
+        max-width: 100%;
+        image-rendering: pixelated;
+        border: 1px solid #3a2a12;
+        display: block;
+        margin: 0.4em 0 1.2em;
+      }
+      h2 {
+        color: #ffd08a;
+      }
+      .pair img {
+        max-width: 48%;
+        display: inline-block;
+        margin: 0 0.5% 1em;
+      }
+      code {
+        color: #ffd08a;
+      }
+      table {
+        border-collapse: collapse;
+        margin: 0.6em 0 1.2em;
+      }
+      td,
+      th {
+        border: 1px solid #3a2a12;
+        padding: 3px 10px;
+        text-align: right;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Texture piece 1: the material layer joins the bands (Mac 2026-07-19)</h1>
+    <p>
+      Mac: "I want to see how we can improve dungeon texture work. Just not happy with how it
+      currently stands."
+    </p>
+    <p>
+      <strong>What the measurement said.</strong> Instrumenting the terrain march to record the
+      distinct RGB values it actually writes: the WALL lands on <strong>4 tones</strong> &mdash;
+      piece 2's cel banding works exactly as designed there. The FLOOR wrote
+      <strong>241 tones / 70 luminance levels</strong>. Disabling <code>treat()</code> alone took
+      the same floor to 26 tones, so roughly 90% of the spray came from one layer: the per-biome
+      material accents ran AFTER the ramp lookup and multiplied the banded RGB by continuous
+      noise &mdash; strata, mottle, grit, plate variation, scorch, seams &mdash; and the
+      per-channel <code>QCH</code> snap jittered hue on top of that.
+    </p>
+    <p>
+      <strong>The change.</strong> Every LUMINANCE accent now returns a delta in BANDS (positive =
+      toward the lit end) and is summed into one scalar before a single snap, so the ramp is read
+      once and the tone count is the band count by construction. The floor's own seams and cracks
+      moved into the same scalar. MATERIAL accents (lava veins, moss, ice sheen, rust, hull glow,
+      deck chevrons) are genuine colour changes, so they still mix &mdash; through one slot, with
+      the mix AMOUNT quantised, so they land as flat clusters instead of a smooth wash. The
+      per-channel QCH snap retires: it existed to break up mottle this pipeline no longer
+      produces, and snapping channels independently was itself a hue-jitter source. Every accent
+      is a named dial in <code>TEX</code>.
+    </p>
+
+    <h2>Measured — the terrain's own writes, one frame, Verdant, seed 1</h2>
+    <table>
+      <tr>
+        <th></th>
+        <th>before</th>
+        <th>after</th>
+      </tr>
+      <tr>
+        <td>floor tones</td>
+        <td>241</td>
+        <td>60</td>
+      </tr>
+      <tr>
+        <td>floor luminance levels</td>
+        <td>70</td>
+        <td>44</td>
+      </tr>
+      <tr>
+        <td>wall tones</td>
+        <td>4</td>
+        <td>4</td>
+      </tr>
+      <tr>
+        <td>march ms / frame</td>
+        <td>0.918</td>
+        <td>0.890</td>
+      </tr>
+    </table>
+    <p>
+      The wall is untouched by design &mdash; it was already right. The residual 44 floor levels
+      are now bounded by arithmetic rather than by noise (5 bands &times; the falloff's 4 steps
+      &times; the quantised material mix), and the next piece is what closes it further: a
+      material should pick its own RAMP rather than blend toward a tint.
+    </p>
+
+    <h2>Before / after &mdash; Verdant, seed 1, the same spot</h2>
+    <div class="pair">
+      <img src="before.png" alt="before" />
+      <img src="after.png" alt="after" />
+    </div>
+    <h2>The floor, 4&times;</h2>
+    <div class="pair">
+      <img src="before-4x.png" alt="before, magnified" />
+      <img src="after-4x.png" alt="after, magnified" />
+    </div>
+
+    <h2>What this piece deliberately does NOT fix</h2>
+    <p>
+      Pixel-to-pixel grain is essentially unchanged (3.02 &rarr; 3.26 mean absolute difference
+      between horizontal neighbours). The accents are posterised now, but they are still sampled
+      at roughly one texel per world unit, so the surface still carries high-frequency speckle
+      with no size reference. That is its own piece: give the noise a CELL size and a light
+      direction so a floor reads as slabs with volume rather than as static.
+    </p>
+  </body>
+</html>

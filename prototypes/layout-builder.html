@@ -472,98 +472,103 @@
         return d < w ? d / w : 1;
       }
       // per-biome surface treatment layered onto the ramp colour
-      function treat(kind, wx, wy, z, sh, lam, col, tint, glow) {
+      // ── TEXTURE PIECE 1: THE MATERIAL LAYER JOINS THE BANDS (Mac 2026-07-19) ──────────
+      // Piece 2 snaps the lambert to SHADE_BANDS cel steps, and the wall proves it works: the
+      // terrain's own writes land on FOUR tones there. The floor did not -- 241 tones, 70
+      // luminance levels -- because `treat` ran AFTER the ramp and multiplied the banded RGB by
+      // continuous noise: strata, mottle, grit, plate variation, scorch, seams. Measured with
+      // treat disabled the same floor writes 26 tones, so ~90% of the spray was this one layer.
+      // Now every LUMINANCE accent returns a delta in BANDS (positive = toward the lit end) and
+      // is summed into the band scalar before the single snap, so the ramp is read once and the
+      // tone count is the band count by construction. A multiply of 0.78 was about a quarter of
+      // the ramp at five bands, hence roughly -0.9 of a band; each constant below is that
+      // conversion, tuned as its own dial.
+      // MATERIAL accents (lava veins, moss, ice sheen, rust, hull glow, chevrons) are genuine
+      // COLOUR changes, not luminance, so they still mix -- but through one slot with a
+      // QUANTISED amount, so they land as flat clusters instead of a smooth wash.
+      const TEX = {
+        strata: 0.55, // sedimentary banding up the wall
+        grit: 0.5, // ground rubble speckle
+        seam: 0.9, // slab / plate seams
+        crack: 1.0, // cracked slabs
+        plate: 0.35, // per-plate shade variation
+        scorch: 1.6, // battle damage
+        rivet: 0.9, // bolt dots at the plate corners
+        rib: 1.7, // bulkhead ribs (brighter)
+        fracture: 1.1, // ice grooves
+        tintSteps: 4, // material mixes land in this many flat steps
+      };
+      let _tintCol = null,
+        _tintAmt = 0; // the one material slot, filled by treatBand, applied after the ramp
+      function treatBand(kind, wx, wy, z, sh, lam, tint, glow) {
         const floor = z < -2;
+        let d = 0;
+        _tintCol = null;
+        _tintAmt = 0;
+        const wear = (c, a) => {
+          if (a > 0) {
+            _tintCol = c;
+            _tintAmt = Math.min(1, a);
+          }
+        };
         if (kind === 'rock' || kind === 'strata') {
           // sedimentary strata: brightness banding up the wall (z) + faint mottle
-          const amp = kind === 'strata' ? 0.12 : 0.06;
+          const amp = kind === 'strata' ? 1 : 0.5;
           const band = Math.sin(z * 0.85 + vn(wx * 0.04, wy * 0.04) * 3.2);
-          const f = 1 + band * amp + (vn(wx * 0.25, wy * 0.25) - 0.5) * 0.05;
-          col[0] *= f;
-          col[1] *= f;
-          col[2] *= f;
-          if (floor) {
-            // grit / rubble speckle scattered on the ground
-            const g = 1 + (vn(wx * 0.55, wy * 0.55) - 0.5) * 0.22;
-            col[0] *= g;
-            col[1] *= g;
-            col[2] *= g;
-          }
+          d += band * amp * TEX.strata;
+          d += (vn(wx * 0.25, wy * 0.25) - 0.5) * 0.4 * TEX.strata;
+          // grit / rubble speckle scattered on the ground
+          if (floor) d += (vn(wx * 0.55, wy * 0.55) - 0.5) * 2 * TEX.grit;
         } else if (kind === 'lava' && floor && tint) {
           // floor: broad molten pools + bright veins, emissive
           const pool = vn(wx * 0.02, wy * 0.02);
-          if (pool > 0.62) mix3(col, tint, Math.min(1, (pool - 0.62) * 3) * 0.85);
+          if (pool > 0.62) wear(tint, Math.min(1, (pool - 0.62) * 3) * 0.85);
           const n = vn(wx * 0.06, wy * 0.06);
           const vein = 1 - Math.min(1, Math.abs(n - 0.5) / 0.07);
-          if (vein > 0) mix3(col, tint, vein * vein * 0.92);
+          if (vein > 0) wear(tint, vein * vein * 0.92);
         } else if (kind === 'ice') {
           // sheen on lit faces + thin darker fracture grooves
-          if (sh > 0.72 && tint) mix3(col, tint, (sh - 0.72) * 0.5);
+          if (sh > 0.72 && tint) wear(tint, (sh - 0.72) * 0.5);
           const n = vn(wx * 0.045, wy * 0.045);
           const fr = 1 - Math.min(1, Math.abs(n - 0.5) / 0.045);
-          if (fr > 0) {
-            const d = 1 - fr * 0.28;
-            col[0] *= d;
-            col[1] *= d;
-            col[2] *= d;
-          }
+          if (fr > 0) d -= fr * TEX.fracture;
           if (floor && tint) {
             // frost flecks scattered on the ice floor
             const fp = vn(wx * 0.42, wy * 0.42);
-            if (fp > 0.6) mix3(col, tint, (fp - 0.6) * 0.6);
+            if (fp > 0.6) wear(tint, (fp - 0.6) * 0.6);
           }
         } else if (kind === 'moss' && tint) {
           // lichen on lit upper rock, denser ground cover on the floor
           if (lam > 0.3) {
             const n = vn(wx * 0.03, wy * 0.03);
-            if (n > 0.55) mix3(col, tint, Math.min(1, (n - 0.55) * 2) * 0.5);
+            if (n > 0.55) wear(tint, Math.min(1, (n - 0.55) * 2) * 0.5);
           }
           if (floor) {
             const m = vn(wx * 0.045, wy * 0.045);
-            if (m > 0.45) mix3(col, tint, Math.min(1, (m - 0.45) * 2) * 0.6);
+            if (m > 0.45) wear(tint, Math.min(1, (m - 0.45) * 2) * 0.6);
           }
         } else if (kind === 'station') {
           // man-made hull: plating + structure that reads as a ship interior
           const P = floor ? 16 : 30;
           // panel-seam grid (tighter deck grating on the floor)
           const seam = Math.min(seamF(wx, P, floor ? 1.8 : 2.6), seamF(wy, P, floor ? 1.8 : 2.6));
-          const sf = 0.45 + 0.55 * seam;
-          col[0] *= sf;
-          col[1] *= sf;
-          col[2] *= sf;
+          d += (seam - 1) * 2.2 * TEX.seam;
           // per-plate shade variation
-          const pv = 1 + (hash2(Math.floor(wx / P), Math.floor(wy / P)) - 0.5) * 0.1;
-          col[0] *= pv;
-          col[1] *= pv;
-          col[2] *= pv;
+          d += (hash2(Math.floor(wx / P), Math.floor(wy / P)) - 0.5) * 0.8 * TEX.plate;
           // rivets: dark bolt dots at the plate corners
-          if (seamF(wx, P, 2.4) < 0.6 && seamF(wy, P, 2.4) < 0.6) {
-            col[0] *= 0.74;
-            col[1] *= 0.74;
-            col[2] *= 0.74;
-          }
+          if (seamF(wx, P, 2.4) < 0.6 && seamF(wy, P, 2.4) < 0.6) d -= TEX.rivet;
           // rust streaks
           if (tint) {
             const r = vn(wx * 0.03, wy * 0.03);
-            if (r > 0.55) mix3(col, tint, Math.min(1, (r - 0.55) * 2) * 0.4);
+            if (r > 0.55) wear(tint, Math.min(1, (r - 0.55) * 2) * 0.4);
           }
           // scorched battle damage
           const sc = vn(wx * 0.05 + 19, wy * 0.05 + 7);
-          if (sc > 0.66) {
-            const d = 1 - Math.min(1, (sc - 0.66) * 3) * 0.45;
-            col[0] *= d;
-            col[1] *= d;
-            col[2] *= d;
-          }
+          if (sc > 0.66) d -= Math.min(1, (sc - 0.66) * 3) * TEX.scorch;
           if (!floor) {
             // bulkhead ribs: brighter vertical structural frames at wide intervals
             const rib = seamF(wx, 84, 5.5);
-            if (rib < 1) {
-              const b = 1 + (1 - rib) * 0.42;
-              col[0] *= b;
-              col[1] *= b;
-              col[2] *= b;
-            }
+            if (rib < 1) d += (1 - rib) * TEX.rib;
             if (glow) {
               // emergency light strip low on the wall, with dead + flickering segments (derelict)
               if (z > -7.5 && z < -5.5) {
@@ -571,7 +576,7 @@
                 if (hash2(seg, 3) >= 0.22) {
                   const fl = 0.55 + 0.45 * Math.sin(tNow * (2.2 + hash2(seg, 9) * 3) + seg * 1.7);
                   const flick = hash2(seg, 5) < 0.32 ? fl : 0.9;
-                  mix3(col, glow, 0.72 * flick);
+                  wear(glow, 0.72 * flick);
                 }
               }
               // console / status lights: rare bright dots still drawing power, blinking
@@ -579,17 +584,19 @@
                 cgy = Math.floor(z * 1.5);
               if (hash2(cgx, cgy * 7 + 13) > 0.93 && seamF(wx, 22, 3) > 0.4) {
                 const blink = Math.sin(tNow * 4 + cgx) > 0.2 ? 1 : 0.15;
-                mix3(col, glow, 0.85 * blink);
+                wear(glow, 0.85 * blink);
               }
             }
           } else {
             // deck: occasional yellow hazard chevron bands
             if (((Math.floor(wy / 70) % 5) + 5) % 5 === 0) {
-              if (((Math.floor((wx + wy) / 8) % 2) + 2) % 2 === 0) mix3(col, [228, 198, 48], 0.5);
+              if (((Math.floor((wx + wy) / 8) % 2) + 2) % 2 === 0) wear(CHEVRON, 0.5);
             }
           }
         }
+        return d;
       }
+      const CHEVRON = [228, 198, 48]; // the deck's hazard stripe, hoisted out of the hot path
       function projX(wx) {
         return RW / 2 + (wx - camXd) * ZV;
       }
@@ -609,43 +616,43 @@
         // paint the wall/floor through the active biome ramp (shadow -> lit maps dark -> light
         // stop). Pixel-art piece 2: the ramp parameter SNAPS to SHADE_BANDS levels -- the
         // continuous lambert becomes flat cel bands (the sprites' own language).
-        let u = (sh - 0.25) / 0.85;
-        // piece 3: ORDERED DITHER at the band transition -- the fractional band picks up or
-        // down against the world-indexed Bayer cell, so edges step in pattern, never noise
-        const bandF = Math.max(0, Math.min(1, u)) * (SHADE_BANDS - 1);
-        const bi = Math.floor(bandF);
-        const bay = BAYER4[Math.abs(Math.floor(wx * 1.5)) & 3][Math.abs(Math.floor(wy * 1.5)) & 3] / 16;
-        u = Math.min(SHADE_BANDS - 1, bi + (bandF - bi > bay ? 1 : 0)) / (SHADE_BANDS - 1);
-        const col = rampRGB(activeBiome.rgb, u);
-        treat(activeBiome.treat, wx, wy, z, sh, lam, col, activeBiome.tint, activeBiome.glow);
+        const u0 = (sh - 0.25) / 0.85;
+        // THE BAND SCALAR. Everything that changes LUMINANCE is summed here, in band units,
+        // BEFORE the one snap below -- the material layer (treatBand) and the floor's own
+        // structure. Nothing multiplies the ramp's output any more, so the surface cannot
+        // drift off its steps.
+        let bandF = Math.max(0, Math.min(1, u0)) * (SHADE_BANDS - 1);
+        bandF += treatBand(activeBiome.treat, wx, wy, z, sh, lam, activeBiome.tint, activeBiome.glow);
         // piece 3: the FLOOR's deliberate structure -- slab seams on the world grid + rare
         // crack runs, flat one-step darkenings (floor test: the normal points up)
         if (n[2] >= 0.72 && z < -2) {
           const mx = ((wx % SEAM_S) + SEAM_S) % SEAM_S,
             my = ((wy % SEAM_S) + SEAM_S) % SEAM_S;
           if (mx < SEAM_W || my < SEAM_W) {
-            col[0] *= 0.78;
-            col[1] *= 0.78;
-            col[2] *= 0.78;
+            bandF -= TEX.seam;
           } else {
             const cxI = Math.floor(wx / SEAM_S),
               cyI = Math.floor(wy / SEAM_S);
             if (hash2(cxI, cyI) < 0.08) {
               // a diagonal crack run through this slab cell
               const d = Math.abs(mx - my - (hash2(cxI + 7, cyI) - 0.5) * SEAM_S * 0.6);
-              if (d < 0.8 && mx > 1.5 && mx < SEAM_S - 1.5) {
-                col[0] *= 0.7;
-                col[1] *= 0.7;
-                col[2] *= 0.7;
-              }
+              if (d < 0.8 && mx > 1.5 && mx < SEAM_S - 1.5) bandF -= TEX.crack;
             }
           }
         }
-        // piece 3: post-treat channel snap -- the biome accents (strata, grit, tints)
-        // collapse into flat pixel clusters instead of smooth mottle
-        col[0] = Math.round(col[0] / QCH) * QCH;
-        col[1] = Math.round(col[1] / QCH) * QCH;
-        col[2] = Math.round(col[2] / QCH) * QCH;
+        // piece 3: ORDERED DITHER at the band transition -- the fractional band picks up or
+        // down against the world-indexed Bayer cell, so edges step in pattern, never noise
+        const bi = Math.floor(bandF);
+        const bay = BAYER4[Math.abs(Math.floor(wx * 1.5)) & 3][Math.abs(Math.floor(wy * 1.5)) & 3] / 16;
+        const bq = Math.max(0, Math.min(SHADE_BANDS - 1, bi + (bandF - bi > bay ? 1 : 0)));
+        const col = rampRGB(activeBiome.rgb, bq / (SHADE_BANDS - 1));
+        // the material slot: one mix, its amount quantised, so a vein or a lichen patch lands
+        // as flat clusters rather than a smooth wash
+        if (_tintAmt > 0 && _tintCol)
+          mix3(col, _tintCol, Math.round(_tintAmt * TEX.tintSteps) / TEX.tintSteps);
+        // (the post-treat per-channel QCH snap retires here: it existed to break up the smooth
+        // mottle this pipeline no longer produces, and snapping channels INDEPENDENTLY was
+        // itself a hue-jitter source. QCH stays declared for the tuner's reference.)
         if (showZones && z < -2 && combatAt(wx, wy)) {
           col[0] = Math.min(255, col[0] + 20);
           col[1] *= 0.84;
