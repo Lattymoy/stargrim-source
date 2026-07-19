@@ -337,14 +337,10 @@
       // ---------------- walk renderer (the locked voxel look, lifted) ----------------
       const view = document.getElementById('view');
       const vctx = view.getContext('2d');
-      // THE VIEW'S SHAPE FOLLOWS THE DEVICE (Mac 2026-07-19, "Yeah, no bands"). The view was a
-      // fixed 270x480 -- 9:16 -- so on a 19.5:9 phone the letterbox ate ~75px top and bottom.
-      // The DESIGN WIDTH is what every corridor has been tuned against, so RW stays 270 and the
-      // HEIGHT follows the viewport instead: a taller screen gains DISTANCE up the frame (the
-      // horizon sits at RH, the near field at the bottom edge, so growth adds world above the
-      // player) rather than black. sizeWalkView() owns it; see there for the PIX snap.
-      const RW = 270;
-      let RH = 480; // replaced by sizeWalkView() before the first walk frame
+      const RW = 270,
+        RH = 480;
+      view.width = RW;
+      view.height = RH;
       vctx.imageSmoothingEnabled = false;
       const ZV = 1.32,
         T_CT = 0.6,
@@ -359,8 +355,8 @@
       let tNow = 0; // seconds, for derelict-light flicker
       let doors = []; // { x, y, dx, dy, w } per connected port, for entrance/door detail
       const camZ = -12,
-        CAM_BACK = 120;
-      let HORIZON = RH; // the horizon IS the bottom edge; it moves with the view's height
+        CAM_BACK = 120,
+        HORIZON = RH;
       // ── THE PIXEL GRID (dungeon pixel-art piece 1): the terrain renders into a buffer
       // 1/PIX the view size and upscales nearest -- one sample per PIX x PIX block, so the
       // per-pixel grain becomes a chunky mosaic. Sprites / telegraphs / UI stay at view res
@@ -382,16 +378,16 @@
         QCH = 10, // post-treat channel snap: accents collapse into flat pixel clusters
         INK = 0.2; // pixel-art piece 4: LEDGE INK -- the height-step rim's flat darkness,
       // deliberately below the darkest falloff step (0.25) so the line reads as drawn ink
-      const RWL = Math.round(RW / PIX), // the design width is fixed, so its lo width is too
-        ZVL = ZV / PIX;
-      let RHL = Math.round(RH / PIX),
+      const RWL = Math.round(RW / PIX),
+        RHL = Math.round(RH / PIX),
+        ZVL = ZV / PIX,
         HL = RHL; // the lo-space horizon (HORIZON = RH in view space)
       const loCanvas = document.createElement('canvas');
       loCanvas.width = RWL;
       loCanvas.height = RHL;
       const loCtx = loCanvas.getContext('2d');
-      let frame = loCtx.createImageData(RWL, RHL);
-      let fb = frame.data;
+      const frame = loCtx.createImageData(RWL, RHL);
+      const fb = frame.data;
       // ── the SCROLL-CACHE (the performance law, made exact by the snapped camera +
       // world-locked texture): the lo raster persists between frames. Same quantum key =
       // pure blit (zero march). A horizontal crossing = shift the rows by whole blocks +
@@ -402,48 +398,20 @@
       let perfMarchCols = 0,
         perfMarchMs = 0,
         perfFrames = 0; // live profiler (exposed via __lb)
-      let bgFill = buildBgFill();
-      function buildBgFill() {
-        const out = new Uint8ClampedArray(RWL * RHL * 4);
-        for (let yy = 0; yy < RHL; yy++) {
-          const tg = Math.round((yy / RHL) * 4) / 4; // piece 2: the backdrop gradient bands too
-          const cr = 52 + 18 * tg,
-            cg = 49 + 17 * tg,
-            cb = 64 + 21 * tg;
-          for (let sx = 0; sx < RWL; sx++) {
-            const g = Math.round((0.8 + ihash(sx, yy) * 0.35) * 4) / 4;
-            const i = (yy * RWL + sx) * 4;
-            out[i] = cr * g;
-            out[i + 1] = cg * g;
-            out[i + 2] = cb * g;
-            out[i + 3] = 255;
-          }
+      const bgFill = new Uint8ClampedArray(RWL * RHL * 4);
+      for (let yy = 0; yy < RHL; yy++) {
+        const tg = Math.round((yy / RHL) * 4) / 4; // piece 2: the backdrop gradient bands too
+        const cr = 52 + 18 * tg,
+          cg = 49 + 17 * tg,
+          cb = 64 + 21 * tg;
+        for (let sx = 0; sx < RWL; sx++) {
+          const g = Math.round((0.8 + ihash(sx, yy) * 0.35) * 4) / 4;
+          const i = (yy * RWL + sx) * 4;
+          bgFill[i] = cr * g;
+          bgFill[i + 1] = cg * g;
+          bgFill[i + 2] = cb * g;
+          bgFill[i + 3] = 255;
         }
-        return out;
-      }
-      // THE VIEW'S HEIGHT, from the viewport. RH is snapped to a multiple of PIX because the
-      // lo buffer upscales by exactly PIX -- an off-grid height rasters uneven blocks, and the
-      // pixel grid IS the look (pixel-art piece 1). The snap leaves at most PIX/RH (~0.5%) of
-      // aspect error, which fitWalkCanvas absorbs as an invisible stretch rather than a visible
-      // band: a hairline of black at an edge is exactly what this whole change is removing.
-      // Every buffer keyed to the height is rebuilt here, and the scroll-cache raster is
-      // dropped -- it is a different shape now, and a stale key would blit the old one.
-      function sizeWalkView() {
-        const h = Math.max(PIX * 40, Math.round((RW * innerHeight) / innerWidth / PIX) * PIX);
-        if (h === RH && loCanvas.height === RHL) return false;
-        RH = h;
-        HORIZON = RH;
-        RHL = RH / PIX;
-        HL = RHL;
-        view.width = RW;
-        view.height = RH;
-        loCanvas.width = RWL;
-        loCanvas.height = RHL;
-        frame = loCtx.createImageData(RWL, RHL);
-        fb = frame.data;
-        bgFill = buildBgFill();
-        cacheKey = null;
-        return true;
       }
       const LIGHT = norm3(0.16, 0.2, 0.97);
       const AMB = 0.32,
@@ -1936,16 +1904,15 @@
           hint.textContent =
             'DELETE: tap a room to remove it, or tap a corridor midpoint to remove it.';
       }
-      // THE WALK FIT: the backing store already carries the viewport's aspect (sizeWalkView),
-      // so the element simply TAKES the viewport -- no letterbox to compute, no bands by
-      // construction. The element box is then exactly the painted box, which every pointer path
-      // depends on (they read getBoundingClientRect and scale into RW/RH). Called on entering
-      // walk mode and on every resize / orientation change.
+      // THE WALK FIT: size the canvas ELEMENT to the largest box of its own aspect that fits
+      // the viewport. The element box is then exactly the painted box, which every pointer
+      // path depends on (they read getBoundingClientRect and scale into RW/RH). Called on
+      // entering walk mode and on every resize / orientation change.
       function fitWalkCanvas() {
         if (viewMode !== 'walk') return;
-        sizeWalkView(); // the backing store takes the viewport's own aspect first
-        view.style.width = innerWidth + 'px';
-        view.style.height = innerHeight + 'px';
+        const s = Math.min(innerWidth / RW, innerHeight / RH);
+        view.style.width = RW * s + 'px';
+        view.style.height = RH * s + 'px';
       }
       addEventListener('resize', fitWalkCanvas);
 
