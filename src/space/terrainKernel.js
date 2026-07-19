@@ -584,13 +584,22 @@ const _terrAux = { riverLava: 0, riverSpill: 0, lavaSpill: 0, contElev: 0, river
 // lives in the kernel because rasterTerrain reads it and the kernel must not import the
 // cache -- that would be a cycle, and a second copy of the bilinear law would be a silent
 // twin. terrainCache re-exports these so callers have one import site.
+// _pinned is the API's chunk; _chunk is the HOT SLOT the march actually reads. They are
+// separate on purpose: _chunk is seeded with a real chunk's shape by setFieldChunk and is
+// the ONLY binding the raster loads from, so its type feedback stays monomorphic whether a
+// chunk arrived by pin or by grid resolve. Reading straight out of _grid.slots[] instead --
+// an array holding nulls AND chunks, so typed generically -- makes every property load in
+// sampleChunk megamorphic and costs 117ms a frame, more than the cached raster costs in
+// total. Same object, same arithmetic; only the binding it arrives through differs.
+let _pinned = null;
 let _chunk = null;
 /** Install a baked chunk, or null to go back to evaluating the field live. */
 export function setFieldChunk(c) {
+  _pinned = c;
   _chunk = c;
 }
 export function getFieldChunk() {
-  return _chunk;
+  return _pinned;
 }
 
 // ── THE RESIDENCY GRID ─────────────────────────────────────────────────────────────────
@@ -608,22 +617,14 @@ export function setFieldGrid(g) {
 export function getFieldGrid() {
   return _grid;
 }
-// THE HOT SLOT. A resolved chunk is routed through this module variable rather than being
-// used straight off _grid.slots[]. That array holds nulls AND chunk objects, so a read from
-// it is typed generically and every property load inside sampleChunk goes megamorphic --
-// measured at 117ms a frame of pure overhead, which is more than the entire cached raster
-// costs. Passing through one monomorphic binding cuts it to 40ms and takes the grid path
-// from 1.3x to 2.8x. It also sped the single-chunk path up (4.5x -> 5.9x), so this is not a
-// grid workaround; it is how the chunk should have been reached all along.
-let _hot = null;
-/** The resident chunk covering (wx,wy), or null. */
+/** The resident chunk covering (wx,wy), or null. Writes the hot slot as it resolves. */
 function chunkFor(wx, wy) {
   if (_grid === null) return _chunk;
   const ci = Math.floor(wx * _grid.inv),
     cj = Math.floor(wy * _grid.inv);
   const c = _grid.slots[((ci & 3) << 2) | (cj & 3)];
-  _hot = c !== null && c.ci === ci && c.cj === cj ? c : null;
-  return _hot;
+  _chunk = c !== null && c.ci === ci && c.cj === cj ? c : null;
+  return _chunk;
 }
 export function makeSample() {
   return {
@@ -778,9 +779,9 @@ export function rasterTerrain(ctx) {
     // frame into a few thousand. Every probe below reuses it: sampleChunk validates its own
     // bounds and returns false outside, so an off-chunk probe falls through to live
     // evaluation exactly as before -- correctness never depends on the held guess.
-    if (_grid !== null) chunkFor(wx, _p0y);
-    else _hot = _chunk;
-    let _cc = _hot;
+    if (_grid !== null) _chunk = chunkFor(wx, _p0y);
+    else _chunk = _pinned;
+    let _cc = _chunk;
     let prevWz = _cc !== null && sampleChunk(_cc, wx, _p0y, _cs) ? _cs.wz : elevAt(wx, _p0y);
     let lastShf = 1,
       shTick = true; // march on alternate depth steps, reuse between (depth coherence)
@@ -792,8 +793,8 @@ export function rasterTerrain(ctx) {
       let hit = _cc !== null && sampleChunk(_cc, wx, wy, _cs);
       if (!hit && _grid !== null) {
         // crossed out of the held chunk (or it was never resident): resolve once, here
-        chunkFor(wx, wy); // writes _hot; the return value is deliberately NOT used --
-        _cc = _hot; // flowing the array read into _cc is what makes the loads generic
+        _chunk = chunkFor(wx, wy);
+        _cc = _chunk;
         hit = _cc !== null && sampleChunk(_cc, wx, wy, _cs);
       }
       const _csLavaG = hit ? _cs.lavaG : 0;
