@@ -848,6 +848,23 @@ function cloudPalette() {
         ? CLOUD_PAL.barren
         : CLOUD_PAL.temperate;
 }
+// The cloud textures are six-octave fbm at 220x220, and a normal world builds THREE of them
+// (two decks plus a tileable cruise field), a gas giant ten. That was happening lazily on the
+// FIRST arrival frame -- i.e. a synchronous stall at the exact moment the descent starts, which
+// is the one moment of the game that is pure authored animation and cannot absorb one.
+//
+// It is now built during createSurface instead, where the surface is being assembled anyway and
+// a stall is already masked. That needs the SUN, which normally is not computed until the first
+// render; tod is a module constant, so computing it early is deterministic and gives the same
+// result the first frame would have.
+let _cloudsPending = false;
+export function primeArrivalClouds() {
+  if (!_cloudsPending) return false;
+  _cloudsPending = false;
+  computeSun(tod);
+  buildArrivalClouds();
+  return true;
+}
 function buildArrivalClouds() {
   const pal = cloudPalette();
   const n = gasGiantMode ? GAS_CLOUD_LAYERS : CLOUD.layers;
@@ -5309,13 +5326,14 @@ export function createSurface(biome, variant, arrival = true) {
   }
   bakeInFlight = false; // any in-flight bake belongs to the previous surface
   arrivalAtmo = biome !== 'LUNAR'; // moons (LUNAR) airless; gas giants reuse the deck as their atmosphere
-  cloudLayers = null; // rebuilt on the first arrival frame, seeded per world below
+  cloudLayers = null;
   {
     const s = String(biome) + ':' + String(variant);
     let hh = 2166136261;
     for (let i = 0; i < s.length; i++) hh = Math.imul(hh ^ s.charCodeAt(i), 16777619);
     cloudSeed = (hh >>> 0) % 100000 || 1;
   }
+  _cloudsPending = arrivalAtmo; // built during the descent, not on its first frame -- see below
   if (!gas && variant) {
     applyVariant(variant);
     surf = surfaceProfile(feature, variant);

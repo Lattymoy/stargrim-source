@@ -43,6 +43,7 @@ import {
   exitMorph,
   enterMorph,
   shipFlightMotion,
+  primeArrivalClouds,
 } from './surfaceWorld.js';
 import {
   SURFACE_HUD_CFG,
@@ -176,7 +177,15 @@ export class SurfaceScene extends Scene {
     this._hudClaimed.clear();
     this._arrFade = 0; // HUD held back until the arrival descent completes
     this._resolved = this._resolveBody(game);
-    if (this._resolved.biome) createSurface(this._resolved.biome, this._resolved.variant);
+    if (this._resolved.biome) {
+      createSurface(this._resolved.biome, this._resolved.variant);
+      // Build the arrival cloud textures HERE, in the scene's enter(), rather than letting
+      // them build lazily on the descent's first frame. Six-octave fbm at 220x220, three
+      // textures on a normal world and ten on a gas giant, is a synchronous stall -- and the
+      // descent is the one stretch of the game that is pure authored animation, so it is the
+      // worst possible place to spend it. enter() is already a transition.
+      primeArrivalClouds();
+    }
     setPlayerWeapon((game.ship && game.ship.weapon) || 'greatsword'); // seed combat weapon from the persisted loadout
     void ctx;
     void W;
