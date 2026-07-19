@@ -529,7 +529,7 @@
         dome: 0, // the crown's lift over the joint (0 = the flat-zone slab)
         faceAt: 0.28, // where the lit / dark faces begin, in cell fractions from centre
         face: 1.0, // the lit face / dark opposing face step
-        vary: 0.5, // per-cell body tone spread
+        vary: 0.22, // per-cell body tone spread (was 0.5, when it was the ONLY cell cue)
       };
       // THE JUDGE SWITCH (the pattern this repo already uses for ?probe=1): every TEX dial is
       // settable from the query string, so the floor is tuned on the device it ships to --
@@ -693,7 +693,13 @@
           // wearing a structure's name. What reads at this density is FLAT: a joint, a broad
           // lit band on the light side, one body tone, a dark band opposite. Four plateaus,
           // each several texels wide, and the eye gets a block.
-          const along = (fx - 0.5) * LIGHT[0] + (fy - 0.5) * LIGHT[1]; // -0.5 .. 0.5
+          // ALONG IS NORMALISED TO ITS OWN RANGE. It was the raw dot with the light, whose
+          // maximum is 0.5 * (LIGHT.x + LIGHT.y) = 0.179 -- against a faceAt of 0.28, so the
+          // lit and dark faces NEVER FIRED and the cell had only its body tone: one flat
+          // rectangle per slab, which is what Mac was seeing as "rectangle shadows". Dividing
+          // by that maximum puts along in -1..1 and faceAt back in charge.
+          const aMax = 0.5 * (Math.abs(LIGHT[0]) + Math.abs(LIGHT[1])) || 1;
+          const along = ((fx - 0.5) * LIGHT[0] + (fy - 0.5) * LIGHT[1]) / aMax; // -1 .. 1
           {
             // THE JOINT IS GONE (Mac 2026-07-19: "the lines on the ground I want removed").
             // The mortar line between slabs WAS the lines: measured on a floor patch, dark
@@ -1040,6 +1046,7 @@
         const camYs = camYd;
         const camZs = zB / (T_HS * ZVL);
         const STEP = 2.0;
+        const NEAR_PAD = 16; // world units in FRONT of the camera: covers the sub-horizon rows
         // NO VOID BEYOND THE PLAY SPACE (Mac 2026-07-19: "the extendable area outside of the
         // entire play space should be wall coverage. No void" -- then, on the first attempt:
         // "I want the same texture, not a bandaid cover"). He was right about the first cut: it
@@ -1096,7 +1103,17 @@
             // pixels failing to survive a one-quantum scroll, 0% after. Snapping the start to
             // the STEP lattice makes a world point's shading invariant: moving only changes
             // WHICH samples are on screen.
-            for (let wy = Math.floor(camYs / STEP) * STEP; wy >= farEdge; wy -= STEP) {
+            // THE WALK STARTS IN FRONT OF THE CAMERA (Mac 2026-07-19: "at the very bottom of
+            // the screen, when moving it's like the area is loading in constantly"). The rows
+            // BELOW the horizon -- the frame's last few, plus the margin row the sub-pixel
+            // blit exposes -- sit at world positions NEARER than the camera, and the march
+            // never sampled there: it began at camYs and walked away. Those rows were filled
+            // by extrapolating the first sample's span, so every time the nearest sample
+            // changed identity -- every STEP of travel, about three frames apart -- the whole
+            // bottom band changed colour. That is the constant re-loading. NEAR_PAD walks the
+            // start forward far enough to cover them with real samples, still floored to the
+            // STEP lattice so the world-lock holds.
+            for (let wy = Math.floor((camYs + NEAR_PAD) / STEP) * STEP; wy >= farEdge; wy -= STEP) {
             const z = elev(wx, wy);
             let top = (HL + (wy - camYs) * T_CT * ZVL - (z - camZs) * T_HS * ZVL) | 0; // projY in lo space
             if (top < sil) {
