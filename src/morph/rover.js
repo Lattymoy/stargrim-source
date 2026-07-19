@@ -3948,88 +3948,77 @@ export function buildShip(C, pose, dims, topo) {
         L(2.3, A ? A.z(2.85) : 2.85, wWings),
       ];
     } else if (WP === 'SWEPT') {
-      // SWEPT: the LOCKED planform with the squares taken off it. Same seven fold
-      // sources, same hinge points, same elevon -- what changes is that the panels
-      // TAPER on the span instead of terminating as rectangular slabs. Chord shrinks
-      // and the section thins toward the tip (partY insO insets x then z), so the
-      // outline reads as a wing rather than a stack of boards.
-      // insI / insO are [x0, x1, z0, z1] insets at the inboard / outboard end.
-      // inner panel: full chord at the root, a little off the leading edge outboard
-      partY(
-        [-2.0, 3.5, sy(3.8), sy(5.6), 2.0, 2.7],
-        [-3.5, 3.0, sy(2.8), sy(7.6), 2.7, 3.3],
-        wWings,
-        [0, 0, 0, 0],
-        [0.5, 0.9, 0.05, 0.05],
-        C.hullT,
-        C.hullT,
-        C.hullB,
-        C.hullB,
-      );
-      // bridge panel: rakes the inner->outer joint instead of butting it square
-      partY(
-        [-4.6, -0.6, sy(5.5), sy(5.85), 2.0, 2.55],
-        [-7.8, -0.5, sy(5.2), sy(9.4), 2.8, 3.35],
-        wWings,
-        [0, 0.3, 0, 0],
-        [1.4, 1.1, 0.08, 0.08],
-        C.hullT,
-        C.hullT,
-        C.hullB,
-        C.hullB,
-      );
-      // outer panel: the main taper. Chord narrows hard and the section thins.
-      partY(
-        [-3.8, 0.2, sy(4.6), sy(5.9), 2.0, 2.6],
-        [-11.0, -4.5, sy(7.4), sy(10.8), 2.9, 3.4],
-        wWings,
-        [0, 0.2, 0, 0],
-        [2.2, 1.3, 0.12, 0.12],
-        C.hullT,
-        C.hullT,
-        C.hullB,
-        C.hullD,
-      );
-      // tip segment: carries the taper to a raked point rather than a square end
-      partY(
-        [-2.6, 1.5, sy(4.85), sy(5.9), 2.0, 2.55],
-        [-12.8, -6.5, sy(10.4), sy(13.2), 2.5, 3.0],
-        wWings,
-        [0, 0.4, 0, 0],
-        [2.6, 1.8, 0.16, 0.16],
-        C.hullT,
-        C.hullT,
-        C.hullB,
-        C.hullD,
-      );
-      // ELEVON: unchanged in behaviour -- it still deflects with the banking roll.
-      // Only the outboard end is drawn in, so it follows the tapered trailing edge.
+      // SWEPT: one straight wing instead of four stacked rectangles.
+      //
+      // LOCKED builds the wing as four boxes marching outboard, each jumping back from
+      // the last -- leading edge 3.0 / -0.5 / -4.5 / -6.5, trailing -3.5 / -7.8 / -11.0 /
+      // -12.8, and the height terracing 2.7 / 2.8 / 2.9 then dropping to 2.5. Inside each
+      // box the edge runs parallel to the fuselage, so the wing is swept in aggregate but
+      // as a STAIRCASE. That is the hard-squares read: the edges never commit to an angle.
+      //
+      // Here both edges are single straight lines root to tip, and the section is one
+      // continuous plane rather than terraces. The segments still exist -- they carry the
+      // fold sources the transformation needs -- but each one's ends are pulled onto the
+      // line by partY, so the seams disappear into a straight edge.
+      const yR = 2.8,
+        yT = 13.2; // root and tip span stations
+      const lerpY = (a, b) => (y) => a + ((y - yR) * (b - a)) / (yT - yR);
+      const LE = lerpY(3.0, -6.5); // leading edge, straight
+      const TE = lerpY(-3.5, -12.8); // trailing edge, straight
+      const ZB = lerpY(2.7, 2.5); // underside, one plane
+      const ZT = lerpY(3.3, 3.0); // upper surface, one plane
+      // A segment's box bounds the straight edge over [ya, yb]; the insets pull each end
+      // back onto the exact line, so consecutive segments meet without a step.
+      const seg = (F, ya, yb, cF, cD, csF, csD) => {
+        const x0 = TE(yb),
+          x1 = LE(ya),
+          z0 = ZB(yT),
+          z1 = ZT(yR);
+        partY(
+          F,
+          [x0, x1, sy(ya), sy(yb), z0, z1],
+          wWings,
+          [TE(ya) - x0, x1 - LE(ya), ZB(ya) - z0, z1 - ZT(ya)],
+          [TE(yb) - x0, x1 - LE(yb), ZB(yb) - z0, z1 - ZT(yb)],
+          cF,
+          cD,
+          csF,
+          csD,
+        );
+      };
+      seg([-2.0, 3.5, sy(3.8), sy(5.6), 2.0, 2.7], yR, 6.4, C.hullT, C.hullT, C.hullB, C.hullB);
+      seg([-4.6, -0.6, sy(5.5), sy(5.85), 2.0, 2.55], 6.4, 9.0, C.hullT, C.hullT, C.hullB, C.hullB);
+      seg([-3.8, 0.2, sy(4.6), sy(5.9), 2.0, 2.6], 9.0, 11.2, C.hullT, C.hullT, C.hullB, C.hullD);
+      seg([-2.6, 1.5, sy(4.85), sy(5.9), 2.0, 2.55], 11.2, yT, C.hullT, C.hullT, C.hullB, C.hullD);
+      // ELEVON: unchanged in behaviour, still deflects with the banking roll. Its span sits
+      // on the outer half and its ends ride the same trailing line, so it reads as part of
+      // the wing rather than a box stuck under it.
       partY(
         [-4.4, -3.85, sy(4.7), sy(5.8), 2.05, 2.5],
-        [-13.4, -12.3, sy(8.0), sy(12.2), 2.62 + elv, 3.02 + elv],
+        [TE(12.2), TE(12.2) + 1.15, sy(8.0), sy(12.2), 2.62 + elv, 3.02 + elv],
         wWings,
         [0, 0, 0, 0],
-        [0, 0.35, 0.06, 0.06],
+        [0.15, 0.45, 0.05, 0.05],
         C.hullB,
         C.hullD,
       );
-      // leading-edge strake: thins as it runs outboard
+      // leading-edge strake: a thin accent laid ALONG the straight leading edge
       partY(
         [-2.2, -0.4, sy(5.6), sy(5.9), 2.15, 2.5],
-        [-4.0, 3.2, sy(6.8), sy(7.7), 2.95, 3.3],
+        [LE(9.2) - 1.5, LE(6.0), sy(6.0), sy(9.2), 2.98, 3.24],
         wWings,
         [0, 0, 0, 0],
-        [0.6, 0.4, 0.05, 0.05],
+        [0.9, 0.5, 0.03, 0.03],
         C.hullB,
         C.hullD,
       );
-      // wingtip fairing: tapered to a nub instead of a box on the end
+      // wingtip light: a nub on the tip chord, tapered off the end
       partY(
         [-1.5, 0.5, sy(5.6), sy(5.9), 2.1, 2.5],
-        [-12.4, -10.6, sy(12.5), sy(13.2), 2.5, 3.1],
+        [TE(yT) + 0.4, TE(yT) + 2.2, sy(12.5), sy(yT), ZB(12.9) + 0.05, ZT(12.9) - 0.05],
         wWings,
         [0, 0, 0, 0],
-        [0.5, 0.5, 0.14, 0.14],
+        [0.45, 0.45, 0.06, 0.06],
         C.light,
         C.light,
       );
