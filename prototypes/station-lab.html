@@ -42,7 +42,11 @@
         height: 100%;
         background: var(--bg);
         color: var(--amber);
-        font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace;
+        font:
+          12px/1.45 ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
         overflow: hidden;
       }
       #wrap {
@@ -146,10 +150,9 @@
           <b>WASD / arrows</b> walk the captain.<br />
           Walk into a <b>building</b> along the top to interact.<br />
           Walk up to a <b>starfarer</b> to open their card.<br /><br />
-          Crew walk, idle, and pause to face each other — driven by vesselCrew's own
-          stepCrew().<br /><br />
-          <b>wage is fabricated here.</b> It exists nowhere in the codebase; shown only so the
-          card has something to lay out.
+          Crew walk, idle, and pause to face each other — driven by vesselCrew's own stepCrew().<br /><br />
+          <b>wage is fabricated here.</b> It exists nowhere in the codebase; shown only so the card
+          has something to lay out.
         </div>
       </div>
     </div>
@@ -315,8 +318,7 @@
       }
       function buildingUnder() {
         if (Math.abs(cap.cr - APPROACH_ROW) > 0.7) return null;
-        for (const b of BUILDINGS)
-          if (cap.cc >= b.col && cap.cc <= b.col + b.w) return b;
+        for (const b of BUILDINGS) if (cap.cc >= b.col && cap.cc <= b.col + b.w) return b;
         return null;
       }
 
@@ -389,7 +391,11 @@
 
         // captain -- the real voxel figure, turning with heading
         const cf = ensureCaptain();
-        const faces = buildFigure(cf.pal, { phase: cap.phase, mov: cap.mov, t: performance.now() / 1000 });
+        const faces = buildFigure(cf.pal, {
+          phase: cap.phase,
+          mov: cap.mov,
+          t: performance.now() / 1000,
+        });
         const z = P.cell * P.fig;
         const N = Math.ceil(18 * z) + 8;
         const buf = document.createElement('canvas');
