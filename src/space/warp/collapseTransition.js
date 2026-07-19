@@ -76,7 +76,6 @@ export const STEM_IDS = [
   'bh-horizon', // the inward suck AND the collapse hit, in one shaped stem
   'bh-vertical', // the picture tube discharging — a dark 104 Hz collapse
   'bh-void', // the dread that is left: a deep hum, no crackle, no whine
-  'bh-flyback', // a trace of the tube dying, well under the void now
   'bh-powerup', // the set switching ON (arrival)
   'bh-release', // the outward swell as space floods back (arrival)
 ];
@@ -95,12 +94,11 @@ const SPEAKS_AT = {
   // sound running straight into a boom just gets louder. It is the oldest
   // dread move there is, and it only works if the silence is exact.
   'bh-pulse': 1.7, // = duration
-  'bh-approach': 1.94, // = duration (trimmed UNDER the drag so it can never be clamped past the edge)
+  'bh-approach': 1.94, // = duration (kept UNDER the drag so it can never be clamped past the edge)
   'bh-strain': 1.5, // = duration
   'bh-horizon': 1.341, // the impact, after a 1.02s suck and a 0.28s DUCK to silence
-  'bh-vertical': 0.1, // the thump
+  'bh-vertical': 0.02, // the swoop starts immediately; the thump is right behind it
   'bh-void': 0.0,
-  'bh-flyback': 0.0,
   'bh-powerup': 0.088, // the thunk
   'bh-release': 0.725, // crest
 };
@@ -114,10 +112,9 @@ const STEM_DUR = {
   'bh-strain': 1.5,
   'bh-horizon': 2.25,
   'bh-vertical': 1.15,
-  'bh-void': 1.5,
-  'bh-flyback': 1.2,
-  'bh-powerup': 0.88,
-  'bh-release': 2.48,
+  'bh-void': 1.6,
+  'bh-powerup': 0.9,
+  'bh-release': 2.5,
 };
 /**
  * @typedef {{id: string, at: number, gain: number, rev?: boolean}} CollapseCue
@@ -126,6 +123,9 @@ const STEM_DUR = {
 
 /** The measured moment a stem SPEAKS, from its file start (mirrored when
  *  reversed). Exported: the schedule's correctness is defined in terms of it. */
+/** A stem's measured file length. Exported so the suite can assert reach. */
+export const STEM_DUR_OF = (id) => STEM_DUR[id] || 0;
+
 export const speakTimeOf = (id, rev) =>
   rev ? Math.max(0, (STEM_DUR[id] || 0) - (SPEAKS_AT[id] || 0)) : SPEAKS_AT[id] || 0;
 
@@ -174,7 +174,6 @@ export function cueSheet(T, mode) {
     speak('bh-strain', drag, 0.9), // the tightening, same
     speak('bh-horizon', drag), // the impact lands IN the hole, ON the collapse
     speak('bh-vertical', point), // the dark thump lands ON the dying vertical
-    speak('bh-flyback', point, 0.45), // a trace of the tube, well under
     speak('bh-void', line, 1.0), // what is LEFT: a deep hum, not a crackle
   ];
 }
@@ -193,11 +192,11 @@ function audioCtx() {
   if (!AC) return null;
   _actx = new AC();
   _master = _actx.createGain();
-  // HEADROOM. Six stems overlapping around the collapse summed to a peak of
-  // 1.481 in an offline render of the real schedule — clipping. Each stem was
-  // levelled for its role and none was wrong alone; the SUM was never checked.
-  // 0.60 puts the worst case at ~0.89 with the balance untouched.
-  _master.gain.value = 0.6;
+  // HEADROOM, set from an offline render of the real schedule rather than
+  // guessed. The synthesised stems carry no dead air, so they sum harder than
+  // the generated ones did: at 0.60 the mix peaked 1.069 inbound and 1.034 on
+  // arrival — clipping both ways. 0.45 puts the worst case near 0.80.
+  _master.gain.value = 0.45;
   _master.connect(_actx.destination);
   return _actx;
 }

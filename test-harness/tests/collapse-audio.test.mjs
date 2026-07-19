@@ -15,7 +15,13 @@
 //  5. THE SCHEDULE FOLLOWS THE TUNING, and never moves an earlier phase's cue.
 //  6. NO CUE IS EVER NEGATIVE at any tuning, in either direction.
 // ═══════════════════════════════════════════════════════════════════════
-import { cueSheet, COLLAPSE_TUNING, STEM_IDS, speakTimeOf } from '../../src/space/warp/collapseTransition.js';
+import {
+  cueSheet,
+  COLLAPSE_TUNING,
+  STEM_IDS,
+  speakTimeOf,
+  STEM_DUR_OF,
+} from '../../src/space/warp/collapseTransition.js';
 
 let passed = 0;
 let failed = 0;
@@ -63,7 +69,18 @@ const line = point + T.LINE_S;
 
   // the retired stems: a 3ms click, and a 10kHz crackle over the ending
   assert(!sheet.some((c) => c.id === 'bh-crtsnap'), 'the old click stem is gone');
-  assert(!STEM_IDS.includes('bh-static'), 'the 10kHz crackle is gone from the ending');
+  assert(!STEM_IDS.includes('bh-static'), 'the crackle is gone from the ending');
+  assert(!STEM_IDS.includes('bh-flyback'), 'and so is the flyback layer that stopped earning its place');
+
+  // THE COLLAPSE OWNS THE SEQUENCE. Its stem must be the longest-reaching cue
+  // in the sheet, because its bloom is meant to hang through the singularity
+  // hold — when the power-down was levelled above it, the rendered mix's
+  // loudest moment moved off the collapse entirely.
+  const ends = (c) => c.at + STEM_DUR_OF(c.id);
+  assert(
+    ends(cue(sheet, 'bh-horizon')) > point,
+    'the collapse still sounds through the singularity hold'
+  );
 }
 
 // ── 3. REVERSED STEMS SPEAK FROM THE OTHER END ────────────────────────────

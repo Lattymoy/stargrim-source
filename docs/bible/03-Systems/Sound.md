@@ -580,50 +580,64 @@ Tests: `ambience.test.mjs` section 23 -- a glint builds its pip + sparkle, the c
 
 ---
 
-## The black-hole jump — NINE STEMS, DREAD-SHAPED (AS-BUILT 2026-07-19)
+## The black-hole jump — DESIGNED, NOT PROMPTED (AS-BUILT 2026-07-19)
 
-Mac: *"try something other than high pitchness at the end and the buildup should
-be better. I really want this to have a certain dread feel to it."*
+Mac: *"nothing is broken, you're just not putting the love into this."* He was
+right, and the fault was one of method. Every sound in the sequence had been a
+text prompt bent into shape with gain curves, and the work being reported was
+*measurement* — decibel deltas and spectral figures — rather than design. A
+−7 dB hole is a spec, not a feeling.
 
-**"High pitchness" was measurable, and it had one main author.** Reading the
-spectral centroid of every stem found `bh-static` at **10,153 Hz with 95.9 % of
-its energy above 2 kHz** — a crackle, playing over the ending. `bh-vertical`
-was brighter than its low-frequency share suggested too (centroid 3,777 Hz,
-29 % above 2 kHz): the earlier "63.6 % below 200 Hz" figure was true and
-insufficient, because it never looked at what else was in there.
+### The idea it needed
 
-Replacements were chosen **by spectrum**: `bh-void` (centroid 133 Hz, 91 % sub)
-for the ending, and a new `bh-vertical` at **104 Hz, 0.7 % above 2 kHz**. The
-rendered ending now measures **255 Hz** where it measured 10,153.
+A black hole is infinite falling, and there is a real auditory illusion for
+infinite falling: the **Shepard-Risset glissando**. Octave-spaced voices all
+sweeping downward under a fixed spectral window, fading in at the top and out
+at the bottom, so the tone descends forever without ever getting lower. You
+cannot prompt for that — it needs exact control of pitch and phase — so the
+spine of this sequence is **synthesised** (`tools/blackhole-synth.py`) and
+generated texture is layered *underneath* for air and grit.
 
-### Dread is a shape, not a texture
-
-The buildup gained `bh-pulse` — a reversed decay, so the thuds *approach* — but
-the shape is what does the work:
-
-**Every buildup stem carries a fade to silence in its tail, and all of them are
-aligned to END on the collapse.** That leaves a HOLE of near-silence before the
-impact, and the impact erupts out of it. `bh-horizon` carries the same hole
-inside itself (a rising suck, then a 0.28 s duck to −18 dB, then the boom),
-because it is the one thing still sounding when the others have cut out — the
-first attempt faded the bed and the strain but left the suck filling the gap,
-and the render measured the "hole" **1.9 dB LOUDER than the build**.
-
-Measured in the rendered mix, all four stems cut to a common target:
-
-| | measured |
+| stem | how it is built |
 | --- | --- |
-| the hole vs the build | **−7.0 dB** |
-| the hit out of the hole | **+13.7 dB** |
-| loudest moment vs the 2.00 s collapse edge | **1.994 s** |
-| ending centroid | **255 Hz** (2.2 % above 2 kHz) |
+| `bh-approach` | Shepard-Risset descending glissando, 8 voices, accelerating |
+| `bh-pulse` | sub-bass thuds whose gaps contract geometrically — something approaching |
+| `bh-strain` | two low voices detuning apart, so the beat rate rises: tension by interference, not by volume |
+| `bh-horizon` | the suck, its own 0.28 s duck to silence, then a 90 → 24 Hz drop |
+| `bh-vertical` | what a tube really does: the scan collapsing as a downward glide, plus the degauss thump |
+| `bh-void` | a detuned 37 Hz hum with a subharmonic, decaying |
+| `bh-powerup` | the thunk, then the scan winding back up |
+| `bh-release` | the Shepard REVERSED — the fall running backwards as space floods in |
 
-### The lesson worth keeping
+### Verified as designs, not just as levels
 
-**A stem must fit inside the phase it belongs to.** `bh-approach` was 2.05 s
-against a 2.00 s drag, so the schedule's non-negative clamp pushed its tail
-0.05 s PAST the collapse — the drop-out landed after the impact instead of
-before it. Trimmed to 1.94 s. Any stem aligned by its end wants to be shorter
-than its phase, and the suite now asserts the landing rather than trusting it.
+- **The illusion holds:** across the whole glissando the spectral centroid stays
+  at 1052 Hz ± 136 (a 13 % spread) while a tracked low partial descends 144 →
+  120 Hz. A plain sweep would have dragged the centroid down with it.
+- **The thuds accelerate:** gaps of 0.354 → 0.300 → 0.233 → 0.182 s,
+  monotonically contracting.
+- **The tension tightens:** the beat rate doubles across the stem, 2.7 → 5.3 Hz.
+- **The impact ATTACK lands 3 ms from the collapse edge**, then blooms through
+  the singularity hold — the aftermath hanging while you stare at the point.
+- **The ending is 29 Hz**, 98.4 % of its power below 80 Hz.
 
-Pinned by `test-harness/tests/collapse-audio.test.mjs` (32 asserts).
+### A measurement mistake worth recording
+
+An earlier pass reported `bh-static` at a "10,153 Hz centroid" using a
+**magnitude**-weighted sum, which over-weights thousands of near-silent
+high-frequency bins. Power-weighted — the actual definition — that stem reads
+6 Hz. The click Mac heard was real and was measured correctly (a 3 ms
+transient); the spectral *explanation* offered for it was an artifact of the
+wrong metric. **Spectral centroid is power-weighted. A number that confirms what
+you already believe deserves more suspicion, not less.**
+
+### Levels, from the render
+
+`bh-flyback` was retired: it had stopped earning its place once the void hum
+owned the ending. The synthesised stems carry no dead air and so sum harder than
+the generated ones did — at the old 0.60 master the mix clipped both ways
+(1.069 in, 1.034 out), and the power-down was levelled loudly enough that the
+rendered mix's loudest moment moved OFF the collapse to 2.404 s. Master 0.45,
+power-down −20 dBFS, and the collapse owns the sequence again.
+
+Pinned by `test-harness/tests/collapse-audio.test.mjs` (33 asserts).
