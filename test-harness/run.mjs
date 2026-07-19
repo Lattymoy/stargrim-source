@@ -11,7 +11,7 @@
 //
 // Usage: node test-harness/run.mjs [filter]   (filter = substring match on the file name)
 
-import { readdirSync } from 'fs';
+import { readdirSync, statSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { spawnSync } from 'child_process';
@@ -20,10 +20,19 @@ const here = dirname(fileURLToPath(import.meta.url));
 const dir = join(here, 'tests');
 const filter = process.argv[2] || '';
 
-const suites = readdirSync(dir)
-  .filter((f) => f.endsWith('.mjs'))
-  .filter((f) => !filter || f.includes(filter))
-  .sort();
+// Recursive so tests/ can be grouped into subdirectories later without touching the
+// runner. Names are kept relative to tests/ so a filter still matches on the plain
+// file name, and grouped suites read as `space/celestial.test.mjs`.
+const walk = (d, base = '') => {
+  const out = [];
+  for (const e of readdirSync(d).sort()) {
+    const p = join(d, e);
+    if (statSync(p).isDirectory()) out.push(...walk(p, base + e + '/'));
+    else if (e.endsWith('.mjs')) out.push(base + e);
+  }
+  return out;
+};
+const suites = walk(dir).filter((f) => !filter || f.includes(filter));
 
 if (!suites.length) {
   console.error(filter ? `No suite matches "${filter}".` : 'No suites found.');

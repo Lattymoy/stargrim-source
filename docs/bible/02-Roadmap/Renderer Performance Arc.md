@@ -141,9 +141,25 @@ DONE: the profiler, the headless baseline (idle + in-combat, above), AND the par
 flag-gated `window.__terrainParity` dual-render (terrain rendered twice on the same frame,
 diffed byte-for-byte across pixels + depth + height). Validated on an animated world: 57 frames
 zero diff + a 1-pixel sensitivity probe caught every frame. The earlier "saved golden" plan is
-dropped (a running frame is not reproducible: camera drift + the `nowT` clock + the
-render-scale governor); the in-frame differential needs nothing pinned. Harness:
+dropped **for a running frame** (camera drift + the `nowT` clock + the render-scale governor
+all move one); the in-frame differential needs nothing pinned. Harness:
 `test-harness/surface-perf.mjs`.
+
+**Revisited 2026-07-19 — a golden IS viable for a frame that is not running.** The three
+objections above are all about sampling the live loop. A capture that does a fresh
+`createSurface()`, one `renderSurface()` and injects the clock via `opts.time` pins all
+three: the camera has not been ticked, `nowT` is the harness's, and `RS` is still `RS_BASE`
+because the governor only coarsens once `dtEMA` climbs past 24ms, which needs slow frames it
+has not had. Verified rather than assumed — `test-harness/surface-parity.mjs` re-renders every
+scenario twice in one page and repeats the sweep in a second browser session, and refuses to
+write a baseline if any scenario disagrees with itself. Ten scenarios (5 biomes, a second
+variant, two clocks, arrival cloud decks, the gas backdrop branch) reproduce exactly, and the
+gate catches one RGB channel of one palette constant moving by 1.
+
+The two instruments answer different questions and neither replaces the other: the
+differential proves the raster is deterministic **per input**; the golden proves a **code
+change** did not alter the output. The golden is the prerequisite for restructuring
+`surfaceWorld.js` — see the refactor note in [[Surface Integration Arc]].
 
 **Piece 2 -- Glow-sprite cache (FX).** Replace the inline per-frame `createRadialGradient`
 calls with a small set of **pre-baked soft-glow sprites** (a white radial-falloff disc

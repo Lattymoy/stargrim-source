@@ -16,7 +16,9 @@
     "verify": "npm run lint && npm run format:check && npm run typecheck && npm run build",
     "test:fast": "node test-harness/run.mjs",
     "prepare": "husky",
-    "test": "node test-harness/run.mjs"
+    "test": "node test-harness/run.mjs",
+    "test:parity": "node test-harness/surface-parity.mjs",
+    "test:perf": "node test-harness/surface-perf.mjs"
   },
   "dependencies": {
     "rot-js": "^2.2.1"
