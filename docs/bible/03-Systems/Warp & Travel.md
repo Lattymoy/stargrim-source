@@ -2,9 +2,13 @@
 
 **Status:** DESIGN — the **model is LOCKED** and **both route webs are AS-BUILT**
 (galaxy + universe, the pixel-hyperlane look, 2026-06-16). The **warp transition
-(visual + audio) is LOCKED** (prototype, 2026-06-17). Still **OPEN**: the economy
-numbers, the galaxy→universe gate, Warp Cores, and the fog/cost wiring. The solar→galaxy
-warp is **IN-RUNTIME**. Started 2026-06-16.
+(visual + audio) is LOCKED** (prototype, 2026-06-17). **Warp Cores are now
+IN-RUNTIME** (2026-07-19: the MVP below is wired — a hop costs a core, an empty
+purse halts the route, the medallion reads NO CORES). The **NEUTRON GATE
+network is IN-RUNTIME** (2026-07-19) — see [[Universe Objects]] § Neutron gates.
+Still **OPEN**: the economy numbers (drop rate, craft, buy), the galaxy→universe
+gate, and the Piloting fog reveal. The solar→galaxy warp is **IN-RUNTIME**.
+Started 2026-06-16.
 
 How the player crosses space. **There is no fuel** in Stargrim (Mac's call) —
 **warping** is the cost model, and **Warp Cores** are the currency. Cores are the
@@ -79,7 +83,7 @@ the crafting recipe, the vendor price, the carry limit. Only the economy's **sha
 
 ---
 
-## As-built (MVP -- 2026-06-20, building)
+## As-built (MVP -- 2026-06-20 designed, 2026-07-19 WIRED)
 
 The first build slice simplifies the locked model **additively** -- the full economy
 drops in later, never a teardown:
@@ -96,6 +100,27 @@ drops in later, never a teardown:
   find. Tunable.
 - **Vertical stays free** (orbit star -> WARP -> map; the core descent's tier-ascent
   role), per the two-axes model above.
+
+**As wired, 2026-07-19** (`src/space/warpCores.js` — the one place cores are
+counted or spent):
+
+- **THE HOP IS THE UNIT.** A route across the link graph is several system->system
+  jumps and **each is charged as it starts**. A purse that cannot cover the whole
+  route does not fail at the door: it carries you as far as your cores reach and
+  **HALTS you at the last system you made**. The purse is the range — which is
+  what a flat per-jump cost means over a multi-hop graph.
+- **The core descent costs one** (`CORES_PER_DESCENT`), blocked at zero.
+- **`spendCores` is all-or-nothing**: a short purse changes nothing at all, so no
+  caller can leave the ship half-paid. Emptied stacks are removed, never left at
+  qty 0.
+- **Feedback is the medallion**, not a toast (the HUD has no toast channel and
+  this needed no new subsystem): with a route staged or the core selected and an
+  empty purse, the context button reads **NO CORES** — the refusal is read
+  *before* the press rather than being a press that silently does nothing.
+- **The NEUTRON GATE warp is FREE.** A return valve you can be stranded outside
+  of is not a return valve, so the rope home always works whatever the purse
+  says. (Fable's call, 2026-07-19 — reversible, one constant.)
+- Suite: `test-harness/tests/warp-cores.test.mjs` (21 asserts).
 
 ---
 

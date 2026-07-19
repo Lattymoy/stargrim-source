@@ -108,7 +108,12 @@ is kept solely because the class-editor's universe-tuning panel imports it — t
   must traverse inward toward the next black hole. This is the descent loop. (2026-06-20 `7b52962`: the
   outermost-node pick now also skips `neutron_star` nodes, so a descent never drops you IN a neutron
   return-valve system; the (unreachable at 2%)
-  all-neutron case falls back to the outermost node of ANY class, never the core, node 0 (`314de95`).)
+  all-neutron case falls back to the outermost node of ANY class, never the core, node 0 (`314de95`).
+  **2026-07-19:** that skip now means "never arrive in a GATE" — a neutron IS a gate since the
+  return-valve network was built ([[Universe Objects]] § Neutron gates). Two live consequences for
+  this arc: the descent **costs a Warp Core** ([[Warp & Travel]]), and a freshly descended galaxy
+  carries **no gates at all** until traversal spawns one — the rope home is something you find
+  down there, not something waiting at the door.)
 - Re-entry is **deterministic + coherent**: returning to the map rebuilds the identical galaxy from
   the seed and re-orbits the rim system.
 - The in-system nebula reflect holds for descended galaxies (galaxy view + `vesselScene` both anchor

@@ -169,7 +169,7 @@ scales - a generatable star class with its own no-habitable-band hostile system
 (radiation, pulsar sweeps; rare high-value reward), and a galaxy-level regional
 influencer. STATUS: the star class is BUILT (`systemGenerator`: rare 2% weight,
 hostile orbit table so a neutron system is never temperate - scorched/barren/ice
-only, damageRadius 90; appears as galaxy nodes via the shared `pickStarClass`). As of 2026-06-20 a neutron system also renders as a LARGE prominent sprite on the galaxy map (the redesigned `neutronStar.js` render -- blinding core, photon ring, Doppler disk, swept beams, halo -- like the black-hole core, NOT a plain node dot; `galaxyMap` `NEUTRON_SIZE` 0.42 / `NEUTRON_CAP` 190, `fb0fbc9`), and the game NEVER auto-spawns or auto-arrives you IN one (the startup outer-rim spawn + the black-hole descent both skip neutron nodes, `7b52962`) -- you reach a neutron system only by deliberately travelling to it, ahead of its planned RETURN-VALVE role (orbit it -> warp home + reset tier).
+only, damageRadius 90; appears as galaxy nodes via the shared `pickStarClass`). As of 2026-06-20 a neutron system also renders as a LARGE prominent sprite on the galaxy map (the redesigned `neutronStar.js` render -- blinding core, photon ring, Doppler disk, swept beams, halo -- like the black-hole core, NOT a plain node dot; `galaxyMap` `NEUTRON_SIZE` 0.42 / `NEUTRON_CAP` 190, `fb0fbc9`), and the game NEVER auto-spawns or auto-arrives you IN one (the startup outer-rim spawn + the black-hole descent both skip neutron nodes, `7b52962`) -- you reach a neutron system only by deliberately travelling to it. **The RETURN-VALVE role is now BUILT (2026-07-19) and it changed what a neutron IS — see § Neutron gates below.**
 The REGIONAL INFLUENCE band is now BUILT, together with the galaxy danger/reward
 gradient, as one pure field: `src/space/map/galaxyField.js` -> `galaxyDanger(nx, ny,
 g)` returns a 0..1 intensity = core-ward gradient (black-hole apex; every galaxy
@@ -378,3 +378,54 @@ The scale data is the SSOT in `src/space/scale.js` (anchor + per-class
 realSize/unit/perimeterMul + helpers), read by the editor overlay now and by
 the flight view + sim later. Per-class numbers are PROPOSED until ratified
 as each class is defined.
+
+---
+
+## Neutron gates — the return-valve network (AS-BUILT 2026-07-19)
+
+Mac's four-point brief turned the planned return-valve role into the system it
+implies, and in doing so **moved neutron stars out of terrain entirely**.
+
+**THE LAW: a neutron star exists iff the run's gate state says it does.** It is
+never generated. `systemGenerator.starClassFor()` substitutes any seed that
+rolls neutron to a stable non-neutron class, and BOTH consumers of a system
+seed's class call it — the galaxy node (`galaxyGen`) and the system itself
+(`generateSystem`) — so the map and the system it opens can never disagree.
+Placement lives in run state (`game.gates`, `src/space/neutronGates.js`) and is
+applied by ONE overlay choke point every galaxy bind passes through
+(`GalaxyMap._overlayGates`), which promotes gate nodes to neutron.
+
+**A gate is not a place. Entering IS the warp** — the enter branch is replaced
+for a gate, not fenced off, so there is no interior and no dead affordance:
+
+| | Where it is | Entering it |
+| --- | --- | --- |
+| **HOME gate** | exactly ONE, in the starting galaxy | resumes your bookmark — back to the field gate you left |
+| **FIELD gate** | spawns as you traverse | returns you to the system you started in, and bookmarks where you left |
+
+The rope is two-ended and spans galaxies (the destination galaxy binds on the
+way, overlay and all). A home gate with **no bookmark yet is inert** — there is
+nowhere to resume, so the action is not offered rather than failing when
+pressed. The medallion reads **RETURN** at a field gate and **RESUME** at home.
+Gate warps are **free** ([[Warp & Travel]]).
+
+**Placement rules.** The home gate is seated once the start system is known, on
+the node that *would* have rolled neutron nearest the start (`rollsNeutron`), so
+the map still reads naturally; a galaxy that rolls none falls back to the
+nearest node outside the core radius. It is never the core and never the system
+you spawn in. Field gates roll on each system reached — deterministic per
+(galaxy, traversal count), so a run replays identically — never on the core, the
+system you just arrived at, or a system already holding one.
+
+**Consequence for the regional gradient.** Neutron systems are still the
+[[Universe Objects]] regional influencer and `galaxyField` picks them up
+straight off the overlaid nodes, so the danger band follows the real gates for
+free. But there are now **far fewer of them**: a galaxy averaged 2.93 rolled
+neutrons (0–7 across 60 sampled, ~148 nodes); it now carries one in the starting
+galaxy and only what traversal spawns elsewhere. **The regional layer is
+correspondingly thinner** — named here rather than discovered later; if the
+gradient wants more influencers, that is a knob (`FIELD_GATE_CHANCE`, 0.18) or a
+second influencer class, not a bug.
+
+**Tunables:** `FIELD_GATE_CHANCE` 0.18, `FIELD_GATE_MIN_R` 0.25.
+**Suite:** `test-harness/tests/neutron-gates.test.mjs` (76 asserts).
