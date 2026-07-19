@@ -349,8 +349,12 @@ export async function preloadCollapseAudio() {
   }
 }
 
-/** Fire the whole cue sheet at once, each stem scheduled to its own edge. */
-function playSheet(T, mode) {
+/**
+ * Fire the whole cue sheet, each stem scheduled to its own edge.
+ * `skip` is how far the sequence has ALREADY run (a cold cache that has just
+ * landed): cues earlier than that are gone, the rest keep their positions.
+ */
+function playSheet(T, mode, skip = 0) {
   const c = audioCtx();
   if (!c) return;
   if (c.state === 'suspended') c.resume().catch(() => {});
@@ -359,7 +363,9 @@ function playSheet(T, mode) {
   for (const cue of cueSheet(T, mode)) {
     const m = mixFor(cue.id);
     const base = cue.gain == null ? 1 : cue.gain;
-    const when = t0 + Math.max(0, cue.at + (m.nudge || 0) / 1000);
+    const at = cue.at + (m.nudge || 0) / 1000;
+    if (at < skip) continue; // its moment has already gone by
+    const when = t0 + Math.max(0, at - skip);
     const voice = (file, gain) => {
       const buf = cue.rev ? _rev[file] : _buf[file];
       if (!buf || gain <= 0) return;
@@ -445,12 +451,17 @@ export function startCollapse(opts = {}) {
   _t = 0;
   _running = true;
   if (opts.audio !== false) {
-    // fire the cue with the first frame; a cold buffer loads and simply misses
-    // this one rather than holding the picture back
-    // a cold cache loads and simply misses this play rather than holding the
-    // picture back — the visual never waits on audio
-    if (!_buf[STEM_IDS[0]]) preloadCollapseAudio().then(() => {});
-    else playSheet(_tune, _mode);
+    // A COLD CACHE MUST NOT MEAN SILENCE. This used to kick off a load and skip
+    // the play outright, which in game meant the FIRST jump — often the only
+    // one you see — had no sound at all, while the tuner always sounded because
+    // pressing PLAY had already primed it. Now the load is awaited and the
+    // schedule joins LATE: cues whose moment has already passed are dropped and
+    // the rest keep their places, so what is left still lands on the picture.
+    if (_buf[STEM_IDS[0]]) playSheet(_tune, _mode, 0);
+    else
+      preloadCollapseAudio().then(() => {
+        if (_running) playSheet(_tune, _mode, _t);
+      });
   }
 }
 
@@ -519,27 +530,51 @@ function drawDrag(ctx, W, H, cx, cy, u, T) {
   _bctx.drawImage(_from, 0, 0, W, H);
   _bctx.restore();
 
+  // THE LENS. Each DESTINATION annulus is filled from a source annulus FURTHER
+  // OUT, so content flows inward toward the hole while the frame edge stays put
+  // — which is what a gravitational lens does, and it means the map always
+  // fills the screen.
+  //
+  // The mapping is d = s^(1+a): source radius s lands at destination d, the
+  // corner is fixed (s=1 -> d=1) and everything inside is drawn in. The scale a
+  // ring is drawn at is therefore d^(a/(1+a)) — 1 at the edge, falling to 0 at
+  // the centre.
+  //
+  // The previous pass had this INVERTED: it shrank the OUTER rings hardest, so
+  // the picture pulled away from the edges and left a growing black frame. That
+  // is the black-bar fault — the effect was throwing the map away instead of
+  // bending it.
+  const a = Math.max(0, k * T.PULL) * 3.2;
+  const p = a / (1 + a);
+  // THE FAR FIELD, UNDISTORTED, UNDERNEATH EVERYTHING. The rings are radial
+  // about the HOLE, and the hole is wherever the core sits on screen — so with
+  // it off-centre, "radius from the hole" stops matching "distance from the
+  // frame edge", and an inner ring can reach a near edge while sampling from
+  // outside the image. Measured: 29-51% of the edge band going black mid-drag
+  // even after the corners were fixed. This pass means a region no ring covers
+  // correctly shows the MAP rather than a hole in the screen, which is both the
+  // fix and the truthful physics: far from the mass, space is flat.
+  ctx.drawImage(_frameBuf, 0, 0, W, H);
   for (let i = rings - 1; i >= 0; i--) {
     const r0 = (i / rings) * maxR;
     const r1 = ((i + 1) / rings) * maxR;
     const f = r1 / maxR; // 0 at the singularity, 1 at the corners
-    // EVERY ring reaches the point — f decides WHEN, never whether. (An earlier
-    // pass scaled the pull itself by f, which left the centre of the frame
-    // sitting untouched while the edges spiralled in: the numeric probe caught
-    // a lit bounding box spanning the full height at the singularity beat.)
-    const kk = Math.min(1, k * T.PULL);
-    const pull = Math.pow(Math.max(0, 1 - kk), 0.5 + 1.6 * f);
-    const twist = k * T.TWIST * (0.35 + 0.65 * f);
+    const scale = Math.max(0.0015, Math.pow(f, p));
+    // TWIST FALLS TO ZERO AT THE FRAME EDGE. Rotating a ring samples the source
+    // about the hole, and near the border that swings off-image area into view —
+    // measured as corners reading exactly 0.0 mid-drag, which is the black-bar
+    // fault's second cause. At f=1 the outer ring is now identity (scale 1,
+    // twist 0), so the frame edge is always covered by untouched source. It is
+    // also the more physical read: lensing concentrates near the hole.
+    const twist = k * T.TWIST * Math.pow(1 - f, 1.25);
     ctx.save();
     ctx.beginPath();
-    ctx.arc(cx, cy, Math.max(0.01, r1 * pull), 0, Math.PI * 2);
-    if (r0 > 0) {
-      ctx.arc(cx, cy, Math.max(0.005, r0 * pull), 0, Math.PI * 2, true);
-    }
+    ctx.arc(cx, cy, r1, 0, Math.PI * 2); // the DESTINATION ring is fixed...
+    if (r0 > 0) ctx.arc(cx, cy, r0, 0, Math.PI * 2, true);
     ctx.clip();
     ctx.translate(cx, cy);
     ctx.rotate(twist);
-    ctx.scale(Math.max(0.001, pull), Math.max(0.001, pull));
+    ctx.scale(scale, scale); // ...and the source is pulled in to fill it
     ctx.translate(-cx, -cy);
     ctx.drawImage(_frameBuf, 0, 0, W, H);
     ctx.restore();

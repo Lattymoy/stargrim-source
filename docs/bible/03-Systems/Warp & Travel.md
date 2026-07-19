@@ -452,3 +452,43 @@ aimed at was the least discoverable thing on screen. It now reads **DESCEND**
 (`core_jump` in `CENTER_BY_CONTEXT`, the same table the gate labels use). Found
 only by pressing the button the way a player would rather than calling the
 method directly.
+
+### Two faults Mac caught in game (2026-07-19)
+
+Both were mine, and both were invisible to every test I had run, because every
+test drove the pieces rather than the experience.
+
+**1. The first jump in game was SILENT.** `startCollapse` on a cold cache kicked
+off a load and *skipped the play outright*. In the tuner that never showed:
+pressing PLAY had already primed the buffers. In game the first descent — often
+the only one you see — had no sound, so it could not possibly match the
+prototype. Fixed twice over: the map **primes the audio on `enter()`**, long
+before a core is reached, and a cold start now **awaits the load and joins the
+schedule LATE**, dropping cues whose moment has passed and keeping the rest in
+place, rather than going quiet.
+
+**2. Black bars ate the frame during the drag.** Three distinct causes, found by
+measuring the edge band rather than looking:
+
+- *The lens was inverted.* It shrank the OUTER rings hardest, so the picture
+  pulled away from the edges and left a growing black frame — the effect was
+  throwing the map away instead of bending it. The mapping is now `d = s^(1+a)`:
+  the corner is FIXED and everything inside is drawn in, which is what a
+  gravitational lens does.
+- *The twist swung off-image area into the border.* Rotating a ring samples the
+  source about the hole; near the edge that exposes nothing. Twist now falls to
+  zero at the frame edge — also the more physical read, since lensing
+  concentrates near the mass.
+- *The hole is not the frame centre.* Rings are radial about the CORE'S SCREEN
+  POSITION, so "radius from the hole" stops matching "distance from the edge",
+  and an inner ring can reach a near edge while sampling past the image. An
+  **undistorted far-field pass** now sits under the rings: anywhere a ring does
+  not cover correctly shows the MAP rather than a hole in the screen.
+
+Measured through the drag, in game and in the tuner: **edge-black 0.0 %** where
+it had been 29–51 %.
+
+**The lesson, and it is not a small one:** every check up to here called
+`_descendThroughCore` directly and measured the module in isolation. The audio
+silence and the black bars both live in the seam between the pieces and the way
+a player actually meets them. Drive the experience, not the parts.

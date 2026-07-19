@@ -113,6 +113,10 @@ export class MapScene extends Scene {
     // at stage 'in', which update() can never clear (it only clears on 'out').
     // The map would come back headless and frozen. Clear it on the way in.
     this._abandonJump();
+    // Prime the jump's audio the moment the map OPENS, long before a core is
+    // reached. Decoding nine stems at the instant DESCEND is pressed is what
+    // made the first jump silent in game while the tuner always sounded.
+    preloadCollapseAudio();
     // The vessel-traversal state (orbit / fly / descend) drives selection now, so
     // GalaxyMap needs no onSelect / onTravel callbacks: update() rewrites the descend
     // target + button from the orbit state every frame, and DESCEND calls
