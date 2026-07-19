@@ -16,8 +16,8 @@ The morph system is split across **prototype** (the genome + genome-aware
 builders, NOT yet in the runtime) and **`src/`** (the base renderer, in the
 runtime and driving the surface):
 
-**Prototype (the missing pieces — fully developed, reference-proven):**
-- **`prototypes/morphgen.js`** (62KB) — the procedural **genome**:
+**Prototype (the missing pieces — fully developed, reference-proven).** *These are the DONOR paths as of arc open; both have since been ported into `src/morph/` and the prototype copies no longer exist.*
+- **`prototypes/morphgen.js`** → now **`src/morph/morphgen.js`** (62KB at port) — the procedural **genome**:
   `generateMorphSpec(seed, opts)` → a full morph spec; `ARCHETYPES` (+
   `ARCHETYPE_IDS`), `TIERS` / `TIER_IDS` (`NORMAL` / `ALIEN` / `EXOTIC`),
   `starterSpec()`, and the per-form emitters `emitLivery(faces, form, spec, C)`,
@@ -48,10 +48,11 @@ the genome-aware build/dress path (`buildProcBuggy`, `applyShape`, `emitLivery`,
 it does not yet apply a spec. So integration is NOT a one-line "pass the spec in";
 the spec-application pipeline must come into `src` and wire through the runtime.
 
-**The `morphgen.test.mjs` suite (178 assertions, already in `test:fast`)** imports
-the genome from `prototypes/morphgen.js` and the renderer from `src/morph/rover.js`
-— it locks the genome's invariants today and must stay green through the move
-(re-pointed to the `src/` genome once it lands).
+**The `morphgen.test.mjs` suite (178 assertions at write-up, 179 today; in `test:fast`)** imports
+the genome and the renderer from `src/morph/` — it locks the genome's invariants
+and must stay green through the move. **The re-point has happened:** the suite now
+imports `../../src/morph/morphgen.js` and `../../src/morph/rover.js`, not the
+prototype copies.
 
 ---
 

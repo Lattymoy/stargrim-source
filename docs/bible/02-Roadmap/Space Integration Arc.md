@@ -1,6 +1,6 @@
 # Space Integration Arc
 
-**Status:** PLANNED (2026-05-29). Port Project Starfire's flight + solar-system layer into Pace and use it as the spine that integrates everything built so far: the crew rig, the ground-combat prototype, the ship sprite system, and the full-screen display foundation.
+**Status:** PARTLY SHIPPED (opened 2026-05-29; header corrected 2026-07-19 — three items below are marked SHIPPED, so PLANNED was stale). Port Project Starfire's flight + solar-system layer into Pace and use it as the spine that integrates everything built so far: the crew rig, the ground-combat prototype, the ship sprite system, and the full-screen display foundation.
 
 This is the arc where the separate prototypes become one game: fly a procedurally-generated solar system in your ship, orbit a planet, land, and fight on the surface with the combat systems.
 
@@ -95,4 +95,5 @@ Each phase ships independently, byte-verified where it is a port, with a pure-lo
 ## Key files
 
 - **Starfire source (reference, cloned to survey):** `client/scenes/SpaceScene.js`, `client/engine/space/{SpaceRenderer,CelestialRenderer}.js`, `client/data/{OrbitalMechanics,SystemRegistry}.js`, `client/data/systems/TryhornSystem.js`, `client/engine/generation/SystemGenerator.js`, `client/engine/time/GameClock.js`, `client/engine/{input/VirtualJoystick,ui/Compass,ui/SystemMap}.js`.
-- **Pace target:** new `src/space/` for the data + generator, `src/scenes/SpaceScene.js` (+ `PlanetScene.js` later), wired into `src/main.js` and `src/scenes/SceneContracts.js`; ship via `src/sprite/ship/*`; ground via the combat-prototype systems + `src/crew-rig.mjs`.
+- **Pace target (as planned 2026-05-29; superseded — see below):** new `src/space/` for the data + generator, `src/scenes/SpaceScene.js` (+ `PlanetScene.js` later), wired into `src/main.js` and `src/scenes/SceneContracts.js`; ship via `src/sprite/ship/*`; ground via the combat-prototype systems + `src/crew-rig.mjs`.
+- **What was actually built (2026-07-19).** The scene half of that target never happened. `src/space/` for the data + generator is real and shipped, but there is no `src/scenes/SpaceScene.js`, no `PlanetScene.js`, no `src/main.js` and no `src/scenes/SceneContracts.js` — the Phaser branch was dead and was deleted whole. The live spine is the raw-canvas runtime: `index.html` calls `startRuntime` (`src/game/startRuntime.js`), which boots into `VesselScene` (`src/space/vesselScene.js`). Scene contracts are the `enter` / `update` / `render` / `exit` interface in `src/game/Scene.js`, not a Phaser lifecycle. See [[Shell Arc]] and [[Critical Rules]].

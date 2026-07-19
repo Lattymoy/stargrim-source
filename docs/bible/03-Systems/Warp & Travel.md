@@ -120,7 +120,7 @@ counted or spent):
 - **The NEUTRON GATE warp is FREE.** A return valve you can be stranded outside
   of is not a return valve, so the rope home always works whatever the purse
   says. (Fable's call, 2026-07-19 — reversible, one constant.)
-- Suite: `test-harness/tests/warp-cores.test.mjs` (21 asserts).
+- Suite: `test-harness/tests/warp-cores.test.mjs` (21 asserts at ship, 23 today).
 
 ---
 

@@ -1,6 +1,6 @@
 # Rendering & Display
 
-**Status:** LIVE (2026-05-29). Coordinate system, responsive virtual buffer, render pipeline, and screen shake as built in `prototypes/combat-prototype.html`. The buffer + coordinate model are the foundation every Stargrim scene should build on.
+**Status:** LIVE (2026-05-29). Coordinate system, responsive virtual buffer, render pipeline, and screen shake. The buffer + coordinate model are the foundation every Stargrim scene should build on. **Note (2026-07-19):** this was written against `prototypes/combat-prototype.html`, which no longer exists — its mechanics ported into the live surface combat (`src/space/surfaceWorld.js`) and the file was removed. The model below is still what the runtime does; only the reference has moved.
 
 See [[Critical Rules]] for universal conventions and [[Combat Prototype]] for the systems that draw into this pipeline.
 
@@ -73,4 +73,4 @@ Trauma model, hooked on `fire()` and on melee impact:
 
 ## Key file
 
-`prototypes/combat-prototype.html` - `resize`, `sx` / `sy`, `camX`, `drawArena`, `render`, `shakeTrauma`. Live: `https://lattymoy.github.io/stargrim-source/prototypes/combat-prototype.html`.
+~~`prototypes/combat-prototype.html`~~ (removed) - `resize`, `sx` / `sy`, `camX`, `drawArena`, `render`, `shakeTrauma`. The live equivalents are in `src/space/surfaceWorld.js`. The old GitHub Pages URL for this prototype is dead; do not link it.

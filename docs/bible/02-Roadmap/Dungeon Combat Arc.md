@@ -272,7 +272,7 @@ is live end to end: BAKE pays the full pipeline once, the walk view hydrates.
   clear-interior point findPath-reachable from the entrance; funnel paths cut
   0 rock across dense per-segment sampling; bake -> hydrate paths
   byte-identical (the atoll drift-guard pattern).
-- **Suite**: `test-harness/tests/dungeon-nav.test.mjs` (25 asserts, in
+- **Suite**: `test-harness/tests/dungeon-nav.test.mjs` (25 asserts at ship, 34 today, in
   `test:fast`): extraction parity, codec determinism, the law (subset +
   coverage), path containment, the precompute drift guard, the cull (detached
   scenery dies, detached seal-zones keep honest island nav, severed connectors
