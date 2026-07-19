@@ -216,6 +216,7 @@
         pointInGates,
         componentAt,
         DungeonZoneRuntime,
+        GATE_T,
       } from '../src/dungeon/encounters.js';
       import { makeFoe, updateFoe, hitFoe, updateShot, HUSK, IDOL } from '../src/dungeon/foes.js';
       // ---------------- constants (lifted from cavern-builder / block-builder) ----------------
@@ -854,6 +855,8 @@
       // dependent, 58 u/s unthrottled against 77 throttled, doubling outright at 120Hz. The
       // foes have been dt-driven since Phase C (30/120fps timelines pinned); the player and the
       // camera never were.
+      let gateFade = 0, // 0..1, eased; the band's presence
+        gateShow = null; // the doors last sealed, held through the fade-out
       const SPEED_PS = SPEED * 60; // the per-frame constant was tuned at 60fps
       const CAM_TAU = 0.11; // seconds; matches the old 0.14-per-frame retention at 60fps
       function update(dt) {
@@ -886,6 +889,11 @@
         figMov += (speed - figMov) * g;
         if (figMov > 0.02) figPhase += (0.18 + 0.55 * figMov) * 60 * dt;
         if (speed > 0.05) figHeading = Math.atan2(my, mx);
+        // THE GATE BAND FADES (Mac 2026-07-19: "they should fade in and out"). One eased
+        // scalar in time: it rises when a component seals and falls when it releases, and the
+        // doors are held through the fade-out so the band can leave rather than vanish.
+        if (activeEnc) gateShow = activeEnc.doors;
+        gateFade += ((activeEnc ? 1 : 0) - gateFade) * (1 - Math.exp(-dt / 0.22));
         const k = 1 - Math.exp(-dt / CAM_TAU);
         camX += (player.x - camX) * k;
         camY += (player.y + CAM_BACK - camY) * k;
@@ -1212,22 +1220,46 @@
           vctx.fillStyle = probe.done ? 'rgba(255, 220, 120, 1)' : 'rgba(120, 235, 180, 1)';
           vctx.fillRect(px - 2, py - 4, 4, 4);
         }
-        // Phase B: sealed door gates -- pulsing bars across each blocked opening
-        if (activeGates && activeEnc) {
-          vctx.strokeStyle = 'rgba(255, 90, 70, ' + (0.65 + Math.sin(tNow * 6) * 0.25) + ')';
-          vctx.lineWidth = 3;
-          for (const d of activeEnc.doors) {
+        // Phase B: sealed door gates -- the band across each blocked opening.
+        // SYMMETRICAL, because it is drawn from the gate's own RECT now rather than as a
+        // stroked line. The line took the door's two endpoints and stroked 3 SCREEN pixels
+        // between them, so a door spanning x read as a bar while a door spanning y -- running
+        // away from the camera -- read as a thin diagonal thread: the same gate, two different
+        // shapes. The rect projects its four corners, so both orientations come out the same
+        // band, as deep as the seal actually blocks (GATE_T, one floor cell).
+        // HOLOGRAPHIC BLUE, and it FADES (gateFade) instead of appearing and vanishing.
+        if (gateShow && gateFade > 0.01) {
+          const a = gateFade * (0.52 + 0.2 * Math.sin(tNow * 2.4));
+          const ht = GATE_T / 2;
+          for (const d of gateShow) {
             const hw = d.w / 2;
-            const ax = d.dx === 0 ? d.x - hw : d.x,
-              ay = d.dx === 0 ? d.y : d.y - hw;
-            const bx = d.dx === 0 ? d.x + hw : d.x,
-              by = d.dx === 0 ? d.y : d.y + hw;
+            const cs =
+              d.dx === 0
+                ? [
+                    [d.x - hw, d.y - ht],
+                    [d.x + hw, d.y - ht],
+                    [d.x + hw, d.y + ht],
+                    [d.x - hw, d.y + ht],
+                  ]
+                : [
+                    [d.x - ht, d.y - hw],
+                    [d.x + ht, d.y - hw],
+                    [d.x + ht, d.y + hw],
+                    [d.x - ht, d.y + hw],
+                  ];
             vctx.beginPath();
-            vctx.moveTo(projX(ax), projY(ay, hfAt(ax, ay)));
-            vctx.lineTo(projX(bx), projY(by, hfAt(bx, by)));
+            for (let i = 0; i < 4; i++) {
+              const sx = projX(cs[i][0]),
+                sy = projY(cs[i][1], hfAt(cs[i][0], cs[i][1]));
+              i ? vctx.lineTo(sx, sy) : vctx.moveTo(sx, sy);
+            }
+            vctx.closePath();
+            vctx.fillStyle = 'rgba(70, 170, 255,' + a * 0.42 + ')';
+            vctx.fill();
+            vctx.strokeStyle = 'rgba(170, 226, 255,' + a * 0.95 + ')';
+            vctx.lineWidth = 1;
             vctx.stroke();
           }
-          vctx.lineWidth = 1;
         }
         // the locked telegraphs: a fixed shape + a growing fill racing to meet it
         for (const f of foes) {

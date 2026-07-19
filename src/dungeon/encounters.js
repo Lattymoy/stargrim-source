@@ -126,9 +126,13 @@ export function rollEncounters(comp, chf, seed, opts = {}) {
   return { encounters, componentGrid: grid };
 }
 
-// the world-space gate rects across an encounter's doors: a thin bar (GATE_T deep along
-// the door's outward normal) spanning the opening width. Sealed = these are walls.
-export const GATE_T = 6;
+// the world-space gate rects across an encounter's doors: a bar GATE_T deep along the
+// door's outward normal, spanning the opening width. Sealed = these are walls.
+// 6 -> 12 (Mac 2026-07-19: the band should be "thicker, matching the original cell size").
+// The seal's COLLISION and its band are one rect, so a gate blocks exactly as deep as it
+// reads; gateRects derives from this constant and the suite asserts against it, so both
+// follow. 12 is the floor cell's own size.
+export const GATE_T = 12;
 export function gateRects(enc) {
   return enc.doors.map((d) => {
     const hw = d.w / 2,
