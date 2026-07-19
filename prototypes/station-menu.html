@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <title>station-menu — Station Arc, Piece 0b</title>
+    <!--
+      STATION MENU (Station Arc, Piece 0b) — the station as a PANEL, not a place.
+
+      Same language as every other panel in the game: the top bar expands DOWNWARD,
+      the visor is the top of one continuous box, rails hand off from its brackets to
+      a lit rounded bottom edge, the interior is translucent so the scene shows
+      through (not a slab), and everything is amber-monochrome — distinction by
+      intensity and silhouette, never hue. Cf. descendPanel, renderSettingsMenu,
+      renderInventoryDropdown, shipPanel.
+
+      STRUCTURE
+        BAYS across the top          — the buildings. Selecting one opens its
+                                       function in the field below. You never enter
+                                       a building; the bay IS the interaction.
+        FIELD in the middle          — whatever the selection is showing.
+        PORTRAIT STRIP at the foot   — the crew, horizontally scrolling, exactly as
+                                       shipPanel docks them. Tap one to bring their
+                                       card up into the field.
+
+      The portraits are LIVE FIGURES, not stills — the same voxel crew the ship panel
+      draws — so the station reads as manned without anyone walking anywhere.
+
+      Real: figure.js + vesselCrew's blitFigure for the portraits, generate(seed) for
+      the starfarers, and the shipped wageGlint / payEvery off the record.
+    -->
+    <style>
+      :root {
+        --amber: #f7b34d;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #05060a;
+        color: var(--amber);
+        font:
+          12px/1.45 ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      #stage {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: start center;
+      }
+      canvas {
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+      #hint {
+        position: absolute;
+        bottom: 8px;
+        left: 0;
+        right: 0;
+        text-align: center;
+        opacity: 0.4;
+        font-size: 10.5px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage"><canvas id="c"></canvas></div>
+    <div id="hint">
+      tap a BAY to open it · tap a PORTRAIT for their card · drag the strip to scroll
+    </div>
+
+    <script type="module">
+      import { CREW_PAL, blitFigure } from '../src/ui/vesselCrew.js';
+      import { figurePalette, buildFigure } from '../src/ui/figure.js';
+      import { generate } from '../src/starfarer/generator.js';
+      import { STAT_KEYS } from '../src/starfarer/data.js';
+
+      const cv = document.getElementById('c');
+      const g = cv.getContext('2d');
+      const A = (a) => `rgba(247,179,77,${a})`;
+
+      // ── the station's bays. You never enter one; selecting it IS the interaction.
+      const BAYS = [
+        { id: 'mech', name: 'MECHANIC', sub: 'ship visual + colour language' },
+        { id: 'shop', name: 'SHOP', sub: 'deferred' },
+        { id: 'hire', name: 'CREW', sub: 'the station roster' },
+        { id: 'dock', name: 'DOCK', sub: 'undeveloped' },
+      ];
+
+      let sel = 'hire'; // open bay
+      let picked = 0; // index into the crew strip
+      let scroll = 0;
+      let drag = null;
+
+      // ── crew ──────────────────────────────────────────────────────────────────
+      const PIX = 2;
+      const pal = figurePalette({});
+      const PHASES = 16;
+      const _fc = new Map();
+      function facesFor(phase) {
+        const q = Math.round((phase / (Math.PI * 2)) * PHASES) % PHASES;
+        let f = _fc.get(q);
+        if (!f) {
+          f = buildFigure(pal, { t: (q / PHASES) * Math.PI * 2 });
+          _fc.set(q, f);
+        }
+        return f;
+      }
+
+      let crew = [];
+      function makeCrew(n, base) {
+        crew = [];
+        for (let i = 0; i < n; i++) {
+          const sf = generate(base + i * 37);
+          crew.push({ sf, phase: Math.random() * 6, heading: Math.PI });
+        }
+      }
+      makeCrew(9, 7000);
+
+      // ── layout ────────────────────────────────────────────────────────────────
+      const L = {};
+      function layout(W, H) {
+        L.x0 = 10;
+        L.w = W - 20;
+        L.top = 6;
+        L.bayH = 34;
+        L.stripH = 78;
+        L.fieldY = L.top + L.bayH + 8;
+        L.fieldH = H - L.fieldY - L.stripH - 10;
+        L.stripY = H - L.stripH - 6;
+        L.pitch = 0;
+      }
+
+      // ── the panel frame: visor top, rails down to a lit rounded bottom edge ────
+      function drawFrame(W, H) {
+        const x = L.x0,
+          w = L.w,
+          y = L.top,
+          h = H - L.top - 6;
+        const r = 9;
+        // translucent interior — the scene shows through, this is not a slab
+        g.fillStyle = 'rgba(6,7,12,0.72)';
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + w, y);
+        g.lineTo(x + w, y + h - r);
+        g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        g.lineTo(x + r, y + h);
+        g.quadraticCurveTo(x, y + h, x, y + h - r);
+        g.closePath();
+        g.fill();
+        // side rails hand off from the visor brackets
+        g.strokeStyle = A(0.42);
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(x + 0.5, y);
+        g.lineTo(x + 0.5, y + h - r);
+        g.quadraticCurveTo(x + 0.5, y + h - 0.5, x + r, y + h - 0.5);
+        g.lineTo(x + w - r, y + h - 0.5);
+        g.quadraticCurveTo(x + w - 0.5, y + h - 0.5, x + w - 0.5, y + h - r);
+        g.lineTo(x + w - 0.5, y);
+        g.stroke();
+        // the lit bottom edge
+        const lg = g.createLinearGradient(x, y + h - 14, x, y + h);
+        lg.addColorStop(0, 'rgba(247,179,77,0)');
+        lg.addColorStop(1, 'rgba(247,179,77,0.30)');
+        g.fillStyle = lg;
+        g.fillRect(x + 1, y + h - 14, w - 2, 13);
+      }
+
+      // ── bays across the top ───────────────────────────────────────────────────
+      function drawBays() {
+        const n = BAYS.length;
+        const bw = (L.w - 8) / n;
+        L.bays = [];
+        for (let i = 0; i < n; i++) {
+          const b = BAYS[i];
+          const bx = L.x0 + 4 + i * bw;
+          const on = sel === b.id;
+          L.bays.push({ id: b.id, x: bx, y: L.top + 3, w: bw - 3, h: L.bayH - 4 });
+          g.fillStyle = on ? A(0.15) : A(0.05);
+          g.fillRect(bx, L.top + 3, bw - 3, L.bayH - 4);
+          g.strokeStyle = A(on ? 0.95 : 0.28);
+          g.lineWidth = on ? 2 : 1;
+          g.strokeRect(bx + 0.5, L.top + 3.5, bw - 4, L.bayH - 5);
+          g.fillStyle = A(on ? 1 : 0.6);
+          g.font = '11px ui-monospace, monospace';
+          g.textAlign = 'center';
+          g.fillText(b.name, bx + (bw - 3) / 2, L.top + 3 + L.bayH / 2 + 1);
+          if (on) {
+            // the open bay tabs into the field below
+            g.strokeStyle = A(0.95);
+            g.beginPath();
+            g.moveTo(bx + 1, L.top + L.bayH - 1.5);
+            g.lineTo(bx + bw - 4, L.top + L.bayH - 1.5);
+            g.stroke();
+          }
+        }
+      }
+
+      // ── the field ─────────────────────────────────────────────────────────────
+      function drawField() {
+        const x = L.x0 + 6,
+          y = L.fieldY,
+          w = L.w - 12,
+          h = L.fieldH;
+        g.fillStyle = 'rgba(0,0,0,0.28)';
+        g.fillRect(x, y, w, h);
+        g.strokeStyle = A(0.18);
+        g.lineWidth = 1;
+        g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+        g.textAlign = 'left';
+        if (sel === 'hire') drawCrewCard(x, y, w, h);
+        else drawStub(x, y, w, h);
+      }
+
+      function drawStub(x, y, w, h) {
+        const b = BAYS.find((z) => z.id === sel);
+        g.fillStyle = A(0.85);
+        g.font = '13px ui-monospace, monospace';
+        g.fillText(b.name, x + 14, y + 26);
+        g.fillStyle = A(0.45);
+        g.font = '11px ui-monospace, monospace';
+        g.fillText(b.sub, x + 14, y + 44);
+        g.fillStyle = A(0.22);
+        g.fillText('— not developed —', x + 14, y + h - 16);
+        void w;
+      }
+
+      // face, grade, stats, wage. The card the whole panel exists to show.
+      function drawCrewCard(x, y, w, h) {
+        const k = crew[picked];
+        if (!k) return;
+        const sf = k.sf;
+        // portrait, head-on and large
+        const pw = Math.min(96, w * 0.3);
+        g.save();
+        g.beginPath();
+        g.rect(x + 10, y + 10, pw, h - 20);
+        g.clip();
+        blitFigure(
+          g,
+          facesFor(k.phase),
+          Math.PI,
+          x + 10 + pw / 2,
+          y + h * 0.92,
+          pw * 0.62,
+          PIX,
+          CREW_PAL,
+          55,
+        );
+        g.restore();
+        g.strokeStyle = A(0.3);
+        g.strokeRect(x + 10.5, y + 10.5, pw - 1, h - 21);
+
+        const tx = x + pw + 26;
+        g.fillStyle = A(0.95);
+        g.font = '14px ui-monospace, monospace';
+        g.fillText(String(sf.name || '—'), tx, y + 28);
+        g.font = '11px ui-monospace, monospace';
+        g.fillStyle = A(0.55);
+        g.fillText(`GRADE ${sf.grade}   ${sf.personality ? sf.personality.label : ''}`, tx, y + 46);
+
+        // stats
+        let sy = y + 68;
+        g.font = '10px ui-monospace, monospace';
+        for (const key of STAT_KEYS) {
+          const v = sf.baseStats[key] || 0;
+          g.fillStyle = A(0.5);
+          g.fillText(key.toUpperCase(), tx, sy);
+          const bw = Math.max(0, Math.min(1, (v - 70) / 60)) * 110;
+          g.fillStyle = A(0.16);
+          g.fillRect(tx + 42, sy - 7, 110, 5);
+          g.fillStyle = A(0.9);
+          g.fillRect(tx + 42, sy - 7, bw, 5);
+          g.fillStyle = A(0.7);
+          g.fillText(String(v), tx + 160, sy);
+          sy += 13;
+        }
+
+        // WAGE — the shipped fields, straight off the seeded record
+        const wy = y + h - 16;
+        g.fillStyle = A(0.95);
+        g.font = '12px ui-monospace, monospace';
+        g.fillText(`${sf.wageGlint} GLINT`, tx, wy);
+        g.fillStyle = A(0.5);
+        g.font = '10px ui-monospace, monospace';
+        const every = sf.payEvery === 1 ? 'every system' : `every ${sf.payEvery} systems`;
+        g.fillText(every, tx + 88, wy);
+        // the number that makes two hires comparable
+        g.fillStyle = A(0.35);
+        g.fillText(`≈ ${(sf.wageGlint / sf.payEvery).toFixed(1)} / system`, tx + 88, wy + 13);
+      }
+
+      // ── portrait strip ────────────────────────────────────────────────────────
+      function drawStrip() {
+        const x = L.x0 + 2,
+          w = L.w - 4,
+          y = L.stripY,
+          h = L.stripH;
+        g.fillStyle = 'rgba(8,6,3,0.62)';
+        g.fillRect(x, y, w, h);
+        g.strokeStyle = A(0.32);
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(x, y + 0.5);
+        g.lineTo(x + w, y + 0.5);
+        g.stroke();
+
+        const padY = 7,
+          labelH = 13;
+        const iconH = h - padY * 2 - labelH;
+        const iconW = Math.round(iconH * 0.82);
+        const gap = 10,
+          padX = 12;
+        const pitch = iconW + gap;
+        L.pitch = pitch;
+        L.iconW = iconW;
+        L.padX = padX;
+        L.stripX = x;
+        L.stripW = w;
+        const contentW = padX * 2 + (crew.length ? crew.length * pitch - gap : 0);
+        L.maxScroll = Math.max(0, contentW - w);
+        scroll = Math.max(0, Math.min(L.maxScroll, scroll));
+
+        g.save();
+        g.beginPath();
+        g.rect(x, y, w, h);
+        g.clip();
+        for (let i = 0; i < crew.length; i++) {
+          const ix = x + padX - scroll + i * pitch;
+          if (ix + iconW < x || ix > x + w) continue;
+          const on = i === picked;
+          g.fillStyle = on ? 'rgba(60,42,12,0.5)' : 'rgba(0,0,0,0.3)';
+          g.fillRect(ix, y + padY, iconW, iconH);
+          g.strokeStyle = A(on ? 0.9 : 0.25);
+          g.lineWidth = on ? 2 : 1;
+          g.strokeRect(ix + 0.5, y + padY + 0.5, iconW - 1, iconH - 1);
+          // LIVE figure, not a still — the station reads as manned
+          g.save();
+          g.beginPath();
+          g.rect(ix, y + padY, iconW, iconH);
+          g.clip();
+          blitFigure(
+            g,
+            facesFor(crew[i].phase),
+            Math.PI,
+            ix + iconW / 2,
+            y + padY + iconH * 0.98,
+            iconW * 0.7,
+            PIX,
+            CREW_PAL,
+            55,
+          );
+          g.restore();
+          g.fillStyle = A(on ? 0.95 : 0.5);
+          g.font = '9px ui-monospace, monospace';
+          g.textAlign = 'center';
+          g.fillText(String(crew[i].sf.name || '').slice(0, 9), ix + iconW / 2, y + h - 5);
+        }
+        g.restore();
+
+        if (contentW > w) {
+          const fw = 22;
+          const lf = g.createLinearGradient(x, 0, x + fw, 0);
+          lf.addColorStop(0, 'rgba(8,6,3,0.92)');
+          lf.addColorStop(1, 'rgba(8,6,3,0)');
+          g.fillStyle = lf;
+          g.fillRect(x, y + 1, fw, h - 1);
+          const rf = g.createLinearGradient(x + w - fw, 0, x + w, 0);
+          rf.addColorStop(0, 'rgba(8,6,3,0)');
+          rf.addColorStop(1, 'rgba(8,6,3,0.92)');
+          g.fillStyle = rf;
+          g.fillRect(x + w - fw, y + 1, fw, h - 1);
+        }
+      }
+
+      // ── input ─────────────────────────────────────────────────────────────────
+      function at(e) {
+        const r = cv.getBoundingClientRect();
+        const t = e.touches ? e.touches[0] : e;
+        return { x: t.clientX - r.left, y: t.clientY - r.top };
+      }
+      cv.addEventListener('pointerdown', (e) => {
+        const p = at(e);
+        if (p.y >= L.stripY) {
+          drag = { x: p.x, s: scroll, moved: 0 };
+          return;
+        }
+        for (const b of L.bays)
+          if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) {
+            sel = b.id;
+            return;
+          }
+      });
+      cv.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const p = at(e);
+        drag.moved = Math.max(drag.moved, Math.abs(p.x - drag.x));
+        scroll = drag.s - (p.x - drag.x);
+      });
+      addEventListener('pointerup', (e) => {
+        if (drag && drag.moved < 5) {
+          const p = at(e);
+          const i = Math.floor((p.x - L.stripX - L.padX + scroll) / L.pitch);
+          if (i >= 0 && i < crew.length) {
+            picked = i;
+            sel = 'hire';
+          }
+        }
+        drag = null;
+      });
+
+      // ── loop ──────────────────────────────────────────────────────────────────
+      function resize() {
+        const W = Math.min(430, innerWidth);
+        const H = Math.min(560, innerHeight - 30);
+        if (cv.width !== W || cv.height !== H) {
+          cv.width = W;
+          cv.height = H;
+        }
+        return [W, H];
+      }
+      let last = performance.now();
+      (function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        for (const k of crew) k.phase += dt * 1.5; // the idle breath
+        const [W, H] = resize();
+        layout(W, H);
+        g.clearRect(0, 0, W, H);
+        drawFrame(W, H);
+        drawBays();
+        drawField();
+        drawStrip();
+        requestAnimationFrame(loop);
+      })(performance.now());
+    </script>
+  </body>
+</html>
