@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — the floor's joint lines come out</title>
+    <style>
+      body { background:#0a0805; color:#f7b34d; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; line-height:1.6; padding:1em; }
+      img { max-width:100%; image-rendering:pixelated; border:1px solid #3a2a12; display:block; margin:.4em 0 1.2em; }
+      h2 { color:#ffd08a; } .pair img { max-width:48%; display:inline-block; margin:0 .5% 1em; } code { color:#ffd08a; }
+    </style>
+  </head>
+  <body>
+    <h1>The floor's joint lines come out (Mac 2026-07-19)</h1>
+    <p>Mac: "So the lines on the ground I want removed."</p>
+    <p>
+      The mortar line between slabs WAS the lines, and the measurement said so before anything was
+      touched: on a floor patch, dark-line pixels ran <strong>600 horizontal / 387 vertical</strong>
+      with the joint, and <strong>150 / 135</strong> with it dialled out &mdash; a 75% drop. The
+      faces are innocent: turning those off as well moved the count to 141 / 144, which is nothing.
+    </p>
+    <p>
+      So the joint retires and the rest of the cell stays. A slab still carries one body tone, a
+      lit band and a dark band along the light &mdash; it simply stops drawing a grid over the
+      room. Structure-to-noise at the cell pitch holds at <strong>3.79</strong> against the joint's
+      3.91, so the read survives the line's removal. <code>TEX.seam</code> still drives the STATION
+      hull's panel seams; only the floor's own joint is gone.
+    </p>
+    <h2>Measured — floor patch, Verdant, seed 1</h2>
+    <ul>
+      <li>dark-line pixels: 600 / 387 &rarr; <strong>153 / 192</strong></li>
+      <li>cell structure-to-noise: 3.91 &rarr; 3.79 (preserved)</li>
+    </ul>
+    <h2>Before / after</h2>
+    <div class="pair"><img src="before.png" alt="before" /><img src="after.png" alt="after" /></div>
+    <h2>The floor, 6&times;</h2>
+    <div class="pair"><img src="before-6x.png" alt="before, magnified" /><img src="after-6x.png" alt="after, magnified" /></div>
+  </body>
+</html>

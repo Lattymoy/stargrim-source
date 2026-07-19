@@ -509,7 +509,7 @@
         tintSteps: 4, // material mixes land in this many flat steps
         // piece 2, the floor's slab cell (all in quarter-of-the-ramp units, x BAND_SCALE)
         cell: 12, // slab size in world units (was SEAM_S, now the cell's own dial)
-        joint: 0.055, // the mortar line's width, in cell fractions
+        joint: 0.055, // RETIRED from the floor (Mac: the lines go); the dome reads dEdge direct
         dome: 0, // the crown's lift over the joint (0 = the flat-zone slab)
         faceAt: 0.28, // where the lit / dark faces begin, in cell fractions from centre
         face: 1.0, // the lit face / dark opposing face step
@@ -663,7 +663,7 @@
             cyI = Math.floor(wy / cs);
           const fx = wx / cs - cxI,
             fy = wy / cs - cyI;
-          // distance to this cell's own edge, 0 at the joint -> 0.5 at the crown
+          // distance to this cell's own edge, 0 at the edge -> 0.5 at the centre
           const dEdge = Math.min(Math.min(fx, 1 - fx), Math.min(fy, 1 - fy));
           // FLAT ZONES, NOT A GRADIENT. The first cut of this piece gave each cell a dome and
           // a light-driven face -- both continuous across the cell -- and measured WORSE than
@@ -674,9 +674,15 @@
           // lit band on the light side, one body tone, a dark band opposite. Four plateaus,
           // each several texels wide, and the eye gets a block.
           const along = (fx - 0.5) * LIGHT[0] + (fy - 0.5) * LIGHT[1]; // -0.5 .. 0.5
-          if (dEdge < TEX.joint) {
-            bandF -= TEX.seam * BAND_SCALE; // THE JOINT: the mortar line between slabs
-          } else {
+          {
+            // THE JOINT IS GONE (Mac 2026-07-19: "the lines on the ground I want removed").
+            // The mortar line between slabs WAS the lines: measured on a floor patch, dark
+            // line pixels ran 600 horizontal / 387 vertical with it, 150 / 135 without -- a
+            // 75% drop. The faces are innocent and stay: turning them off as well moved the
+            // count to 141 / 144, which is nothing. So the cell keeps its read -- one body
+            // tone, a lit band, a dark band -- and simply stops drawing a grid over the room.
+            // TEX.seam still drives the STATION hull's panel seams in treatBand; only the
+            // floor's own joint retires.
             // ONE body tone per cell (this is the variation that used to be per texel)
             bandF += (hash2(cxI, cyI) - 0.5) * TEX.vary * BAND_SCALE;
             // THE LIT FACE and THE DARK FACE: flat bands of the cell's own width, so the block
@@ -688,7 +694,7 @@
             // against the flat zones' 4.30 and piece 1's 2.44) while reading as more grain on a
             // naive neighbour test -- which is the metric being wrong, not the surface. Both
             // are on dials because only MAC's eye settles which one is the floor.
-            if (TEX.dome) bandF += ((dEdge - TEX.joint) / (0.5 - TEX.joint)) * TEX.dome * BAND_SCALE;
+            if (TEX.dome) bandF += (dEdge / 0.5) * TEX.dome * BAND_SCALE;
             // a diagonal crack run through this slab cell
             if (hash2(cxI, cyI) < 0.08) {
               const mx = fx * cs,
