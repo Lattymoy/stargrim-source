@@ -6,6 +6,8 @@
 //
 // Run: node test-harness/tests/terrain-cache.test.mjs
 import {
+  setFieldGrid,
+  getFieldGrid,
   configure,
   elevAt,
   roverGroundH,
@@ -24,6 +26,11 @@ import {
   chunkBytes,
   chunkChannels,
   suggestedStep,
+  createGrid,
+  gridEnsure,
+  gridResident,
+  gridChunkAt,
+  gridBytes,
 } from '../../src/space/terrainCache.js';
 
 let pass = 0;
@@ -327,6 +334,82 @@ ok('cv is carried and is genuinely non-zero (the crater-bowl AO input)', () => {
     if (Math.abs(live) > 0.01) nonZero = true;
   }
   return nonZero && m < 0.5;
+});
+
+// ── THE RESIDENCY RING ──
+ok("gridEnsure makes the player's own chunk resident first", () => {
+  configure(BIOMES.ROCKY);
+  const g = createGrid(64, 1); // small cells: these assertions are about residency, not fidelity
+  gridEnsure(g, 100, 100, 0, 0, 1);
+  return gridChunkAt(g, 100, 100) !== null;
+});
+ok('the bake budget is respected (a caller can spread work across frames)', () => {
+  configure(BIOMES.ROCKY);
+  const g = createGrid(64, 1);
+  const n = gridEnsure(g, 100, 100, 0, 0, 2);
+  return n === 2 && gridResident(g) === 2;
+});
+ok('an already-resident neighbourhood bakes nothing (idle costs zero)', () => {
+  configure(BIOMES.ROCKY);
+  const g = createGrid(64, 1);
+  for (let i = 0; i < 12; i++) gridEnsure(g, 100, 100, 0, 0, 4);
+  const before = g.baked;
+  gridEnsure(g, 100, 100, 0, 0, 4);
+  return g.baked === before;
+});
+ok('prefetch leads along the velocity vector, not behind it', () => {
+  configure(BIOMES.ROCKY);
+  const g = createGrid(64, 1);
+  const span = g.span;
+  for (let i = 0; i < 12; i++) gridEnsure(g, span * 4 + 10, span * 4 + 10, 1, 0, 4);
+  const ahead = gridChunkAt(g, span * 6 + 10, span * 4 + 10); // two chunks downrange
+  const behind = gridChunkAt(g, span * 2 + 10, span * 4 + 10); // two chunks back
+  return ahead !== null && behind === null;
+});
+ok('a stale slot occupant reads as a MISS, never as the wrong chunk', () => {
+  configure(BIOMES.ROCKY);
+  const g = createGrid(64, 1);
+  gridEnsure(g, 10, 10, 0, 0, 1); // chunk (0,0)
+  const far = g.span * 4 + 10; // (4,0) -> the SAME direct-mapped slot as (0,0)
+  const got = gridChunkAt(g, far, 10);
+  return got === null; // must not hand back chunk (0,0) for a point 4 chunks away
+});
+ok('the 2x2 the view can touch becomes resident as the player moves', () => {
+  configure(BIOMES.ROCKY);
+  const g = createGrid(64, 1);
+  for (let i = 0; i < 20; i++) gridEnsure(g, g.span + 5, g.span + 5, 0, 0, 4);
+  const c = gridChunkAt(g, g.span + 5, g.span + 5);
+  const n = gridChunkAt(g, g.span + 5, g.span * 2 + 5);
+  const w = gridChunkAt(g, 5, g.span + 5);
+  return c !== null && n !== null && w !== null;
+});
+ok('a resident chunk answers with the right terrain for its own ground', () => {
+  configure(BIOMES.ROCKY);
+  const g = createGrid(128, 1);
+  gridEnsure(g, 5000, 5000, 0, 0, 1);
+  const c = gridChunkAt(g, 5000, 5000);
+  if (!c) return false;
+  const s = makeSample();
+  if (!sampleChunk(c, 5000.5, 5000.5, s)) return false;
+  return Math.abs(s.wz - elevAt(5000.5, 5000.5)) < 0.5;
+});
+ok('the kernel accepts a grid and reports it back', () => {
+  configure(BIOMES.ROCKY);
+  const g = createGrid(64, 1);
+  setFieldGrid(g);
+  const got = getFieldGrid();
+  setFieldGrid(null);
+  return got === g;
+});
+ok('a full resident ring at the SHIPPING default fits a phone budget in the worst biome', () => {
+  configure(BIOMES.SCORCHED);
+  const g = createGrid(); // the default is what ships -- assert on that, not on a size
+  // chosen to pass. At 1024 cells this same ring holds 170MB, which is why 512 is default.
+  for (let i = 0; i < 20; i++) gridEnsure(g, 5000, 5000, 1, 0, 4);
+  const mb = gridBytes(g) / 1048576;
+  if (process.env.VERBOSE)
+    console.log('  ring:', gridResident(g), 'chunks,', mb.toFixed(0), 'MB,', g.span, 'u span');
+  return mb < 140;
 });
 
 console.log(`terrain-cache: ${pass} passed, ${fail} failed`);

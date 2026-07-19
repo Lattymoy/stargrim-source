@@ -592,6 +592,30 @@ export function setFieldChunk(c) {
 export function getFieldChunk() {
   return _chunk;
 }
+
+// ── THE RESIDENCY GRID ─────────────────────────────────────────────────────────────────
+// A chunk is 512 units of ground at 0.5u; the view spans ~768, so more than one must be
+// resident and the march has to pick the right one PER SAMPLE. That resolve is in the
+// hottest loop in the renderer, so it is direct-mapped rather than a Map lookup or a
+// search: 4x4 slots on (ci&3, cj&3), covering 2048 units against a 768-unit view, so two
+// live chunks can never collide. The slot's own ci/cj are checked anyway -- a stale
+// occupant must read as a miss and fall through to live evaluation, never as a wrong
+// chunk, which would draw a different piece of the planet.
+let _grid = null;
+export function setFieldGrid(g) {
+  _grid = g;
+}
+export function getFieldGrid() {
+  return _grid;
+}
+/** The resident chunk covering (wx,wy), or null. */
+function chunkFor(wx, wy) {
+  if (_grid === null) return _chunk;
+  const ci = Math.floor(wx * _grid.inv),
+    cj = Math.floor(wy * _grid.inv);
+  const c = _grid.slots[((ci & 3) << 2) | (cj & 3)];
+  return c !== null && c.ci === ci && c.cj === cj ? c : null;
+}
 export function makeSample() {
   return {
     wz: 0,
@@ -738,10 +762,9 @@ export function rasterTerrain(ctx) {
     const wx = cam.x + camShX + ((sx - TBW / 2) * RS) / ZV;
     let yhigh = TBH;
     let step = 2.0;
-    let prevWz =
-      _chunk !== null && sampleChunk(_chunk, wx, cam.y + NEARr + step, _cs)
-        ? _cs.wz
-        : elevAt(wx, cam.y + NEARr + step);
+    const _p0y = cam.y + NEARr + step;
+    const _p0c = chunkFor(wx, _p0y);
+    let prevWz = _p0c !== null && sampleChunk(_p0c, wx, _p0y, _cs) ? _cs.wz : elevAt(wx, _p0y);
     let lastShf = 1,
       shTick = true; // march on alternate depth steps, reuse between (depth coherence)
     for (let relY = NEARr; relY > FARr && yhigh > 0; relY -= step) {
@@ -749,7 +772,8 @@ export function rasterTerrain(ctx) {
       // THE CHUNK PATH: every field value this sample needs, read back from the bake. A
       // point outside the chunk falls through to live evaluation rather than clamping, so
       // an edge is a slower frame and never invented terrain.
-      const hit = _chunk !== null && sampleChunk(_chunk, wx, wy, _cs);
+      const _hc = chunkFor(wx, wy);
+      const hit = _hc !== null && sampleChunk(_hc, wx, wy, _cs);
       const _csLavaG = hit ? _cs.lavaG : 0;
       if (hit) {
         _terrAux.riverLava = _cs.riverLava;

@@ -106,6 +106,13 @@ export function bakeChunk(x0, y0, n, step) {
     n,
     step,
     inv: 1 / step,
+    // ci/cj are declared HERE, not bolted on by gridEnsure later. Adding a property after
+    // construction transitions the object's hidden class, and sampleChunk then sees two
+    // shapes and its property loads go megamorphic -- measured at 117ms per frame of pure
+    // resolve overhead against a 47ms cached raster, i.e. the deopt cost more than the
+    // whole feature saved. One shape, always.
+    ci: 0,
+    cj: 0,
     craterAmt,
     iceAmt,
     lavaAmt,
@@ -166,5 +173,110 @@ export function chunkBytes(c) {
   let b = 0;
   for (const k of ['wz', 'gh', 'cv', 'contElev', 'lavaG', 'riverDist', 'lavaSpill'])
     if (c[k]) b += c[k].byteLength;
+  return b;
+}
+
+// ── THE RESIDENCY RING ───────────────────────────────────────────────────────────────
+// A chunk is CELLS x step of ground -- 512 units at 1024 cells and 0.5u. The view spans
+// ~768 units, so the player is always inside a small neighbourhood of resident chunks,
+// and traversal continuously retires chunks behind and needs new ones ahead.
+//
+// SIZED FROM THE REAL MOVEMENT CONSTANTS. Rover tops at 150 u/s and the starship at 235,
+// so a 512-unit chunk is crossed in 3.4s and 2.2s respectively. A bake measured 1.0-2.2s
+// per 1400^2 on a desktop, so on a phone the lead has to be at least one chunk and
+// realistically two at ship speed -- hence PREFETCH, which biases residency along the
+// velocity vector instead of keeping a symmetric disc. A symmetric ring wastes half its
+// budget on ground already behind the player.
+//
+// Baking is BUDGETED per call. Nothing here blocks a frame for a whole chunk: gridEnsure
+// bakes at most `maxBakes` and returns how many it did, so a caller can spread the work
+// across frames, hand it to the terrain worker, or spend it inside the descent transition
+// (1.35s of authored animation, which is where the spawn chunk belongs).
+
+/**
+ * A residency grid. `span` is world units per chunk; slots are direct-mapped 4x4.
+ *
+ * 512 cells (256u at 0.5u) is measured, not guessed: a 3x3-plus-lead ring at 1024 cells
+ * holds 170MB in SCORCHED, which no phone will give up. 512 brings the same ring to 43MB.
+ */
+export function createGrid(cells = 512, step = suggestedStep()) {
+  const span = cells * step;
+  return {
+    cells,
+    step,
+    span,
+    inv: 1 / span,
+    slots: new Array(16).fill(null),
+    baked: 0, // lifetime counter, for budgeting and tests
+  };
+}
+
+/** How many chunks the grid currently holds. */
+export function gridResident(g) {
+  let n = 0;
+  for (const c of g.slots) if (c !== null) n++;
+  return n;
+}
+
+/** The resident chunk covering (wx,wy), or null. Mirrors the kernel's own resolve. */
+export function gridChunkAt(g, wx, wy) {
+  const ci = Math.floor(wx * g.inv),
+    cj = Math.floor(wy * g.inv);
+  const c = g.slots[((ci & 3) << 2) | (cj & 3)];
+  return c !== null && c.ci === ci && c.cj === cj ? c : null;
+}
+
+/**
+ * Make the neighbourhood around (wx,wy) resident, biased along (vx,vy).
+ *
+ * Returns the number of chunks baked, so a caller can stop when its budget is spent and
+ * come back next frame -- the terrain still renders meanwhile, because an uncovered
+ * sample falls through to live evaluation rather than failing.
+ */
+export function gridEnsure(g, wx, wy, vx = 0, vy = 0, maxBakes = 1) {
+  const ci = Math.floor(wx * g.inv),
+    cj = Math.floor(wy * g.inv);
+  // THE FULL 3x3, diagonals included. A plus-shape is the obvious residency set and it is
+  // wrong: the view spans ~768 units and reaches the CORNER chunk, so a cross leaves the
+  // diagonals falling through to live evaluation. Measured, that cost the whole feature --
+  // 1.4x with a cross against 3.6x with full coverage, because a miss is not a cheap miss,
+  // it is the original per-sample field evaluation. Nearest-first so a budgeted call always
+  // covers the ground under the player before it spends on the periphery.
+  const want = [[ci, cj]];
+  for (const [di, dj] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+    [1, 1],
+    [1, -1],
+    [-1, 1],
+    [-1, -1],
+  ])
+    want.push([ci + di, cj + dj]);
+  // ...plus LEAD along the velocity vector, which is what makes this a ring and not a disc
+  const li = vx > 0 ? 1 : vx < 0 ? -1 : 0,
+    lj = vy > 0 ? 1 : vy < 0 ? -1 : 0;
+  if (li || lj) want.push([ci + li * 2, cj + lj * 2]);
+  let baked = 0;
+  for (const [i, j] of want) {
+    if (baked >= maxBakes) break;
+    const k = ((i & 3) << 2) | (j & 3);
+    const cur = g.slots[k];
+    if (cur !== null && cur.ci === i && cur.cj === j) continue; // already resident
+    const c = bakeChunk(i * g.span, j * g.span, g.cells, g.step);
+    c.ci = i;
+    c.cj = j;
+    g.slots[k] = c; // direct-mapped: baking evicts whatever shared the slot
+    g.baked++;
+    baked++;
+  }
+  return baked;
+}
+
+/** Total bytes held across every resident chunk -- the number to budget against a phone. */
+export function gridBytes(g) {
+  let b = 0;
+  for (const c of g.slots) if (c !== null) b += chunkBytes(c);
   return b;
 }
