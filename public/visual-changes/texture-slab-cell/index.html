@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — texture piece 2: the floor is slabs, not static</title>
+    <style>
+      body {
+        background: #0a0805;
+        color: #f7b34d;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.6;
+        padding: 1em;
+      }
+      img {
+        max-width: 100%;
+        image-rendering: pixelated;
+        border: 1px solid #3a2a12;
+        display: block;
+        margin: 0.4em 0 1.2em;
+      }
+      h2 {
+        color: #ffd08a;
+      }
+      .trio img {
+        max-width: 32%;
+        display: inline-block;
+        margin: 0 0.4% 1em;
+      }
+      code {
+        color: #ffd08a;
+      }
+      table {
+        border-collapse: collapse;
+        margin: 0.6em 0 1.2em;
+      }
+      td,
+      th {
+        border: 1px solid #3a2a12;
+        padding: 3px 10px;
+        text-align: right;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Texture piece 2: the floor is slabs, not static (Mac 2026-07-19)</h1>
+    <p>
+      Piece 1 posterised the floor but left its GRAIN untouched, which is what makes it read as
+      static: the accents were sampled at roughly one texel per world unit, so the surface was
+      flat-toned speckle with no size reference. This piece gives it a CELL &mdash; a slab with a
+      joint, one body tone, and a lit face against a dark one along the light direction, all keyed
+      to a pixel's distance to the edge of ITS OWN cell rather than to noise.
+    </p>
+    <p>
+      <strong>The first cut was wrong and the numbers said so.</strong> It gave each cell a
+      continuous dome and a continuous light-driven face, and measured worse than piece 1 on
+      grain (3.77 &rarr; 4.14) and flat-run length (6.27 &rarr; 4.51). A dome needs pixels to
+      fall through; at this density a gradient inside a 12-unit cell is noise wearing a
+      structure's name. The rebuild uses FLAT zones &mdash; joint, lit band, body, dark band
+      &mdash; each several texels wide.
+    </p>
+    <p>
+      <strong>Then the metric turned out to be wrong too.</strong> Measured the way Raum's own law
+      says to measure a grid &mdash; cell-pitch energy against broadband noise in a NARROW band at
+      FIXED depth &mdash; the dome carries the strongest cell read of all, and the naive
+      neighbour-difference test was simply penalising coherent within-cell variation. So both
+      treatments ship, on dials, and Mac's eye settles it.
+    </p>
+
+    <h2>Measured — structure-to-noise at the cell pitch</h2>
+    <table>
+      <tr>
+        <th>treatment</th>
+        <th>cell peak / broadband</th>
+      </tr>
+      <tr>
+        <td>piece 1 (no cell)</td>
+        <td>2.76</td>
+      </tr>
+      <tr>
+        <td>flat zones (default)</td>
+        <td>4.36</td>
+      </tr>
+      <tr>
+        <td>dome + faces (<code>?dome=0.8</code>)</td>
+        <td>7.55</td>
+      </tr>
+      <tr>
+        <td>dome alone (<code>?dome=0.8&amp;face=0</code>)</td>
+        <td>3.02</td>
+      </tr>
+      <tr>
+        <td>wider cell (<code>?cell=18</code>)</td>
+        <td>3.22</td>
+      </tr>
+    </table>
+
+    <h2>Before / flat zones / dome — Verdant, seed 1, the same spot</h2>
+    <div class="trio">
+      <img src="before.png" alt="piece 1" />
+      <img src="after-flat.png" alt="flat-zone slab" />
+      <img src="after-dome.png" alt="dome + faces" />
+    </div>
+    <h2>The floor, 5&times;</h2>
+    <div class="trio">
+      <img src="before-5x.png" alt="piece 1, magnified" />
+      <img src="after-flat-5x.png" alt="flat zones, magnified" />
+      <img src="after-dome-5x.png" alt="dome, magnified" />
+    </div>
+
+    <h2>The dials</h2>
+    <p>
+      Every <code>TEX</code> dial is settable from the query string, so the floor tunes on the
+      device it ships to: <code>?cell=12&amp;joint=0.055&amp;dome=0&amp;face=1&amp;faceAt=0.28&amp;vary=0.5&amp;grit=0.18</code>.
+      The band count also rose 5 &rarr; 9, because relief needs ROOM &mdash; a cell that lifts and
+      falls pushes the band scalar several steps and against a 5-band ramp those steps just clamp
+      at both ends. Every accent is expressed in quarter-of-the-ramp units and scaled by
+      <code>BAND_SCALE</code>, so the extra bands buy resolution without making any accent
+      stronger.
+    </p>
+  </body>
+</html>
