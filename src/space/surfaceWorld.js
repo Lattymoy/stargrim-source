@@ -566,6 +566,8 @@ function bakeWorkerTick(px, py, vx, vy) {
       });
       bakeWorker.onmessage = (e) => {
         bakeInFlight = false;
+        bakeDone++;
+        bakeLastMs = performance.now() - bakeStartedAt;
         // a surface change while a bake was in flight makes its chunk meaningless: the
         // amounts it baked under no longer describe this world, so drop it.
         if (fieldGrid !== null && e.data.step === fieldGrid.step) {
@@ -575,20 +577,54 @@ function bakeWorkerTick(px, py, vx, vy) {
       bakeWorker.onerror = () => {
         bakeWorker = null; // fall back to the main-thread path for the rest of the session
         bakeInFlight = false;
+        bakeFailed++;
       };
     } catch {
       bakeWorker = null;
       return false;
     }
   }
-  if (bakeInFlight) return true; // busy: the ring simply fills a little later
+  if (bakeInFlight) {
+    // WATCHDOG. If a bake never answers -- a worker that constructed fine but whose module
+    // failed to run, say -- bakeInFlight would latch forever, the ring would stay empty,
+    // and the terrain would render live exactly as if the cache were off. That failure is
+    // invisible from outside, so it gets a timeout rather than trust.
+    if (performance.now() - bakeStartedAt > 8000) {
+      bakeInFlight = false;
+      bakeFailed++;
+      bakeWorker = null; // fall back to main-thread slices for the rest of the session
+    }
+    return true;
+  }
   const want = gridWant(fieldGrid, px, py, vx, vy);
   if (want === null) return true; // neighbourhood already resident
   bakeInFlight = true;
+  bakeStartedAt = performance.now();
   bakeWorker.postMessage({ ...want, id: ++bakeSeq, amounts: currentAmounts() });
   return true;
 }
 let bakeSeq = 0;
+let bakeDone = 0,
+  bakeFailed = 0,
+  bakeLastMs = 0,
+  bakeStartedAt = 0;
+// A window into whether the ring is actually working, because "it still lags" and "the
+// cache is not engaging" look identical from outside and are different bugs. Read it in
+// the console after flying around a surface for a few seconds: __fieldStats().
+if (typeof window !== 'undefined')
+  window['__fieldStats'] = () => ({
+    enabled: USE_FIELD_CACHE,
+    gridInstalled: fieldGrid !== null,
+    worker: bakeWorker === null ? 'none (main-thread fallback)' : 'alive',
+    chunksResident: fieldGrid === null ? 0 : fieldGrid.slots.filter((c) => c !== null).length,
+    chunksBaked: bakeDone,
+    bakesFailed: bakeFailed,
+    inFlight: bakeInFlight,
+    stuckMs: bakeInFlight ? Math.round(performance.now() - bakeStartedAt) : 0,
+    lastBakeMs: Math.round(bakeLastMs),
+    cellStep: fieldGrid === null ? 0 : fieldGrid.step,
+    chunkSpan: fieldGrid === null ? 0 : fieldGrid.span,
+  });
 function currentAmounts() {
   return { craterAmt, barrenAmt, iceAmt, lavaAmt, tempAmt };
 }
