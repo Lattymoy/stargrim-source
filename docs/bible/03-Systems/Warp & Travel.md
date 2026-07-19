@@ -359,3 +359,42 @@ the module so its first live frame matches the revealed one.
 LAND, module owns the frame ~1.05s, hands off clean to the live scene); check and
 build green; Mac confirmed the live in-game LAND. **Re-tuning the launch (timing,
 pod read, flash) is a quick dial; the look is not yet hard-locked.**
+
+---
+
+## The black-hole jump — WIRED (2026-07-19)
+
+The core descent no longer snaps. `mapScene._descendThroughCore` now runs the
+collapse transition (`src/space/warp/collapseTransition.js`, MAC-LOCKED look and
+mix) around the rebind.
+
+**The transition lives in the SCENE, not in the Runtime's `goto` dispatch**,
+because the descent is not a scene change — it is a rebind in place. The map
+never stops being the map; the galaxy under it is swapped. The sequence:
+
+1. capture the frame you are looking at,
+2. collapse it into the hole **where the hole actually is on screen**
+   (`_corePoint` projects the core node, so the picture is eaten by the object
+   you are orbiting rather than by the middle of the frame),
+3. swap the galaxy at the ONE moment it is invisible — the dead screen,
+4. run the same sequence backwards to reveal where you landed.
+
+`hud = false` for the duration: a cockpit bar floating over a dead screen breaks
+the entire idea, and the Runtime already gated the overlay on that flag.
+`update()` freezes the vessel, the orbit and the camera while the screen is
+being eaten — only the transition advances. `_capturing` guards re-entry, since
+`_capture()` calls `render()` to take its own snapshot and would otherwise draw
+the collapse into the frame the collapse is about to eat.
+
+**Verified by driving a real descent in the live runtime** (not the tuner): the
+galaxy seed changes, the arc measures full frame → bending → a 6 % point →
+black → unwinding → 95 % of the frame restored, the HUD returns, the vessel is
+orbiting, and a second descent runs clean from the restored state. Render cost
+0.2 ms median / 0.6 ms p95 — the performance law is untroubled.
+
+**A headless note worth keeping:** under swiftshader the sequence appears to
+take ~2.3x its wall-clock length. It is not a bug — the Runtime feeds scenes an
+accumulated frame `dt`, and software rendering fires fewer frames while each
+still reports ~16.7 ms, so scene time lags real time. At 8 s of wall clock only
+3.5 s of scene time had passed. Any headless timing assertion on a transition
+must allow for it.

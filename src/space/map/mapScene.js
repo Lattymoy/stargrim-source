@@ -24,6 +24,13 @@ import { GalaxyMap } from './galaxyMap.js';
 import { isCoreSystem } from './galaxyGen.js';
 import { gateKindAt, resolveGateWarp } from '../neutronGates.js';
 import { spendCores, canAffordWarp } from '../warpCores.js';
+import {
+  startCollapse,
+  tickCollapse,
+  renderCollapse,
+  collapseDone,
+  preloadCollapseAudio,
+} from '../warp/collapseTransition.js';
 import { shortestPath } from './linkGraph.js';
 import {
   startOrbit,
@@ -73,6 +80,8 @@ export class MapScene extends Scene {
   constructor() {
     super('map');
     this.hud = true; // the persistent cockpit HUD (bar + visor) rides the map too
+    this._collapse = null; // the black-hole jump: { stage:'in'|'out', game }
+    this._shot = null; // offscreen capture of the frame the jump eats / reveals
     this.fullRes = true; // the map fills the whole viewport (not the virtual buffer)
     this.map = null;
     this._dpr = 1;
@@ -180,9 +189,79 @@ export class MapScene extends Scene {
   // Black-hole-core descent (replaces the removed universe view): drop into a NEW random
   // galaxy and arrive at its OUTER RIM, orbiting the outermost system. One-way deeper; the
   // run KEEPs its accumulation. (Depth-ramped core influence + a cinematic gate come later.)
+  // THE BLACK-HOLE JUMP (Mac 2026-07-19). The descent is not a scene change —
+  // it is a rebind in place — so the transition lives HERE rather than in the
+  // Runtime's goto dispatch. The sequence: capture the frame you are looking
+  // at, collapse it into the hole where the hole actually IS on screen, swap
+  // the galaxy while the screen is dead, then run the same sequence BACKWARDS
+  // to reveal where you landed. The HUD dies with the picture (`hud = false`),
+  // because a cockpit bar floating over a dead screen breaks the whole idea.
   _descendThroughCore(game) {
-    // FREE (Mac 2026-07-19): the black-hole jump costs NO warp core. It is not a
-    // lateral hop you buy — it is the descent itself, the thing the run is for.
+    if (this._collapse) return; // already falling
+    preloadCollapseAudio();
+    this._shot = this._capture();
+    const hole = this._corePoint();
+    this.hud = false;
+    startCollapse({
+      fromFrame: this._shot,
+      holeX: hole.x,
+      holeY: hole.y,
+      mode: 'in',
+      onComplete: () => {
+        // the screen is dead: this is the only moment the swap is invisible
+        this._rebindDeeper(game);
+        this._shot = this._capture();
+        startCollapse({
+          fromFrame: this._shot,
+          holeX: 0.5,
+          holeY: 0.5,
+          mode: 'out',
+          onComplete: () => {
+            this._collapse = null;
+            this.hud = true;
+          },
+        });
+        this._collapse = { stage: 'out', game };
+      },
+    });
+    this._collapse = { stage: 'in', game };
+  }
+
+  /** Where the core sits on screen, 0..1 — so the picture collapses INTO the
+   *  black hole you are orbiting rather than into the middle of the frame. */
+  _corePoint() {
+    const ns = this.map && this.map.galaxy ? this.map.galaxy.nodes : null;
+    const W = this.map._W || 0;
+    const H = this.map._H || 0;
+    if (!ns || !ns.length || !W || !H) return { x: 0.5, y: 0.5 };
+    const [px, py] = this.map.project(ns[0].x, ns[0].y);
+    return {
+      x: Math.max(0.08, Math.min(0.92, px / W)),
+      y: Math.max(0.08, Math.min(0.92, py / H)),
+    };
+  }
+
+  /** Render the live map into an offscreen buffer at viewport size. */
+  _capture() {
+    const W = Math.max(1, this.map._W || 1);
+    const H = Math.max(1, this.map._H || 1);
+    const cv = this._shotCv || (this._shotCv = document.createElement('canvas'));
+    if (cv.width !== W || cv.height !== H) {
+      cv.width = W;
+      cv.height = H;
+    }
+    const c = cv.getContext('2d');
+    c.clearRect(0, 0, cv.width, cv.height);
+    this._capturing = true;
+    try {
+      this.render(c, cv.width, cv.height, this._game);
+    } finally {
+      this._capturing = false;
+    }
+    return cv;
+  }
+
+  _rebindDeeper(game) {
     const newSeed = (Math.random() * 0xffffffff) >>> 0;
     this.map.bindStandaloneGalaxy(newSeed);
     const ns = this.map.galaxy.nodes;
@@ -245,6 +324,16 @@ export class MapScene extends Scene {
   }
 
   update(dt, game) {
+    if (this._collapse) {
+      // the vessel, the orbit and the camera all hold still while the screen is
+      // being eaten; only the transition advances
+      tickCollapse(dt);
+      if (collapseDone() && this._collapse && this._collapse.stage === 'out') {
+        this._collapse = null;
+        this.hud = true;
+      }
+      return;
+    }
     void game;
     if (!this.map || !this._vessel) return;
     // dt arrives in ms; the transit core + the eases below are tuned in seconds (matches
@@ -368,6 +457,14 @@ export class MapScene extends Scene {
 
   render(ctx, W, H, game) {
     if (!this.map) return;
+    // While the jump runs it OWNS the frame — the map underneath is already
+    // captured. `_capturing` guards the re-entry: _capture() calls render() to
+    // take its own snapshot, and without the guard that would draw the collapse
+    // into the very frame the collapse is about to eat.
+    if (this._collapse && !this._capturing) {
+      renderCollapse(ctx, W, H);
+      return;
+    }
     // hud=false: the cockpit visor (drawn by the runtime overlay) replaces
     // GalaxyMap's built-in top-left location text.
     this.map.render(ctx, W, H, false);
