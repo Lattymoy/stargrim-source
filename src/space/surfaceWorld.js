@@ -739,6 +739,20 @@ function renderTerrainWorker() {
 // ── arrival atmosphere: a biome-tinted cloud + haze layer over the scene, keyed to how high the
 //    camera is above the ground. Socked-in at drop altitude, parts as the ship descends to land.
 //    (The terrain itself has no sky/horizon; this is a screen-space deck on top of it.) ──
+// Scratch buffer for the cruise deck's 1:1 tiling pass. Grown, never shrunk, and reused
+// across frames and layers -- allocating one of these per frame would trade a resample for
+// a GC churn.
+let _cloudBuf = null;
+function cloudTileBuf(bw, bh) {
+  if (typeof document === 'undefined') return null;
+  if (_cloudBuf === null) _cloudBuf = document.createElement('canvas');
+  if (_cloudBuf.width < bw || _cloudBuf.height < bh) {
+    _cloudBuf.width = Math.max(_cloudBuf.width, bw);
+    _cloudBuf.height = Math.max(_cloudBuf.height, bh);
+  }
+  return _cloudBuf;
+}
+
 // ── arrival cloud textures: cel-shaded noise mass, sun-lit from the noise gradient ──
 function buildCloudTex(seed, tiled) {
   const res = CLOUD.res;
@@ -962,17 +976,36 @@ function renderArrivalAtmo(ctx, w, h) {
         const ex = Math.round(e),
           fy = Math.round(f);
         ctx.transform(sa, 0, 0, sd, ex, fy); // compose the affine onto the scene transform
-        let pat = above ? L.patTop : L.patUnder;
-        if (!pat) {
-          pat = ctx.createPattern(tex, 'repeat');
-          if (above) L.patTop = pat;
-          else L.patUnder = pat;
-        }
-        if (pat) {
-          ctx.fillStyle = pat;
-          const tx0 = -ex / sa,
-            ty0 = -fy / sd;
-          ctx.fillRect(tx0 - 2, ty0 - 2, w / sa + 4, h / sd + 4); // tile across the whole view
+        const tx0 = -ex / sa,
+          ty0 = -fy / sd;
+        const bw = Math.ceil(w / sa) + 4,
+          bh = Math.ceil(h / sd) + 4;
+        // TILE AT 1:1, THEN SCALE ONCE. This used to fillRect the pattern with the ~9x scale
+        // already on the transform, so the browser resampled the pattern per DESTINATION pixel
+        // -- a full-viewport per-pixel resample every frame, with imageSmoothingEnabled false
+        // keeping it off the fast path. Tiling into a texel-sized buffer first makes the repeat
+        // work ~7k pixels instead of the whole viewport, and the magnification becomes a single
+        // drawImage. Nearest-neighbour either way, so the result is identical.
+        const buf = cloudTileBuf(bw, bh);
+        if (buf) {
+          const bx = buf.getContext('2d');
+          bx.setTransform(1, 0, 0, 1, 0, 0);
+          bx.clearRect(0, 0, buf.width, buf.height);
+          let pat = above ? L.patTop : L.patUnder;
+          if (!pat) {
+            pat = bx.createPattern(tex, 'repeat');
+            if (above) L.patTop = pat;
+            else L.patUnder = pat;
+          }
+          if (pat) {
+            bx.imageSmoothingEnabled = false;
+            bx.save();
+            bx.translate(-(tx0 - 2), -(ty0 - 2)); // put texel (tx0-2, ty0-2) at buffer pixel 0
+            bx.fillStyle = pat;
+            bx.fillRect(tx0 - 2, ty0 - 2, bw, bh);
+            bx.restore();
+            ctx.drawImage(buf, 0, 0, bw, bh, tx0 - 2, ty0 - 2, bw, bh);
+          }
         }
       } else {
         ctx.transform(sa, 0, 0, sd, e, f); // compose the affine onto the scene transform
