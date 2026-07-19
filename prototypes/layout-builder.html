@@ -273,23 +273,14 @@
       function elev(wx, wy) {
         return hfAt(wx, wy) + (hash2(Math.floor(wx * 0.3), Math.floor(wy * 0.3)) - 0.5) * 0.9;
       }
-      // ── THE APERTURE: a ray that leaves through a mouth sees OUTSIDE ──────────────────
-      // The carve gives the entrance and the exit a real gap in the wall, but everything past
-      // the composite's bound answers ROCK, so looking down a mouth showed a corridor ending
-      // in stone -- an opening onto nothing. `beyondMouth` asks whether a world point lies
-      // outside the grid AND within the lateral span of a mouth, projected along that mouth's
-      // own outward normal: if it does, the ray has left the dungeon and the march paints open
-      // ground under daylight there instead of the mass. Render-only by design -- hfAt is the
-      // MOVEMENT truth and stays untouched, so nav, walkability and the seal logic are
-      // unaffected and the player still cannot walk off the map.
-      // NO FLARE. The first cut widened the aperture with distance, and at the march's 620-unit
-      // reach that made the slot 265 units across: the whole far field beyond the map read as
-      // sky, 37% of the frame. It is also unnecessary. This projection has no perspective in x
-      // -- a column holds ONE world x for its whole length -- so "does this ray pass through
-      // the opening" is exactly "is this column inside the mouth's lateral span", and the
-      // aperture is the mouth's own width, no wider.
-      const OUT_Z = -26; // the outside sits BELOW the dungeon floor, so a mouth reads downhill
+      // (THE APERTURE RETIRED, Mac 2026-07-19: "just place the entrance visual on solid
+      // wall". It answered "is this ray outside the map and inside a mouth's span", which only
+      // meant anything while the mouth was a hole. The wall is solid again and the opening is
+      // painted on it, so the march has nothing to special-case and `skyGround` -- the colour
+      // of the outside -- is read by the painting instead.)
       const SHAFT_LIP = 8; // the shaft starts a little outside the mouth, so the sill is lit too
+      const DOOR_H = 0.62, // the painted opening's height, as a fraction of floor-to-rock
+        DOOR_STEPS = 6; // the opening's own flat bands, brightest at the top
       const GATE_H = 0.72, // the field's height as a fraction of the floor-to-rock span
         GATE_STEPS = 7; // the field's alpha climbs in this many flat bands, never a gradient
       // THE DAY (Mac: "light or shadow, depending on time of day"). One scalar, 0..1: 0 and 1
@@ -327,18 +318,6 @@
           Math.round((g * v) / q) * q,
           Math.round((b * v) / q) * q,
         ];
-      }
-      function beyondMouth(wx, wy) {
-        if (wx > WXMIN && wx < WXMAX && wy > WYMIN && wy < WYMAX) return false;
-        for (let i = 0; i < openings.length; i++) {
-          const o = openings[i];
-          // d: how far out along the mouth's normal. a: how far across it.
-          const d = (wx - o.x) * o.dx + (wy - o.y) * o.dy;
-          if (d <= 0) continue;
-          const a = Math.abs((wx - o.x) * -o.dy + (wy - o.y) * o.dx);
-          if (a <= o.w / 2) return true;
-        }
-        return false;
       }
       function combatAt(wx, wy) {
         const gx = Math.round((wx - WXMIN) / CELL),
@@ -1213,13 +1192,11 @@
             // the STEP lattice makes a world point's shading invariant: moving only changes
             // WHICH samples are on screen.
             for (let wy = Math.floor(camYs / STEP) * STEP; wy >= farEdge; wy -= STEP) {
-            // OUTSIDE reads as open ground under the sky, not as the mass: the aperture.
-            const out = beyondMouth(wx, wy);
-            const z = out ? OUT_Z : elev(wx, wy);
+            const z = elev(wx, wy);
             let top = (HL + (wy - camYs) * T_CT * ZVL - (z - camZs) * T_HS * ZVL) | 0; // projY in lo space
             if (top < sil) {
               if (top < 0) top = 0;
-              const base = out ? skyGround(wx, wy) : shadeRGB(wx, wy, z);
+              const base = shadeRGB(wx, wy, z);
               const slabH = sil - top || 1;
               const A = HL + (wy - camYs) * T_CT * ZVL; // inverse-projY column term
               const wall = slabH > 2; // a tall span = a wall face; slivers = floor surface
@@ -1327,6 +1304,87 @@
           vctx.fillStyle = probe.done ? 'rgba(255, 220, 120, 1)' : 'rgba(120, 235, 180, 1)';
           vctx.fillRect(px - 2, py - 4, 4, 4);
         }
+        // ── THE OPENING, PAINTED ON SOLID WALL (Mac 2026-07-19) ─────────────────────────
+        // "The entrance hall is awful. Just place the entrance visual on solid wall." So the
+        // rock is never cut: at each of the layout's two openings -- the free port nearest the
+        // spawn and the one farthest from it -- a doorway is painted onto the wall face, and
+        // the light it lets in falls on the floor in front of it (the shaft, in shadeRGB).
+        // Built the same way the gate is, because it is the same kind of object: a quad
+        // standing in the wall, with its own jambs and lintel and a bloom around it. What it
+        // shows through is the DAY -- skyGround's colour -- so the doorway is white-hot at
+        // noon, molten at the horizon hours and a cold slot at night.
+        for (let i = 0; i < openings.length; i++) {
+          const o = openings[i];
+          const hw = o.w / 2;
+          // the doorway's feet, on the wall line, and the floor just inside it
+          const ax = o.dx === 0 ? o.x - hw : o.x,
+            ay = o.dx === 0 ? o.y : o.y - hw;
+          const bx = o.dx === 0 ? o.x + hw : o.x,
+            by = o.dx === 0 ? o.y : o.y + hw;
+          const inx = -o.dx * 5,
+            iny = -o.dy * 5; // step inside the room to find the floor
+          const fa = hfAt(ax + inx, ay + iny),
+            fb = hfAt(bx + inx, by + iny);
+          const topA = fa + (ROCK - fa) * DOOR_H,
+            topB = fb + (ROCK - fb) * DOOR_H;
+          const x0 = projX(ax),
+            y0 = projY(ay, fa),
+            x1 = projX(bx),
+            y1 = projY(by, fb),
+            y0t = projY(ay, topA),
+            y1t = projY(by, topB);
+          const sky = skyGround(o.x, o.y);
+          const day = dayAmt();
+          // THE BLOOM: the light does not stop at the frame. Three rounded passes outward,
+          // each fainter, so the opening bleeds into the rock around it instead of being a
+          // sticker with a hard edge.
+          for (let k = 3; k >= 1; k--) {
+            const g = k * 6;
+            vctx.fillStyle =
+              'rgba(' + sky[0] + ',' + sky[1] + ',' + sky[2] + ',' + (0.05 + 0.05 * day) + ')';
+            vctx.beginPath();
+            vctx.moveTo(x0 - g, y0 + g * 0.4);
+            vctx.lineTo(x1 + g, y1 + g * 0.4);
+            vctx.lineTo(x1 + g, y1t - g);
+            vctx.lineTo(x0 - g, y0t - g);
+            vctx.closePath();
+            vctx.fill();
+          }
+          // THE APERTURE ITSELF, stepped like the gate so it bands with the world
+          for (let k = 0; k < DOOR_STEPS; k++) {
+            const t0 = k / DOOR_STEPS,
+              t1 = (k + 1) / DOOR_STEPS;
+            // brighter at the top of the opening -- that is where the sky actually is
+            const f = 0.55 + 0.45 * t0;
+            vctx.fillStyle =
+              'rgba(' +
+              Math.round(sky[0] * f) +
+              ',' +
+              Math.round(sky[1] * f) +
+              ',' +
+              Math.round(sky[2] * f) +
+              ',' +
+              (0.62 + 0.3 * day) +
+              ')';
+            vctx.beginPath();
+            vctx.moveTo(x0, y0 + (y0t - y0) * t0);
+            vctx.lineTo(x1, y1 + (y1t - y1) * t0);
+            vctx.lineTo(x1, y1 + (y1t - y1) * t1);
+            vctx.lineTo(x0, y0 + (y0t - y0) * t1);
+            vctx.closePath();
+            vctx.fill();
+          }
+          // THE JAMBS AND LINTEL: the cut edge of the rock, lit from behind
+          vctx.strokeStyle = 'rgba(255,255,255,' + (0.16 + 0.4 * day) + ')';
+          vctx.lineWidth = 1;
+          vctx.beginPath();
+          vctx.moveTo(x0, y0);
+          vctx.lineTo(x0, y0t);
+          vctx.lineTo(x1, y1t);
+          vctx.lineTo(x1, y1);
+          vctx.stroke();
+        }
+
         // ── THE GATE STANDS UP (Mac 2026-07-19: the gate visuals were half-arsed) ────────
         // It was a translucent quad lying FLAT on the floor with a one-pixel rim: a decal, not
         // a barrier. A seal is a thing you cannot walk through, so it is built as a thing that

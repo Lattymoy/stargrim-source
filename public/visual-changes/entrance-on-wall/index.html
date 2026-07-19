@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — the entrance is painted on solid wall</title>
+    <style>
+      body { background:#0a0805; color:#f7b34d; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; line-height:1.6; padding:1em; }
+      img { max-width:100%; image-rendering:pixelated; border:1px solid #3a2a12; display:block; margin:.4em 0 1.2em; }
+      h2 { color:#ffd08a; } .trio img { max-width:32%; display:inline-block; margin:0 .4% 1em; } code { color:#ffd08a; }
+    </style>
+  </head>
+  <body>
+    <h1>The entrance is painted on solid wall (Mac 2026-07-19)</h1>
+    <p>Mac: "The entrance hall is awful. Just place the entrance visual on solid wall."</p>
+    <p>
+      <strong>The carve is gone.</strong> The first cut cut a corridor from each opening out to
+      the world bound so the mouth genuinely left the map, and what that produced was a bare
+      passage with a flat fill at the end of it &mdash; an entrance HALL nobody asked for. The
+      rock is never cut now. The two ports survive as DATA ONLY: the free port nearest the spawn
+      room is the entrance, the farthest is the exit, and the renderer paints an opening on the
+      wall face there.
+    </p>
+    <p>
+      <strong>The removal is provably complete.</strong> The nav oracle's four checksums moved
+      when the carve went in and have returned to their original values &mdash; a byte of
+      leftover carve anywhere would have kept them moved.
+    </p>
+    <p>
+      The opening is built the way the gate is, because it is the same kind of object: a quad
+      standing in the wall with its own jambs and lintel, its fill stepped in flat bands
+      (brightest at the top, where the sky actually is), and a three-pass bloom spilling into the
+      rock around it so it bleeds rather than sitting there as a sticker with a hard edge. What
+      shows through it is the DAY: white-hot at noon, molten at the horizon hours, a cold slot at
+      night. The light that falls on the floor in front of it is the same shaft as before, in
+      band space.
+    </p>
+    <h2>Measured — the doorway against the frame's median tone</h2>
+    <ul>
+      <li>noon: <strong>+44.7</strong></li>
+      <li>mid-morning: <strong>+13.0</strong></li>
+      <li>midnight: <strong>&minus;0.3</strong> &mdash; it stops being the brightest thing in
+        frame, which is the cold-slot behaviour</li>
+    </ul>
+    <h2>Noon / morning / midnight — Prism, seed 42326501</h2>
+    <div class="trio">
+      <img src="tod-0.5.png" alt="noon" /><img src="tod-0.28.png" alt="morning" /><img src="tod-0.0.png" alt="midnight" />
+    </div>
+    <p><code>?tod=</code> scrubs the day; <code>DOOR_H</code> and <code>DOOR_STEPS</code> shape the opening.</p>
+  </body>
+</html>

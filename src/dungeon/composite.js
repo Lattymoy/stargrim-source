@@ -112,14 +112,11 @@ export function bakeComposite(instances, connectors, floor, building) {
     seg(bo.x, ao.y, bo.x, bo.y, w);
     seg(bo.x, bo.y, B.x, B.y, w);
   }
-  // ── ENTRANCE AND EXIT: the layout's openings to the outside ──────────────────────
-  // A port with no connector is not a doorway. Nothing carves it, so it stays solid rock
-  // and the dungeon has no relationship at all with the world outside it -- there is no
-  // datum anywhere in the bake meaning "here is where this place meets the sky". Mac wants
-  // entrances and exits to be visible openings with light coming in, so they have to exist
-  // as GEOMETRY first: carving them here, before the blur, puts them in the heightfield and
-  // therefore in nav, in walkability, in the component flood and in the seal logic for
-  // free, instead of being painted over a wall that is still solid underneath.
+  // ── ENTRANCE AND EXIT: where this place meets the outside ────────────────────────
+  // A port with no connector is not a doorway -- nothing carves it, so it stays solid rock,
+  // and before this there was no datum anywhere in the bake meaning "here is where this
+  // place meets the sky". These two ports are that datum. They are chosen HERE rather than
+  // in the renderer because the choice is a property of the LAYOUT, not of a frame.
   //
   // WHICH PORTS. Every unconnected port is a candidate. The one nearest the SPAWN room --
   // instances[0], where the walk view puts the player -- is the ENTRANCE; the one farthest
@@ -159,15 +156,12 @@ export function bakeComposite(instances, connectors, floor, building) {
     });
     openings.push(mouth(near, 'entrance'));
     if (far !== near) openings.push(mouth(far, 'exit'));
-    // the carve: straight out along the port's own normal, to the world bound and one cell
-    // past it, so the mouth genuinely leaves the map rather than dead-ending in the apron.
-    // seg clamps to the grid, and it zeroes `combat` as it goes -- a mouth is a corridor,
-    // never a seal-zone, so an encounter can never roll inside one.
-    for (const P of openings.map((o) => o)) {
-      const ex = P.dx < 0 ? WXMIN - CELL : P.dx > 0 ? WXMAX + CELL : P.x;
-      const ey = P.dy < 0 ? WYMIN - CELL : P.dy > 0 ? WYMAX + CELL : P.y;
-      seg(P.x, P.y, ex, ey, P.w);
-    }
+    // NOTHING IS CARVED (Mac 2026-07-19: "the entrance hall is awful. Just place the entrance
+    // visual on solid wall"). The first cut cut a corridor from each of these ports out to the
+    // world bound so the mouth genuinely left the map -- and what that produced was a bare
+    // passage with a flat fill at the end of it, an entrance HALL nobody asked for. The wall
+    // stays solid; these two ports are DATA ONLY now, the renderer's answer to "where does this
+    // place meet the outside", and the opening is painted on the rock face there.
   }
   // door list: each connected port is an opening (entrance / doorway)
   const doors = [];
