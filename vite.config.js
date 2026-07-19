@@ -33,6 +33,7 @@ export default defineConfig({
         walkCycleStudio: resolve(__dirname, 'prototypes/walk-cycle-studio.html'),
         movementPrototype: resolve(__dirname, 'prototypes/movement-prototype.html'),
         morpherEditor: resolve(__dirname, 'prototypes/morpher-editor.html'),
+        morphForge: resolve(__dirname, 'prototypes/morph-forge.html'),
         arenaPrototype: resolve(__dirname, 'prototypes/arena.html'),
         inventoryPrototype: resolve(__dirname, 'prototypes/inventory-prototype.html'),
         weaponStancePrototype: resolve(__dirname, 'prototypes/weapon-stance-prototype.html'),

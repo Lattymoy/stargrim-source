@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Morph Forge — Stargrim</title>
+    <!--
+      MORPH FORGE — handcraft a morph, name it, keep it.
+
+      Not morpher-editor.html. That one is genome-driven: it rolls
+      generateMorphSpec(seed) and browses by tier/archetype, and its dim sliders are
+      MODIFIERS layered over a rolled base (st.legDims multiplies bd.legL). There is no
+      way to author from zero, name the result, or hold more than one at a time.
+
+      This authors directly. Everything the live renderer accepts is a control here and
+      nothing is generated:
+
+        buildRover(C)                     the ground form takes palette only
+        buildWalker(C, pose, dims, topo)  dims = 6 scalars, topo = head/back/pauldronAsym
+        buildShip(C, pose, dims, topo)    topo = wingPlan/tail/engines
+
+      Same three build functions the surface runtime calls, so what you see is what the
+      game draws. The roster lives in localStorage under morph-forge-v1 and each entry
+      emits as a plain record for the catalog.
+    -->
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        background: #0a0d12;
+        color: #cdd6e2;
+        font:
+          12px/1.4 ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      #wrap {
+        display: flex;
+        height: 100%;
+      }
+      #stage {
+        flex: 1;
+        position: relative;
+        min-width: 0;
+      }
+      #view {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
+      }
+      #side {
+        width: 268px;
+        border-left: 1px solid #1e2732;
+        background: #0c1016;
+        overflow-y: auto;
+        padding: 8px;
+      }
+      .sec {
+        border: 1px solid #1e2732;
+        margin-bottom: 8px;
+        padding: 6px;
+      }
+      .sec > h4 {
+        color: #6d7d90;
+        font-size: 10px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        font-weight: 400;
+        margin-bottom: 5px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        margin-bottom: 3px;
+      }
+      .row > label {
+        width: 58px;
+        color: #8695a8;
+        flex: none;
+      }
+      .row > input[type='range'] {
+        flex: 1;
+        min-width: 0;
+      }
+      .row > .v {
+        width: 34px;
+        text-align: right;
+        color: #d9a441;
+        flex: none;
+      }
+      button,
+      select,
+      input[type='text'] {
+        background: #0a0d12;
+        color: #cdd6e2;
+        border: 1px solid #26313f;
+        font: inherit;
+        padding: 3px 6px;
+      }
+      button:hover {
+        border-color: #3a4757;
+      }
+      button.on {
+        border-color: #d9a441;
+        color: #d9a441;
+      }
+      .btns {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      .btns > button {
+        flex: 1;
+      }
+      #roster {
+        max-height: 168px;
+        overflow-y: auto;
+      }
+      .ritem {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+        padding: 2px 0;
+      }
+      .ritem > span {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .ritem > span:hover {
+        color: #d9a441;
+      }
+      .ritem.sel > span {
+        color: #d9a441;
+      }
+      .ritem > button {
+        padding: 0 5px;
+        color: #7d5a52;
+      }
+      #hint {
+        position: absolute;
+        left: 10px;
+        bottom: 10px;
+        color: #55637a;
+      }
+      #name {
+        width: 100%;
+      }
+      textarea {
+        width: 100%;
+        height: 84px;
+        background: #06090d;
+        color: #8ba888;
+        border: 1px solid #1e2732;
+        font:
+          10px/1.35 ui-monospace,
+          monospace;
+        resize: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="wrap">
+      <div id="stage">
+        <canvas id="view"></canvas>
+        <div id="hint">drag to orbit · the same build calls the surface runtime uses</div>
+      </div>
+      <div id="side">
+        <div class="sec">
+          <h4>form</h4>
+          <div class="btns">
+            <button id="fRover" class="on">ROVER</button>
+            <button id="fWalker">WALKER</button>
+            <button id="fShip">SHIP</button>
+          </div>
+        </div>
+
+        <div class="sec">
+          <h4>dims</h4>
+          <div id="dims"></div>
+          <div class="btns" style="margin-top: 5px">
+            <button id="dReset">RESET TO 1</button>
+          </div>
+        </div>
+
+        <div class="sec">
+          <h4>walker topology</h4>
+          <div class="row">
+            <label>head</label>
+            <select id="tHead"></select>
+          </div>
+          <div class="row">
+            <label>back</label>
+            <select id="tBack"></select>
+          </div>
+          <div class="row">
+            <label>pauldron</label>
+            <input id="tPaul" type="range" min="0" max="1" step="0.05" value="0" />
+            <span class="v" id="vPaul">0</span>
+          </div>
+        </div>
+
+        <div class="sec">
+          <h4>ship topology</h4>
+          <div class="row">
+            <label>wing</label>
+            <select id="tWing"></select>
+          </div>
+          <div class="row">
+            <label>tail</label>
+            <select id="tTail"></select>
+          </div>
+          <div class="row">
+            <label>engines</label>
+            <input id="tEng" type="range" min="1" max="6" step="1" value="3" />
+            <span class="v" id="vEng">3</span>
+          </div>
+        </div>
+
+        <div class="sec">
+          <h4>palette</h4>
+          <div class="row">
+            <label>theme</label>
+            <select id="theme"></select>
+          </div>
+        </div>
+
+        <div class="sec">
+          <h4>roster</h4>
+          <input id="name" type="text" placeholder="morph name" />
+          <div class="btns" style="margin: 5px 0">
+            <button id="rSave">SAVE</button>
+            <button id="rNew">NEW</button>
+          </div>
+          <div id="roster"></div>
+        </div>
+
+        <div class="sec">
+          <h4>catalog record</h4>
+          <textarea id="out" readonly></textarea>
+          <div class="btns" style="margin-top: 5px">
+            <button id="oCopy">COPY ONE</button>
+            <button id="oAll">COPY ROSTER</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      import {
+        buildRover,
+        buildWalker,
+        buildShip,
+        renderRoverSprite,
+        makePalette,
+      } from '../src/morph/rover.js';
+
+      const $ = (id) => document.getElementById(id);
+      const view = $('view');
+      const g = view.getContext('2d');
+
+      // The authoring surface, taken from what the build functions actually branch on.
+      // Adding a value here is only correct if rover.js handles it — these lists mirror
+      // the HT / BT / WP / TT comparisons in buildWalker and buildShip.
+      const HEADS = ['LOCKED', 'DOME', 'SLAB', 'TWINHORN', 'HEADLESS'];
+      const BACKS = ['LOCKED', 'STACKS', 'HUMP', 'WINGPACK'];
+      const WINGS = ['LOCKED', 'CANARD', 'TRIFIN', 'LIFTBODY'];
+      const TAILS = ['LOCKED', 'VEE', 'HIGHBOOM'];
+      const THEMES = ['ALLIANCE', 'DESERT', 'SPECTRE', 'CERBERUS'];
+      const DIMS = [
+        ['legL', 'leg len'],
+        ['torsoH', 'torso h'],
+        ['headS', 'head sc'],
+        ['hipW', 'hip w'],
+        ['chestW', 'chest w'],
+        ['shoW', 'shoulder'],
+      ];
+
+      const blank = () => ({
+        name: '',
+        theme: 'ALLIANCE',
+        dims: { legL: 1, torsoH: 1, headS: 1, hipW: 1, chestW: 1, shoW: 1 },
+        walker: { head: 'LOCKED', back: 'LOCKED', pauldronAsym: 0 },
+        ship: { wingPlan: 'LOCKED', tail: 'LOCKED', engines: 3 },
+      });
+
+      let M = blank();
+      let form = 'rover';
+      let heading = 0.7;
+      let selected = null;
+
+      // ── controls ────────────────────────────────────────────────
+      const dimsBox = $('dims');
+      for (const [key, label] of DIMS) {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.innerHTML =
+          `<label>${label}</label>` +
+          `<input type="range" min="0.5" max="1.8" step="0.01" value="1" data-dim="${key}">` +
+          `<span class="v" data-v="${key}">1.00</span>`;
+        dimsBox.appendChild(row);
+      }
+      const fill = (el, arr) => {
+        for (const v of arr) {
+          const o = document.createElement('option');
+          o.value = o.textContent = v;
+          el.appendChild(o);
+        }
+      };
+      fill($('tHead'), HEADS);
+      fill($('tBack'), BACKS);
+      fill($('tWing'), WINGS);
+      fill($('tTail'), TAILS);
+      fill($('theme'), THEMES);
+
+      function syncControls() {
+        for (const [key] of DIMS) {
+          dimsBox.querySelector(`[data-dim="${key}"]`).value = M.dims[key];
+          dimsBox.querySelector(`[data-v="${key}"]`).textContent = M.dims[key].toFixed(2);
+        }
+        $('tHead').value = M.walker.head;
+        $('tBack').value = M.walker.back;
+        $('tPaul').value = M.walker.pauldronAsym;
+        $('vPaul').textContent = M.walker.pauldronAsym;
+        $('tWing').value = M.ship.wingPlan;
+        $('tTail').value = M.ship.tail;
+        $('tEng').value = M.ship.engines;
+        $('vEng').textContent = M.ship.engines;
+        $('theme').value = M.theme;
+        $('name').value = M.name;
+        emit();
+      }
+
+      dimsBox.oninput = (e) => {
+        const k = e.target.dataset.dim;
+        if (!k) return;
+        M.dims[k] = +e.target.value;
+        dimsBox.querySelector(`[data-v="${k}"]`).textContent = M.dims[k].toFixed(2);
+        emit();
+      };
+      $('dReset').onclick = () => {
+        M.dims = blank().dims;
+        syncControls();
+      };
+      $('tHead').onchange = () => ((M.walker.head = $('tHead').value), emit());
+      $('tBack').onchange = () => ((M.walker.back = $('tBack').value), emit());
+      $('tPaul').oninput = () => {
+        M.walker.pauldronAsym = +$('tPaul').value;
+        $('vPaul').textContent = M.walker.pauldronAsym;
+        emit();
+      };
+      $('tWing').onchange = () => ((M.ship.wingPlan = $('tWing').value), emit());
+      $('tTail').onchange = () => ((M.ship.tail = $('tTail').value), emit());
+      $('tEng').oninput = () => {
+        M.ship.engines = +$('tEng').value;
+        $('vEng').textContent = M.ship.engines;
+        emit();
+      };
+      $('theme').onchange = () => ((M.theme = $('theme').value), emit());
+      $('name').oninput = () => (M.name = $('name').value);
+
+      for (const [id, f] of [
+        ['fRover', 'rover'],
+        ['fWalker', 'walker'],
+        ['fShip', 'ship'],
+      ]) {
+        $(id).onclick = () => {
+          form = f;
+          for (const o of ['fRover', 'fWalker', 'fShip']) $(o).classList.toggle('on', o === id);
+        };
+      }
+
+      // ── roster (localStorage, same convention as the other tuners) ──
+      const KEY = 'morph-forge-v1';
+      const load = () => {
+        try {
+          return JSON.parse(localStorage.getItem(KEY) || '[]');
+        } catch {
+          return [];
+        }
+      };
+      const save = (list) => localStorage.setItem(KEY, JSON.stringify(list));
+
+      function drawRoster() {
+        const list = load();
+        const box = $('roster');
+        box.innerHTML = '';
+        if (!list.length) {
+          box.innerHTML = '<div style="color:#55637a">empty — SAVE adds one</div>';
+          return;
+        }
+        list.forEach((m, i) => {
+          const d = document.createElement('div');
+          d.className = 'ritem' + (i === selected ? ' sel' : '');
+          const s = document.createElement('span');
+          s.textContent = m.name || '(unnamed)';
+          s.onclick = () => {
+            M = structuredClone(m);
+            selected = i;
+            syncControls();
+            drawRoster();
+          };
+          const del = document.createElement('button');
+          del.textContent = '×';
+          del.onclick = () => {
+            const l = load();
+            l.splice(i, 1);
+            save(l);
+            if (selected === i) selected = null;
+            drawRoster();
+          };
+          d.append(s, del);
+          box.appendChild(d);
+        });
+      }
+
+      $('rSave').onclick = () => {
+        if (!M.name.trim()) {
+          $('name').focus();
+          return;
+        }
+        const list = load();
+        const at = list.findIndex((m) => m.name === M.name);
+        if (at >= 0) list[at] = structuredClone(M);
+        else list.push(structuredClone(M));
+        save(list);
+        selected = at >= 0 ? at : list.length - 1;
+        drawRoster();
+      };
+      $('rNew').onclick = () => {
+        M = blank();
+        selected = null;
+        syncControls();
+        drawRoster();
+      };
+
+      // ── catalog record ──────────────────────────────────────────
+      const record = (m) =>
+        `{\n  name: '${m.name || 'unnamed'}',\n  theme: '${m.theme}',\n` +
+        `  dims: { ${DIMS.map(([k]) => `${k}: ${m.dims[k]}`).join(', ')} },\n` +
+        `  walker: { head: '${m.walker.head}', back: '${m.walker.back}', pauldronAsym: ${m.walker.pauldronAsym} },\n` +
+        `  ship: { wingPlan: '${m.ship.wingPlan}', tail: '${m.ship.tail}', engines: ${m.ship.engines} },\n}`;
+      const emit = () => ($('out').value = record(M));
+      const copy = (t) => {
+        if (navigator.clipboard && navigator.clipboard.writeText)
+          navigator.clipboard.writeText(t).catch(() => prompt('Copy:', t));
+        else prompt('Copy:', t);
+      };
+      $('oCopy').onclick = () => copy(record(M));
+      $('oAll').onclick = () => copy('[\n' + load().map(record).join(',\n') + ',\n]');
+
+      // ── render ──────────────────────────────────────────────────
+      let drag = null;
+      view.addEventListener('pointerdown', (e) => (drag = e.clientX));
+      addEventListener('pointerup', () => (drag = null));
+      addEventListener('pointermove', (e) => {
+        if (drag === null) return;
+        heading += (e.clientX - drag) * 0.01;
+        drag = e.clientX;
+      });
+
+      let buf = null;
+      function resize() {
+        const dpr = Math.min(2, devicePixelRatio || 1);
+        view.width = Math.floor(view.clientWidth * dpr);
+        view.height = Math.floor(view.clientHeight * dpr);
+        g.imageSmoothingEnabled = false;
+      }
+      addEventListener('resize', resize);
+
+      function frame(now) {
+        if (!view.width) resize();
+        const t = now / 1000;
+        const C = makePalette(M.theme);
+        const topo =
+          form === 'ship'
+            ? { wingPlan: M.ship.wingPlan, tail: M.ship.tail, engines: M.ship.engines }
+            : {
+                head: M.walker.head,
+                back: M.walker.back,
+                pauldronAsym: M.walker.pauldronAsym,
+              };
+
+        let faces;
+        if (form === 'rover') faces = buildRover(C);
+        else if (form === 'walker')
+          faces = buildWalker(C, { phase: t * 2, mov: 0, m: 1, t }, M.dims, topo);
+        else faces = buildShip(C, { t, m: 1 }, M.dims, topo);
+
+        const S = Math.max(64, Math.min(view.width, view.height) * 0.5);
+        if (!buf || buf.width !== (S | 0)) {
+          buf = document.createElement('canvas');
+          buf.width = buf.height = S | 0;
+        }
+        buf.getContext('2d').clearRect(0, 0, buf.width, buf.height);
+        // Options mirror the surface runtime's own call (surfaceWorld ~1548): scale is
+        // px-per-model-unit, sun is DEGREES, bands is the quantisation, anchorY places the
+        // feet in buffer space. `zoom` is not a field the renderer reads — passing it drew
+        // nothing at all, which is what the first headless check caught.
+        renderRoverSprite(buf, faces, C, {
+          heading,
+          pitch: 0,
+          roll: 0,
+          scale: buf.width / 34,
+          sun: 45,
+          bands: 4,
+          anchorY: buf.height * 0.88,
+        });
+
+        g.fillStyle = '#0a0d12';
+        g.fillRect(0, 0, view.width, view.height);
+        g.drawImage(buf, ((view.width - buf.width) / 2) | 0, ((view.height - buf.height) / 2) | 0);
+        requestAnimationFrame(frame);
+      }
+
+      syncControls();
+      drawRoster();
+      resize();
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
