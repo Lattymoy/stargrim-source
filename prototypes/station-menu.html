@@ -135,22 +135,27 @@
         return portraitImgs[(h >>> 0) % portraitUrls.length];
       };
 
-      // Draw a portrait to fit a box, preserving aspect and anchoring to the BOTTOM
-      // (they are head-and-shoulders crops, so the shoulders sit on the sill).
-      function drawPortrait(img, x, y, w, h) {
-        if (!img || !img.width) return false;
-        const s = Math.min(w / img.width, h / img.height);
-        const dw = img.width * s,
-          dh = img.height * s;
+      // One portrait slot, drawn exactly as the crew panel draws it
+      // (shipPanel.js drawPortraitSlot): COVER scale so the crop fills the slot,
+      // biased 0.3 down the overflow to keep the head, and dimmed unless selected.
+      function drawPortraitSlot(x, y, w, h, img, bright) {
+        g.fillStyle = bright ? 'rgba(60,42,12,0.5)' : 'rgba(20,14,5,0.85)';
+        g.fillRect(x, y, w, h);
+        g.strokeStyle = A(bright ? 0.72 : 0.32);
+        g.lineWidth = bright ? 1.5 : 1;
+        g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+        if (!img || !img.width) return;
+        g.save();
+        g.beginPath();
+        g.rect(x, y, w, h);
+        g.clip();
+        g.globalAlpha = bright ? 0.9 : 0.6;
         g.imageSmoothingEnabled = false;
-        g.drawImage(
-          img,
-          Math.round(x + (w - dw) / 2),
-          Math.round(y + h - dh),
-          Math.round(dw),
-          Math.round(dh),
-        );
-        return true;
+        const sc = Math.max(w / img.width, h / img.height);
+        const dw = img.width * sc,
+          dh = img.height * sc;
+        g.drawImage(img, x + (w - dw) / 2, y + (h - dh) * 0.3, dw, dh);
+        g.restore();
       }
 
       let crew = [];
@@ -278,21 +283,7 @@
         const k = crew[picked];
         if (!k) return;
         const sf = k.sf;
-        // portrait, head-on and large
-        const pw = Math.min(96, w * 0.3);
-        g.save();
-        g.beginPath();
-        g.rect(x + 10, y + 10, pw, h - 20);
-        g.clip();
-        if (!drawPortrait(poolPick(sf.id), x + 10, y + 10, pw, h - 20)) {
-          g.fillStyle = A(0.14);
-          g.fillRect(x + 10, y + 10, pw, h - 20);
-        }
-        g.restore();
-        g.strokeStyle = A(0.3);
-        g.strokeRect(x + 10.5, y + 10.5, pw - 1, h - 21);
-
-        const tx = x + pw + 26;
+        const tx = x + 16;
         g.fillStyle = A(0.95);
         g.font = '14px ui-monospace, monospace';
         g.fillText(String(sf.name || '—'), tx, y + 28);
@@ -370,17 +361,7 @@
           const ix = x + padX - scroll + i * pitch;
           if (ix + iconW < x || ix > x + w) continue;
           const on = i === picked;
-          g.fillStyle = on ? 'rgba(60,42,12,0.5)' : 'rgba(0,0,0,0.3)';
-          g.fillRect(ix, y + padY, iconW, iconH);
-          g.strokeStyle = A(on ? 0.9 : 0.25);
-          g.lineWidth = on ? 2 : 1;
-          g.strokeRect(ix + 0.5, y + padY + 0.5, iconW - 1, iconH - 1);
-          g.save();
-          g.beginPath();
-          g.rect(ix, y + padY, iconW, iconH);
-          g.clip();
-          drawPortrait(poolPick(crew[i].sf.id), ix, y + padY, iconW, iconH);
-          g.restore();
+          drawPortraitSlot(ix, y + padY, iconW, iconH, poolPick(crew[i].sf.id), on);
           g.fillStyle = A(on ? 0.95 : 0.5);
           g.font = '9px ui-monospace, monospace';
           g.textAlign = 'center';
