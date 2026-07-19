@@ -577,3 +577,30 @@ Tests: `ambience.test.mjs` section 23 -- a glint builds its pip + sparkle, the c
 - ~~The **engine / traverse loops** (deferred until morph movement locks).~~ DONE -- the vessel + starship movement drives are wired (`3434995`).
 - ~~**Combat audio is unwired.**~~ DONE -- rebuilt as a runtime-procedural system (`combatAudio.js`); both player weapons + the enemy voice are real. Remaining: the player hit/coup + the chain-crunch placeholder blips.
 - Economy of credit spend vs how many variation takes per pool.
+
+---
+
+## The black-hole jump pair (AS-BUILT 2026-07-19)
+
+Authored for the collapse transition ([[Universe Objects]], the core descent):
+
+| file | moment | prompt direction |
+| --- | --- | --- |
+| `blackhole-in.mp3` | falling through — the drag, the point, the screen dying | sub-bass gravitational groan rising and pitching down, metallic space-time strain, a hard electrical CRT snap, a thin dying phosphor whine |
+| `blackhole-out.mp3` | arriving — the set powering on, space unwinding | CRT power-on thunk and high-voltage whine, a vast sub-bass swell blooming outward, metallic shimmer settling |
+
+Both 2.2s stereo against a 2.09s sequence, `prompt_influence` 0.5 (one-shot
+cues, per the pipeline note above).
+
+**LEVELLING IS PART OF THE PIPELINE, not an afterthought.** The raw generations
+came back at -3.9 / -5.1 dB mean — roughly **12 dB hotter** than the shipped
+warp one-shots (`warp.mp3` -15.7, `warp-arrival.mp3` -18.5). Shipping them raw
+would have blown the mix the moment the jump played. Both were re-encoded to
+**-16.8 dB mean** to sit in the family. Worth adding to the verification step:
+check the level against a shipped neighbour, not just that the file is
+non-silent.
+
+Playback lives in `src/space/warp/collapseTransition.js` (own AudioContext +
+master, the `warpTransition` idiom): `preloadCollapseAudio()` decodes both,
+`startCollapse` fires the one matching its direction, and a cold buffer misses
+that play rather than holding the picture back — the visual never waits on audio.

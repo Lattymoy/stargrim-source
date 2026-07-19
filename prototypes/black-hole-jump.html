@@ -85,8 +85,8 @@
     <div id="panel">
       <h1>BLACK HOLE JUMP</h1>
       <div>
-        <button id="play">PLAY</button><button id="loop">LOOP: off</button
-        ><button id="copy">COPY</button>
+        <button id="play">PLAY</button><button id="dir">DIR: IN</button
+        ><button id="loop">LOOP: off</button><button id="copy">COPY</button>
       </div>
       <div id="sliders"></div>
       <p class="note">
@@ -102,6 +102,7 @@
         tickCollapse,
         renderCollapse,
         collapseDone,
+        preloadCollapseAudio,
         COLLAPSE_TUNING,
       } from '../src/space/warp/collapseTransition.js';
       import { renderBlackHoleField } from '../src/space/celestial/blackHoleField.js';
@@ -161,6 +162,7 @@
 
       // ── sliders ───────────────────────────────────────────────────────
       const DEFS = [
+        ['ZOOM', 1, 4, 0.05],
         ['DRAG_S', 0.2, 3, 0.05],
         ['POINT_S', 0, 1.2, 0.02],
         ['LINE_S', 0.04, 0.6, 0.02],
@@ -214,12 +216,14 @@
       let playing = false,
         looping = false,
         last = 0;
+      let dir = 'in';
       function fire() {
         startCollapse({
           fromFrame: src,
           holeX: HX,
           holeY: HY,
           tuning: T,
+          mode: dir,
           onComplete: () => {
             playing = false;
             if (looping) setTimeout(fire, 420);
@@ -232,12 +236,20 @@
         // hold a still moment: run the module from 0 to the scrub point with fixed steps
         const dur = T.DRAG_S + T.POINT_S + T.LINE_S + T.DOT_S;
         const target = parseFloat(scrubIn.value) * dur;
-        startCollapse({ fromFrame: src, holeX: HX, holeY: HY, tuning: T });
+        startCollapse({ fromFrame: src, holeX: HX, holeY: HY, tuning: T, mode: dir, audio: false });
         const STEP = 8;
         for (let acc = 0; acc < target; acc += STEP / 1000) tickCollapse(STEP);
         renderCollapse(ctx, W, H);
       }
-      document.getElementById('play').addEventListener('click', fire);
+      document.getElementById('play').addEventListener('click', () => {
+        preloadCollapseAudio();
+        fire();
+      });
+      document.getElementById('dir').addEventListener('click', (e) => {
+        dir = dir === 'in' ? 'out' : 'in';
+        e.target.textContent = 'DIR: ' + dir.toUpperCase();
+        if (!playing) redrawScrub();
+      });
       document.getElementById('loop').addEventListener('click', (e) => {
         looping = !looping;
         e.target.textContent = 'LOOP: ' + (looping ? 'on' : 'off');

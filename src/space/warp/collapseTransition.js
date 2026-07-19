@@ -36,6 +36,7 @@ export const COLLAPSE_TUNING = {
   RINGS: 26, // concentric slices the drag is built from
   PULL: 1.0, // how far the outer rings are dragged in (1 = to the point)
   TWIST: 2.5, // radians of swirl at the outer edge
+  ZOOM: 1.9, // camera push INTO the hole across the drag (1 = no push)
   EASE: 3.2, // drag acceleration (higher = later, harder collapse)
   HOT: '#ffe6c4', // the scanline / dot phosphor
   GLOW: 1.0, // bloom strength on the dot
@@ -47,8 +48,66 @@ let _t = 0;
 let _from = null; // captured source frame
 let _hx = 0.5,
   _hy = 0.5; // hole position, as a fraction of the frame
+let _mode = 'in'; // 'in' = fall through; 'out' = arrive (the sequence reversed)
 let _onComplete = null;
-let _buf = null,
+
+// ── AUDIO ────────────────────────────────────────────────────────────────
+// The pair authored for this sequence (ElevenLabs, the pipeline in [[Sound]]):
+// blackhole-in is the gravitational groan into the CRT snap and its dying
+// whine; blackhole-out is the set powering back on and space flooding in. Both
+// levelled to the shipped warp one-shots (~-17 dB mean) rather than the raw
+// generation, which came out ~12 dB hotter than everything else in the game.
+// Own AudioContext + master, the warpTransition idiom.
+let _actx = null;
+let _master = null;
+const _buf = { in: null, out: null };
+let _loading = false;
+
+function audioCtx() {
+  if (_actx) return _actx;
+  if (typeof window === 'undefined') return null;
+  const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
+  if (!AC) return null;
+  _actx = new AC();
+  _master = _actx.createGain();
+  _master.gain.value = 1;
+  _master.connect(_actx.destination);
+  return _actx;
+}
+
+/** Preload both cues. Safe to call repeatedly; silent on failure (the visual
+ *  never waits on audio). */
+export async function preloadCollapseAudio() {
+  if (_loading || (_buf.in && _buf.out)) return;
+  _loading = true;
+  try {
+    const c = audioCtx();
+    if (!c) return;
+    // resolve against the app base, not the page — the runtime is served from
+    // the site root while the tuner is served from /prototypes/
+    const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
+    const grab = async (f) =>
+      c.decodeAudioData(await (await fetch(`${base}audio/signature/${f}`)).arrayBuffer());
+    if (!_buf.in) _buf.in = await grab('blackhole-in.mp3');
+    if (!_buf.out) _buf.out = await grab('blackhole-out.mp3');
+  } catch (e) {
+    void e;
+  } finally {
+    _loading = false;
+  }
+}
+
+function playCue(mode) {
+  const c = audioCtx();
+  const b = _buf[mode];
+  if (!c || !b) return;
+  if (c.state === 'suspended') c.resume().catch(() => {});
+  const src = c.createBufferSource();
+  src.buffer = b;
+  src.connect(_master);
+  src.start();
+}
+let _frameBuf = null,
   _bctx = null;
 let _tune = COLLAPSE_TUNING;
 
@@ -57,32 +116,43 @@ function total(T) {
 }
 
 function ensureBuf(w, h) {
-  if (!_buf) {
-    _buf = document.createElement('canvas');
-    _bctx = _buf.getContext('2d');
+  if (!_frameBuf) {
+    _frameBuf = document.createElement('canvas');
+    _bctx = _frameBuf.getContext('2d');
   }
-  if (_buf.width !== w || _buf.height !== h) {
-    _buf.width = w;
-    _buf.height = h;
+  if (_frameBuf.width !== w || _frameBuf.height !== h) {
+    _frameBuf.width = w;
+    _frameBuf.height = h;
   }
 }
 
 /**
  * Begin the jump.
  * @param {object} opts
- *   fromFrame  the view being left (canvas/image) — it is what gets eaten
+ *   fromFrame  the frame the sequence acts on. Going IN this is the view being
+ *              eaten; coming OUT it is the view being revealed.
+ *   mode       'in' (fall through — collapse) | 'out' (arrive — the same
+ *              sequence run BACKWARDS: the screen powers on, the scanline
+ *              snaps open, and space unwinds back out of the singularity)
  *   holeX/holeY  the singularity's position in the frame, 0..1 (default centre)
  *   tuning     optional overrides of COLLAPSE_TUNING (the tuner passes live values)
- *   onComplete called once when the screen is dead
+ *   onComplete called once when the sequence finishes
  */
 export function startCollapse(opts = {}) {
   _from = opts.fromFrame || null;
   _hx = opts.holeX != null ? opts.holeX : 0.5;
   _hy = opts.holeY != null ? opts.holeY : 0.5;
   _tune = { ...COLLAPSE_TUNING, ...(opts.tuning || {}) };
+  _mode = opts.mode === 'out' ? 'out' : 'in';
   _onComplete = typeof opts.onComplete === 'function' ? opts.onComplete : null;
   _t = 0;
   _running = true;
+  if (opts.audio !== false) {
+    // fire the cue with the first frame; a cold buffer loads and simply misses
+    // this one rather than holding the picture back
+    if (!_buf[_mode]) preloadCollapseAudio().then(() => {});
+    else playCue(_mode);
+  }
 }
 
 export function tickCollapse(dt) {
@@ -118,15 +188,19 @@ export function renderCollapse(ctx, W, H) {
   const tDrag = T.DRAG_S;
   const tPoint = tDrag + T.POINT_S;
   const tLine = tPoint + T.LINE_S;
+  // ARRIVING runs the identical sequence BACKWARDS -- one time reversal at the
+  // single read point, so the two directions can never drift apart. The screen
+  // powers on, the scanline snaps open, and space unwinds out of the point.
+  const te = _mode === 'out' ? Math.max(0, total(T) - _t) : _t;
 
-  if (_t < tDrag) {
-    drawDrag(ctx, W, H, cx, cy, _t / tDrag, T);
-  } else if (_t < tPoint) {
-    drawPoint(ctx, cx, cy, (_t - tDrag) / T.POINT_S, T);
-  } else if (_t < tLine) {
-    drawLine(ctx, W, H, cx, cy, (_t - tPoint) / T.LINE_S, T);
+  if (te < tDrag) {
+    drawDrag(ctx, W, H, cx, cy, te / tDrag, T);
+  } else if (te < tPoint) {
+    drawPoint(ctx, cx, cy, (te - tDrag) / T.POINT_S, T);
+  } else if (te < tLine) {
+    drawLine(ctx, W, H, cx, cy, (te - tPoint) / T.LINE_S, T);
   } else {
-    drawDot(ctx, W, H, cx, cy, Math.min(1, (_t - tLine) / T.DOT_S), T);
+    drawDot(ctx, W, H, cx, cy, Math.min(1, (te - tLine) / T.DOT_S), T);
   }
   ctx.restore();
 }
@@ -137,9 +211,19 @@ function drawDrag(ctx, W, H, cx, cy, u, T) {
   const maxR = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy));
   const k = Math.pow(u, T.EASE); // late, hard collapse
   const rings = T.RINGS;
+  // THE CAMERA PUSH (Mac): the view drives INTO the hole as it twists. Baked
+  // into the buffer every ring samples, so the zoom costs nothing extra and the
+  // rings inherit it — the swirl and the approach are one move, not two.
+  const zoom = 1 + (T.ZOOM - 1) * k;
   ensureBuf(W, H);
-  _bctx.clearRect(0, 0, W, H);
+  _bctx.save();
+  _bctx.fillStyle = '#000';
+  _bctx.fillRect(0, 0, W, H);
+  _bctx.translate(cx, cy);
+  _bctx.scale(zoom, zoom);
+  _bctx.translate(-cx, -cy);
   _bctx.drawImage(_from, 0, 0, W, H);
+  _bctx.restore();
 
   for (let i = rings - 1; i >= 0; i--) {
     const r0 = (i / rings) * maxR;
@@ -163,7 +247,7 @@ function drawDrag(ctx, W, H, cx, cy, u, T) {
     ctx.rotate(twist);
     ctx.scale(Math.max(0.001, pull), Math.max(0.001, pull));
     ctx.translate(-cx, -cy);
-    ctx.drawImage(_buf, 0, 0, W, H);
+    ctx.drawImage(_frameBuf, 0, 0, W, H);
     ctx.restore();
   }
 
