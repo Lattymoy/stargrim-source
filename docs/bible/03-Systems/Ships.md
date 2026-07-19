@@ -10,8 +10,7 @@ Sources: [[Game Vision]], [[Universe Objects]] (the object model this mirrors),
 
 > **Reconciliation note (2026-06-20):** the LIVE in-system ship the player flies
 > is the hand-authored `src/vessel/vessel.js` **mothership** -- now a fleet of
-> three selectable hulls (freighter / destroyer / compact; see [[Vessel
-> Integration Arc]]) -- NOT this procedural sprite ship. The two ship systems
+> three selectable hulls (freighter / destroyer / compact; see [[Vessel Integration Arc]]) -- NOT this procedural sprite ship. The two ship systems
 > (this procedural modular sprite + the authored voxel mothership) are not yet
 > reconciled: which is canonical for the player craft, and whether the sprite
 > system surfaces in-game at all, is **OPEN**. This doc + [[Ship Sprite System]]
@@ -120,7 +119,7 @@ before the registry grows long.
 
 ## Movement stats (PROPOSED)
 
-**BUILT** (`src/sprite/ship/stats.js`, harness `test-harness/ship-stats.test.mjs`, wired into the Ship Tuner behind the STATS toggle). The first slice of `shipStats(spec)`: how a ship MOVES. Combat and damage-taken
+**BUILT** (`src/sprite/ship/stats.js`, harness `test-harness/tests/ship-stats.test.mjs`, wired into the Ship Tuner behind the STATS toggle). The first slice of `shipStats(spec)`: how a ship MOVES. Combat and damage-taken
 are deliberately out of scope here (later passes). The rule holds: stats are
 DERIVED from the visual spec, never authored, so a ship's look IS its handling.
 

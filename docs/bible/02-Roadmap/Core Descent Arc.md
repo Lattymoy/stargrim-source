@@ -177,6 +177,5 @@ the undefined `home.x` on descended galaxies and no-ops there — harmless, debu
 
 [[Game Vision]] (fills the open progression slot), [[Warp & Travel]] (answers "why travel"; retires
 the universe route-web + reframes the gate), [[Morph Design]] (the locked danger → encounter
-derivation that escalates with depth), [[Starfarers]] (permadeath = the run-ender), [[Galaxy Redesign
-Arc]] (the black-hole-first core = the gate), [[Nebula Field Arc]] (the cross-scale field can drive
+derivation that escalates with depth), [[Starfarers]] (permadeath = the run-ender), [[Galaxy Redesign Arc]] (the black-hole-first core = the gate), [[Nebula Field Arc]] (the cross-scale field can drive
 the descent visual).

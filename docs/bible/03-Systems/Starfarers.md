@@ -262,7 +262,7 @@ Same discipline as the ship + celestial work: design -> build -> tune -> lock ->
 1. **Pure core port.** [SHIPPED 2026-05-30] `src/starfarer/` (`data.js` + `generator.js`
    + `index.js`) - grades, personalities, marks, blood marks, death spiral,
    `getComputedStats` over the six stats. Vestige coupling stripped. Harness
-   `test-harness/starfarer.test.mjs` (in `test:fast`), incl. a 10k idempotency
+   `test-harness/tests/starfarer.test.mjs` (in `test:fast`), incl. a 10k idempotency
    stress. Deep-audited: fixed sanitize dedupe + cap + squad-disable consistency.
 2. **Roster operations.** [SHIPPED 2026-05-30] `src/starfarer/roster.js` - roll
    starter candidates (the "choose from a selection" set), `createRoster`, active/
@@ -270,7 +270,7 @@ Same discipline as the ship + celestial work: design -> build -> tune -> lock ->
    `activeId`), `recruit`, and `handleDeath` (the permadeath spiral with active
    reassignment to the next living member, or run-over). Pure over a minimal
    `{ starfarers, activeId }` slice (commits no save schema). Harness
-   `test-harness/starfarer-roster.test.mjs` (in `test:fast`). The logic layer the
+   `test-harness/tests/starfarer-roster.test.mjs` (in `test:fast`). The logic layer the
    starter-select + recruitment + permadeath sit on.
 3. **Stat -> system wiring.** [BLOCKED - needs consumers] TOLERANCE -> exposure
    bleed (needs the survival sim + gear rating); aptitudes -> their stations

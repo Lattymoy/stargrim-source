@@ -45,8 +45,7 @@ look.
 
 Project-final is an FPS: strafing gunfights, suppression, hitscan beams, cover
 duels. **None of that grammar crosses over.** Stargrim ground combat is
-charge-based and telegraphed, and that is a law, not a style. Per [[Ground
-Combat]] as built:
+charge-based and telegraphed, and that is a law, not a style. Per [[Ground Combat]] as built:
 
 1. **Every attack is wind-up, commit, resolve, recover.** The wind-up draws a
    fixed boundary (a circle, a lane) with a growing fill that races to meet it.

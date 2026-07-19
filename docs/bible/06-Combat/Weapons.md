@@ -22,8 +22,7 @@ the planet's difficulty is measured against.
 ### Type — authored, fixed
 
 A hand-designed roster of weapon types. Each type owns a fixed **3-key attack
-string** plus a **charge ability**, in the live Smash/Grow grammar ([[Ground
-Combat]] / `combatCore.js` is the foundation). The attack pattern IS the type's
+string** plus a **charge ability**, in the live Smash/Grow grammar ([[Ground Combat]] / `combatCore.js` is the foundation). The attack pattern IS the type's
 identity and is **never rolled**.
 
 **Set in stone today (2):**

@@ -3,7 +3,7 @@
 **Status:** INTEGRATED (playable), 2026-05-31. The space-combat model: how the
 player's ship fights in flight. **Identity LOCKED.** Built in the Ship Tuner's
 COMBAT mode, then **ported 1:1 into the flight prototype** (`prototypes/space-flight-prototype.html`),
-where it now runs against the real flight model + procedural world, and rode into the live runtime (`src/space/flightScene.js`) with the flight scene via the [[Shell Arc]]. Covers: phase 1
+where it now runs against the real flight model + procedural world, and rode into the live runtime with the flight scene via the [[Shell Arc]]. That scene was `src/space/flightScene.js` at the time; the forward-perspective FlightScene has since been retired and the live scene under the `'flight'` key is the top-down `src/space/vesselScene.js` (see [[Vessel Integration Arc]]). Covers: phase 1
 (combat stats), phase 2 piece 1 (the flank duel: ease-in, locked close range,
 continuous orbit/flank, vertical dodge), phase 3 weapon #1 (pulse beam off the
 hardpoints), and **lane mode piece 1** (the no-rotation lane shell). Hardpoints
@@ -175,7 +175,7 @@ stats (function legible in form):
 **Model A (LOCKED):** hull = survive, weapon = damage. All armed ships hit about
 the same; the hull only governs how well you apply it (agility / speed to hold
 lock) and how much you can take (durability). Built in `src/sprite/ship/stats.js`,
-covered by `test-harness/ship-stats.test.mjs` (19 checks, in `test:fast`), and
+covered by `test-harness/tests/ship-stats.test.mjs` (19 checks, in `test:fast`), and
 shown in the Ship Tuner's COMBAT mode readout (FP / DUR / AGI). The absolute
 HP / DPS scale is NOT baked into the stat function (it returns multipliers around
 the Fighter baseline) - it lives in the combat sandbox. Exact numbers OPEN.

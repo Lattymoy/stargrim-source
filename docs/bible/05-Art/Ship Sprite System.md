@@ -170,7 +170,7 @@ All registered in `vite.config.js` rollup inputs. Deploy URLs: `https://lattymoy
 ## Validation gates (run before every ship commit)
 
 - Bounds sweep: assert `toFlatPixels` col/row on-grid across all four views (side/rear/front/top) with every opt swept (phase/rcs/thrust/deploy/overheat/damage/dead); the standing audit runs ~2000 specs x opt-sets (~48k draws) at 0 throws / 0 oob.
-- `sanitizeSpec` idempotency stress (10k random ops -> re-sanitize equal, 0 drift) and the `ship-stats` harness (`test-harness/ship-stats.test.mjs`, in `test:fast`).
+- `sanitizeSpec` idempotency stress (10k random ops -> re-sanitize equal, 0 drift) and the `ship-stats` harness (`test-harness/tests/ship-stats.test.mjs`, in `test:fast`).
 - `npm run typecheck` (gates deploy - no continue-on-error), `prettier --write` then `npm run lint` / `format:check`, `npm run build`.
 - Headless Playwright smoke (serve `dist/`, capture pageerror/console errors, exercise the changed control).
 - Render via node import to PIL zoom strips for eye review.

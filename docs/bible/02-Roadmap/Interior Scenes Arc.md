@@ -150,8 +150,7 @@ destination you weigh against the safer extraction runs.
   this.** The roadmap (FIRM) planned tunnels/caves as multi-span voxel columns
   _within_ the surface world-data. Combat caverns are now **separate scenes**
   instead. The roadmap's world-data spine still stands for the surface; the
-  cave-as-multi-span-voxel line is replaced by interior scenes. [[World
-  Architecture Roadmap]] to update on Mac's confirm.
+  cave-as-multi-span-voxel line is replaced by interior scenes. [[World Architecture Roadmap]] to update on Mac's confirm.
 
 ---
 
@@ -268,6 +267,5 @@ not real sloped roof geometry.
 ---
 
 See [[Surface Loop]] (the surface spine + extraction the caverns plug into),
-[[abandoned-explorations]] (the retired surface carve), [[World Architecture
-Roadmap]] (the surface world-data spine), [[Universe Objects]] (world types that
+[[abandoned-explorations]] (the retired surface carve), [[World Architecture Roadmap]] (the surface world-data spine), [[Universe Objects]] (world types that
 gate where entrances can sit), [[Ground Combat]] (the combat the gauntlet runs).

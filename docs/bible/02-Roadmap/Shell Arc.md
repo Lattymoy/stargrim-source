@@ -53,8 +53,7 @@ for the game we're building, and both are things the page model structurally can
 
 The live app is **Phaser** (`src/main.js` → `Phaser.Game`; `BootScene`/`TitleScene`
 extend `Phaser.Scene`; a real `SceneContracts.js` + `sceneTransition.js` already exist).
-The gameplay prototypes are **raw-canvas**, and [[Critical Rules]] + [[Rendering &
-Display]] lock gameplay as raw-canvas with "Phaser a thin shell for title/menu." These
+The gameplay prototypes are **raw-canvas**, and [[Critical Rules]] + [[Rendering & Display]] lock gameplay as raw-canvas with "Phaser a thin shell for title/menu." These
 are two different worlds that have never been connected. The shell is the bridge, and
 how it bridges is the fork everything rests on:
 

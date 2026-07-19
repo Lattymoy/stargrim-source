@@ -5,14 +5,16 @@ Started 2026-06. The in-game **interface shell** — the always-present cockpit 
 location visor over the world, and the full-screen panels (cargo, ship, log) that
 grow up out of the bar. This is the surface of the **player hub** (see the Pitch in
 [[Dashboard]]): the morph docks to the hub between surface runs. The HUB itself —
-the bar + visor + **LAND/ORBIT** — now ships as a runtime scene
-(`src/space/cockpitScene.js`; the game boots into it). The cargo/ship/log **panels
-remain prototype-only** (`prototypes/`) and land in-game later, with real function.
-Panel content is **stubbed** — UI scaffolding, not the real item/economy/faction
-systems.
+the bar + visor + **LAND/ORBIT** — is a **persistent overlay**
+(`src/ui/cockpitHudController.js`), drawn over the scenes that opt in via
+`this.hud = true`, **not a standalone scene**. There is no `cockpit` scene key:
+`startRuntime` boots into `'flight'` (the top-down `src/space/vesselScene.js`) and
+the HUD rides it; the bar's MAP takes you out to the galaxy. The cargo/ship/log
+**panels** are now wired in-game — `cargoPanelController` drives the live weapon
+swap (see [[Inventory]]) — while the log panel stays stubbed. Panel content beyond
+cargo is **UI scaffolding**, not the real economy/faction systems.
 
-Surfaces three existing systems: cargo → [[Inventory]], ship → [[Vessel
-Management]] / [[Ships]], log → discoveries + [[Starfarers]] faction standing.
+Surfaces three existing systems: cargo → [[Inventory]], ship → [[Vessel Management]] / [[Ships]], log → discoveries + [[Starfarers]] faction standing.
 Text renders in the [[Typography]] Body face.
 
 The surface scene has its **own** HUD in this same amber language, documented
@@ -219,7 +221,8 @@ The cockpit bar is the **hub** that opens the panels. One harness wires it all:
 
 | File | Role |
 | --- | --- |
-| `src/space/cockpitScene.js` | **the in-game HUB scene** (cockpit + LAND/ORBIT, key `cockpit`) |
+| `src/ui/cockpitHudController.js` | **the persistent HUB overlay** (cockpit bar + visor + LAND/ORBIT), drawn over any scene setting `this.hud = true` — not a scene |
+| `src/ui/cockpitHud.js` | bar + visor render + `PALETTE` + `DEFAULT_CFG` + `LAYOUT` |
 | `prototypes/cockpit-hud.js` | bar + visor + `PALETTE` + `DEFAULT_CFG` + `LAYOUT` |
 | `prototypes/console-panel.js` | the shared grow-from-bar chrome + helpers |
 | `prototypes/cargo-panel.js` | the slot-inventory panel + item-detail card |
@@ -240,9 +243,10 @@ The cockpit bar is the **hub** that opens the panels. One harness wires it all:
 - **Stubbed content:** the panels are UI scaffolding. Real item/economy, combat
   stats, and faction systems are **deferred** (Mac wants the interface first).
 - **MAP / MENU panels:** unbuilt (the bays close to the world view for now).
-- **In the runtime:** the HUB scene (`src/space/cockpitScene.js`) — cockpit bar +
+- **In the runtime:** the HUB overlay (`src/ui/cockpitHudController.js`) — cockpit bar +
   visor + working **LAND** (→ the current body's surface) and **ORBIT** (→ the
-  orbital VesselScene) — ships in-game; the runtime boots into it. The current body
+  orbital VesselScene) — ships in-game, drawn over any scene that opts in. The runtime
+  boots into `'flight'` (VesselScene) and the overlay rides it. The current body
   resolves from `game.location`'s systemSeed (default home `0x5EED`) via
   `generateSystem`→`computeOrbits`. The bar's CARGO/SHIP/LOG/MAP/MENU bays render
   but are **inert**.

@@ -1,8 +1,8 @@
 # Combat Prototype
 
-**Status:** PROTOTYPE / PLAYABLE (2026-05-29). Mechanics feel locked-good; **design direction is intentionally open.** What the combat is FOR - its fantasy, core loop, and what the player optimizes - is an unresolved design question we are deliberately sitting on. This doc records what is BUILT, not a committed design.
+**Status:** DESIGN RECORD (prototype retired). Written 2026-05-29 while the prototype was playable; mechanics felt locked-good and **design direction is intentionally open.** What the combat is FOR - its fantasy, core loop, and what the player optimizes - is an unresolved design question we are deliberately sitting on. This doc records what was BUILT, not a committed design.
 
-**Surface:** `prototypes/combat-prototype.html` (root, registered in `vite.config.js`). Live: `https://lattymoy.github.io/stargrim-source/prototypes/combat-prototype.html`.
+**Surface:** `prototypes/combat-prototype.html` no longer exists and is not in `vite.config.js` — the file was removed after its mechanics ported into the live surface combat (`src/space/surfaceWorld.js`, see [[Surface Integration Arc]]). The GitHub Pages URL for it is dead. This doc is kept as the design record of what the prototype proved; read the numbers here as the source the port was audited against, not as a running surface.
 
 See [[Rendering & Display]] for the coordinate system / buffer / render order this builds on, and [[Equipment Layering]] for the weapon-stance depth model it ports.
 

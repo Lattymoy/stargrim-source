@@ -64,11 +64,14 @@ loop (default false) }`. Returns `audio/mpeg` (mp3 44.1kHz 128k by default).
 - **Always verify generated files are non-silent** (`ffmpeg volumedetect`;
   silence reads ~−91 dB) + correct duration before shipping.
 
-Assets live in **`public/audio/signature/`**. The audition prototype is
-**`prototypes/ai-sound-lab.html`** (registered in vite as `aiSoundLab`): plays
-the palette grouped by event category, beds loop-toggle, one-shots tap-to-play,
-each row labelled with its in-game moment. It is an **audition surface only** —
-no fades, ducking, or variation; sounds are heard rawer there than in-game.
+Assets live in **`public/audio/signature/`**. The audition prototype **was**
+`prototypes/ai-sound-lab.html` (vite entry `aiSoundLab`): it played the palette
+grouped by event category, beds loop-toggle, one-shots tap-to-play, each row
+labelled with its in-game moment — an **audition surface only**, no fades, ducking
+or variation, so sounds were heard rawer there than in-game. It was deleted with
+the other four audition pages in `6ec50bf` (see the retirement note below) and is
+no longer registered in vite; the description is kept for the method, not as a
+surface you can open.
 
 ---
 
