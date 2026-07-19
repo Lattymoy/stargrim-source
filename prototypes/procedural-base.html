@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Procedural Base — Stargrim</title>
+    <!--
+      Piece 6 of the procedural sprite system: the generated base body
+      (src/sprite/) mounted on the live rig (src/crew-rig.mjs).
+
+      This replaces `procedural-base-prototype.html`, removed 2026-05-29 on the
+      grounds that the character could be tuned in `combat-prototype.html`
+      instead. That prototype was itself deleted later, which left src/sprite/
+      with no entry point at all — 1119 lines of working code unreachable from
+      any build input until the 2026-07-19 reachability audit found it.
+
+      GENERATED sits on the left, the hand-authored IDLE_PARTS on the right, at
+      the same scale and pose. That comparison is the whole point: the question
+      this page exists to answer is whether the generated body can stand in for
+      the authored one.
+    -->
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        background: #0a0d12;
+        color: #cdd6e2;
+        font:
+          12px/1.4 ui-monospace,
+          Menlo,
+          Consolas,
+          monospace;
+        overflow: hidden;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      #view {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+      #hud {
+        position: fixed;
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .grp {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        background: #11161d;
+        border: 1px solid #1e2732;
+        padding: 4px 6px;
+      }
+      .grp > label {
+        color: #6d7d90;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        font-size: 10px;
+      }
+      select,
+      button {
+        background: #0a0d12;
+        color: #cdd6e2;
+        border: 1px solid #26313f;
+        font: inherit;
+        padding: 2px 5px;
+      }
+      button[aria-pressed='true'] {
+        border-color: #d9a441;
+        color: #d9a441;
+      }
+      #err {
+        position: fixed;
+        left: 8px;
+        bottom: 8px;
+        right: 8px;
+        color: #e06c5a;
+        white-space: pre-wrap;
+      }
+      #stat {
+        position: fixed;
+        left: 8px;
+        bottom: 8px;
+        color: #55637a;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud">
+      <span class="grp"
+        ><label>skin</label
+        ><select id="skin"></select
+      ></span>
+      <span class="grp"
+        ><label>eye</label
+        ><select id="eye"></select
+      ></span>
+      <span class="grp"
+        ><label>brow</label
+        ><select id="brow"></select
+      ></span>
+      <span class="grp"
+        ><label>brief</label
+        ><select id="brief"></select
+      ></span>
+      <span class="grp"
+        ><label>zoom</label
+        ><input id="zoom" type="range" min="4" max="20" step="1" value="8" /><span id="zv"
+          >8</span
+        ></span
+      >
+      <span class="grp"
+        ><button id="anim" aria-pressed="false">idle</button
+        ><button id="cmp" aria-pressed="true">compare</button></span
+      >
+    </div>
+    <div id="stat"></div>
+    <div id="err"></div>
+
+    <script type="module">
+      import {
+        init,
+        setState,
+        createDefaultPose,
+        resolveJoints,
+        drawRiggedPart,
+        drawHeadAssembled,
+        IDLE_PARTS,
+        getCtx,
+      } from '../src/crew-rig.mjs';
+      import { generateBase } from '../src/sprite/index.js';
+      import { SKIN_RAMPS, EYE_RAMPS, BROW_TONES, BRIEF_RAMPS } from '../src/sprite/palette.js';
+
+      const view = document.getElementById('view');
+      const errEl = document.getElementById('err');
+      const statEl = document.getElementById('stat');
+
+      const fill = (el, obj) => {
+        for (const k of Object.keys(obj)) {
+          const o = document.createElement('option');
+          o.value = o.textContent = k;
+          el.appendChild(o);
+        }
+      };
+      const sel = {
+        skin: document.getElementById('skin'),
+        eye: document.getElementById('eye'),
+        brow: document.getElementById('brow'),
+        brief: document.getElementById('brief'),
+      };
+      fill(sel.skin, SKIN_RAMPS);
+      fill(sel.eye, EYE_RAMPS);
+      fill(sel.brow, BROW_TONES);
+      fill(sel.brief, BRIEF_RAMPS);
+
+      let animate = false;
+      let compare = true;
+      const animBtn = document.getElementById('anim');
+      const cmpBtn = document.getElementById('cmp');
+      animBtn.onclick = () => {
+        animate = !animate;
+        animBtn.setAttribute('aria-pressed', String(animate));
+      };
+      cmpBtn.onclick = () => {
+        compare = !compare;
+        cmpBtn.setAttribute('aria-pressed', String(compare));
+      };
+
+      let parts = null;
+      function build() {
+        errEl.textContent = '';
+        try {
+          parts = generateBase({
+            skin: sel.skin.value,
+            eye: sel.eye.value,
+            brow: sel.brow.value,
+            brief: sel.brief.value,
+          });
+          const runs = Object.values(parts).reduce((n, p) => n + p.runs.length, 0);
+          statEl.textContent = `generated ${Object.keys(parts).length} parts / ${runs} runs`;
+        } catch (e) {
+          parts = null;
+          statEl.textContent = '';
+          errEl.textContent = 'generateBase failed: ' + e.message;
+        }
+      }
+      for (const s of Object.values(sel)) s.onchange = build;
+      build();
+
+      // Draw one part set in the rig's own layer order, each part at the joint
+      // it declares rather than a hardcoded list, so a part set that changes its
+      // anchors still lands correctly.
+      //
+      // `authoredHead` mirrors drawRiggedIdle, which does NOT draw IDLE_PARTS.head
+      // through drawRiggedPart — it calls drawHeadAssembled for the authored hair
+      // styles. Without this the authored side would be missing its hair and the
+      // comparison would flatter the generated body.
+      const ORDER = ['legs', 'torso', 'bArm', 'head', 'fArm'];
+      function drawSet(set, pose, authoredHead) {
+        const j = resolveJoints(pose);
+        for (const name of ORDER) {
+          if (name === 'head' && authoredHead) {
+            drawHeadAssembled(j.headPivot.x, j.headPivot.y, pose);
+            continue;
+          }
+          const part = set[name];
+          if (!part) continue;
+          const joint = j[part.attachJoint];
+          if (!joint) continue;
+          drawRiggedPart(part, joint.x, joint.y, pose);
+        }
+      }
+
+      const pose = createDefaultPose();
+      const zoomEl = document.getElementById('zoom');
+      const zvEl = document.getElementById('zv');
+      zoomEl.oninput = () => {
+        pose.zoom = +zoomEl.value;
+        zvEl.textContent = zoomEl.value;
+      };
+      pose.zoom = +zoomEl.value;
+      let last = performance.now();
+      let af = 0;
+
+      function resize() {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        view.width = Math.floor(window.innerWidth * dpr);
+        view.height = Math.floor(window.innerHeight * dpr);
+        init({ canvas: view, originX: view.width / 2, originY: view.height - 60 * dpr });
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      function frame(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (animate) af += dt;
+
+        const ctx = getCtx();
+        ctx.clearRect(0, 0, view.width, view.height);
+        setState({ facing: 1, mode: animate ? 'idle' : 'static', af });
+
+        const half = view.width / 4;
+        if (parts) {
+          ctx.save();
+          if (compare) ctx.translate(-half, 0);
+          drawSet(parts, pose, false);
+          ctx.restore();
+        }
+        if (compare) {
+          ctx.save();
+          ctx.translate(half, 0);
+          drawSet(IDLE_PARTS, pose, true);
+          ctx.restore();
+        }
+
+        ctx.font = `${Math.round(11 * (view.width / window.innerWidth))}px ui-monospace, monospace`;
+        ctx.fillStyle = '#55637a';
+        ctx.textAlign = 'center';
+        if (compare) {
+          ctx.fillText('GENERATED', view.width / 2 - half, 40);
+          ctx.fillText('AUTHORED', view.width / 2 + half, 40);
+        }
+
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>

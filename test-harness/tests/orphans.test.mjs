@@ -25,11 +25,6 @@ const KNOWN = {
   'src/starfarer/synth.js':
     'Shelved in-tree per [[Sound]] / [[abandoned-explorations]] — the procedural ' +
     'combat-voice experiment, superseded by the baked combat audio. Kept deliberately.',
-  'src/sprite/anatomy.js': 'src/sprite character island — pending Mac (flagged 2026-07-19).',
-  'src/sprite/bake.js': 'src/sprite character island — pending Mac (flagged 2026-07-19).',
-  'src/sprite/compose.js': 'src/sprite character island — pending Mac (flagged 2026-07-19).',
-  'src/sprite/index.js': 'src/sprite character island — pending Mac (flagged 2026-07-19).',
-  'src/sprite/palette.js': 'src/sprite character island — pending Mac (flagged 2026-07-19).',
 };
 
 let pass = 0;
