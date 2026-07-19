@@ -47,3 +47,10 @@ real high content, and audibly a CLICK, which is the one thing this sequence has
 been told twice not to be. Filtered it keeps its thunk and a defined 29 ms
 attack at a 509 Hz centroid. The unfiltered original is one command away
 (`ffmpeg -i <freesound 693859 preview> ...`) if the bite is ever wanted back.
+
+## Not from Freesound
+
+`bh-approach-fs4` and `bh-release-fs4` are the GAME'S OWN locked warp cues
+(`warp-charge.mp3` / `warp-arrival.mp3`, ElevenLabs, [[Sound]]), re-trimmed to
+these layers. Reused deliberately so the black-hole jump and the warp share a
+voice.

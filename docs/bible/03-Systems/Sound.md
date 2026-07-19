@@ -720,3 +720,24 @@ directions**, centroid 140 Hz inbound.
 from 0.89 to 0.47 — the whole jump would have shipped ~5 dB quieter than
 intended for no reason. Master 0.37 → 0.70, re-rendered and re-checked. Any
 change to the mix, the blends, OR the filtering re-opens the master.
+
+#### Reusing the game's own warp audio (2026-07-19)
+
+Mac: *"I kinda wanna reuse the warp sound buildup."* The right instinct, and it
+costs nothing — `warp-charge.mp3` is already LOCKED audio and already the
+game's voice for going somewhere. Measured it before assuming: **83 Hz centroid,
+0.0 % above 2 kHz** — squarely in the dread register the jump had been rebuilt
+into, and its own tail already falls away, which IS the drop-out this sequence
+needs before the impact.
+
+- `bh-approach-fs4` — the final 1.94 s of the warp charge, the stretch that
+  leads INTO a jump, trimmed to the layer's exact length (approach aligns by its
+  END, and the suite asserts every end-aligned take matches) with the fade
+  steepened into a clean hole. **This is now the shipped buildup.**
+- `bh-release-fs4` — `warp-arrival.mp3`, its sibling, offered on the arrival
+  layer for the same reason.
+
+Rendered with it in place: peak 0.881, **0.0 % above 4 kHz**, and the dread hole
+measures **−8.9 dB** (a touch deeper than the synth buildup managed). The two
+transitions now share a voice, which is worth more than either sounding
+individually clever.

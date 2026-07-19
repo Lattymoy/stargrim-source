@@ -107,6 +107,7 @@ const SPEAKS_AT = {
   'bh-approach-fs1': 1.94,
   'bh-approach-fs2': 1.94,
   'bh-approach-fs3': 1.94,
+  'bh-approach-fs4': 1.94,
   'bh-horizon': 1.34,
   'bh-horizon-fs1': 0.021,
   'bh-horizon-fs2': 0.007,
@@ -122,6 +123,7 @@ const SPEAKS_AT = {
   'bh-release-fs1': 1.05,
   'bh-release-fs2': 1.679,
   'bh-release-fs3': 1.235,
+  'bh-release-fs4': 0.107,
   'bh-strain': 1.5,
   'bh-strain-fs1': 1.5,
   'bh-strain-fs2': 1.5,
@@ -143,6 +145,7 @@ const STEM_DUR = {
   'bh-approach-fs1': 1.94,
   'bh-approach-fs2': 1.94,
   'bh-approach-fs3': 1.94,
+  'bh-approach-fs4': 1.94,
   'bh-horizon': 2.25,
   'bh-horizon-fs1': 2.25,
   'bh-horizon-fs2': 2.25,
@@ -158,6 +161,7 @@ const STEM_DUR = {
   'bh-release-fs1': 2.5,
   'bh-release-fs2': 2.5,
   'bh-release-fs3': 2.5,
+  'bh-release-fs4': 2.5,
   'bh-strain': 1.5,
   'bh-strain-fs1': 1.5,
   'bh-strain-fs2': 1.5,
@@ -188,14 +192,28 @@ export const STEM_DUR_OF = (id) => STEM_DUR[id] || 0;
 // synthesis does not; synthesis brings control that recordings do not, and
 // BLEND runs both. The tuner drives this, and Mac's pick is what ships.
 export const LAYER_TAKES = {
-  'bh-approach': ['bh-approach', 'bh-approach-fs1', 'bh-approach-fs2', 'bh-approach-fs3'],
+  // fs4 is the GAME'S OWN warp charge, reused (Mac) — the two transitions
+  // share a voice, and it is already locked audio
+  'bh-approach': [
+    'bh-approach',
+    'bh-approach-fs1',
+    'bh-approach-fs2',
+    'bh-approach-fs3',
+    'bh-approach-fs4',
+  ],
   'bh-pulse': ['bh-pulse', 'bh-pulse-fs1', 'bh-pulse-fs2', 'bh-pulse-fs3'],
   'bh-strain': ['bh-strain', 'bh-strain-fs1', 'bh-strain-fs2', 'bh-strain-fs3'],
   'bh-horizon': ['bh-horizon', 'bh-horizon-fs1', 'bh-horizon-fs2', 'bh-horizon-fs3'],
   'bh-vertical': ['bh-vertical', 'bh-vertical-fs1', 'bh-vertical-fs2'],
   'bh-void': ['bh-void', 'bh-void-fs1', 'bh-void-fs2', 'bh-void-fs3'],
   'bh-powerup': ['bh-powerup', 'bh-powerup-fs1', 'bh-powerup-fs2'],
-  'bh-release': ['bh-release', 'bh-release-fs1', 'bh-release-fs2', 'bh-release-fs3'],
+  'bh-release': [
+    'bh-release',
+    'bh-release-fs1',
+    'bh-release-fs2',
+    'bh-release-fs3',
+    'bh-release-fs4', // the game's own warp ARRIVAL, its sibling
+  ],
 };
 
 /**
@@ -207,7 +225,7 @@ export const LAYER_TAKES = {
  * MAC-TUNED 2026-07-19 — the desk writes this block; his pick is what ships.
  */
 export const LAYER_MIX = {
-  'bh-approach': { take: 1, gain: 1, nudge: -200, blend: 0.1 },
+  'bh-approach': { take: 4, gain: 1, nudge: -200, blend: 0.1 }, // the game's warp charge (Mac)
   'bh-pulse': { take: 3, gain: 1, nudge: 0, blend: 0.25 },
   'bh-strain': { take: 0, gain: 1, nudge: 0, blend: 1 },
   'bh-horizon': { take: 3, gain: 1, nudge: 0, blend: 0 },
