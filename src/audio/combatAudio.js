@@ -18,6 +18,7 @@
 // Placeholder blips left: the chain crunch (the `impact` type) + the player-side hit + coup.
 // ═══════════════════════════════════════════════════════════════════════
 import { ensureAudioBus } from './ambience.js';
+import { arand } from './rng.js';
 
 // ---- tunables (starting points; tuned by ear on-device) ----
 const ENEMY_BUS_GAIN = 0.9; // the enemy submix level (the duck rides on top of this)
@@ -109,7 +110,7 @@ function ensure() {
   comp.connect(_master);
   _noise = _ctx.createBuffer(1, _ctx.sampleRate, _ctx.sampleRate);
   const d = _noise.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  for (let i = 0; i < d.length; i++) d[i] = arand() * 2 - 1;
   _ready = true;
   return true;
 }
@@ -141,14 +142,14 @@ function takeSlot(type) {
 
 // the jittered voice start time, so stacked copies never phase-align
 function jitterStart() {
-  return _ctx.currentTime + (Math.random() * 2 - 1) * START_JITTER;
+  return _ctx.currentTime + (arand() * 2 - 1) * START_JITTER;
 }
 
 // ═══ synth builders: connect a graph into `out`, return the sources to stop ═══
 
 function buildBlip(spec, out, rMul) {
   const t = jitterStart();
-  const f = spec.f * (1 + (Math.random() * 2 - 1) * RATE_JITTER) * rMul;
+  const f = spec.f * (1 + (arand() * 2 - 1) * RATE_JITTER) * rMul;
   const dur = spec.dur / rMul;
   const osc = _ctx.createOscillator();
   osc.type = spec.wave;

@@ -14,6 +14,7 @@
 // tail: a notable reward, distinct from the glint.
 // ═══════════════════════════════════════════════════════════════════════
 import { ensureAudioBus } from './ambience.js';
+import { arand } from './rng.js';
 
 // Locked tuning (the lab-tuned pickups). Starting points -- Mac re-tunes on device.
 const LOOT = {
@@ -41,7 +42,7 @@ function ensure() {
   _loot.connect(bus.master);
   const n = _ctx.createBuffer(1, Math.floor(_ctx.sampleRate * 0.2), _ctx.sampleRate);
   const d = n.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  for (let i = 0; i < d.length; i++) d[i] = arand() * 2 - 1;
   _noise = n;
   return true;
 }

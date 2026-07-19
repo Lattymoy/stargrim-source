@@ -15,6 +15,7 @@
 // a dissonant buzz (error), or a filtered pitch sweep (open/close).
 // ═══════════════════════════════════════════════════════════════════════
 import { ensureAudioBus } from './ambience.js';
+import { arand } from './rng.js';
 
 // Locked tuning (the lab-tuned family). Starting points -- Mac re-tunes on device.
 const UI = {
@@ -44,7 +45,7 @@ function ensure() {
   _ui.connect(bus.master);
   const n = _ctx.createBuffer(1, Math.floor(_ctx.sampleRate * 0.2), _ctx.sampleRate);
   const d = n.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  for (let i = 0; i < d.length; i++) d[i] = arand() * 2 - 1;
   _noise = n;
   return true;
 }

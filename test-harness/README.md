@@ -78,8 +78,9 @@ the harness refusing to baseline, not by assumption:
 - **A priming frame before ticking.** The real loop renders then updates, and the sim
   reads render-space state (`projX` / `BW` in the slug hit test), so ticking a
   never-rendered world is a state the game never has.
-- **No AudioContext.** This one is worth reading twice, because it looked like a
-  gameplay bug and was not. The combat scenarios were withdrawn as irreproducible —
+- ~~**No AudioContext.**~~ **Fixed at the root — audio now runs in the capture.** This
+  one is worth reading anyway, because it looked like a gameplay bug and was not. The
+  combat scenarios were withdrawn as irreproducible —
   `COMBAT/sealed` diverged at ONE tick — and the obvious reading was that the combat
   sim was nondeterministic. It is not. `combatMusic`'s `scheduler()` loops until its
   lookahead passes `_ctx.currentTime`, so the number of passes depends on the **audio
@@ -90,10 +91,14 @@ the harness refusing to baseline, not by assumption:
   `scheduleStep`. Denying the page an `AudioContext` makes `ensure()` return false and
   `startCombatMusic()` a no-op; audio cannot affect pixels, so nothing observable is lost.
 
-  **That coupling is a fact about the game, not the harness.** Gameplay randomness is
-  perturbed by audio scheduling, so combat does not replay from a seed while music is
-  running. Fixing it at the root means giving `combatMusic` its own PRNG instead of
-  sharing `Math.random`. Not done — flagged 2026-07-19.
+  **That coupling was a fact about the game, not the harness** — and it was a class,
+  not one bug: 30 draws across five audio modules, and `ambience.js` was worse than
+  `combatMusic` because its draws fire from `setTimeout` callbacks, at arbitrary points
+  relative to the sim. `src/audio/rng.js` now gives the layer its own stream, seeded
+  from the clock so it never touches `Math.random` even at module load, and
+  `tests/audio-rng.test.mjs` fails if a draw reappears. The capture runs with audio
+  live again, and the proof it worked is that the hashes did not move: the baseline was
+  taken with audio muted, and it still holds with audio running.
 
 ## Perf — `surface-perf.mjs`
 

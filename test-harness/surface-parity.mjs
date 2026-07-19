@@ -167,7 +167,13 @@ import { BIOME_VARIANTS } from '/stargrim-source/src/space/biomePalettes.js';
 // The sim path calls Math.random 126 times — particles, flame flicker, dust, spark
 // scatter, loot rolls. A ticked capture is only reproducible if that stream is. Swap in
 // a seeded PRNG and reseed per scenario, so scenarios stay independent of sweep order.
-// NO AUDIO IN THE CAPTURE. This is not tidiness — it removes a real moving input.
+// AUDIO RUNS IN THE CAPTURE. It did not used to: the audio layer drew from Math.random,
+// the same stream as the sim, and its draws fire on the audio clock rather than the
+// frame, so a seeded gameplay run consumed a wall-clock-dependent number of values and
+// every later draw shifted. The combat scenarios would not reproduce and were briefly
+// withdrawn. That is FIXED at the root now (src/audio/rng.js gives the layer its own
+// stream, gated by tests/audio-rng.test.mjs), so the capture runs the real
+// configuration rather than a muted one. Kept here as the record of why:
 // combatMusic's scheduler() loops while _nextStep is under _ctx.currentTime + LOOKAHEAD,
 // so how many times it runs depends on the AUDIO CLOCK, and each pass rolls
 // Math.random() for stab density (combatMusic.js:315). That draw comes off the same
@@ -181,8 +187,6 @@ import { BIOME_VARIANTS } from '/stargrim-source/src/space/biomePalettes.js';
 // randomness is perturbed by audio scheduling, which means combat is not reproducible
 // from a seed while the music is running. Flagged 2026-07-19; fixing it properly means
 // giving combatMusic its own PRNG rather than sharing Math.random.
-delete window.AudioContext;
-delete window.webkitAudioContext;
 
 const mulberry32 = (a) => () => {
   a |= 0; a = (a + 0x6d2b79f5) | 0;

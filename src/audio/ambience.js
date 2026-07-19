@@ -21,6 +21,7 @@
 // Music beds are full-length tracks, not the short WAV loops: they fetch .mp3 and
 // get their encoder-delay pad + any baked edge silence trimmed after decode so the
 // exact content loops gaplessly (see loadBed / trimEdgeSilence).
+import { arand } from './rng.js';
 const MUSIC_FILES = new Set(['map-wonder', 'map-lonely']);
 
 // scene key -> bed set (an array). Both space scenes play a single full-length music
@@ -289,7 +290,7 @@ function scheduleRotate() {
     _rotTimer = null;
   }
   if (!_set || _set.length < 2) return; // a single-bed set never rotates
-  const ms = (ROTATE_DWELL + (Math.random() * 2 - 1) * ROTATE_JITTER) * 1000;
+  const ms = (ROTATE_DWELL + (arand() * 2 - 1) * ROTATE_JITTER) * 1000;
   _rotTimer = setTimeout(rotate, Math.max(8000, ms));
 }
 
@@ -300,7 +301,7 @@ function rotate() {
   const set = _set;
   let nidx = _idx;
   if (set.length > 1) {
-    while (nidx === _idx) nidx = Math.floor(Math.random() * set.length);
+    while (nidx === _idx) nidx = Math.floor(arand() * set.length);
   }
   const begin = () => {
     if (_set !== set) return; // left the set while the next bed decoded
@@ -420,7 +421,7 @@ export function onScene(sceneKey, opts) {
   if (!set) return;
   ensureCtx();
   for (const b of set) loadBed(b.file); // preload so crossfades are instant
-  const start = Math.floor(Math.random() * set.length);
+  const start = Math.floor(arand() * set.length);
   const begin = () => {
     if (_set !== set) return; // scene changed again while decoding
     const v = startVoice(start, FADE_IN);
@@ -493,14 +494,14 @@ let _planet = null; // { key, modeName, mode, prog, progIdx, melIdx } -- the wor
 // roll a fresh planet: a root within a tritone of keyBase, a random mode, a progression for its family
 function rollMusicPlanet() {
   const names = Object.keys(MUSIC_MODES);
-  const modeName = names[Math.floor(Math.random() * names.length)];
+  const modeName = names[Math.floor(arand() * names.length)];
   const m = MUSIC_MODES[modeName];
   const progs = MUSIC_PROGS[m.fam];
   _planet = {
-    key: MUSIC.keyBase * musicSemi(Math.floor(Math.random() * 12) - 7),
+    key: MUSIC.keyBase * musicSemi(Math.floor(arand() * 12) - 7),
     modeName,
     mode: m.deg,
-    prog: progs[Math.floor(Math.random() * progs.length)],
+    prog: progs[Math.floor(arand() * progs.length)],
     progIdx: 0,
     melIdx: 7,
   };
@@ -522,14 +523,11 @@ let _musicGains = []; // live phrase gains, for a graceful fade on stop
 // detuned voices (triangle + sine) through a lowpass, soft attack + long decay, panned for
 // width. Connects to the phrase gain so it fades out with the phrase.
 function musicNote(t, dest, chord) {
-  _planet.melIdx = Math.max(
-    0,
-    Math.min(13, _planet.melIdx + Math.round((Math.random() - 0.5) * 4)),
-  );
+  _planet.melIdx = Math.max(0, Math.min(13, _planet.melIdx + Math.round((arand() - 0.5) * 4)));
   const m = _planet.mode;
   const n = m.length;
   let sc = m[_planet.melIdx % n] + 12 * Math.floor(_planet.melIdx / n);
-  if (Math.random() < 0.55) {
+  if (arand() < 0.55) {
     // snap to the nearest chord tone (within two octaves) so the line fits the harmony
     let best = sc;
     let bd = 99;
@@ -559,7 +557,7 @@ function musicNote(t, dest, chord) {
   g.gain.exponentialRampToValueAtTime(0.11, t + 0.4);
   g.gain.exponentialRampToValueAtTime(0.0001, t + 3.6);
   const pan = _ctx.createStereoPanner();
-  pan.pan.value = Math.random() * 1.4 - 0.7;
+  pan.pan.value = arand() * 1.4 - 0.7;
   o.connect(lp);
   o2.connect(lp);
   lp.connect(g);
@@ -617,10 +615,10 @@ function playMusicPhrase(t0) {
   _musicOscs.push(sub);
   let nt = t0 + MUSIC.fadeIn * 0.6;
   const melEnd = t0 + MUSIC.fadeIn + MUSIC.phrase;
-  const dens = MUSIC.density * (0.7 + Math.random() * 0.7); // density drifts per phrase
+  const dens = MUSIC.density * (0.7 + arand() * 0.7); // density drifts per phrase
   while (nt < melEnd) {
     musicNote(nt, pg, chord);
-    nt += dens * (0.6 + Math.random() * 0.9);
+    nt += dens * (0.6 + arand() * 0.9);
   }
   _musicGains.push(pg);
   return total;
@@ -636,7 +634,7 @@ function musicLoop() {
   _musicGains = [];
   const total = playMusicPhrase(_ctx.currentTime + 0.1);
   _planet.progIdx = (_planet.progIdx + 1) % _planet.prog.length; // walk the progression each phrase
-  const gap = MUSIC.gap * (0.7 + Math.random() * 0.6);
+  const gap = MUSIC.gap * (0.7 + arand() * 0.6);
   _musicTimer = setTimeout(musicLoop, (total + gap) * 1000);
 }
 
@@ -656,7 +654,7 @@ export function startMusic(fresh = true) {
   }
   if (fresh || !_planet) rollMusicPlanet(); // a new surface visit rolls a fresh planet; a resume keeps it
   _musicOn = true;
-  const initial = MUSIC.gap * (0.4 + Math.random() * 0.5);
+  const initial = MUSIC.gap * (0.4 + arand() * 0.5);
   _musicTimer = setTimeout(musicLoop, initial * 1000);
 }
 
@@ -804,7 +802,7 @@ function noiseBuffer(c) {
   const n = Math.max(1, c.sampleRate | 0);
   _noiseBuf = c.createBuffer(1, n, c.sampleRate || 44100);
   const d = _noiseBuf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  for (let i = 0; i < d.length; i++) d[i] = arand() * 2 - 1;
   return _noiseBuf;
 }
 function startProcVoice(ship, p) {
@@ -1254,7 +1252,7 @@ export function playMechStep(speed) {
   const i = Math.max(0.4, Math.min(1, (speed || 0) / 45)); // slow walk .. sprint
   const src = c.createBufferSource();
   src.buffer = buf;
-  src.playbackRate.value = 0.94 + Math.random() * 0.12; // slight per-step variance -- no machine-gun
+  src.playbackRate.value = 0.94 + arand() * 0.12; // slight per-step variance -- no machine-gun
   const out = c.createGain();
   out.gain.value = MECH_STEP_GAIN * i;
   src.connect(out);

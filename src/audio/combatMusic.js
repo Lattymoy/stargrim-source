@@ -23,6 +23,7 @@
 // stays tight.
 // ═══════════════════════════════════════════════════════════════════════
 import { ensureAudioBus } from './ambience.js';
+import { arand } from './rng.js';
 
 // Locked feel (the lab-tuned loop). Starting points -- Mac re-tunes on device. `key` is the
 // roll base; each fight picks a root around it. The variety design (modes / progressions /
@@ -103,7 +104,7 @@ function ensure() {
   _cm.connect(bus.master);
   const n = _ctx.createBuffer(1, Math.floor(_ctx.sampleRate * 0.2), _ctx.sampleRate);
   const d = n.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  for (let i = 0; i < d.length; i++) d[i] = arand() * 2 - 1;
   _noise = n;
   return true;
 }
@@ -261,18 +262,18 @@ function stopDrone() {
 // kick / hat / bass pattern from the library -- the fight's groove + harmonic identity
 function rollFight() {
   const mn = Object.keys(CM_MODES);
-  const modeName = mn[(Math.random() * mn.length) | 0];
+  const modeName = mn[(arand() * mn.length) | 0];
   const kn = Object.keys(CM_KICKS);
   const hn = Object.keys(CM_HATS);
   const bn = Object.keys(CM_BASS);
   _fight = {
-    key: CM.key * Math.pow(2, (((Math.random() * 8) | 0) - 2) / 12),
+    key: CM.key * Math.pow(2, (((arand() * 8) | 0) - 2) / 12),
     modeName,
     mode: CM_MODES[modeName],
-    prog: CM_PROGS[(Math.random() * CM_PROGS.length) | 0],
-    kick: CM_KICKS[kn[(Math.random() * kn.length) | 0]],
-    hat: CM_HATS[hn[(Math.random() * hn.length) | 0]],
-    bass: CM_BASS[bn[(Math.random() * bn.length) | 0]],
+    prog: CM_PROGS[(arand() * CM_PROGS.length) | 0],
+    kick: CM_KICKS[kn[(arand() * kn.length) | 0]],
+    hat: CM_HATS[hn[(arand() * hn.length) | 0]],
+    bass: CM_BASS[bn[(arand() * bn.length) | 0]],
   };
 }
 // the current chord's root as a mode semitone (the progression's current degree)
@@ -290,9 +291,9 @@ function stabNote() {
   const chord = triad(_fight.prog[_sectionIdx % _fight.prog.length]);
   const m = _fight.mode;
   const n = m.length;
-  _wander = Math.max(0, Math.min(n * 2 - 1, _wander + Math.round((Math.random() - 0.5) * 4)));
+  _wander = Math.max(0, Math.min(n * 2 - 1, _wander + Math.round((arand() - 0.5) * 4)));
   let sc = m[_wander % n] + 12 * Math.floor(_wander / n);
-  if (Math.random() < 0.5) {
+  if (arand() < 0.5) {
     let best = sc;
     let bd = 99;
     for (const oct of [0, 12])
@@ -312,7 +313,7 @@ function scheduleStep(s, t) {
   if (_fight.bass.includes(s)) bass(t, rootSemi(), CM.bass); // the bass rides the current chord root
   if (_fight.hat.includes(s)) hat(t, CM.hat);
   else if (_intensity > 0.45 && s % 2 === 1) hat(t, CM.hat * 0.45 * _intensity); // 16th fills build with intensity
-  if (Math.random() < _intensity * 0.32) stab(t, stabNote(), CM.stab); // stab density rides the arc
+  if (arand() < _intensity * 0.32) stab(t, stabNote(), CM.stab); // stab density rides the arc
 }
 
 function scheduler() {
