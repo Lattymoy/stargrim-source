@@ -78,7 +78,7 @@ Recurring occlusion bugs came from ad-hoc per-state ordering. The fix is one can
 
 ## Outfits (recolor-on-rig standard)
 
-**Status:** STANDARD (2026-06-01). Reference: `prototypes/suit-spacesuit-prototype.html` (Starfarer EVA suit). Every future outfit follows this pattern.
+**Status:** STANDARD (2026-06-01), **prototype-proven and unported.** Reference: `prototypes/suit-spacesuit-prototype.html` (Starfarer EVA suit). Every future outfit follows this pattern. A port into `src/` was attempted — `src/starfarer/outfits.js`, 2026-06-04 — but it was never connected to a consumer and was deleted 2026-07-19 at Mac's call. The standard below is proven in the three prototypes listed under Files; wiring it into the runtime is unbuilt work.
 
 **Principle — dress the sprite, don't redraw it.** An outfit is the live rig with its *own* pixels recolored. The sprite already layers depth correctly (back arm behind torso, front arm + hand + strap on top); recoloring per-part inherits all of it for free. Author pixel art ONLY where recolor can't express the form (the helmet). Never stamp authored gloves/sleeves at joint coordinates — they fight the real hand pixels and overlap. Work *with* the sprite's layering. **Authored geometry lives on the head only (helmet/hood) and must never extend past the sprite silhouette on the torso, arms, or legs** — no pauldrons, collars, lapels, belts, or plates that poke past the body outline; they read as stuck-on. Give the body a new material (armor, leather, cloth) through recolor tones, not added geometry. Any small accent stays strictly inside the outline.
 

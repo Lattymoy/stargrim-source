@@ -122,12 +122,16 @@ TARGET; the first build step is the readouts + the SUIT REQUIRED verdict
   any world, so its hostility (and thus temp/O₂/suit verdict) comes from the same
   formula. Severity is the number, not the label.
 - **Land model:** RESOLVED — land-but-bleed (above).
-- **Where does the suit live?** RESOLVED (2026-06-02). **Look = per-starter
-  outfit** (cosmetic, already how outfits work — each starter pick has its own
-  suit outfit). **Protection = one shared `suit.tolerance` constant** for everyone
+- **Where does the suit live?** RESOLVED in principle (2026-06-02), **not built.**
+  **Look = per-starter outfit** (cosmetic — each starter pick gets its own suit
+  outfit). **Protection = one shared `suit.tolerance` constant** for everyone
   for now; per-suit tolerance / upgrades are a deliberate LATER hook (don't build
-  the economy before the loop). So near-term: one tunable number + the existing
-  outfit system gives unique looks for free.
+  the economy before the loop). **Correction (2026-07-19):** this used to read
+  "already how outfits work… the existing outfit system gives unique looks for
+  free." There is no outfit system in `src/`. `src/starfarer/outfits.js` was ported
+  in on 2026-06-04, never wired to a consumer, and was deleted at Mac's call. The
+  recolor-on-rig standard is real and proven, but it lives in the three prototypes
+  listed in [[Equipment Layering]] — porting it is unbuilt work, not a free ride.
 - **Helmet:** RESOLVED. Auto-ON when on a hostile surface (`hostility > 0`), OFF
   when shirtsleeve — a swap-on-land trigger using the crew-rig's existing
   suited/helmet look. Reads the suit need at a glance.
