@@ -75,7 +75,36 @@ async function main() {
   await page.mouse.click(200, 400);
   await sleep(500);
 
-  // ---- in-combat per-pass baseline ----
+  // ---- IN-FLIGHT per-pass baseline (the state this rig used to skip) ----
+  // The old rig slept through the 5.5s arrival and only ever measured LANDED. That is why
+  // its atmo row read ~0.05ms and nobody looked at the clouds for a month:
+  // renderArrivalAtmo fades the deck to clear by hover altitude, so on the ground it early-
+  // returns and the profiler times nothing. The deck only draws while airborne. Measure the
+  // descent itself, and any pass whose cost depends on being in the air is finally visible.
+  await gotoSurface(page, COMBAT);
+  await sleep(400); // let the descent start (clouds at full opacity, ship high)
+  await page.evaluate(() => {
+    const p = window.__perf;
+    p.on = true;
+    p.terrain = p.blit = p.atmo = p.morph = p.total = p.n = 0;
+  });
+  await sleep(3200); // sample well inside the 5.5s glide
+  const flight = await page.evaluate(() => {
+    const p = window.__perf;
+    return {
+      terrain: +p.terrain.toFixed(2),
+      morph: +p.morph.toFixed(2),
+      blit: +p.blit.toFixed(2),
+      atmo: +p.atmo.toFixed(2),
+      total: +p.total.toFixed(2),
+      fps: Math.round(p.fps),
+      n: p.n,
+      rs: p.rs,
+    };
+  });
+  await page.evaluate(() => (window.__perf.on = false));
+
+  // ---- in-combat per-pass baseline (landed) ----
   await gotoSurface(page, COMBAT);
   await sleep(5500); // arrival
   await page.evaluate(() => window.__forceWave());
@@ -129,8 +158,21 @@ async function main() {
     q.on = q.perturb = false;
   });
 
+  const fdenom = flight.terrain + flight.morph + flight.blit + flight.atmo || 1;
+  console.log('=== IN-FLIGHT per-pass baseline (descent) ===');
+  console.log(`  ${JSON.stringify(flight)}`);
+  console.log(
+    `  terrain ${((100 * flight.terrain) / fdenom).toFixed(0)}%  morph/FX ${((100 * flight.morph) / fdenom).toFixed(0)}%  atmo ${((100 * flight.atmo) / fdenom).toFixed(0)}%  blit ${((100 * flight.blit) / fdenom).toFixed(0)}%`,
+  );
+  console.log(
+    `  NOTE: atmo is ~0 when LANDED (the deck fades to clear and renderArrivalAtmo early-returns).`,
+  );
+  console.log(
+    `  Compare the two tables before trusting either -- a pass can be free in one state and dominant in the other.`,
+  );
+
   const denom = perf.terrain + perf.morph + perf.blit + perf.atmo || 1;
-  console.log('=== in-combat per-pass baseline ===');
+  console.log('=== in-combat per-pass baseline (LANDED) ===');
   console.log(`  seal ${JSON.stringify(seal)} -> after sample ${JSON.stringify(still)}`);
   console.log(`  ${JSON.stringify(perf)}`);
   console.log(
