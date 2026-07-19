@@ -89,6 +89,7 @@ import {
   lavaAmt,
   tempAmt,
 } from './terrainKernel.js';
+import { createGrid, gridEnsure, setFieldGrid } from './terrainCache.js';
 import {
   tick as workerTick,
   needsSyncFrame as workerNeedsSync,
@@ -489,6 +490,33 @@ let USE_WORKER =
   typeof window !== 'undefined' &&
   typeof Worker !== 'undefined' &&
   new URLSearchParams(window.location.search).get('worker') !== '0';
+// ── THE FIELD CACHE ────────────────────────────────────────────────────────────────────
+// The terrain field is static, so the raster re-deriving it from ~25 noise functions every
+// frame is the same answer recomputed each time the camera moves a pixel. A baked residency
+// ring replaces that: measured 199ms -> 46ms on ROCKY and 374ms -> 93ms on SCORCHED.
+//
+// OFF BY DEFAULT, per-load via `?fieldcache=1` or at runtime via window.__fieldCache(true).
+// It is a switch rather than a default because bilinear sampling differs from live
+// evaluation on ~2% of pixels, concentrated on the near ground rather than in the fog, and
+// that is Mac's eye to approve or reject, not a number to argue from.
+//
+// ROWS_PER_FRAME is the bake budget. A chunk is far too big to bake atomically, so the ring
+// fills over a few seconds of play while the terrain renders LIVE from any ground not yet
+// covered -- degradation, never a hitch.
+let USE_FIELD_CACHE =
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('fieldcache') === '1';
+let fieldGrid = null;
+const ROWS_PER_FRAME = 8;
+if (typeof window !== 'undefined')
+  window['__fieldCache'] = (on) => {
+    USE_FIELD_CACHE = on !== false;
+    if (!USE_FIELD_CACHE) {
+      fieldGrid = null;
+      setFieldGrid(null);
+    }
+    return USE_FIELD_CACHE;
+  };
 if (typeof window !== 'undefined')
   window['__terrainWorker'] = (on) => {
     USE_WORKER = on !== false;
@@ -3214,6 +3242,11 @@ function drawCombatEnemies(back) {
 //    mech/ship/walker morphs are later slices.
 function updateMorph(dt, joy) {
   if (dt > 0.05) dt = 0.05; // clamp a long frame (tab-switch) so the step stays stable
+  // Keep the field ring resident around the player, leading along the velocity vector so
+  // ground arrives before it is looked at. buggy carries the position in BOTH modes --
+  // driveFigure walks the same object when on foot -- so there is no second case here.
+  if (fieldGrid !== null)
+    gridEnsure(fieldGrid, buggy.x, buggy.y, buggy.vx, buggy.vy, ROWS_PER_FRAME);
   if (onFoot) {
     driveFigure(dt, joy);
     return;
@@ -5139,6 +5172,15 @@ export function createSurface(biome, variant, arrival = true) {
     lavaAmt: !gas && feature === 'lava' ? 1 : 0,
     tempAmt: !gas && feature === 'temperate' ? 1 : 0,
   });
+  // The ring is rebuilt per surface: which channels exist and how fine the cells are both
+  // depend on the biome amounts configure() just set, so this cannot be hoisted above it.
+  if (USE_FIELD_CACHE && !gas) {
+    fieldGrid = createGrid();
+    setFieldGrid(fieldGrid);
+  } else {
+    fieldGrid = null;
+    setFieldGrid(null);
+  }
   arrivalAtmo = biome !== 'LUNAR'; // moons (LUNAR) airless; gas giants reuse the deck as their atmosphere
   cloudLayers = null; // rebuilt on the first arrival frame, seeded per world below
   {

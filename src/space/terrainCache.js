@@ -55,6 +55,8 @@ export {
   makeSample,
   setFieldChunk,
   getFieldChunk,
+  setFieldGrid,
+  getFieldGrid,
 } from './terrainKernel.js';
 
 /** Which channels the currently-configured biome actually consumes. */
