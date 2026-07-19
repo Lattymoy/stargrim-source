@@ -1025,7 +1025,18 @@
             // the bottom edge, moving with the camera (Mac, 2026-07-19). Measured 211 of 892 ink
             // calls landing in the bottom 14 rows over 2.5s of walking; 0 after.
             let clipped = true;
-            for (let wy = camYs; wy >= farEdge; wy -= STEP) {
+            // THE DEPTH LATTICE IS WORLD-FIXED (Mac 2026-07-19: "still a lot of pixel movement
+            // when moving around"). The column's x samples already are -- camXs moves in whole
+            // 1/ZVL steps and the columns are spaced 1/ZVL apart -- but DEPTH started the walk
+            // at camYs itself and stepped by STEP. The camera's depth quantum is 1/(T_CT*ZVL)
+            // = 3.788 world units and STEP is 2.0, so every crossing shifted the whole sample
+            // sequence by 3.788 mod 2 = 1.788 units: the same slab was re-sampled at different
+            // world points, its cell membership and noise re-rolled, and the surface CRAWLED
+            // under a camera that was otherwise scrolling rigidly. Measured 13-15% of floor
+            // pixels failing to survive a one-quantum scroll, 0% after. Snapping the start to
+            // the STEP lattice makes a world point's shading invariant: moving only changes
+            // WHICH samples are on screen.
+            for (let wy = Math.floor(camYs / STEP) * STEP; wy >= farEdge; wy -= STEP) {
             const z = elev(wx, wy);
             let top = (HL + (wy - camYs) * T_CT * ZVL - (z - camZs) * T_HS * ZVL) | 0; // projY in lo space
             if (top < sil) {

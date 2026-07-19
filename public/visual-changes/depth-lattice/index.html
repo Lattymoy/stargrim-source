@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — the depth lattice: the surface stops crawling</title>
+    <style>
+      body {
+        background: #0a0805;
+        color: #f7b34d;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.6;
+        padding: 1em;
+      }
+      img {
+        max-width: 100%;
+        image-rendering: pixelated;
+        border: 1px solid #3a2a12;
+        display: block;
+        margin: 0.4em 0 1.2em;
+      }
+      h2 {
+        color: #ffd08a;
+      }
+      .pair img {
+        max-width: 48%;
+        display: inline-block;
+        margin: 0 0.5% 1em;
+      }
+      code {
+        color: #ffd08a;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>The depth lattice: the surface stops crawling (Mac 2026-07-19)</h1>
+    <p>Mac, after texture piece 2: "Still a lot of pixel movement when moving around."</p>
+    <p>
+      <strong>It was not the texture and it was not the camera snap.</strong> Standing genuinely
+      still, the frame is already stable &mdash; 15 pixels change over 600ms. But stepping the
+      camera exactly one depth quantum, the floor's best match is a clean 3px translation with
+      <strong>13&ndash;15% of its pixels failing to survive it</strong>: the surface was scrolling
+      rigidly AND re-rolling underneath at the same time.
+    </p>
+    <p>
+      <strong>The cause.</strong> A column's X samples are world-locked by construction &mdash;
+      <code>camXs</code> moves in whole <code>1/ZVL</code> steps and the columns are spaced
+      <code>1/ZVL</code> apart, so a given world point always lands in the same column. DEPTH was
+      not: the march began its walk at <code>camYs</code> itself and stepped by
+      <code>STEP</code> = 2.0, while the camera's depth quantum is
+      <code>1/(T_CT*ZVL)</code> = 3.788 world units. 3.788 mod 2 = 1.788, so every crossing slid
+      the entire sample sequence by 1.788 units. The same slab was sampled at different world
+      points each time, its cell membership and its noise re-rolled, and the surface crawled under
+      a camera that was otherwise scrolling perfectly.
+    </p>
+    <p>
+      <strong>The fix.</strong> Start the walk on the STEP lattice &mdash;
+      <code>Math.floor(camYs / STEP) * STEP</code> &mdash; so the samples are world-fixed and a
+      given world point's shading is invariant. Moving now only changes WHICH samples are on
+      screen.
+    </p>
+
+    <h2>Measured — residual after the correct 3px shift, floor only</h2>
+    <ul>
+      <li>before: <strong>15.5%</strong> and <strong>13.3%</strong> across two consecutive crossings</li>
+      <li>after: <strong>0.0%</strong> and <strong>0.0%</strong></li>
+      <li>lateral, one X quantum: <strong>0%</strong> (it was already locked)</li>
+      <li>march cost: 0.807 &rarr; <strong>0.765</strong> ms/frame</li>
+    </ul>
+
+    <h2>What fails to survive the scroll — white is a pixel that changed</h2>
+    <p>Two frames one depth quantum apart, the second shifted back by its 3px. Before, left; after, right.</p>
+    <div class="pair">
+      <img src="before-residual.png" alt="before: the surface re-rolling under the scroll" />
+      <img src="after-residual.png" alt="after: black, the scroll is rigid" />
+    </div>
+
+    <h2>The frames themselves</h2>
+    <div class="pair">
+      <img src="before-frame-a.png" alt="before, frame a" />
+      <img src="after-frame-a.png" alt="after, frame a" />
+    </div>
+  </body>
+</html>
