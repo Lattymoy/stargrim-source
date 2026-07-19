@@ -127,7 +127,7 @@
         </div>
         <div class="row">
           <label>figure scale <span class="v" id="vFig"></span></label>
-          <input type="range" id="fig" min="0.4" max="2.2" step="0.05" />
+          <input type="range" id="fig" min="0" max="3" step="1" />
         </div>
         <div class="row">
           <label>floor rows <span class="v" id="vRows"></span></label>
@@ -158,18 +158,32 @@
     </div>
 
     <script type="module">
-      import { CREW_PAL, stepCrew, drawCrewFigure } from '../src/ui/vesselCrew.js';
+      import { CREW_PAL, stepCrew, blitFigure } from '../src/ui/vesselCrew.js';
       import { figurePalette, buildFigure } from '../src/ui/figure.js';
-      import { renderRoverSprite } from '../src/morph/rover.js';
       import { generate } from '../src/starfarer/generator.js';
       import { STAT_KEYS } from '../src/starfarer/data.js';
 
       const cv = document.getElementById('c');
       const g = cv.getContext('2d');
 
+      // FOUR discrete figure scales. Continuous scaling fights the pixel grid: the
+      // figure is rendered small and blitted up by `pix`, so only whole steps keep
+      // the voxels square. Four rungs to pick between, not a slider to hunt on.
+      const FIG_STEPS = [0.7, 1.0, 1.4, 2.0];
+
+      // The game's pixelation. Every drawCrewFigure call in shipPanel.js passes 2:
+      // the sprite is rasterised at z/pix and drawn at pix× so the voxels land on a
+      // coarse grid. The prototype passed 1, which is why the figures read smoother
+      // than the game.
+      const PIX = 2;
+
+      // Headings are quantised to 16 so the sprite cache is bounded and the turn
+      // reads as pixel art rather than a smooth spin.
+      const HEADINGS = 16;
+
       const P = {
         cell: 22,
-        fig: 1.0,
+        fig: 1,
         rows: 16,
         crew: 12,
         grid: 0.18,
@@ -245,8 +259,8 @@
             const dx = b.cc - a.cc,
               dy = b.cr - a.cr;
             if (Math.hypot(dx, dy) < 2.2) {
-              a.heading = dx > 0 ? -Math.PI / 2 : Math.PI / 2;
-              b.heading = dx > 0 ? Math.PI / 2 : -Math.PI / 2;
+              a.heading = headingFor(dx, dy);
+              b.heading = headingFor(-dx, -dy);
               a.dwell = Math.max(a.dwell, 1.2);
               b.dwell = Math.max(b.dwell, 1.2);
             }
@@ -262,12 +276,31 @@
       });
       addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 
-      let capFaces = null;
-      function ensureCaptain() {
-        if (capFaces) return capFaces;
-        const pal = figurePalette({});
-        capFaces = { faces: buildFigure(pal, { phase: 0, mov: 0, t: 0 }), pal };
-        return capFaces;
+      // heading convention, from vesselCrew: -PI/2 faces right, +PI/2 left, 0 is
+      // back-on (away from camera). So facing = atan2(-dx, -dy).
+      function headingFor(dx, dy) {
+        const raw = Math.atan2(-dx, -dy);
+        const q = (Math.PI * 2) / HEADINGS;
+        return Math.round(raw / q) * q;
+      }
+
+      const _pal = figurePalette({});
+      // Bounded cache: 16 headings x 16 gait phases x walking/idle. Built here because
+      // vesselCrew's own drawCrewFigure CANNOT do this -- its cache key collapses
+      // heading to `heading < 0 ? 'L' : 'R'`, which suits side-on ship corridors and
+      // makes a free-roam floor impossible. blitFigure renders the true heading.
+      const PHASES = 16;
+      const _faceCache = new Map();
+      function facesFor(walking, phase) {
+        const q = Math.round((phase / (Math.PI * 2)) * PHASES) % PHASES;
+        const key = (walking ? 'w' : 'i') + q;
+        let f = _faceCache.get(key);
+        if (!f) {
+          const ph = (q / PHASES) * Math.PI * 2;
+          f = walking ? buildFigure(_pal, { mov: 1, phase: ph }) : buildFigure(_pal, { t: ph });
+          _faceCache.set(key, f);
+        }
+        return f;
       }
 
       function step(dt) {
@@ -284,7 +317,7 @@
           const SP = 6.5; // cells/sec
           cap.cc += (mx / m) * SP * dt;
           cap.cr += (my / m) * SP * dt;
-          if (Math.abs(mx) > 0.01) cap.heading = mx > 0 ? -Math.PI / 2 : Math.PI / 2;
+          cap.heading = headingFor(mx, my); // ANY direction, not just left/right
           cap.phase += dt * 7;
         }
         cap.cc = Math.max(0.6, Math.min(P.cols - 0.6, cap.cc));
@@ -300,7 +333,19 @@
             }
           }
         }
+        // stepCrew only sets heading on HORIZONTAL movement (ship corridors run
+        // side-on). A station floor is free-roam, so the host derives the real
+        // heading from the movement the sim produced.
+        for (const k of crew) {
+          k._px = k.cc;
+          k._py = k.cr;
+        }
         stepCrew(crew, dt);
+        for (const k of crew) {
+          const dx = k.cc - k._px,
+            dy = k.cr - k._py;
+          if (Math.hypot(dx, dy) > 1e-4) k.heading = headingFor(dx, dy);
+        }
         socialise(dt);
       }
 
@@ -376,41 +421,32 @@
 
         // crew, back to front
         const order = [...crew].sort((a, b) => a.cr - b.cr);
+        const crewZ = P.cell * FIG_STEPS[P.fig | 0] * 0.9;
         for (const k of order) {
-          drawCrewFigure(
+          blitFigure(
             g,
-            k,
+            facesFor(k.state === 'walk', k.phase),
+            k.heading,
             k.cc * P.cell,
             (k.cr + 1) * P.cell,
-            P.cell * P.fig * 0.9,
-            1,
+            crewZ,
+            PIX,
             CREW_PAL,
             P.sun,
           );
         }
 
         // captain -- the real voxel figure, turning with heading
-        const cf = ensureCaptain();
-        const faces = buildFigure(cf.pal, {
-          phase: cap.phase,
-          mov: cap.mov,
-          t: performance.now() / 1000,
-        });
-        const z = P.cell * P.fig;
-        const N = Math.ceil(18 * z) + 8;
-        const buf = document.createElement('canvas');
-        buf.width = N;
-        buf.height = N;
-        renderRoverSprite(buf, faces, cf.pal, {
-          heading: cap.heading,
-          scale: z / 1,
-          sun: P.sun,
-          anchorY: N - 2,
-        });
-        g.drawImage(
-          buf,
-          Math.round(cap.cc * P.cell - N / 2),
-          Math.round((cap.cr + 1) * P.cell - (N - 2)),
+        blitFigure(
+          g,
+          facesFor(cap.mov > 0.35, cap.phase),
+          cap.heading,
+          cap.cc * P.cell,
+          (cap.cr + 1) * P.cell,
+          P.cell * FIG_STEPS[P.fig | 0],
+          PIX,
+          _pal,
+          P.sun,
         );
 
         // prompts
@@ -442,7 +478,7 @@
         g.beginPath();
         g.rect(x + 6, y + 6, 34, 34);
         g.clip();
-        drawCrewFigure(g, { ...k, heading: 0 }, x + 23, y + 74, 30, 1, CREW_PAL, P.sun);
+        blitFigure(g, facesFor(false, 0), Math.PI, x + 23, y + 74, 30, PIX, CREW_PAL, P.sun);
         g.restore();
         g.strokeStyle = A(0.35);
         g.strokeRect(x + 6.5, y + 6.5, 33, 33);
@@ -490,7 +526,7 @@
         upd();
       };
       bind('cell', 'cell');
-      bind('fig', 'fig', (v) => v.toFixed(2));
+      bind('fig', 'fig', (v) => FIG_STEPS[v | 0] + '×');
       bind('rows', 'rows');
       bind('crew', 'crew');
       bind('grid', 'grid', (v) => v.toFixed(2));
