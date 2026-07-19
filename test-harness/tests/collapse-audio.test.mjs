@@ -1,17 +1,21 @@
 // ═══════════════════════════════════════════════════════════════════════
-// The black-hole jump's audio SCHEDULE (Mac 2026-07-19: "be as detailed as
-// possible with the audio"). Seven authored stems are scheduled against the
-// tuning's own phase edges rather than baked into one cue -- so this pins the
-// property that made that architecture worth having:
+// The black-hole jump's audio SCHEDULE (Mac 2026-07-19: "all the sounds need
+// to time up perfectly with each element"). Eight authored stems are scheduled
+// against the tuning's phase edges MINUS each stem's measured speak-time, so
+// what lands on a beat is the SOUND, not the file start.
 //
-//  1. THE CUES LAND ON THE PICTURE. The collapse hit sits on the singularity,
-//     the CRT snap sits exactly where the vertical dies, the flyback follows.
-//  2. THE SCHEDULE FOLLOWS THE TUNING. Move a phase length and every later cue
-//     moves with it -- a fixed blob would drift off its picture (it did, twice).
-//  3. ARRIVAL IS ITS OWN SHEET, powering on before anything else sounds.
-//  4. NO CUE IS EVER NEGATIVE, at any tuning, in either direction.
+//  1. THE SHEET IS REAL: every cue names a stem the module loads.
+//  2. THE SOUND LANDS ON THE EDGE: at + speak-time == the edge, exactly.
+//  3. REVERSED STEMS SPEAK FROM THE OTHER END (subtracting the forward figure
+//     put the arrival's unwinding cue a second and a half early).
+//  4. ARRIVAL EDGES COME FROM THE TIME REVERSAL: the vertical snaps back open
+//     at DOT_S, not DOT_S + LINE_S (naming them one phase off put the snap
+//     0.14s late, and the offline render measured it quieter than the moment
+//     before it).
+//  5. THE SCHEDULE FOLLOWS THE TUNING, and never moves an earlier phase's cue.
+//  6. NO CUE IS EVER NEGATIVE at any tuning, in either direction.
 // ═══════════════════════════════════════════════════════════════════════
-import { cueSheet, COLLAPSE_TUNING } from '../../src/space/warp/collapseTransition.js';
+import { cueSheet, COLLAPSE_TUNING, STEM_IDS, speakTimeOf } from '../../src/space/warp/collapseTransition.js';
 
 let passed = 0;
 let failed = 0;
@@ -22,80 +26,85 @@ function assert(cond, name, detail = '') {
     console.log(`  FAIL: ${name}${detail ? ' -- ' + detail : ''}`);
   }
 }
-const at = (sheet, id) => {
-  const c = sheet.find((x) => x.id === id);
-  return c ? c.at : null;
-};
+const cue = (sheet, id) => sheet.find((x) => x.id === id);
 
-// ── 1. THE CUES LAND ON THE PICTURE ───────────────────────────────────────
+const T = COLLAPSE_TUNING;
+const drag = T.DRAG_S;
+const point = drag + T.POINT_S;
+const line = point + T.LINE_S;
+
+// ── 1. THE SHEET IS REAL ──────────────────────────────────────────────────
 {
-  const T = COLLAPSE_TUNING;
-  const drag = T.DRAG_S;
-  const point = drag + T.POINT_S;
-  const line = point + T.LINE_S;
+  for (const mode of ['in', 'out'])
+    for (const c of cueSheet(T, mode))
+      assert(STEM_IDS.includes(c.id), `${mode}: ${c.id} is a stem the module loads`);
+}
+
+// ── 2. THE SOUND LANDS ON THE EDGE ────────────────────────────────────────
+{
   const sheet = cueSheet(T, 'in');
-
-  assert(sheet.length >= 5, 'the inbound sheet carries every stem', `${sheet.length}`);
-  assert(at(sheet, 'bh-approach') === 0, 'the bed starts with the picture');
-  assert(at(sheet, 'bh-strain') > 0 && at(sheet, 'bh-strain') < drag, 'the strain sits inside the drag');
-  // the hit is placed so its impact lands ON the singularity, not after it
-  const hit = at(sheet, 'bh-horizon');
-  assert(hit < drag && hit > drag - 0.5, 'the collapse hit is placed just before the point', `${hit} vs drag ${drag}`);
-  assert(at(sheet, 'bh-crtsnap') === point, 'the CRT snap sits EXACTLY where the vertical dies');
-  assert(
-    at(sheet, 'bh-flyback') > point && at(sheet, 'bh-flyback') <= line,
-    'the flyback follows the snap'
-  );
+  const lands = (id) => cue(sheet, id).at + speakTimeOf(id, false);
+  assert(Math.abs(lands('bh-horizon') - drag) < 1e-9, 'the collapse HIT lands on the singularity', `${lands('bh-horizon')} vs ${drag}`);
+  assert(Math.abs(lands('bh-approach') - drag) < 1e-9, 'the bed CRESTS on the singularity');
+  assert(Math.abs(lands('bh-vertical') - point) < 1e-9, 'the thump lands where the vertical dies', `${lands('bh-vertical')} vs ${point}`);
+  assert(Math.abs(lands('bh-static') - line) < 1e-9, 'the crackle starts on the dot');
+  // and the hit is genuinely PLACED early enough for its inward suck to be heard
+  assert(cue(sheet, 'bh-horizon').at < drag - 0.3, 'the suck runs in well before the impact');
+  assert(!sheet.some((c) => c.id === 'bh-crtsnap'), 'the old click stem is gone');
 }
 
-// ── 2. THE SCHEDULE FOLLOWS THE TUNING ────────────────────────────────────
+// ── 3. REVERSED STEMS SPEAK FROM THE OTHER END ────────────────────────────
 {
-  const A = cueSheet({ ...COLLAPSE_TUNING, DRAG_S: 0.5 }, 'in');
-  const B = cueSheet({ ...COLLAPSE_TUNING, DRAG_S: 2.0 }, 'in');
-  assert(at(A, 'bh-crtsnap') < at(B, 'bh-crtsnap'), 'a longer drag pushes the snap later');
-  assert(
-    at(B, 'bh-crtsnap') - at(A, 'bh-crtsnap') === 1.5,
-    'and it moves by exactly the drag delta -- the cue tracks its edge',
-    `${at(B, 'bh-crtsnap') - at(A, 'bh-crtsnap')}`
-  );
-  const C = cueSheet({ ...COLLAPSE_TUNING, POINT_S: 1.0 }, 'in');
-  assert(
-    at(C, 'bh-crtsnap') > at(B, 'bh-crtsnap'),
-    'a longer singularity hold pushes the snap later too'
-  );
-  assert(at(C, 'bh-horizon') === at(B, 'bh-horizon'), 'but never moves a cue that belongs to an earlier phase');
+  const fwd = speakTimeOf('bh-strain', false);
+  const rev = speakTimeOf('bh-strain', true);
+  assert(fwd > 0 && rev > 0, 'both directions have a speak time');
+  assert(Math.abs(fwd - rev) > 0.5, 'and they are genuinely different', `${fwd} vs ${rev}`);
+  const out = cueSheet(T, 'out');
+  const strain = cue(out, 'bh-strain');
+  assert(strain.rev === true, 'the arrival unwinds with a reversed stem');
+  // it must sit AFTER the picture starts unwinding, not near the top
+  const unwinds = T.DOT_S + T.LINE_S + T.POINT_S;
+  assert(strain.at > unwinds, 'and it sounds after the unwinding begins', `${strain.at} vs ${unwinds}`);
 }
 
-// ── 3. ARRIVAL IS ITS OWN SHEET ───────────────────────────────────────────
+// ── 4. ARRIVAL EDGES COME FROM THE TIME REVERSAL ──────────────────────────
 {
-  const sheet = cueSheet(COLLAPSE_TUNING, 'out');
-  assert(sheet.length >= 4, 'the arrival sheet exists', `${sheet.length}`);
-  const power = at(sheet, 'bh-powerup');
-  assert(power != null && power < 0.1, 'the set powers on first');
-  for (const c of sheet) {
-    if (c.id === 'bh-powerup') continue;
-    assert(c.at >= power, `arrival cue ${c.id} follows the power-on`);
-  }
+  const out = cueSheet(T, 'out');
+  const opens = cue(out, 'bh-vertical');
   assert(
-    sheet.some((c) => c.rev),
-    'the unwinding uses a reversed stem (metal unbending)'
+    Math.abs(opens.at + speakTimeOf('bh-vertical', false) - T.DOT_S) < 1e-9,
+    'the vertical snaps back open at DOT_S — the dot->line edge',
+    `${opens.at + speakTimeOf('bh-vertical', false)} vs ${T.DOT_S}`
   );
-  assert(!cueSheet(COLLAPSE_TUNING, 'in').some((c) => c.rev), 'the inbound sheet plays nothing reversed');
+  const power = cue(out, 'bh-powerup');
+  assert(power.at <= opens.at, 'the set powers on before the vertical returns');
 }
 
-// ── 4. NO NEGATIVE OFFSETS AT ANY TUNING ──────────────────────────────────
+// ── 5. THE SCHEDULE FOLLOWS THE TUNING ────────────────────────────────────
+{
+  const A = cueSheet({ ...T, DRAG_S: 0.5 }, 'in');
+  const B = cueSheet({ ...T, DRAG_S: 2.0 }, 'in');
+  assert(
+    Math.abs(cue(B, 'bh-vertical').at - cue(A, 'bh-vertical').at - 1.5) < 1e-9,
+    'a 1.5s drag change moves the thump by exactly 1.5s'
+  );
+  const C = cueSheet({ ...T, POINT_S: T.POINT_S + 1 }, 'in');
+  assert(cue(C, 'bh-horizon').at === cue(B, 'bh-horizon').at, 'and never moves a cue belonging to an earlier phase');
+  assert(cue(C, 'bh-vertical').at > cue(B, 'bh-vertical').at, 'while later cues do move');
+}
+
+// ── 6. NO NEGATIVE OFFSETS ────────────────────────────────────────────────
 {
   let bad = 0;
   const vals = [0, 0.05, 0.2, 1, 3];
   for (const d of vals)
     for (const p of vals)
       for (const l of vals)
-        for (const dot of vals)
-          for (const mode of ['in', 'out']) {
-            const T = { ...COLLAPSE_TUNING, DRAG_S: d, POINT_S: p, LINE_S: l, DOT_S: dot };
-            for (const c of cueSheet(T, mode)) if (!(c.at >= 0) || !isFinite(c.at)) bad++;
-          }
-  assert(bad === 0, 'no cue is ever negative or non-finite across 1250 tunings x 2 directions', `${bad}`);
+        for (const dt of vals)
+          for (const mode of ['in', 'out'])
+            for (const c of cueSheet({ ...T, DRAG_S: d, POINT_S: p, LINE_S: l, DOT_S: dt }, mode))
+              if (!(c.at >= 0) || !isFinite(c.at)) bad++;
+  assert(bad === 0, 'no cue is negative or non-finite across 1250 tunings x 2 directions', `${bad}`);
 }
 
 console.log(`\ncollapse-audio: ${passed} passed, ${failed} failed`);

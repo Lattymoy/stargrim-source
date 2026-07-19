@@ -37,15 +37,22 @@ lit-pixel median radius from the singularity: **53.6px at ZOOM 1 -> 59.1 at 1.9
 -> 66.6 at 3.2** (p90: 157 -> 172 -> 193). The content genuinely pushes outward
 past the camera.
 
-## Audio — seven stems on a schedule
+## Audio — eight stems, aligned to their transients
 
-Not one cue. `bh-approach` / `bh-strain` / `bh-horizon` / `bh-crtsnap` /
-`bh-flyback` (+ `bh-powerup` / `bh-release` for arrival), each generated for its
-own moment and scheduled against the live phase edges — so the collapse hit
-lands ON the singularity and the CRT snap lands exactly where the vertical dies,
-whatever the tuning does. Levelled by role (bed −22.5 dB, hit −14.5, snap −18.4,
-tail −24.4). Arrival plays a reversed strain: metal unbending. Full detail in
-[[Sound]]; timing pinned by `test-harness/tests/collapse-audio.test.mjs`.
+Not one cue, and not aligned by file start. `SPEAKS_AT` records the measured
+moment each stem speaks and the schedule places `edge - speak-time`, so the
+collapse HIT lands on the singularity and the power-down THUMP lands on the
+dying vertical. Proof from an offline render of the real schedule: the loudest
+moment of the inbound mix sits at **1.994s against a 2.00s edge**, a 1.82x
+accent; the arrival's vertical snap is 1.99x.
+
+The ending is no longer a click: three power-down candidates were measured and
+the winner carries **63.6% of its energy below 200 Hz** (rejects: 0.7%, 1.3%).
+Levels are per-role, and the SUM is checked — six overlapping stems peaked at
+1.481 (clipping) before 0.60 of master headroom went in.
+
+Full detail in [[Sound]]; timing pinned by
+`test-harness/tests/collapse-audio.test.mjs` (27 asserts).
 
 
 ## Locked, 2026-07-19

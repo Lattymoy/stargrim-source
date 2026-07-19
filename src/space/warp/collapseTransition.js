@@ -69,42 +69,103 @@ let _onComplete = null;
 // Levelled by ROLE, not to one number — a bed sits under, a hit lands, a snap
 // is present, a tail is quiet (measured means: approach -22.5, strain -26.5,
 // horizon -14.5, snap -18.4, flyback -24.4, powerup -18.4, release -18.4).
-const STEMS = [
-  'bh-approach', // the gravitational bed, rising and pitching down
-  'bh-strain', // metal groaning as space-time tightens
-  'bh-horizon', // the inward suck and the collapse hit
-  'bh-crtsnap', // the vertical dying — a hard electrostatic crack
-  'bh-flyback', // the whine falling away, phosphor hiss
+export const STEM_IDS = [
+  'bh-approach', // the gravitational bed — a true crescendo into the collapse
+  'bh-strain', // space-time tightening (a reversed groan: guaranteed to rise)
+  'bh-horizon', // the inward suck AND the collapse hit, in one shaped stem
+  'bh-vertical', // the picture tube discharging — a deep electromagnetic thump
+  'bh-static', // phosphor crackle thinning out
+  'bh-flyback', // the flyback whine falling away
   'bh-powerup', // the set switching ON (arrival)
   'bh-release', // the outward swell as space floods back (arrival)
 ];
 
+// THE ALIGNMENT TABLE — measured off the shipped files, not estimated.
+// `t` is the seconds from a stem's file start to the moment it SPEAKS: the
+// transient for a hit, the crest for a swell. The schedule subtracts it, so
+// what lands on a phase edge is the SOUND, never the file start. This is the
+// difference between cues that are "about right" and cues that hit the picture.
+// Regenerate a stem and this table must be re-measured with it.
+const SPEAKS_AT = {
+  'bh-approach': 1.822, // crest
+  'bh-strain': 1.466, // crest (it ends at its loudest)
+  'bh-horizon': 0.591, // the impact, after a 0.59s inward suck
+  'bh-vertical': 0.076, // the thump
+  'bh-static': 0.0, // starts speaking immediately
+  'bh-flyback': 0.0,
+  'bh-powerup': 0.088, // the thunk
+  'bh-release': 0.725, // crest
+};
+/** Measured file lengths — needed because a REVERSED stem speaks at
+ *  (duration - speak time), its crest arriving from the other end. Subtracting
+ *  the forward figure on a reversed stem lands it in the wrong place entirely,
+ *  which is exactly what it did before this table existed. */
+const STEM_DUR = {
+  'bh-approach': 2.05,
+  'bh-strain': 1.5,
+  'bh-horizon': 1.45,
+  'bh-vertical': 1.05,
+  'bh-static': 0.95,
+  'bh-flyback': 1.2,
+  'bh-powerup': 0.88,
+  'bh-release': 2.48,
+};
 /**
- * The cue sheet. Offsets are expressed as functions of the LIVE tuning, so the
- * schedule follows the picture wherever Mac moves it.
- * `rev` plays a reversed copy of the stem (metal unbending on the way out).
+ * @typedef {{id: string, at: number, gain: number, rev?: boolean}} CollapseCue
+ *   `rev` plays a reversed copy of the stem.
+ */
+
+/** The measured moment a stem SPEAKS, from its file start (mirrored when
+ *  reversed). Exported: the schedule's correctness is defined in terms of it. */
+export const speakTimeOf = (id, rev) =>
+  rev ? Math.max(0, (STEM_DUR[id] || 0) - (SPEAKS_AT[id] || 0)) : SPEAKS_AT[id] || 0;
+
+/**
+ * The cue sheet. Every offset is a function of the LIVE phase edges MINUS the
+ * stem's measured speak-time, so each sound's own moment sits exactly on the
+ * picture's own moment, at any tuning.
+ * `rev` plays a reversed copy (the tension releasing on the way out).
  * Exported: it is the timing contract, and it is what the suite pins.
+ * @returns {CollapseCue[]}
  */
 export function cueSheet(T, mode) {
   const drag = T.DRAG_S;
   const point = drag + T.POINT_S;
   const line = point + T.LINE_S;
+  /** @returns {CollapseCue} */
+  const speak = (id, edge, gain = 1, extra = {}) => ({
+    id,
+    at: Math.max(0, edge - speakTimeOf(id, !!extra.rev)),
+    gain,
+    ...extra,
+  });
   if (mode === 'out') {
-    // arriving: the picture runs backwards, so the set powers on first
-    const dot = T.DOT_S; // the reversed dot phase occupies 0..DOT_S
+    // arriving: the picture runs backwards, so the set powers on first and the
+    // tension RELEASES rather than builds
+    // Derived from the time reversal (te = total - t), NOT guessed: the DOT
+    // phase occupies t 0..DOT_S, so the vertical snaps back open AT DOT_S, the
+    // point releases at DOT_S+LINE_S, and the unwinding starts after the hold.
+    // An earlier pass named these one phase off and put the snap 0.14s late —
+    // the offline render caught it as a cue that was quieter than the moment
+    // before it.
+    const opensAt = T.DOT_S; // dot -> line: the vertical returns
+    const releasesAt = opensAt + T.LINE_S; // line -> point
+    const unwindsAt = releasesAt + T.POINT_S; // point -> drag: space floods back
     return [
-      { id: 'bh-powerup', at: 0.02, gain: 1 },
-      { id: 'bh-crtsnap', at: dot, gain: 0.8 }, // the vertical snapping back open
-      { id: 'bh-release', at: dot + T.LINE_S * 0.5, gain: 1 },
-      { id: 'bh-strain', at: dot + T.LINE_S + T.POINT_S * 0.6, gain: 0.7, rev: true },
+      speak('bh-powerup', 0.06), // the tube lighting
+      speak('bh-static', 0.02, 0.7), // crackle as it catches
+      speak('bh-vertical', opensAt, 1.0), // the vertical snapping back open
+      speak('bh-release', unwindsAt + T.DRAG_S * 0.45), // the swell crests mid-unwind
+      speak('bh-strain', unwindsAt + T.DRAG_S * 0.3, 0.6, { rev: true }), // metal unbending
     ];
   }
   return [
-    { id: 'bh-approach', at: 0, gain: 1 },
-    { id: 'bh-strain', at: drag * 0.28, gain: 1 },
-    { id: 'bh-horizon', at: Math.max(0, drag - 0.15), gain: 1 }, // the hit lands ON the singularity
-    { id: 'bh-crtsnap', at: point, gain: 1 }, // exactly when the vertical dies
-    { id: 'bh-flyback', at: Math.max(0, line - 0.02), gain: 1 }, // outlives the picture, deliberately
+    speak('bh-approach', drag), // the bed CRESTS on the singularity
+    speak('bh-strain', drag, 0.9), // and so does the tightening
+    speak('bh-horizon', drag), // the impact lands ON the collapse
+    speak('bh-vertical', point), // the thump lands ON the dying vertical
+    speak('bh-flyback', point, 0.8), // the whine falls with it
+    speak('bh-static', line, 0.9), // crackle across the dot
   ];
 }
 
@@ -122,7 +183,11 @@ function audioCtx() {
   if (!AC) return null;
   _actx = new AC();
   _master = _actx.createGain();
-  _master.gain.value = 1;
+  // HEADROOM. Six stems overlapping around the collapse summed to a peak of
+  // 1.481 in an offline render of the real schedule — clipping. Each stem was
+  // levelled for its role and none was wrong alone; the SUM was never checked.
+  // 0.60 puts the worst case at ~0.89 with the balance untouched.
+  _master.gain.value = 0.6;
   _master.connect(_actx.destination);
   return _actx;
 }
@@ -149,7 +214,7 @@ export async function preloadCollapseAudio() {
     // resolve against the app base, not the page — the runtime is served from
     // the site root while the tuner is served from /prototypes/
     const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
-    for (const id of STEMS) {
+    for (const id of STEM_IDS) {
       if (_buf[id]) continue;
       try {
         const ab = await (await fetch(`${base}audio/signature/${id}.mp3`)).arrayBuffer();
@@ -241,7 +306,7 @@ export function startCollapse(opts = {}) {
     // this one rather than holding the picture back
     // a cold cache loads and simply misses this play rather than holding the
     // picture back — the visual never waits on audio
-    if (!_buf[STEMS[0]]) preloadCollapseAudio().then(() => {});
+    if (!_buf[STEM_IDS[0]]) preloadCollapseAudio().then(() => {});
     else playSheet(_tune, _mode);
   }
 }
