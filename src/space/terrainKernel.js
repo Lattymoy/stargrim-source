@@ -150,10 +150,8 @@ export const RVF_T = 0.0013, // temperate river frequency (sparse meanders)
 
 // ── elevation fields + render-support, moved verbatim from surfaceWorld (read the
 //    kernel constants + noise helpers above; biome amounts stay args via elevAt/roverGroundH) ──
-let _lastBE = 0; // baseElev cache, shared by baseElev + riverCarve
 export function baseElev(wx, wy) {
-  _lastBE = (fbm(wx * 0.012, wy * 0.012, 3) - 0.5) * 22;
-  return _lastBE;
+  return (fbm(wx * 0.012, wy * 0.012, 3) - 0.5) * 22;
 }
 export function craterField(wx, wy) {
   const ci = Math.floor(wx / CCS),
@@ -408,7 +406,7 @@ export function iceField(wx, wy) {
   if (sub > 0) h -= Math.pow(sub, 0.7) * 7;
   return h;
 }
-function riverCarve(wx, wy, preH) {
+function riverCarve(wx, wy, preH, baseH) {
   // meandering channel: the gradient-normalised iso-contour of a low-freq noise (as SCORCHED),
   // here a NEGATIVE carve. Only cut where the resulting bed sits below sea level, so the
   // channel is always water-filled (no dry trenches) and drains to the sea; on higher ground
@@ -420,7 +418,7 @@ function riverCarve(wx, wy, preH) {
   const g = Math.hypot(nx, ny) + 1e-6;
   const dist = Math.abs(n - 0.5) / g;
   if (dist > RV_W + RV_BANKW) return 0;
-  const landH = _lastBE + preH; // full land height here (_lastBE = baseElev at this sample)
+  const landH = baseH + preH; // full land height here (baseH = baseElev at this sample, passed in)
   // the channel is cut at FULL depth (bed below sea level => water) but its WIDTH pinches to
   // zero as the land rises to where a full cut would just reach the surface. So the river is
   // watered everywhere it exists and simply narrows to nothing on rising ground -- never a dry
@@ -434,7 +432,7 @@ function riverCarve(wx, wy, preH) {
   const t = (dist - effW) / (effBank + 1e-6); // 0 bed edge, 1 outer bank foot
   return -RV_DEPTH * (1 - t * t * (3 - 2 * t)); // bank rises back to ground (0 slope at foot)
 }
-export function temperateField(wx, wy, aux) {
+export function temperateField(wx, wy, aux, baseH) {
   // continental macro (very low freq): land above sea, broad ocean basins below.
   const cont = fbm(wx * 0.0006, wy * 0.0006, 53);
   const contElev = (cont - 0.375) * 76; // >0 land (most of the map); <0 the rarer seas
@@ -464,7 +462,7 @@ export function temperateField(wx, wy, aux) {
     h -= basin * T_BASIN; // gentle bowl
     h += (vnoise(wx * 0.006, wy * 0.006, 67) - 0.5) * 15 * basin; // rolling hills within
   }
-  h += riverCarve(wx, wy, h); // river valleys (gated to where the bed stays below sea level)
+  h += riverCarve(wx, wy, h, baseH); // river valleys (gated to where the bed stays below sea level)
   return h;
 }
 
@@ -525,23 +523,25 @@ export function configure(cfg) {
 
 // ── composite height ──
 export function elevAt(wx, wy) {
-  let z = baseElev(wx, wy);
+  const be = baseElev(wx, wy);
+  let z = be;
   if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
   if (iceAmt > 0) z += iceField(wx, wy) * iceAmt;
   if (craterAmt > 0)
     z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
   if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy);
-  if (tempAmt > 0) z += temperateField(wx, wy);
+  if (tempAmt > 0) z += temperateField(wx, wy, undefined, be);
   return z;
 }
 export function roverGroundH(wx, wy, aux) {
-  let z = baseElev(wx, wy);
+  const be = baseElev(wx, wy);
+  let z = be;
   if (barrenAmt > 0) z += barrenField(wx, wy) * barrenAmt;
   if (iceAmt > 0) z += iceBase(wx, wy) * iceAmt;
   if (craterAmt > 0)
     z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
   if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy, aux);
-  if (tempAmt > 0) z += temperateField(wx, wy, aux);
+  if (tempAmt > 0) z += temperateField(wx, wy, aux, be);
   return z;
 }
 
@@ -643,12 +643,17 @@ export function rasterTerrain(ctx) {
       const rvH = lavaAmt > 0 ? riverField(wx, wy, _terrAux) : 0;
       const rvLava = _terrAux.riverLava;
       const rvSpill = _terrAux.riverSpill;
+      // baseElev is HOISTED (it was the leftmost term, so it already evaluated first —
+      // order is unchanged). It is now passed to temperateField explicitly instead of
+      // being read back through shared module state, so the sum's terms can no longer
+      // couple to each other through evaluation order.
+      const beZ = baseElev(wx, wy);
       const baseZ =
-        baseElev(wx, wy) +
+        beZ +
         (barrenAmt > 0 ? barrenField(wx, wy) * barrenAmt : 0) +
         (iceAmt > 0 ? iceField(wx, wy) * iceAmt : 0) +
         (lavaAmt > 0 ? volcanoField(wx, wy) : 0) +
-        (tempAmt > 0 ? temperateField(wx, wy, _terrAux) : 0) +
+        (tempAmt > 0 ? temperateField(wx, wy, _terrAux, beZ) : 0) +
         rvH;
       const cv =
         craterAmt > 0
