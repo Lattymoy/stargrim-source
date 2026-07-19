@@ -104,61 +104,6 @@
         max-width: 380px;
         background: #2f2c40;
       }
-      /* ── WALK MODE OWNS THE SCREEN (Mac 2026-07-19) ──────────────────────────────
-         The walk canvas used to be a 270x480 element inside a SCROLLING document, so on
-         every phone you played a scrolled page: the controls sat off-screen above and
-         #stage's 10px padding sat on-screen below as a persistent near-black strip (the
-         body colour showing under the view -- measured 10.3px at full scroll on a
-         390x844 viewport, which is the line Mac reported). Padding was the strip; the
-         scrolling page was why a strip could reach the screen at all. In walk mode the
-         stage now takes the viewport whole and the document stops scrolling.
-         The fit itself is computed in JS (fitWalkCanvas), NOT by object-fit: contain and
-         not by max-width alone. object-fit letterboxes the PAINTING while the element box
-         stays the full viewport, and every pointer path here maps through
-         getBoundingClientRect (`(clientX - r.left) / r.width * RW`), so the box must equal
-         the painting or the joystick reads off by the letterbox offset. And CSS alone
-         cannot do it in both orientations: with a definite `height:100%`, `max-width:100%`
-         clamps the width without giving the height back, which measured 390x844 on a
-         portrait phone -- ratio 0.4621 against the canvas's own 0.5625, a stretched view.
-         One min() in JS is exact in both. */
-      body.walk {
-        overflow: hidden;
-      }
-      body.walk #stage {
-        position: fixed;
-        inset: 0;
-        padding: 0;
-        z-index: 1;
-        background: #0d0f14;
-        align-items: center;
-      }
-      body.walk #view {
-        max-width: none; /* the layout view's 380px cap is an editor affordance */
-        border: 0;
-        border-radius: 0;
-      }
-      body.walk #palette {
-        display: none;
-      } /* the room library is a LAYOUT tool */
-      /* The full editor bar measured 235.8px tall on a 390px viewport (it wraps into five
-         rows) -- over a centred 9:16 canvas that buried the top 160px of the VIEW. Walk mode
-         keeps only the groups whose controls do anything here: the LAYOUT/WALK toggle and the
-         PATH + spawn solo-tune buttons. Nothing is removed; the layout groups return with the
-         class. */
-      body.walk .grp:not(.walkgrp) {
-        display: none;
-      }
-      body.walk #bar {
-        background: rgba(18, 21, 28, 0.86);
-      }
-      body.walk #hint {
-        position: fixed;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        z-index: 5;
-        background: rgba(13, 16, 22, 0.82);
-      } /* the walk hint rides the bottom letterbox band instead of a scrolled-away row */
       #layout {
         width: 100%;
         max-width: 620px;
@@ -173,7 +118,7 @@
         <button id="modeConnect">CONNECT</button>
         <button id="modeDelete">DELETE</button>
       </div>
-      <div class="grp walkgrp" style="border-left: 1px solid #2c3340; padding-left: 8px">
+      <div class="grp" style="border-left: 1px solid #2c3340; padding-left: 8px">
         <button id="toLayout" class="on">LAYOUT</button>
         <button id="toWalk">WALK</button>
       </div>
@@ -221,10 +166,6 @@
         <button id="clearLayout">CLEAR</button>
         <button id="exportLayout">EXPORT</button>
         <button id="navToggle" title="bake + show the navmesh over the layout">NAV</button>
-      </div>
-      <!-- the WALK group: the only controls that do anything in the walk view, so it is the
-           only group that survives walk mode (see body.walk .grp rules). -->
-      <div class="grp walkgrp" style="border-left: 1px solid #2c3340; padding-left: 8px">
         <button id="pathProbe" title="walk view: path a probe from the player to the farthest fight">
           PATH
         </button>
@@ -1904,22 +1845,8 @@
           hint.textContent =
             'DELETE: tap a room to remove it, or tap a corridor midpoint to remove it.';
       }
-      // THE WALK FIT: size the canvas ELEMENT to the largest box of its own aspect that fits
-      // the viewport. The element box is then exactly the painted box, which every pointer
-      // path depends on (they read getBoundingClientRect and scale into RW/RH). Called on
-      // entering walk mode and on every resize / orientation change.
-      function fitWalkCanvas() {
-        if (viewMode !== 'walk') return;
-        const s = Math.min(innerWidth / RW, innerHeight / RH);
-        view.style.width = RW * s + 'px';
-        view.style.height = RH * s + 'px';
-      }
-      addEventListener('resize', fitWalkCanvas);
-
       function showLayout() {
         viewMode = 'layout';
-        document.body.classList.remove('walk'); // the page scrolls again; the editor is byte-identical to before
-        view.style.width = view.style.height = ''; // hand sizing back to the stylesheet
         view.style.display = 'none';
         layout.style.display = 'block';
         setActive();
@@ -1937,9 +1864,6 @@
         camX = player.x;
         camY = player.y + CAM_BACK;
         viewMode = 'walk';
-        document.body.classList.add('walk'); // the field takes the viewport whole (see the walk-mode CSS)
-        scrollTo(0, 0); // start at the document top so the fixed stage is the only thing on screen
-        fitWalkCanvas();
         layout.style.display = 'none';
         view.style.display = 'block';
         setActive();
