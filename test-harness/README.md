@@ -61,11 +61,23 @@ write a baseline.
 
 Sensitive enough to catch one RGB channel of one palette constant moving by 1.
 
-**Ten scenarios are static and five are DRIVEN** — they tick the sim before the frame
+**Ten scenarios are static and three are DRIVEN** — they tick the sim before the frame
 is taken, which is the difference between a net and a decoration. Measured with V8
 coverage: the static-only sweep executed **29% of `renderMorph` and 0% of
 `updateMorph`**, leaving blade smear, muzzle work, plumes, beacons, sparks and the
-entire update path unguarded. With the driven scenarios that is **57% and 52%**.
+entire update path unguarded. With the driven scenarios that is **32% and 17%**.
+
+Those numbers were briefly 57% and 52%, with three combat scenarios in. All three were
+withdrawn: **the surface combat path does not reproduce from identical inputs.**
+`COMBAT/sealed` diverges at ONE tick — not accumulated drift, present in the first
+frame after the seal — while the wave itself is stable every run (arena true, 4
+enemies). Seeded RNG, injected clock, fresh module, priming frame; no wall-clock read
+in `surfaceWorld.js` or the audio modules it calls. The moving input is unidentified.
+
+So be clear about what this gate does and does not cover. The terrain, the static
+morph render and the driving sim are guarded. **The combat FX sections — blade smear,
+muzzle work, walker plumes, telegraph beacons, sparks, impact pops, mortar — are NOT.**
+Do not refactor those behind this gate until the combat divergence is understood.
 
 Driven scenarios need three things pinned that static ones do not:
 

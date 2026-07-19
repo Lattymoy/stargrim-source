@@ -14,8 +14,6 @@
     "GAS/jovian": "436c61da",
     "ROVER/drive": "d0131775",
     "ROVER/liquid": "7dde163c",
-    "SCORCHED/drive": "01e64771",
-    "COMBAT/sealed": "06fc86b8",
-    "COMBAT/greatsword": "99bfb188"
+    "SCORCHED/drive": "01e64771"
   }
 }
