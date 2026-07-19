@@ -103,30 +103,56 @@ const SCENARIOS = [
     joy: { x: 0.2, y: -1 },
     seed: 77,
   },
-  // NO COMBAT SCENARIOS. All three were built (sealed arena, greatsword, heavy bolt) and
-  // all three were withdrawn: the surface combat path does not reproduce from identical
-  // inputs. COMBAT/sealed diverges at ONE tick — not drift, present in the first frame
-  // after the seal — while the wave itself is stable (arena true, 4 enemies, every run).
-  // Seeded RNG, injected clock, fresh module, priming frame; no wall-clock read in
-  // surfaceWorld.js or the audio modules it calls. The moving input is still unidentified
-  // and is worth a session of its own: a combat path that renders differently from the
-  // same inputs is a finding about the code, not a harness problem.
-  //
-  // Cost of leaving them out, stated plainly: renderMorph coverage drops from 57% to the
-  // low 40s and the FX sections (blade smear, muzzle work, plumes, beacons, sparks) go
-  // back to single digits. Those sections are NOT guarded. Do not refactor them behind
-  // this gate until the combat divergence is understood.
-  //
-  // The earlier heavy-bolt note, kept for the measurements: It reproduces on most runs and not on
-  // others — measured across tick counts 30/60/120/180/240/300, determinism broke
-  // somewhere past 60 ticks and came and went. Everything obvious is already pinned
-  // (seeded RNG, injected clock, fresh module per scenario, a priming frame so the sim
-  // sees real render-space state), and the sim reads no wall clock, so the moving input
-  // is something else in the heavy-bolt path. A flaky golden scenario is worse than none
-  // — it trips the gate at random and trains you to ignore it. Flagged as an open finding
-  // 2026-07-19: a combat path that does not reproduce from identical inputs is worth
-  // understanding on its own terms, not buried in harness config.
+  {
+    name: 'COMBAT/sealed',
+    biome: 'VERDANT',
+    vi: 0,
+    arrival: false,
+    time: 600,
+    drive: true,
+    wave: true,
+    ticks: 90,
+    joy: { x: 0, y: 0 },
+    seed: 2024,
+  },
+  {
+    name: 'COMBAT/greatsword',
+    biome: 'VERDANT',
+    vi: 0,
+    arrival: false,
+    time: 1800,
+    drive: true,
+    wave: true,
+    weapon: 'greatsword',
+    ticks: 300,
+    joy: { x: 0.3, y: -0.6 },
+    seed: 1337,
+  },
+  {
+    name: 'COMBAT/heavybolt',
+    biome: 'BARREN',
+    vi: 0,
+    arrival: false,
+    time: 1800,
+    drive: true,
+    wave: true,
+    weapon: 'heavybolt',
+    ticks: 300,
+    joy: { x: 0.3, y: -0.6 },
+    seed: 8080,
+  },
 ];
+
+// The three combat scenarios above were WITHDRAWN earlier today as irreproducible and
+// then restored, once the cause turned out to be the audio scheduler (see the
+// AudioContext note in the page source) rather than the combat sim. The measurements
+// are kept because they are what localised it: COMBAT/sealed failed at ONE tick rather
+// than drifting, and the wave itself was identical every run (arena true, 4 enemies),
+// which ruled out the spawn roll and pointed at something else drawing from the stream.
+// Heavy bolt showed the same signature, stable at 30 and 60 ticks and intermittent
+// past that. The lesson worth keeping: "the combat sim is nondeterministic" was the
+// obvious reading and it was wrong — the sim was fine, an unrelated subsystem was
+// eating from the same RNG.
 
 const W = 480;
 const H = 320;
@@ -141,6 +167,23 @@ import { BIOME_VARIANTS } from '/stargrim-source/src/space/biomePalettes.js';
 // The sim path calls Math.random 126 times — particles, flame flicker, dust, spark
 // scatter, loot rolls. A ticked capture is only reproducible if that stream is. Swap in
 // a seeded PRNG and reseed per scenario, so scenarios stay independent of sweep order.
+// NO AUDIO IN THE CAPTURE. This is not tidiness — it removes a real moving input.
+// combatMusic's scheduler() loops while _nextStep is under _ctx.currentTime + LOOKAHEAD,
+// so how many times it runs depends on the AUDIO CLOCK, and each pass rolls
+// Math.random() for stab density (combatMusic.js:315). That draw comes off the same
+// global stream the sim uses, so a seeded gameplay run consumes a wall-clock-dependent
+// number of values and every subsequent draw shifts. Traced directly: two runs differed
+// by exactly one draw, at scheduleStep. Denying the page an AudioContext makes
+// ensure() return false and startCombatMusic() a no-op. Audio cannot affect pixels, so
+// nothing observable is lost.
+//
+// The underlying coupling is a finding about the GAME, not the harness: gameplay
+// randomness is perturbed by audio scheduling, which means combat is not reproducible
+// from a seed while the music is running. Flagged 2026-07-19; fixing it properly means
+// giving combatMusic its own PRNG rather than sharing Math.random.
+delete window.AudioContext;
+delete window.webkitAudioContext;
+
 const mulberry32 = (a) => () => {
   a |= 0; a = (a + 0x6d2b79f5) | 0;
   let t = Math.imul(a ^ (a >>> 15), 1 | a);

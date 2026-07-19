@@ -61,39 +61,39 @@ write a baseline.
 
 Sensitive enough to catch one RGB channel of one palette constant moving by 1.
 
-**Ten scenarios are static and three are DRIVEN** — they tick the sim before the frame
-is taken, which is the difference between a net and a decoration. Measured with V8
+**Ten scenarios are static and six are DRIVEN** — they tick the sim before the frame is
+taken, which is the difference between a net and a decoration. Measured with V8
 coverage: the static-only sweep executed **29% of `renderMorph` and 0% of
 `updateMorph`**, leaving blade smear, muzzle work, plumes, beacons, sparks and the
-entire update path unguarded. With the driven scenarios that is **32% and 17%**.
+whole update path unguarded. With the driven scenarios it is **65% and 63%**.
 
-Those numbers were briefly 57% and 52%, with three combat scenarios in. All three were
-withdrawn: **the surface combat path does not reproduce from identical inputs.**
-`COMBAT/sealed` diverges at ONE tick — not accumulated drift, present in the first
-frame after the seal — while the wave itself is stable every run (arena true, 4
-enemies). Seeded RNG, injected clock, fresh module, priming frame; no wall-clock read
-in `surfaceWorld.js` or the audio modules it calls. The moving input is unidentified.
-
-So be clear about what this gate does and does not cover. The terrain, the static
-morph render and the driving sim are guarded. **The combat FX sections — blade smear,
-muzzle work, walker plumes, telegraph beacons, sparks, impact pops, mortar — are NOT.**
-Do not refactor those behind this gate until the combat divergence is understood.
-
-Driven scenarios need three things pinned that static ones do not:
+Driven scenarios need four things pinned that static ones do not. Each was found by
+the harness refusing to baseline, not by assumption:
 
 - **Seeded `Math.random`** — the sim calls it 126 times (flame flicker, dust, spark
   scatter, loot rolls). Reseeded per scenario so sweep order cannot couple them.
 - **A fresh page per scenario.** `createSurface()` + `resetMorphState()` do NOT fully
   reset the sim; tracks, dust, sparks and the arena survive them, so a second capture
-  in the same page inherits residue and hashes differently. Reloading is the only
-  honest fix, and it makes scenarios genuinely independent.
-- **A priming frame before ticking.** The real loop renders then updates, so the sim
-  reads render-space state (`projX` / `BW` appear in the slug hit test). Ticking a
-  never-rendered world puts it in a state the game never has.
+  in the same page inherits residue and hashes differently.
+- **A priming frame before ticking.** The real loop renders then updates, and the sim
+  reads render-space state (`projX` / `BW` in the slug hit test), so ticking a
+  never-rendered world is a state the game never has.
+- **No AudioContext.** This one is worth reading twice, because it looked like a
+  gameplay bug and was not. The combat scenarios were withdrawn as irreproducible —
+  `COMBAT/sealed` diverged at ONE tick — and the obvious reading was that the combat
+  sim was nondeterministic. It is not. `combatMusic`'s `scheduler()` loops until its
+  lookahead passes `_ctx.currentTime`, so the number of passes depends on the **audio
+  clock**, and each pass rolls `Math.random()` for stab density. That draw comes off
+  the same global stream the sim uses, so a seeded run consumes a wall-clock-dependent
+  number of values and every later draw shifts. Traced by wrapping `Math.random` to
+  record call sites and diffing two runs: they differed by exactly one draw, at
+  `scheduleStep`. Denying the page an `AudioContext` makes `ensure()` return false and
+  `startCombatMusic()` a no-op; audio cannot affect pixels, so nothing observable is lost.
 
-Cross-platform caveat: the terrain raster is pure JS into `ImageData`, but the morph
-and FX layers use canvas 2D ops whose antialiasing can vary by OS. The baseline is
-generated on Linux, matching CI. A mismatch on macOS is expected, not a regression.
+  **That coupling is a fact about the game, not the harness.** Gameplay randomness is
+  perturbed by audio scheduling, so combat does not replay from a seed while music is
+  running. Fixing it at the root means giving `combatMusic` its own PRNG instead of
+  sharing `Math.random`. Not done — flagged 2026-07-19.
 
 ## Perf — `surface-perf.mjs`
 
