@@ -32,6 +32,40 @@
         min-width: 260px;
         max-width: 320px;
       }
+      #desk {
+        min-width: 300px;
+        max-width: 380px;
+      }
+      .layer {
+        border: 1px solid #2a1e0d;
+        padding: 6px 8px;
+        margin: 6px 0;
+        background: #0c0906;
+      }
+      .layer .nm {
+        color: #ffb648;
+        letter-spacing: 0.1em;
+        margin-bottom: 4px;
+      }
+      .takes {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+        margin-bottom: 4px;
+      }
+      .takes button {
+        padding: 3px 7px;
+        font-size: 11px;
+        margin: 0;
+      }
+      .takes button.on {
+        background: #6b4a1c;
+        color: #ffe6c4;
+      }
+      .layer .row label {
+        flex: 0 0 52px;
+        font-size: 11px;
+      }
       .row {
         display: flex;
         align-items: center;
@@ -96,6 +130,16 @@
       </p>
       <textarea id="out" readonly></textarea>
     </div>
+    <div id="desk">
+      <h1>AUDIO DESK</h1>
+      <p class="note">
+        Each layer can be voiced by the SYNTH spine or by a real CC0 recording, or
+        both at once. Pick per layer, set its level, nudge its timing, then COPY MIX.
+      </p>
+      <div id="layers"></div>
+      <div><button id="copymix">COPY MIX</button><button id="resetmix">RESET</button></div>
+      <textarea id="mixout" readonly></textarea>
+    </div>
     <script type="module">
       import {
         startCollapse,
@@ -103,6 +147,9 @@
         renderCollapse,
         collapseDone,
         preloadCollapseAudio,
+        setLayerMix,
+        LAYER_TAKES,
+        LAYER_MIX,
         COLLAPSE_TUNING,
       } from '../src/space/warp/collapseTransition.js';
       import { renderBlackHoleField } from '../src/space/celestial/blackHoleField.js';
@@ -258,6 +305,75 @@
       document.getElementById('copy').addEventListener('click', () => {
         out.select();
         document.execCommand('copy');
+      });
+
+      // ── the audio desk ────────────────────────────────────────────────
+      const MIX = JSON.parse(JSON.stringify(LAYER_MIX));
+      const SHORT = (id) => id.replace('bh-', '').toUpperCase();
+      const host2 = document.getElementById('layers');
+      function buildDesk() {
+        host2.innerHTML = '';
+        for (const id of Object.keys(MIX)) {
+          const takes = LAYER_TAKES[id] || [id];
+          const el = document.createElement('div');
+          el.className = 'layer';
+          el.innerHTML =
+            `<div class="nm">${SHORT(id)}</div><div class="takes"></div>` +
+            `<div class="row"><label>gain</label><input type="range" min="0" max="2" step="0.05" value="${MIX[id].gain}"><output>${MIX[id].gain}</output></div>` +
+            `<div class="row"><label>blend</label><input type="range" min="0" max="1" step="0.05" value="${MIX[id].blend}"><output>${MIX[id].blend}</output></div>` +
+            `<div class="row"><label>nudge</label><input type="range" min="-200" max="200" step="5" value="${MIX[id].nudge}"><output>${MIX[id].nudge}</output></div>`;
+          const tk = el.querySelector('.takes');
+          takes.forEach((f, i) => {
+            const b = document.createElement('button');
+            b.textContent = i === 0 ? 'SYNTH' : 'FS' + i;
+            if (MIX[id].take === i) b.className = 'on';
+            b.addEventListener('click', () => {
+              MIX[id].take = i;
+              buildDesk();
+              setLayerMix(MIX);
+              emitMix();
+            });
+            tk.appendChild(b);
+          });
+          const [gI, bI, nI] = el.querySelectorAll('input');
+          const [gO, bO, nO] = el.querySelectorAll('output');
+          const bind = (inp, outp, key) =>
+            inp.addEventListener('input', () => {
+              MIX[id][key] = parseFloat(inp.value);
+              outp.textContent = inp.value;
+              setLayerMix(MIX);
+              emitMix();
+            });
+          bind(gI, gO, 'gain');
+          bind(bI, bO, 'blend');
+          bind(nI, nO, 'nudge');
+          host2.appendChild(el);
+        }
+      }
+      function emitMix() {
+        document.getElementById('mixout').value =
+          'export const LAYER_MIX = {\n' +
+          Object.entries(MIX)
+            .map(
+              ([k, v]) =>
+                `  '${k}': { take: ${v.take}, gain: ${v.gain}, nudge: ${v.nudge}, blend: ${v.blend} },`
+            )
+            .join('\n') +
+          '\n};';
+      }
+      buildDesk();
+      emitMix();
+      setLayerMix(MIX);
+      document.getElementById('copymix').addEventListener('click', () => {
+        const t = document.getElementById('mixout');
+        t.select();
+        document.execCommand('copy');
+      });
+      document.getElementById('resetmix').addEventListener('click', () => {
+        for (const k of Object.keys(MIX)) MIX[k] = { take: 0, gain: 1, nudge: 0, blend: 0 };
+        buildDesk();
+        emitMix();
+        setLayerMix(MIX);
       });
 
       function frame(now) {

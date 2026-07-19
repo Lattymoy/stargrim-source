@@ -126,6 +126,55 @@ const STEM_DUR = {
 /** A stem's measured file length. Exported so the suite can assert reach. */
 export const STEM_DUR_OF = (id) => STEM_DUR[id] || 0;
 
+// ── LAYER SOURCES ────────────────────────────────────────────────────────
+// Every layer can be voiced from more than one place: the SYNTH spine
+// (designed here — the Shepard fall, the contracting thuds, the collapsing
+// scan) or one of several real CC0 recordings pulled from Freesound and
+// prepped to the layer's own length and level. Recordings bring grain that
+// synthesis does not; synthesis brings control that recordings do not, and
+// BLEND runs both. The tuner drives this, and Mac's pick is what ships.
+export const LAYER_TAKES = {
+  'bh-approach': ['bh-approach', 'bh-approach-fs1', 'bh-approach-fs2', 'bh-approach-fs3'],
+  'bh-pulse': ['bh-pulse', 'bh-pulse-fs1', 'bh-pulse-fs2', 'bh-pulse-fs3'],
+  'bh-strain': ['bh-strain', 'bh-strain-fs1', 'bh-strain-fs2', 'bh-strain-fs3'],
+  'bh-horizon': ['bh-horizon', 'bh-horizon-fs1', 'bh-horizon-fs2', 'bh-horizon-fs3'],
+  'bh-vertical': ['bh-vertical', 'bh-vertical-fs1', 'bh-vertical-fs2'],
+  'bh-void': ['bh-void', 'bh-void-fs1', 'bh-void-fs2', 'bh-void-fs3'],
+  'bh-powerup': ['bh-powerup', 'bh-powerup-fs1', 'bh-powerup-fs2'],
+  'bh-release': ['bh-release', 'bh-release-fs1', 'bh-release-fs2', 'bh-release-fs3'],
+};
+
+/**
+ * Which take voices each layer, and how loud, and nudged by how many ms.
+ * `take` 0 = the synth spine, 1..n = the Freesound recordings in LAYER_TAKES.
+ * `blend` mixes the synth UNDER the chosen recording at that fraction.
+ * MAC-TUNED — the tuner writes this block.
+ */
+export const LAYER_MIX = {
+  'bh-approach': { take: 0, gain: 1, nudge: 0, blend: 0 },
+  'bh-pulse': { take: 0, gain: 1, nudge: 0, blend: 0 },
+  'bh-strain': { take: 0, gain: 1, nudge: 0, blend: 0 },
+  'bh-horizon': { take: 0, gain: 1, nudge: 0, blend: 0 },
+  'bh-vertical': { take: 0, gain: 1, nudge: 0, blend: 0 },
+  'bh-void': { take: 0, gain: 1, nudge: 0, blend: 0 },
+  'bh-powerup': { take: 0, gain: 1, nudge: 0, blend: 0 },
+  'bh-release': { take: 0, gain: 1, nudge: 0, blend: 0 },
+};
+
+/** Live overrides from the tuner; null in game. */
+let _mixOverride = null;
+export function setLayerMix(mix) {
+  _mixOverride = mix || null;
+}
+const mixFor = (id) =>
+  (_mixOverride && _mixOverride[id]) || LAYER_MIX[id] || { take: 0, gain: 1, nudge: 0, blend: 0 };
+/** The file a layer is currently voiced from. */
+export function takeFileFor(id) {
+  const m = mixFor(id);
+  const takes = LAYER_TAKES[id] || [id];
+  return takes[Math.min(takes.length - 1, Math.max(0, m.take | 0))] || id;
+}
+
 export const speakTimeOf = (id, rev) =>
   rev ? Math.max(0, (STEM_DUR[id] || 0) - (SPEAKS_AT[id] || 0)) : SPEAKS_AT[id] || 0;
 
@@ -223,16 +272,19 @@ export async function preloadCollapseAudio() {
     // resolve against the app base, not the page — the runtime is served from
     // the site root while the tuner is served from /prototypes/
     const base = (typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL) || '/';
-    for (const id of STEM_IDS) {
-      if (_buf[id]) continue;
+    const wanted = [];
+    for (const id of STEM_IDS) for (const f of LAYER_TAKES[id] || [id]) wanted.push(f);
+    for (const f of wanted) {
+      if (_buf[f]) continue;
       try {
-        const ab = await (await fetch(`${base}audio/signature/${id}.mp3`)).arrayBuffer();
-        _buf[id] = await c.decodeAudioData(ab);
+        const ab = await (await fetch(`${base}audio/signature/${f}.mp3`)).arrayBuffer();
+        _buf[f] = await c.decodeAudioData(ab);
       } catch (e) {
-        void e; // one missing stem must not cost the others
+        void e; // one missing take must not cost the others
       }
     }
-    if (_buf['bh-strain']) _rev['bh-strain'] = reversedOf(c, _buf['bh-strain']);
+    for (const f of LAYER_TAKES['bh-strain'] || [])
+      if (_buf[f] && !_rev[f]) _rev[f] = reversedOf(c, _buf[f]);
   } finally {
     _loading = false;
   }
@@ -246,16 +298,25 @@ function playSheet(T, mode) {
   stopAudio();
   const t0 = c.currentTime + 0.02; // a beat of headroom so the first cue is not clipped
   for (const cue of cueSheet(T, mode)) {
-    const buf = cue.rev ? _rev[cue.id] : _buf[cue.id];
-    if (!buf) continue;
-    const src = c.createBufferSource();
-    src.buffer = buf;
-    const g = c.createGain();
-    g.gain.value = cue.gain == null ? 1 : cue.gain;
-    src.connect(g);
-    g.connect(_master);
-    src.start(t0 + Math.max(0, cue.at));
-    _voices.push(src);
+    const m = mixFor(cue.id);
+    const base = cue.gain == null ? 1 : cue.gain;
+    const when = t0 + Math.max(0, cue.at + (m.nudge || 0) / 1000);
+    const voice = (file, gain) => {
+      const buf = cue.rev ? _rev[file] : _buf[file];
+      if (!buf || gain <= 0) return;
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      const g = c.createGain();
+      g.gain.value = gain;
+      src.connect(g);
+      g.connect(_master);
+      src.start(when);
+      _voices.push(src);
+    };
+    const file = takeFileFor(cue.id);
+    voice(file, base * (m.gain == null ? 1 : m.gain));
+    // BLEND: the synth spine underneath a recording, for grain plus control
+    if (file !== cue.id && (m.blend || 0) > 0) voice(cue.id, base * (m.gain || 1) * m.blend);
   }
 }
 

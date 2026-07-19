@@ -641,3 +641,28 @@ rendered mix's loudest moment moved OFF the collapse to 2.404 s. Master 0.45,
 power-down −20 dBFS, and the collapse owns the sequence again.
 
 Pinned by `test-harness/tests/collapse-audio.test.mjs` (33 asserts).
+
+### The audio desk (2026-07-19) — Mac picks, per layer
+
+Mac: *"go on freesound and look for some sounds, and we also blend in synth.
+Then use a tuner to let me pick and adjust."*
+
+Every layer can now be voiced from the **synth spine**, from one of several
+**real CC0 recordings**, or from **both at once**. Recordings carry grain that
+synthesis does not; synthesis carries control that recordings do not; BLEND
+runs the spine underneath a recording at a set fraction.
+
+The desk lives in `prototypes/black-hole-jump.html` beside the visual tuner:
+per layer a take selector (SYNTH / FS1..FS3), a gain, a blend, and a **timing
+nudge** in milliseconds — because a recording's transient never sits exactly
+where a synthesised one does, and the schedule aligns to a measured speak-time
+that a swapped take invalidates. COPY MIX emits a `LAYER_MIX` block.
+
+**Sourcing.** Freesound API, filtered to `license:"Creative Commons 0"` and
+sorted by downloads, then **chosen by measurement** — each candidate's
+power-weighted centroid and sub-share read against what its layer needs, so a
+bright "riser" never lands on a layer that wants 40 Hz. 22 takes across 8
+layers; credits in `public/audio/signature/FREESOUND-CREDITS.md`.
+
+Adding a take is a drop-in: prep it to the layer's length and role level, name
+it `bh-<layer>-fsN.mp3`, list it in `LAYER_TAKES`, and the desk shows it.
