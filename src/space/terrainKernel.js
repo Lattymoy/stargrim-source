@@ -541,7 +541,7 @@ export function roverGroundH(wx, wy, aux) {
   if (craterAmt > 0)
     z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
   if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy, aux);
-  if (tempAmt > 0) z += temperateField(wx, wy);
+  if (tempAmt > 0) z += temperateField(wx, wy, aux);
   return z;
 }
 

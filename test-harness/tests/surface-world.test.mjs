@@ -2,6 +2,10 @@
 // is deterministic, finite, correctly biome-gated, and produces each biome's
 // characteristic relief. Run: node test-harness/tests/surface-world.test.mjs
 import { createSurface, elevAt, BIOME_FEATURE } from '../../src/space/surfaceWorld.js';
+// elevAt/roverGroundH live in terrainKernel.js since the Step C extraction; the aux
+// side-channels (riverLava/riverSpill/contElev/lavaSpill) are filled by out-param,
+// not by an accessor on the createSurface handle.
+import { roverGroundH } from '../../src/space/terrainKernel.js';
 
 let pass = 0;
 let fail = 0;
@@ -82,22 +86,23 @@ ok('ICE is comparatively flat (a fractured sheet, not mountains)', () => {
   return ice < range(sample()); // ice sheet far flatter than barren peaks
 });
 ok('VERDANT varies and sets continental elevation', () => {
-  const s = createSurface('VERDANT', null);
+  createSurface('VERDANT', null);
   const zs = sample();
-  elevAt(3000.5, 3000.5);
-  return range(zs) > 20 && Number.isFinite(s.shade().contElev);
+  const aux = { riverLava: 0, riverSpill: 0, lavaSpill: 0, contElev: NaN };
+  roverGroundH(3000.5, 3000.5, aux);
+  return range(zs) > 20 && Number.isFinite(aux.contElev);
 });
 ok('SCORCHED lava river sets shade signals in [0,1]', () => {
-  const s = createSurface('SCORCHED', null);
+  createSurface('SCORCHED', null);
+  const aux = { riverLava: 0, riverSpill: 0, lavaSpill: 0, contElev: 0 };
   let sawLava = false;
   // sweep a long line — fbm crosses its 0.5 contour (the river centreline) many times over
   // 40k world units, so a river band is reliably crossed (rivers are sparse, RVF = 0.0016).
   for (let x = 0; x < 40000; x += 8) {
-    elevAt(x + 0.5, 1000.5);
-    const sh = s.shade();
-    if (sh.riverLava < 0 || sh.riverLava > 1 || sh.riverSpill < 0 || sh.riverSpill > 1)
+    roverGroundH(x + 0.5, 1000.5, aux);
+    if (aux.riverLava < 0 || aux.riverLava > 1 || aux.riverSpill < 0 || aux.riverSpill > 1)
       return false;
-    if (sh.riverLava > 0 || sh.riverSpill > 0) sawLava = true;
+    if (aux.riverLava > 0 || aux.riverSpill > 0) sawLava = true;
   }
   return sawLava;
 });

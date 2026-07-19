@@ -572,24 +572,16 @@
         },
         neutron: {
           label: 'NEUTRON STAR',
-          ranges: { CORE: [0.05, 0.18, 0.01] },
+          // NATIVE is a per-body override: NEUTRON_TUNING.NATIVE is 240, outside the shared
+          // [16, 128] range, so the flat map clamped the star to half resolution on open.
+          ranges: { CORE: [0.05, 0.18, 0.01], NATIVE: [80, 320, 4] },
           tuning: { ...NEUTRON_TUNING },
           variants: Object.keys(NEUTRON_RAMPS),
           variantLabel: 'COLOR',
-          sliders: [
-            'VARIANCE',
-            'NATIVE',
-            'CORE',
-            'JET_LEN',
-            'JET_W',
-            'JET_ANGLE',
-            'MAG_TILT',
-            'JET_SPIN',
-            'GLOW',
-            'KNOT_SPEED',
-            'RING_CHANCE',
-            'ROT_SPEED',
-          ],
+          // Only keys present in NEUTRON_TUNING. The jet/knot/ring/VARIANCE sliders this list
+          // used to carry are black-hole knobs — the neutron renderer never reads them, so
+          // they snapped to their range minimum and moved nothing.
+          sliders: ['NATIVE', 'CORE', 'GLOW', 'MAG_TILT'],
           render: (seed, rot, T, vi) =>
             renderNeutronStar({ seed, rotation: rot, tuning: T, variant: vi }),
           post: null,
@@ -740,7 +732,6 @@
             'DUST',
             'TURB',
             'POINTS',
-            'BH_SIZE',
             'BG_BRIGHT',
             'BG_DUST',
             'BG_CLUSTERS',
