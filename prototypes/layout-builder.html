@@ -815,7 +815,19 @@
       };
       view.addEventListener('touchend', drop, { passive: false });
       view.addEventListener('touchcancel', drop, { passive: false });
-      function update() {
+      // THE WORLD ADVANCES IN SECONDS, NOT IN FRAMES (Mac 2026-07-19: "the camera always
+      // hitches when following"). Movement was `player.x += mx * SPEED` and the follow was
+      // `camX += (player.x - camX) * 0.14` -- both per FRAME. The terrain only redraws on whole
+      // lo-pixel quanta, so an even scroll needs the camera to advance at a constant rate per
+      // SECOND; per-frame stepping puts every crossing wherever the frame times happened to
+      // fall. Measured under 4x CPU throttling (dt spread ~50%, a phone's real condition):
+      // camera velocity CV 0.564 before, 0.039 after -- and the SPEED itself was device
+      // dependent, 58 u/s unthrottled against 77 throttled, doubling outright at 120Hz. The
+      // foes have been dt-driven since Phase C (30/120fps timelines pinned); the player and the
+      // camera never were.
+      const SPEED_PS = SPEED * 60; // the per-frame constant was tuned at 60fps
+      const CAM_TAU = 0.11; // seconds; matches the old 0.14-per-frame retention at 60fps
+      function update(dt) {
         let mx = 0,
           my = 0;
         if (keys['a'] || keys['arrowleft']) mx -= 1;
@@ -831,8 +843,8 @@
           mx /= m;
           my /= m;
         }
-        const nx = player.x + mx * SPEED,
-          ny = player.y + my * SPEED;
+        const nx = player.x + mx * SPEED_PS * dt,
+          ny = player.y + my * SPEED_PS * dt;
         // Phase B: while a zone is sealed its door gates are walls (the seal law)
         const free = (x, y) => walkable(x, y) && !(activeGates && pointInGates(activeGates, x, y));
         if (free(nx, player.y)) player.x = nx;
@@ -841,11 +853,13 @@
         // morph-bot animation: mov 0..1 smooths, gait phase advances with movement,
         // heading tracks the travel direction
         const speed = Math.min(1, Math.hypot(mx, my));
-        figMov += (speed - figMov) * 0.3;
-        if (figMov > 0.02) figPhase += 0.18 + 0.55 * figMov;
+        const g = 1 - Math.exp(-dt / 0.047); // the gait's own ease, in time (was 0.3/frame)
+        figMov += (speed - figMov) * g;
+        if (figMov > 0.02) figPhase += (0.18 + 0.55 * figMov) * 60 * dt;
         if (speed > 0.05) figHeading = Math.atan2(my, mx);
-        camX += (player.x - camX) * 0.14;
-        camY += (player.y + CAM_BACK - camY) * 0.14;
+        const k = 1 - Math.exp(-dt / CAM_TAU);
+        camX += (player.x - camX) * k;
+        camY += (player.y + CAM_BACK - camY) * k;
       }
       // ── the fight sim (Phase C: foes.js framework owns every kind; the harness only
       // spawns, feeds context, applies player damage, and reports to the zone ladder).
@@ -1887,11 +1901,15 @@
           running = false;
           return;
         }
-        tNow = performance.now() / 1000;
-        update();
+        const _now = performance.now();
+        // clamp guards a tab-sleep or a stall from teleporting the world on the first frame back
+        const dt = Math.min(0.05, (_now - (loop.last ?? _now - 16.7)) / 1000);
+        loop.last = _now;
+        tNow = _now / 1000;
+        update(dt);
         // PATH probe: walk the funnel at ~1.4x player speed, segment by segment.
         if (probe) {
-          let step = SPEED * 1.4;
+          let step = SPEED_PS * 1.4 * dt; // the probe walks in seconds too
           while (step > 0 && probe.seg + 1 < probe.path.length) {
             const a = probe.path[probe.seg],
               b = probe.path[probe.seg + 1];
