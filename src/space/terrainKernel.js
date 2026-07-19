@@ -322,28 +322,48 @@ export function volcanoField(wx, wy) {
   }
   return z;
 }
-export function riverField(wx, wy, aux) {
-  if (aux) {
-    aux.riverLava = 0;
-    aux.riverSpill = 0;
+/**
+ * The river's glow signals as a pure piecewise function of DIST (world-units to the
+ * centreline). Split out so the field and the terrain cache share ONE definition:
+ * riverLava is a STEP at the lava edge, so it cannot be interpolated -- a cache stores
+ * the continuous `dist` and re-derives through here, which puts the edge exactly where
+ * the field puts it instead of smearing it across a cell. Writes into `aux`; no return.
+ */
+export function riverSignals(dist, aux) {
+  aux.riverLava = 0;
+  aux.riverSpill = 0;
+  if (dist > RV_OUT) return;
+  if (dist < RV_LAVA) {
+    aux.riverLava = 1 - 0.25 * (dist / RV_LAVA); // hot, a touch cooler toward the bank
+    aux.riverSpill = 1;
+    return;
   }
+  if (dist < RV_RIM) {
+    const t = (dist - RV_LAVA) / (RV_RIM - RV_LAVA); // 0 lava edge, 1 levee crest
+    aux.riverSpill = 1 - t; // inner bank near the lava catches its light
+  }
+}
+/** World-units distance to the river centreline. Continuous -- the cacheable quantity. */
+export function riverDist(wx, wy) {
   const n = fbm(wx * RVF, wy * RVF, 91);
   const e = 7;
   const nx = (fbm((wx + e) * RVF, wy * RVF, 91) - n) / e;
   const ny = (fbm(wx * RVF, (wy + e) * RVF, 91) - n) / e;
   const g = Math.hypot(nx, ny) + 1e-6;
-  const dist = Math.abs(n - 0.5) / g; // ~world-units distance to the river centreline
-  if (dist > RV_OUT) return 0;
-  if (dist < RV_LAVA) {
-    if (aux) {
-      aux.riverLava = 1 - 0.25 * (dist / RV_LAVA); // hot, a touch cooler toward the bank
-      aux.riverSpill = 1;
-    }
-    return RV_LVL; // flat glowing lava surface
+  return Math.abs(n - 0.5) / g;
+}
+export function riverField(wx, wy, aux) {
+  if (aux) {
+    aux.riverLava = 0;
+    aux.riverSpill = 0;
   }
+  const dist = riverDist(wx, wy);
+  if (aux) aux.riverDist = dist;
+  if (dist > RV_OUT) return 0;
+  if (aux) riverSignals(dist, aux);
+  if (dist < RV_LAVA) return RV_LVL; // flat glowing lava surface
   if (dist < RV_RIM) {
     const t = (dist - RV_LAVA) / (RV_RIM - RV_LAVA); // 0 lava edge, 1 levee crest
-    if (aux) aux.riverSpill = 1 - t; // inner bank near the lava catches its light
     return RV_LVL + (RV_BANK - RV_LVL) * (t * t * (3 - 2 * t)); // steep inner bank
   }
   const t = (dist - RV_RIM) / (RV_OUT - RV_RIM); // 0 crest, 1 outer foot
