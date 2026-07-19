@@ -955,6 +955,14 @@
             const wx = camXs + (sx - RWL / 2) / ZVL;
             let sil = RHL;
             let runRise = 0; // consecutive climbing rows (a wall face in progress)
+            // THE FIRST DRAWN SPAN IS CUT BY THE FRAME, NOT BY TERRAIN. sil starts at RHL, so
+            // the nearest sample fills from its projected top all the way to the bottom edge --
+            // a span whose height is set by where the VIEW ends. Feeding it to the crest tracker
+            // made every column believe a wall was climbing out of the bottom of the screen, and
+            // the next flat sample inked its rim: a full-width dark line riding a few rows above
+            // the bottom edge, moving with the camera (Mac, 2026-07-19). Measured 211 of 892 ink
+            // calls landing in the bottom 14 rows over 2.5s of walking; 0 after.
+            let clipped = true;
             for (let wy = camYs; wy >= farEdge; wy -= STEP) {
             const z = elev(wx, wy);
             let top = (HL + (wy - camYs) * T_CT * ZVL - (z - camZs) * T_HS * ZVL) | 0; // projY in lo space
@@ -991,11 +999,12 @@
               // piece 4: the CREST -- a climbing run (>= 3 rows of wall) that flattens
               // into floor gets one lo pixel of ink on its rim row, the terrain's answer
               // to the sprites' rim line
-              if (slabH >= 2) runRise += slabH;
+              if (slabH >= 2 && !clipped) runRise += slabH;
               else {
                 if (runRise >= 4) inkRow(sx, sil); // sil is still the run's top row here
                 runRise = 0;
               }
+              clipped = false;
               sil = top;
               if (sil <= 0) break;
               }

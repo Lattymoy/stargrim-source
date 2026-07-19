@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — the ledge ink's false bottom line (visual changes)</title>
+    <style>
+      body {
+        background: #0a0805;
+        color: #f7b34d;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.6;
+        padding: 1em;
+      }
+      img {
+        max-width: 100%;
+        image-rendering: pixelated;
+        border: 1px solid #3a2a12;
+        display: block;
+        margin: 0.4em 0 1.2em;
+      }
+      h2 {
+        color: #ffd08a;
+      }
+      .pair img {
+        max-width: 48%;
+        display: inline-block;
+        margin: 0 0.5% 1em;
+      }
+      code {
+        color: #ffd08a;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>The ledge ink's false bottom line (Mac 2026-07-19)</h1>
+    <p>
+      Mac: "There's a black line at the bottom of the screen that follows with movement." A
+      full-width dark line riding a few rows above the bottom edge of the walk view, moving with
+      the camera.
+    </p>
+    <p>
+      <strong>The cause.</strong> In the terrain march, <code>sil</code> starts at
+      <code>RHL</code>, so the nearest sample of every column fills from its projected top all the
+      way down to the bottom edge. That span's height is set by <em>where the frame ends</em>, not
+      by terrain rise &mdash; but it was fed straight into <code>runRise</code>, the LEDGE INK
+      crest tracker (pixel-art piece 4). Every column therefore believed a wall face was climbing
+      out of the bottom of the screen, and the moment the next sample flattened into floor the
+      tracker inked its rim. On flat ground every column's artefact is the same height, so the
+      inked rims line up into one straight full-width line.
+    </p>
+    <p>
+      <strong>The fix.</strong> The first drawn span of each column is clipped by the frame, so
+      its height is unknowable and cannot count as rise. One flag, cleared after the first span.
+      Genuine crests &mdash; a real wall that climbs and flattens &mdash; are untouched, because
+      they accumulate from the second span onward.
+    </p>
+
+    <h2>Before / after &mdash; the same seed, the same spot (489, 1365)</h2>
+    <div class="pair">
+      <img src="before.png" alt="before: the false rim line above the bottom edge" />
+      <img src="after.png" alt="after: the line gone" />
+    </div>
+    <h2>The line, 2&times;</h2>
+    <div class="pair">
+      <img src="before-2x.png" alt="before, magnified" />
+      <img src="after-2x.png" alt="after, magnified" />
+    </div>
+
+    <h2>Measured</h2>
+    <p>
+      Instrumented march, 2.5s of walking: <strong>211 of 892</strong> ink calls landed in the
+      bottom 14 lo rows, the lowest at row 156 of 160. After the fix: <strong>0</strong>. Sampled
+      across the layout's room anchors, <strong>12</strong> positions showed a full-width dark row
+      (row 456&ndash;458 of 480, mean 23 against neighbours at 114/120 &mdash; the same ~5&times;
+      darkening as Mac's screenshot, which measured 30 against 146/156); after the fix,
+      <strong>0</strong>. Rim ink elsewhere survives: 441 vs 429 rim pixels in the upper two
+      thirds of the same frame, and every row outside the line is byte-identical.
+    </p>
+  </body>
+</html>
