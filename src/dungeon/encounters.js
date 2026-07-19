@@ -133,9 +133,19 @@ export function rollEncounters(comp, chf, seed, opts = {}) {
 // reads; gateRects derives from this constant and the suite asserts against it, so both
 // follow. 12 is the floor cell's own size.
 export const GATE_T = 12;
+// THE GATE SEALS WHAT WAS CARVED, NOT THE NOMINAL WIDTH (Mac 2026-07-19: "there's enough
+// room sometimes to walk past the gates"). seg() snaps its carve to whole CELLS -- floor on
+// the low edge, ceil on the high one -- so a corridor of nominal width w ends up as much as
+// one CELL wider on EACH side. The gate spanned w, the floor spanned w + 2*CELL, and the
+// difference was a walkable gap at each jamb: measured 17 escapes in 56 pushes across four
+// seeds, every one of them at 0.55w or 0.72w from the centre, i.e. outside w/2 and inside
+// the real corridor. The pad closes it at the same place the carve opened it.
+export const GATE_PAD = CELL; // the fallback pad, when a door carries no measurement
 export function gateRects(enc) {
   return enc.doors.map((d) => {
-    const hw = d.w / 2,
+    // sealHalf is measured against the carved floor at bake time and is the truth; the pad
+    // is only the fallback for a door that predates it.
+    const hw = d.sealHalf != null ? d.sealHalf : d.w / 2 + GATE_PAD,
       ht = GATE_T / 2;
     // dir is the outward normal: T/B doors run horizontally (span x), L/R span y.
     if (d.dx === 0) return { x0: d.x - hw, x1: d.x + hw, y0: d.y - ht, y1: d.y + ht };

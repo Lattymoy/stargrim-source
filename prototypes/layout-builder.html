@@ -217,6 +217,7 @@
         componentAt,
         DungeonZoneRuntime,
         GATE_T,
+        GATE_PAD,
       } from '../src/dungeon/encounters.js';
       import { makeFoe, updateFoe, hitFoe, updateShot, HUSK, IDOL } from '../src/dungeon/foes.js';
       // ---------------- constants (lifted from cavern-builder / block-builder) ----------------
@@ -1430,7 +1431,7 @@
           const A = gateFade * breathe;
           const ht = GATE_T / 2;
           for (const d of gateShow) {
-            const hw = d.w / 2;
+            const hw = d.sealHalf != null ? d.sealHalf : d.w / 2 + GATE_PAD; // what blocks is what shows
             // the opening's two jamb feet in world space, and the sill's four corners
             const ax = d.dx === 0 ? d.x - hw : d.x,
               ay = d.dx === 0 ? d.y : d.y - hw;
@@ -2539,7 +2540,10 @@
           return { x: player.x, y: player.y };
         },
         get openings() {
-          return openings; // the carved mouths, for probes that need to stand in one
+          return openings; // the entrance / exit ports, for probes that need to stand at one
+        },
+        get sealDoors() {
+          return activeEnc ? activeEnc.doors : []; // the doors the live seal is holding
         },
         set(x, y) {
           player.x = x;

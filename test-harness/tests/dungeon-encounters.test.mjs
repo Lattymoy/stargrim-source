@@ -33,6 +33,7 @@ import {
   SPAWN_SPACING,
   DOOR_STANDOFF,
   GATE_T,
+  GATE_PAD,
 } from '../../src/dungeon/encounters.js';
 
 let passed = 0;
@@ -185,11 +186,22 @@ const chf = buildDungeonNav(comp, { x: 0, y: 0 });
     for (let i = 0; i < gates.length; i++) {
       const g = gates[i],
         d = e.doors[i];
+      // THE GATE SPANS THE FLOOR IT SEALS, not the door's nominal width. seg() snaps its
+      // carve to whole CELLS and a connector's bend flares wider still, so the walkable
+      // corridor is always at least as wide as `w` and usually wider; the door measures it
+      // at bake (sealHalf) and the gate takes that. Asserting `w` here is what let 17
+      // escapes in 56 pushes pass a green suite.
+      const span = 2 * (d.sealHalf != null ? d.sealHalf : d.w / 2 + GATE_PAD);
       const spanOk =
         d.dx === 0
-          ? Math.abs(g.x1 - g.x0 - d.w) < 1e-9 && Math.abs(g.y1 - g.y0 - GATE_T) < 1e-9
-          : Math.abs(g.y1 - g.y0 - d.w) < 1e-9 && Math.abs(g.x1 - g.x0 - GATE_T) < 1e-9;
-      assert(spanOk, `gates: rect spans door width (enc ${e.id})`);
+          ? Math.abs(g.x1 - g.x0 - span) < 1e-9 && Math.abs(g.y1 - g.y0 - GATE_T) < 1e-9
+          : Math.abs(g.y1 - g.y0 - span) < 1e-9 && Math.abs(g.x1 - g.x0 - GATE_T) < 1e-9;
+      assert(spanOk, `gates: rect spans the floor it seals (enc ${e.id})`);
+      assert(
+        d.sealHalf >= d.w / 2,
+        `gates: the seal is never narrower than the door (enc ${e.id})`,
+        `${d.sealHalf} vs ${d.w / 2}`,
+      );
       assert(
         pointInGates(gates, d.x, d.y) && !pointInGates(gates, d.x + d.w, d.y + d.w),
         `gates: centre blocked, far corner free (enc ${e.id})`,
