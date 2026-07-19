@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — the sub-pixel blit: the world moves every frame</title>
+    <style>
+      body { background:#0a0805; color:#f7b34d; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; line-height:1.6; padding:1em; }
+      h2 { color:#ffd08a; } code { color:#ffd08a; }
+      table { border-collapse:collapse; margin:.6em 0 1.2em; }
+      td,th { border:1px solid #3a2a12; padding:3px 10px; text-align:right; }
+      th:first-child, td:first-child { text-align:left; }
+    </style>
+  </head>
+  <body>
+    <h1>The sub-pixel blit: the world moves every frame (Mac 2026-07-19)</h1>
+    <p>Mac, after the dt fix: "Camera jitters on movement."</p>
+    <p>
+      <strong>It was the snap, doing its job.</strong> Traced while walking: the player slid
+      <strong>0.79px every frame</strong> and the terrain advanced on <strong>27% of frames</strong>
+      &mdash; 87 frames of nothing, then 32 jumps of 3px. A 15Hz lurch underneath a smoothly
+      moving figure. The snapped camera exists to kill shimmer, and it does that by refusing to
+      move until it can move a whole lo pixel; the judder is the same mechanism seen from the
+      other side.
+    </p>
+    <p>
+      <strong>The two jobs separate.</strong> The RASTER still renders at the snapped camera, so
+      its content stays world-locked and nothing re-rolls. The BLIT now carries the fraction the
+      snap discarded &mdash; <code>(camX - camXd) * ZV</code> and
+      <code>(camY - camYd) * T_CT * ZV</code>, negated &mdash; so the image lands where the true
+      camera says it belongs and slides on every frame. The snap FLOORS instead of rounding so
+      that fraction is always in [0, 1), and the buffer carries one extra lo pixel on the right
+      and bottom to fill what the slide exposes. The overlays move back onto the true camera:
+      with the terrain drawn off-quantum, pinning sprites to the quantum would slide them against
+      the ground.
+    </p>
+    <h2>Measured</h2>
+    <table>
+      <tr><th></th><th>before</th><th>after</th></tr>
+      <tr><td>frames on which the world moves</td><td>27%</td><td>100%</td></tr>
+      <tr><td>on-screen step</td><td>0 or 3px</td><td>0.79px (0.75&ndash;0.83)</td></tr>
+      <tr><td>depth-quantum move, residual after its 3px shift</td><td>0%</td><td>0%</td></tr>
+      <tr><td>lateral-quantum move, residual</td><td>0%</td><td>0%</td></tr>
+      <tr><td>two frames at rest</td><td>0%</td><td>0%</td></tr>
+      <tr><td>march ms/frame</td><td>1.180</td><td>1.170</td></tr>
+    </table>
+    <p>
+      The two 0% residuals are the point: the anti-shimmer property the snap was built for is
+      fully intact &mdash; a world point still shades identically from one crossing to the next
+      &mdash; and it now costs nothing in motion. The buffer grew by one row and one column,
+      which is why marched columns went 19.9 to 20.5 per frame.
+    </p>
+  </body>
+</html>

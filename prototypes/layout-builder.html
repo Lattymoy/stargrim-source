@@ -333,11 +333,23 @@
         RHL = Math.round(RH / PIX),
         ZVL = ZV / PIX,
         HL = RHL; // the lo-space horizon (HORIZON = RH in view space)
+      // ── THE SUB-PIXEL BLIT (Mac 2026-07-19: "camera jitters on movement") ──────────────
+      // The snapped camera kills shimmer by refusing to move until it can move a WHOLE lo
+      // pixel, and that is exactly what was juddering: traced while walking, the terrain
+      // advanced on 27% of frames -- 87 frames of nothing and 32 jumps of 3px -- while the
+      // player slid 0.79px every frame. A 15Hz lurch under a 60Hz figure.
+      // The two jobs separate. The RASTER still renders at the snapped camera, so its content
+      // stays world-locked and nothing re-rolls; the BLIT then carries the fraction the snap
+      // discarded, so the image slides every frame. One lo pixel of margin on the right and
+      // bottom is what the slide exposes, so the buffer is a pixel bigger than the view and
+      // the snap FLOORS (rather than rounds) to keep the fraction in [0, 1).
+      const BW = RWL + 1,
+        BH = RHL + 1; // the buffer's own dimensions, margin included
       const loCanvas = document.createElement('canvas');
-      loCanvas.width = RWL;
-      loCanvas.height = RHL;
+      loCanvas.width = BW;
+      loCanvas.height = BH;
       const loCtx = loCanvas.getContext('2d');
-      const frame = loCtx.createImageData(RWL, RHL);
+      const frame = loCtx.createImageData(BW, BH);
       const fb = frame.data;
       // ── the SCROLL-CACHE (the performance law, made exact by the snapped camera +
       // world-locked texture): the lo raster persists between frames. Same quantum key =
@@ -349,15 +361,15 @@
       let perfMarchCols = 0,
         perfMarchMs = 0,
         perfFrames = 0; // live profiler (exposed via __lb)
-      const bgFill = new Uint8ClampedArray(RWL * RHL * 4);
-      for (let yy = 0; yy < RHL; yy++) {
+      const bgFill = new Uint8ClampedArray(BW * BH * 4);
+      for (let yy = 0; yy < BH; yy++) {
         const tg = Math.round((yy / RHL) * 4) / 4; // piece 2: the backdrop gradient bands too
         const cr = 52 + 18 * tg,
           cg = 49 + 17 * tg,
           cb = 64 + 21 * tg;
-        for (let sx = 0; sx < RWL; sx++) {
+        for (let sx = 0; sx < BW; sx++) {
           const g = Math.round((0.8 + ihash(sx, yy) * 0.35) * 4) / 4;
-          const i = (yy * RWL + sx) * 4;
+          const i = (yy * BW + sx) * 4;
           bgFill[i] = cr * g;
           bgFill[i + 1] = cg * g;
           bgFill[i + 2] = cb * g;
@@ -622,11 +634,15 @@
         return d;
       }
       const CHEVRON = [228, 198, 48]; // the deck's hazard stripe, hoisted out of the hot path
+      // THE OVERLAYS RIDE THE TRUE CAMERA. They used to share the snapped one so that they
+      // stepped in lockstep with the terrain (the frame-coherence fix). With the sub-pixel
+      // blit the terrain no longer sits ON the quantum -- it is drawn where the true camera
+      // says -- so the overlays follow the true camera too and the two stay welded.
       function projX(wx) {
-        return RW / 2 + (wx - camXd) * ZV;
+        return RW / 2 + (wx - camX) * ZV;
       }
       function projY(wy, z) {
-        return HORIZON + (wy - camYd) * T_CT * ZV - (z - camZ) * T_HS * ZV;
+        return HORIZON + (wy - camY) * T_CT * ZV - (z - camZ) * T_HS * ZV;
       }
       function shadeRGB(wx, wy, z) {
         const e = 1.3;
@@ -1011,8 +1027,8 @@
         // a crossing is a whole-block translation -- clean pixel-art scroll, zero shimmer.
         // Overlays (sprites / figure / telegraphs) keep the smooth camera; the residual
         // terrain-vs-overlay offset is bounded by one lo block.
-        const xB = Math.round(camX * ZVL),
-          yB = Math.round(camY * (T_CT * ZVL)),
+        const xB = Math.floor(camX * ZVL),
+          yB = Math.floor(camY * (T_CT * ZVL)),
           zB = Math.round(camZ * (T_HS * ZVL));
         camXd = xB / ZVL; // the ONE display camera: overlays + terrain share these quanta
         camYd = yB / (T_CT * ZVL);
@@ -1024,7 +1040,7 @@
         const inkRow = (sx, yy) => {
           // piece 4: LEDGE INK -- the rim row goes to a FLAT near-dark (keeps a whisper of
           // the material hue), consistent regardless of the band beneath: a drawn line
-          const idx = (yy * RWL + sx) * 4;
+          const idx = (yy * BW + sx) * 4;
           fb[idx] = fb[idx] * 0.14 + 6;
           fb[idx + 1] = fb[idx + 1] * 0.14 + 6;
           fb[idx + 2] = fb[idx + 2] * 0.14 + 8;
@@ -1033,8 +1049,8 @@
           const t0 = performance.now();
           for (let sx = cx0; sx < cx1; sx++) {
             // background for this column first (the cache may hold stale content here)
-            for (let yy = 0; yy < RHL; yy++) {
-              const di = (yy * RWL + sx) * 4,
+            for (let yy = 0; yy < BH; yy++) {
+              const di = (yy * BW + sx) * 4,
                 bi2 = di;
               fb[di] = bgFill[bi2];
               fb[di + 1] = bgFill[bi2 + 1];
@@ -1042,7 +1058,7 @@
               fb[di + 3] = 255;
             }
             const wx = camXs + (sx - RWL / 2) / ZVL;
-            let sil = RHL;
+            let sil = BH;
             let runRise = 0; // consecutive climbing rows (a wall face in progress)
             // THE FIRST DRAWN SPAN IS CUT BY THE FRAME, NOT BY TERRAIN. sil starts at RHL, so
             // the nearest sample fills from its projected top all the way to the bottom edge --
@@ -1092,7 +1108,7 @@
                   }
                 }
                 f = Math.max(0.25, Math.round(f * FALLOFF_STEPS) / FALLOFF_STEPS);
-                const idx = (yy * RWL + sx) * 4;
+                const idx = (yy * BW + sx) * 4;
                 fb[idx] = base[0] * f;
                 fb[idx + 1] = base[1] * f;
                 fb[idx + 2] = base[2] * f;
@@ -1111,7 +1127,7 @@
               }
             }
             // a run that meets the backdrop: the silhouette rim against the cavern dark
-            if (runRise >= 4 && sil >= 0 && sil < RHL) inkRow(sx, sil);
+            if (runRise >= 4 && sil >= 0 && sil < BH) inkRow(sx, sil);
           }
           perfMarchCols += cx1 - cx0;
           perfMarchMs += performance.now() - t0;
@@ -1119,22 +1135,22 @@
         // ── the cache decision ──
         perfFrames++;
         let dirty = false;
-        if (!cacheKey || cacheKey.yB !== yB || cacheKey.zB !== zB || Math.abs(cacheKey.xB - xB) >= RWL) {
-          marchCols(0, RWL); // full re-march (first frame / depth or height crossing / teleport)
+        if (!cacheKey || cacheKey.yB !== yB || cacheKey.zB !== zB || Math.abs(cacheKey.xB - xB) >= BW) {
+          marchCols(0, BW); // full re-march (first frame / depth or height crossing / teleport)
           dirty = true;
         } else if (cacheKey.xB !== xB) {
           // horizontal crossing: shift the rows by whole blocks, march only the exposure
           const dxB = xB - cacheKey.xB; // camera moved east -> content shifts left
           const shift = -dxB;
-          for (let yy = 0; yy < RHL; yy++) {
-            const row = yy * RWL * 4;
+          for (let yy = 0; yy < BH; yy++) {
+            const row = yy * BW * 4;
             if (shift > 0) {
-              fb.copyWithin(row + shift * 4, row, row + (RWL - shift) * 4);
+              fb.copyWithin(row + shift * 4, row, row + (BW - shift) * 4);
             } else {
-              fb.copyWithin(row, row - shift * 4, row + RWL * 4);
+              fb.copyWithin(row, row - shift * 4, row + BW * 4);
             }
           }
-          if (dxB > 0) marchCols(RWL - dxB, RWL);
+          if (dxB > 0) marchCols(BW - dxB, BW);
           else marchCols(0, -dxB);
           dirty = true;
         }
@@ -1143,7 +1159,14 @@
           cacheKey = { xB, yB, zB };
         }
         vctx.imageSmoothingEnabled = false;
-        vctx.drawImage(loCanvas, 0, 0, RW, RH); // nearest upscale: the pixel grid
+        // THE SUB-PIXEL SLIDE. The raster was built at the SNAPPED camera; the true camera is
+        // ahead of it by the fraction the floor discarded. Drawing at that fraction, negated,
+        // puts every world point exactly where the true camera says it belongs -- so the image
+        // moves 0.79px on EVERY frame instead of 3px on every fourth. The extra lo pixel of
+        // buffer is what fills the right and bottom edges the slide exposes.
+        const offX = (camX - camXd) * ZV,
+          offY = (camY - camYd) * T_CT * ZV;
+        vctx.drawImage(loCanvas, 0, 0, BW, BH, -offX, -offY, BW * PIX, BH * PIX); // nearest upscale: the pixel grid
         // PATH probe draw (Phase A): the route polyline hugging the floor, the goal ring,
         // and the probe dot walking it -- projected exactly like the player.
         if (probe) {
