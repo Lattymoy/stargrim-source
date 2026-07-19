@@ -1,6 +1,7 @@
 # Station Arc
 
-**Status:** PLANNED 2026-07-19 (Mac's brief). Not started.
+**Status:** IN PROGRESS 2026-07-19. Piece 0 (prototype) shipped; crew upkeep shipped ahead of
+its piece because Mac specified it directly.
 
 Docking at a space station. The headline decision, and the reason this arc is small
 rather than large: **a station is a PANEL, not a scene.**
@@ -23,6 +24,9 @@ Inside it:
   - Others, unnamed, for later.
 - **The rest:** a social floor. Each station has its own **persistent crew economy**. You
   approach a starfarer to talk, and see their face, grade, stats, and wage.
+- **The crew are ALIVE on that floor** (Mac, 2026-07-19): they walk around dynamically,
+  idle, interact with each other, and generally go about their business. This is not set
+  dressing behind the cards -- the floor should read as populated before you talk to anyone.
 
 Movement is **full top-down free roam**, as on a planet surface, and the floor **keeps the
 cell-grid theme** the ship interiors use (Mac, 2026-07-19).
@@ -88,7 +92,17 @@ here is ambiguous. (Candidate: `port`, `dock`, `hab`, `waystation`.)
 
 ## Build plan
 
-**Piece 0 — `prototypes/station-lab.html`.** Per the house convention (`cockpit-hud.html`,
+**Piece 0 — `prototypes/station-lab.html`.** [SHIPPED `3d9bdce3`, deployed `b4bc8774`]
+Live at `/prototypes/station-lab.html`. Real captain (`figure.js`), real crew records driven
+by `vesselCrew`'s own `stepCrew`, real `generate(seed)` starfarers on the card.
+**Known gaps Mac flagged on first look, not yet fixed:** figure scale should be FOUR discrete
+values rather than a continuous slider; figures must use the game's pixelation (`pix = 2`, as
+every `drawCrewFigure` call in `shipPanel.js` does — the prototype passed `1`); and figures
+must walk animated in ANY direction (`stepCrew` only sets heading on horizontal movement,
+which suits ship corridors and not a free-roam floor, so the host has to derive an
+omnidirectional heading itself).
+
+Original scope: Per the house convention (`cockpit-hud.html`,
 `cargo-panel.html`, `atmos-entry-lab.html`, `cavern-builder.html`): the look is tuned
 standalone WITH Mac before anything is slotted in. Floor treatment on the cell grid, scale,
 the captain at walking distance, building silhouettes along the top, how a starfarer reads
@@ -112,17 +126,52 @@ card: face, grade, stats, wage.
 
 ---
 
-## Open questions (Mac)
+## Decided (Mac, 2026-07-19)
 
-1. **`wage` does not exist anywhere in the codebase.** Is it a field on the starfarer record,
-   or a station-side price that varies by where you meet them? `roster.js` deliberately
-   commits no schema, so this is the arc's first real schema decision.
-2. **Is a station's crew pool PERSISTED or REGENERATED?** Deterministic from the station seed
+**WAGES ARE PAID IN GLINT, and they are a field on the starfarer record.** [SHIPPED
+`207388d6`] Crew cost glint to keep; miss a payment and they LEAVE the vessel. Two factors,
+because the same total cost feels different depending on its cadence -- a cheap
+every-system hand is a steady drain you plan around, an expensive every-fourth one is a lump
+sum you must have saved:
+
+- `wageGlint` — **15..100**, scaled by grade. Measured across 4000 rolls: E 15-40, D 25-50,
+  C 40-65, B 50-75, A 65-90, S 75-100.
+- `payEvery` — **1..4**, counted in **SYSTEMS VISITED**.
+
+Both are rolled in `generate()` so they are part of the seeded record: the same seed is the
+same person at the same price wherever you meet them. `lastPaidAt` is run state, stamped by
+the caller, not by `generate()`.
+
+The clock being SYSTEMS VISITED means upkeep is charged by how far you travel — sitting
+still is free, and a long haul across a chain of systems is what drains you.
+
+> Mac first called the currency "bits". It is Glint. Recorded because the search that went
+> looking for "bits" was itself wrong (filtered against bitwise noise, scanned only `src/`)
+> and reported absence from a narrowed grep.
+
+**WAGES BILL AGAINST SOMETHING LOSABLE, AND THAT IS THE POINT.** Glint is a stacking
+inventory ITEM, not a wallet (`gameState.glint` was deliberately removed in favour of the
+item model — see [[Economy & Loot]]), and the on-person stash is DROPPED when you go down.
+So a bad run can cost you the crew as well as the loot. Mac, asked directly: *"That's the
+idea, since permadeath is a thing."*
+
+**A STARFARER WHO QUITS DISAPPEARS.** No record, no re-hire, no trace. This is deliberately
+NOT how death works: `handleDeath` keeps the dead in the roster as `alive: false` records
+("like vestige"). **Death leaves a mark; desertion does not.**
+
+*Consequence, accepted:* departure shrinks the roster array, so losing your last crew to
+unpaid wages drives `livingCount` to zero and trips `isRunOver` — the same terminal
+condition as death. Starving them out ends the run exactly as watching them die does.
+
+## Still open
+
+1. **Is a station's crew pool PERSISTED or REGENERATED?** Deterministic from the station seed
    means it reconstitutes identically for free and needs no save work. Persisting it means
    hiring, wages and departures leave a mark — but needs the save shape that is still SPEC
    DRAFT. This single answer is the difference between Piece 5 being an afternoon and being
    its own arc.
-3. **The station's own term** (see the collision above).
+2. **The station's own term** (see the collision above) — still unresolved, and every grep
+   for "station" stays ambiguous until it is.
 
 ---
 
