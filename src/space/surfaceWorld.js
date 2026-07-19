@@ -502,17 +502,25 @@ let USE_WORKER =
 // frame is the same answer recomputed each time the camera moves a pixel. A baked residency
 // ring replaces that: measured 199ms -> 46ms on ROCKY and 374ms -> 93ms on SCORCHED.
 //
-// OFF BY DEFAULT, per-load via `?fieldcache=1` or at runtime via window.__fieldCache(true).
-// It is a switch rather than a default because bilinear sampling differs from live
-// evaluation on ~2% of pixels, concentrated on the near ground rather than in the fog, and
-// that is Mac's eye to approve or reject, not a number to argue from.
+// ON BY DEFAULT since 2026-07-19 (Mac, on device: "this looks insanely better quality" +
+// "nothing hitches"). Disable per-load via `?fieldcache=0` or at runtime via
+// window.__fieldCache(false), exactly as `?worker=0` disables the raster worker.
+//
+// It shipped as an opt-in switch first because bilinear sampling differs from live
+// evaluation on ~2% of pixels, concentrated on the near ground rather than in the fog --
+// a call for Mac's eye, not a tolerance to argue from a harness. His verdict was that the
+// result reads BETTER, and the reason is not fidelity at all: the raster worker blits the
+// most-recent COMPLETED terrain, so terrain trails the foreground by one worker render.
+// At 200-400ms that was terrain at 2-5fps under a 60fps foreground -- the ground sliding
+// under everything standing on it. At 46-93ms it is 10-20fps. The win is TEMPORAL, and
+// every measurement taken while building this was a static frame, so none could see it.
 //
 // ROWS_PER_FRAME is the bake budget. A chunk is far too big to bake atomically, so the ring
 // fills over a few seconds of play while the terrain renders LIVE from any ground not yet
 // covered -- degradation, never a hitch.
 let USE_FIELD_CACHE =
   typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('fieldcache') === '1';
+  new URLSearchParams(window.location.search).get('fieldcache') !== '0';
 let fieldGrid = null;
 const ROWS_PER_FRAME = 8; // main-thread fallback budget, used only where Worker is absent
 
