@@ -9,6 +9,7 @@
 //     cannot cover the whole route carries you as far as it reaches.
 //  4. STACK HYGIENE: a spent stack is removed, never left at qty 0.
 //  5. THE START: a new game can afford its first jumps (the locked ~3).
+//  6. FREE JUMPS: the black-hole descent and the gate warp cost nothing (Mac).
 // ═══════════════════════════════════════════════════════════════════════
 import { createGameState } from '../../src/game/gameState.js';
 import {
@@ -17,7 +18,6 @@ import {
   spendCores,
   WARP_CORE_ID,
   CORES_PER_HOP,
-  CORES_PER_DESCENT,
 } from '../../src/space/warpCores.js';
 
 let passed = 0;
@@ -72,7 +72,7 @@ const shipWith = (cargo) => ({ ship: { cargo } });
   while (spendCores(g, CORES_PER_HOP)) hops++;
   assert(hops === 3, 'three cores buy exactly three hops', `${hops}`);
   assert(coresHeld(g) === 0, 'and the purse ends empty');
-  assert(CORES_PER_HOP === 1 && CORES_PER_DESCENT === 1, 'the locked MVP is flat 1 per jump');
+  assert(CORES_PER_HOP === 1, 'the locked MVP is flat 1 per hop');
 }
 
 // ── 4. STACK HYGIENE ──────────────────────────────────────────────────────
@@ -101,6 +101,15 @@ const shipWith = (cargo) => ({ ship: { cargo } });
   const held = coresHeld(g);
   assert(held >= 3, 'a new game starts with the locked stash', `${held}`);
   assert(canAffordWarp(g), 'so the first jump is affordable');
+}
+
+// ── 6. THE FREE JUMPS ─────────────────────────────────────────────────────
+{
+  // A broke ship must still be able to fall through a black hole and to take
+  // the rope home: neither route consults the purse at all.
+  const broke = shipWith([]);
+  assert(coresHeld(broke) === 0, 'the ship is broke');
+  assert(spendCores(broke, 0) === true, 'a zero-cost jump succeeds on an empty purse');
 }
 
 console.log(`\nwarp-cores: ${passed} passed, ${failed} failed`);

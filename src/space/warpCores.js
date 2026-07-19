@@ -15,15 +15,14 @@
 //   - Vertical travel (orbit a star -> the map). Canon: position, not cost.
 //   - The NEUTRON GATE warp. A return valve you can be stranded outside of is
 //     not a return valve; the rope home always works. (src/space/neutronGates.js)
+//   - The BLACK-HOLE JUMP (Mac, 2026-07-19). The core descent is not a lateral
+//     hop you buy — it is the descent itself, the thing the run is for.
 // What COSTS:
-//   - Every system->system hop in the galaxy.
-//   - The black-hole core descent — one galaxy-sized jump, one core.
+//   - Every system->system hop in the galaxy. That is the whole of it.
 
 export const WARP_CORE_ID = 'warpcore';
 /** Cores burned per hop. Flat — the locked MVP defers hop-scaling. */
 export const CORES_PER_HOP = 1;
-/** Cores burned dropping through a galactic core into the next galaxy. */
-export const CORES_PER_DESCENT = 1;
 
 /**
  * How many cores are aboard.

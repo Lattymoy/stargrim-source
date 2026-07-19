@@ -13,6 +13,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         blackHoleSystem: resolve(__dirname, 'prototypes/black-hole-system.html'),
+        blackHoleJump: resolve(__dirname, 'prototypes/black-hole-jump.html'),
         warpSequence: resolve(__dirname, 'prototypes/warp-sequence.html'),
         warpLens: resolve(__dirname, 'prototypes/warp-lens.html'),
         descentFlight: resolve(__dirname, 'prototypes/descent-flight.html'),

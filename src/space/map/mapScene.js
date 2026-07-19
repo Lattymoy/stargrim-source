@@ -23,7 +23,7 @@ import { Scene } from '../../game/Scene.js';
 import { GalaxyMap } from './galaxyMap.js';
 import { isCoreSystem } from './galaxyGen.js';
 import { gateKindAt, resolveGateWarp } from '../neutronGates.js';
-import { spendCores, canAffordWarp, CORES_PER_DESCENT } from '../warpCores.js';
+import { spendCores, canAffordWarp } from '../warpCores.js';
 import { shortestPath } from './linkGraph.js';
 import {
   startOrbit,
@@ -181,9 +181,8 @@ export class MapScene extends Scene {
   // galaxy and arrive at its OUTER RIM, orbiting the outermost system. One-way deeper; the
   // run KEEPs its accumulation. (Depth-ramped core influence + a cinematic gate come later.)
   _descendThroughCore(game) {
-    // WARP CORES: the galaxy-sized jump costs one, blocked at zero (the button
-    // reads NO CORES, so pressing it here is already refused up front).
-    if (!spendCores(game, CORES_PER_DESCENT)) return;
+    // FREE (Mac 2026-07-19): the black-hole jump costs NO warp core. It is not a
+    // lateral hop you buy — it is the descent itself, the thing the run is for.
     const newSeed = (Math.random() * 0xffffffff) >>> 0;
     this.map.bindStandaloneGalaxy(newSeed);
     const ns = this.map.galaxy.nodes;
@@ -532,7 +531,7 @@ export class MapScene extends Scene {
     // WARP CORES: a jump you cannot pay for is refused up front — the medallion
     // says NO CORES instead of PLAN / EMBARK-at-the-core, so the block is read
     // before it is pressed rather than a press that does nothing.
-    const needsCore = !!this._plan || (canEmbark === false && this._selectedIsCore);
+    const needsCore = !!this._plan; // only a lateral route is bought; the core jump is free
     const broke = needsCore && !canAffordWarp(this._game);
     const ctx = broke
       ? 'no_cores'
