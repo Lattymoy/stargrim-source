@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — the gate stands up</title>
+    <style>
+      body { background:#0a0805; color:#f7b34d; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; line-height:1.6; padding:1em; }
+      img { max-width:100%; image-rendering:pixelated; border:1px solid #3a2a12; display:block; margin:.4em 0 1.2em; }
+      h2 { color:#ffd08a; } .pair img { max-width:48%; display:inline-block; margin:0 .5% 1em; } code { color:#ffd08a; }
+      table { border-collapse:collapse; margin:.6em 0 1.2em; } td,th { border:1px solid #3a2a12; padding:3px 10px; text-align:right; }
+      th:first-child, td:first-child { text-align:left; }
+    </style>
+  </head>
+  <body>
+    <h1>The gate stands up (Mac 2026-07-19)</h1>
+    <p>Mac: "You're really half assing gate and entrance visuals." Fair. This is the gate half.</p>
+    <p>
+      What was there: a translucent quad lying FLAT on the floor with a one-pixel rim. A decal,
+      not a barrier. A seal is a thing you cannot walk through, so it is now built as a thing
+      that stands in the doorway, in four parts drawn back to front:
+    </p>
+    <ul>
+      <li><strong>The sill</strong> &mdash; the gate's footprint on the ground, so the field is
+        planted rather than floating, and the floor under it takes the light.</li>
+      <li><strong>The field</strong> &mdash; the standing quad, rising from the floor to a
+        fraction of the wall's own height (<code>GATE_H</code>), its alpha stepped in flat bands
+        so it belongs to a posterised world instead of being a smooth gradient over one.</li>
+      <li><strong>The scan</strong> &mdash; two lines travelling UP the field on their own phase,
+        born at the sill and gone at the lintel. The field is quiet between them, which is what
+        makes them read as scan rather than as stripes.</li>
+      <li><strong>The jambs</strong> &mdash; bright verticals where the field meets rock, with a
+        dimmer lintel closing the top, so it is fixed to the architecture at both ends.</li>
+    </ul>
+    <h2>Measured — one sealed encounter, seed 1</h2>
+    <table>
+      <tr><th></th><th>before</th><th>after</th></tr>
+      <tr><td>holographic pixels</td><td>685</td><td>2637</td></tr>
+      <tr><td>columns carrying a tall run (jambs)</td><td>0</td><td>30</td></tr>
+      <tr><td>rows carrying a wide run (scan)</td><td>3</td><td>25</td></tr>
+      <tr><td>vertical extent (rows)</td><td>190&ndash;438</td><td>191&ndash;479</td></tr>
+    </table>
+    <p>
+      The jamb and scan counts are the ones that matter: the old decal had NO column with a tall
+      holographic run, because there was nothing standing to make one.
+    </p>
+    <h2>Before / after — the same seal, the same spot</h2>
+    <div class="pair"><img src="before.png" alt="before: a decal on the floor" /><img src="after.png" alt="after: a field in the doorway" /></div>
+  </body>
+</html>
