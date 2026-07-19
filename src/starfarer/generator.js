@@ -135,6 +135,16 @@ export function generate(seed, options = {}) {
   const baseStats = zeroStats();
   for (const k of STAT_KEYS) baseStats[k] = gradeDef.base + (personalityStats[k] || 0);
 
+  // Wage scales with grade across the 15..100 band. The ladder is S/A/B/C/D/E by
+  // rarity (weights 3/12/22/35/20/8), so the band is walked in that order rather
+  // than derived from `base`, whose spread (120..80) is a stat floor and would
+  // compress the price range into the top third.
+  const GRADE_ORDER = ['E', 'D', 'C', 'B', 'A', 'S'];
+  const gi = Math.max(0, GRADE_ORDER.indexOf(grade));
+  const lo = 15 + (gi / (GRADE_ORDER.length - 1)) * 60; // 15 -> 75 floor by grade
+  const wage = Math.round((lo + r() * 25) / 5) * 5; // + spread, to the nearest 5
+  const payEvery = ri(1, 4); // systems visited between payments
+
   const surv = {
     id: `sf_${(seed | 0) >>> 0}`,
     seed,
@@ -154,6 +164,20 @@ export function generate(seed, options = {}) {
     uniqueMark,
     bloodMark: null,
     baseStats,
+    // ── UPKEEP (Station Arc, Mac 2026-07-19) ──
+    // Crew cost GLINT to keep. Miss their payment and they leave the vessel.
+    // Two factors, because the same total cost feels different depending on its
+    // cadence: a cheap-but-every-system hand is a steady drain you can plan around,
+    // an expensive-but-every-fourth one is a lump sum you have to have SAVED.
+    //   wageGlint  15..100, scaled by grade -- an S costs what an E does not
+    //   payEvery   1..4, in SYSTEMS VISITED
+    // Both are rolled here so they are part of the seeded record: the same seed is
+    // the same person at the same price, wherever you meet them.
+    wageGlint: wage,
+    payEvery: payEvery,
+    // Systems visited when they were last paid. The roster stamps this, not
+    // generate() -- it is run state, not identity. null = never paid yet.
+    lastPaidAt: null,
     // run/career counters (ported; harmless without consumers yet)
     missionsCompleted: 0,
     missionsFailed: 0,
