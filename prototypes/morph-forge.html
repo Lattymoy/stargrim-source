@@ -61,6 +61,7 @@
         width: 100%;
         height: 100%;
         image-rendering: pixelated;
+        touch-action: none; /* drag orbits the model, it does not scroll the page */
       }
       #side {
         width: 268px;
@@ -158,7 +159,69 @@
         position: absolute;
         left: 10px;
         bottom: 10px;
+        right: 10px;
         color: #55637a;
+      }
+
+      /* ── PHONE: model on top, controls underneath ──────────────────
+         The desktop split is horizontal (stage | 268px panel). On a narrow
+         screen that leaves the panel too thin to read and the model too small
+         to judge, which is the whole point of the tool. Stacking gives the
+         model the top 44vh and lets the controls scroll under it. */
+      @media (max-width: 760px) {
+        #wrap {
+          flex-direction: column;
+        }
+        #stage {
+          flex: none;
+          height: 44vh;
+          min-height: 200px;
+          border-bottom: 1px solid #1e2732;
+        }
+        #side {
+          width: 100%;
+          flex: 1;
+          min-height: 0;
+          border-left: none;
+          padding: 7px;
+          -webkit-overflow-scrolling: touch;
+        }
+        /* thumb-sized targets: the default range track is ~4px on a phone */
+        .row {
+          margin-bottom: 6px;
+        }
+        .row > input[type='range'] {
+          height: 26px;
+        }
+        .row > label {
+          width: 64px;
+        }
+        button,
+        select,
+        input[type='text'] {
+          padding: 7px 8px;
+        }
+        .ritem {
+          padding: 5px 0;
+        }
+        .ritem > button {
+          padding: 0 10px;
+        }
+        #roster {
+          max-height: none;
+        }
+        #hint {
+          font-size: 10px;
+        }
+        textarea {
+          height: 96px;
+        }
+      }
+      /* very short phones in landscape: give the model less so the controls fit */
+      @media (max-width: 760px) and (max-height: 460px) {
+        #stage {
+          height: 38vh;
+        }
       }
       #name {
         width: 100%;
