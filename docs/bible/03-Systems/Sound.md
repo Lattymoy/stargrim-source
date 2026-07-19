@@ -666,3 +666,39 @@ layers; credits in `public/audio/signature/FREESOUND-CREDITS.md`.
 
 Adding a take is a drop-in: prep it to the layer's length and role level, name
 it `bh-<layer>-fsN.mp3`, list it in `LAYER_TAKES`, and the desk shows it.
+
+#### The alignment bug the desk exposed (2026-07-19)
+
+Mac's first mix through the desk was auditioned against **misaligned playback**,
+and the desk is what made it findable. `SPEAKS_AT` held **one figure per LAYER**
+— measured off the synth spine — while the schedule places `edge − speak-time`.
+A recording's transient sits nowhere near where a synthesised one does, so the
+Freesound take he chose for the collapse (`bh-horizon-fs3`, transient at
+0.044 s against an assumed 1.341 s) fired its **impact 1.3 seconds early**. The
+desk's ±200 ms nudge cannot reach an error of that size, and nothing about it
+was visible — it simply sounded wrong in a way that reads as "the sounds don't
+line up."
+
+Fixed properly: **speak-time is per TAKE**, measured off every shipped file,
+with a per-layer ALIGNMENT INTENT deciding how it is measured —
+
+| intent | meaning | layers |
+| --- | --- | --- |
+| `end` | the file's END goes on the edge (it drops out into the hole) | approach, pulse, strain |
+| `transient` | its attack goes on the edge | horizon, vertical, powerup |
+| `crest` | its loudest moment goes on the edge | release |
+| `start` | it simply begins there | void |
+
+`cueSheet` now resolves the take that will actually play before computing the
+offset, so **whatever Mac picks lands where it should**. The suite asserts the
+landing against the ACTIVE take rather than the spine, checks that every take of
+an end-aligned layer is the same length (or swapping one silently moves the
+hole), and no longer asserts that the collapse stem has a long pre-roll suck —
+the synth spine has one, a chosen recording may be a bare implosion, and the
+dread hole is made by the buildup dropping out rather than by the hit's own
+pre-roll.
+
+**A BLEND IS NOT FREE.** It adds a second voice at full base gain on top of the
+first, and Mac's picks lean on it: at the previous 0.45 master his mix peaked
+1.080 on arrival. Master is 0.37, set from an offline render of the ACTUAL mix.
+Re-render and re-set it whenever the mix changes.

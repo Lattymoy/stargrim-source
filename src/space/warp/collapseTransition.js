@@ -86,35 +86,95 @@ export const STEM_IDS = [
 // what lands on a phase edge is the SOUND, never the file start. This is the
 // difference between cues that are "about right" and cues that hit the picture.
 // Regenerate a stem and this table must be re-measured with it.
+// HOW each layer wants to be placed against its edge:
+//   'end'       — it drops out into the hole, so its file END goes on the edge
+//   'transient' — its attack goes on the edge
+//   'crest'     — its loudest moment goes on the edge
+//   'start'     — it simply begins there
+const ALIGN_BY = {
+  'bh-approach': 'end',
+  'bh-pulse': 'end',
+  'bh-strain': 'end',
+  'bh-horizon': 'transient',
+  'bh-vertical': 'transient',
+  'bh-void': 'start',
+  'bh-powerup': 'transient',
+  'bh-release': 'crest',
+};
+
+// PER TAKE, measured off the shipped files. This HAS to be per take rather
+// than per layer: a recording's transient sits nowhere near where the synth's
+// does. With one figure per layer, the Freesound take chosen for the collapse
+// fired its impact 1.3 SECONDS early — an error no amount of nudging reaches,
+// and one that was silently there while the mix was being auditioned.
+// Re-prep a take and this must be re-measured with it.
 const SPEAKS_AT = {
-  // THE BUILDUP SPEAKS AT ITS END, not its crest. Each of these carries a
-  // deliberate DROP-OUT — a fade to near-silence in its last fifth of a second
-  // — so aligning the file's END to the collapse leaves a HOLE of near-silence
-  // right before the impact. That hole is what makes the hit land; a wall of
-  // sound running straight into a boom just gets louder. It is the oldest
-  // dread move there is, and it only works if the silence is exact.
-  'bh-pulse': 1.7, // = duration
-  'bh-approach': 1.94, // = duration (kept UNDER the drag so it can never be clamped past the edge)
-  'bh-strain': 1.5, // = duration
-  'bh-horizon': 1.341, // the impact, after a 1.02s suck and a 0.28s DUCK to silence
-  'bh-vertical': 0.02, // the swoop starts immediately; the thump is right behind it
+  'bh-approach': 1.94,
+  'bh-approach-fs1': 1.94,
+  'bh-approach-fs2': 1.94,
+  'bh-approach-fs3': 1.94,
+  'bh-horizon': 1.34,
+  'bh-horizon-fs1': 0.021,
+  'bh-horizon-fs2': 0.007,
+  'bh-horizon-fs3': 0.044,
+  'bh-powerup': 0.0,
+  'bh-powerup-fs1': 0.02,
+  'bh-powerup-fs2': 0.189,
+  'bh-pulse': 1.7,
+  'bh-pulse-fs1': 1.7,
+  'bh-pulse-fs2': 1.7,
+  'bh-pulse-fs3': 1.7,
+  'bh-release': 1.192,
+  'bh-release-fs1': 1.05,
+  'bh-release-fs2': 1.679,
+  'bh-release-fs3': 1.235,
+  'bh-strain': 1.5,
+  'bh-strain-fs1': 1.5,
+  'bh-strain-fs2': 1.5,
+  'bh-strain-fs3': 1.5,
+  'bh-vertical': 0.001,
+  'bh-vertical-fs1': 0.189,
+  'bh-vertical-fs2': 0.02,
   'bh-void': 0.0,
-  'bh-powerup': 0.088, // the thunk
-  'bh-release': 0.725, // crest
+  'bh-void-fs1': 0.0,
+  'bh-void-fs2': 0.0,
+  'bh-void-fs3': 0.0,
 };
 /** Measured file lengths — needed because a REVERSED stem speaks at
  *  (duration - speak time), its crest arriving from the other end. Subtracting
  *  the forward figure on a reversed stem lands it in the wrong place entirely,
  *  which is exactly what it did before this table existed. */
 const STEM_DUR = {
-  'bh-pulse': 1.7,
   'bh-approach': 1.94,
-  'bh-strain': 1.5,
+  'bh-approach-fs1': 1.94,
+  'bh-approach-fs2': 1.94,
+  'bh-approach-fs3': 1.94,
   'bh-horizon': 2.25,
-  'bh-vertical': 1.15,
-  'bh-void': 1.6,
+  'bh-horizon-fs1': 2.25,
+  'bh-horizon-fs2': 2.25,
+  'bh-horizon-fs3': 2.25,
   'bh-powerup': 0.9,
+  'bh-powerup-fs1': 0.9,
+  'bh-powerup-fs2': 0.9,
+  'bh-pulse': 1.7,
+  'bh-pulse-fs1': 1.7,
+  'bh-pulse-fs2': 1.7,
+  'bh-pulse-fs3': 1.7,
   'bh-release': 2.5,
+  'bh-release-fs1': 2.5,
+  'bh-release-fs2': 2.5,
+  'bh-release-fs3': 2.5,
+  'bh-strain': 1.5,
+  'bh-strain-fs1': 1.5,
+  'bh-strain-fs2': 1.5,
+  'bh-strain-fs3': 1.5,
+  'bh-vertical': 1.15,
+  'bh-vertical-fs1': 1.15,
+  'bh-vertical-fs2': 1.15,
+  'bh-void': 1.6,
+  'bh-void-fs1': 1.6,
+  'bh-void-fs2': 1.6,
+  'bh-void-fs3': 1.6,
 };
 /**
  * @typedef {{id: string, at: number, gain: number, rev?: boolean}} CollapseCue
@@ -147,18 +207,20 @@ export const LAYER_TAKES = {
 /**
  * Which take voices each layer, and how loud, and nudged by how many ms.
  * `take` 0 = the synth spine, 1..n = the Freesound recordings in LAYER_TAKES.
- * `blend` mixes the synth UNDER the chosen recording at that fraction.
- * MAC-TUNED — the tuner writes this block.
+ * `blend` mixes the synth UNDER the chosen recording at that fraction — and is
+ * a no-op when take is already 0, since there is nothing to blend the spine
+ * under (strain's blend: 1 below reads as intent, and costs nothing).
+ * MAC-TUNED 2026-07-19 — the desk writes this block; his pick is what ships.
  */
 export const LAYER_MIX = {
-  'bh-approach': { take: 0, gain: 1, nudge: 0, blend: 0 },
-  'bh-pulse': { take: 0, gain: 1, nudge: 0, blend: 0 },
-  'bh-strain': { take: 0, gain: 1, nudge: 0, blend: 0 },
-  'bh-horizon': { take: 0, gain: 1, nudge: 0, blend: 0 },
-  'bh-vertical': { take: 0, gain: 1, nudge: 0, blend: 0 },
-  'bh-void': { take: 0, gain: 1, nudge: 0, blend: 0 },
-  'bh-powerup': { take: 0, gain: 1, nudge: 0, blend: 0 },
-  'bh-release': { take: 0, gain: 1, nudge: 0, blend: 0 },
+  'bh-approach': { take: 1, gain: 1, nudge: -200, blend: 0.1 },
+  'bh-pulse': { take: 3, gain: 1, nudge: 0, blend: 0.25 },
+  'bh-strain': { take: 0, gain: 1, nudge: 0, blend: 1 },
+  'bh-horizon': { take: 3, gain: 1, nudge: 0, blend: 0 },
+  'bh-vertical': { take: 2, gain: 1, nudge: -5, blend: 1 },
+  'bh-void': { take: 2, gain: 1, nudge: 0, blend: 0 },
+  'bh-powerup': { take: 2, gain: 1, nudge: 0, blend: 0 },
+  'bh-release': { take: 3, gain: 1, nudge: 0, blend: 0 },
 };
 
 /** Live overrides from the tuner; null in game. */
@@ -175,8 +237,11 @@ export function takeFileFor(id) {
   return takes[Math.min(takes.length - 1, Math.max(0, m.take | 0))] || id;
 }
 
-export const speakTimeOf = (id, rev) =>
-  rev ? Math.max(0, (STEM_DUR[id] || 0) - (SPEAKS_AT[id] || 0)) : SPEAKS_AT[id] || 0;
+export const speakTimeOf = (file, rev) =>
+  rev ? Math.max(0, (STEM_DUR[file] || 0) - (SPEAKS_AT[file] || 0)) : SPEAKS_AT[file] || 0;
+
+/** How a layer is placed against its edge (see ALIGN_BY). */
+export const alignOf = (id) => ALIGN_BY[id] || 'start';
 
 /**
  * The cue sheet. Every offset is a function of the LIVE phase edges MINUS the
@@ -191,9 +256,11 @@ export function cueSheet(T, mode) {
   const point = drag + T.POINT_S;
   const line = point + T.LINE_S;
   /** @returns {CollapseCue} */
+  // resolve the take that will actually PLAY, then place THAT file's own
+  // speaking moment on the edge
   const speak = (id, edge, gain = 1, extra = {}) => ({
     id,
-    at: Math.max(0, edge - speakTimeOf(id, !!extra.rev)),
+    at: Math.max(0, edge - speakTimeOf(takeFileFor(id), !!extra.rev)),
     gain,
     ...extra,
   });
@@ -241,11 +308,12 @@ function audioCtx() {
   if (!AC) return null;
   _actx = new AC();
   _master = _actx.createGain();
-  // HEADROOM, set from an offline render of the real schedule rather than
-  // guessed. The synthesised stems carry no dead air, so they sum harder than
-  // the generated ones did: at 0.60 the mix peaked 1.069 inbound and 1.034 on
-  // arrival — clipping both ways. 0.45 puts the worst case near 0.80.
-  _master.gain.value = 0.45;
+  // HEADROOM, set from an offline render of the ACTUAL mix rather than guessed.
+  // Mac's picks lean on BLEND, and a blend adds a second voice at full base
+  // gain on top of the first — at 0.45 the arrival peaked 1.080 and the inbound
+  // sat at 0.985, a hair off. 0.37 puts the worst case near 0.89. Re-render
+  // and re-set this whenever the mix changes; a blend is not free.
+  _master.gain.value = 0.37;
   _master.connect(_actx.destination);
   return _actx;
 }

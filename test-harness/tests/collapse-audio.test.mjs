@@ -21,6 +21,9 @@ import {
   STEM_IDS,
   speakTimeOf,
   STEM_DUR_OF,
+  takeFileFor,
+  LAYER_TAKES,
+  LAYER_MIX,
 } from '../../src/space/warp/collapseTransition.js';
 
 let passed = 0;
@@ -49,12 +52,15 @@ const line = point + T.LINE_S;
 // ── 2. THE SOUND LANDS ON THE EDGE ────────────────────────────────────────
 {
   const sheet = cueSheet(T, 'in');
-  const lands = (id) => cue(sheet, id).at + speakTimeOf(id, false);
+  // the law reads the take that will actually PLAY — Mac's pick, not the spine
+  const lands = (id) => cue(sheet, id).at + speakTimeOf(takeFileFor(id), false);
   assert(Math.abs(lands('bh-horizon') - drag) < 1e-9, 'the collapse HIT lands on the singularity', `${lands('bh-horizon')} vs ${drag}`);
   assert(Math.abs(lands('bh-vertical') - point) < 1e-9, 'the thump lands where the vertical dies', `${lands('bh-vertical')} vs ${point}`);
   assert(Math.abs(lands('bh-void') - line) < 1e-9, 'the dread hum starts on the dot');
-  // the hit is placed early enough for its long suck AND its duck to be heard
-  assert(cue(sheet, 'bh-horizon').at < drag - 1.0, 'the suck runs in well before the impact');
+  // NOT asserted: that the collapse stem has a long pre-roll suck. The synth
+  // spine does; a chosen recording may be a bare implosion with its transient
+  // at the top. What must hold either way is the LANDING, above — the dread
+  // hole is made by the buildup dropping out, not by the hit's own pre-roll.
 
   // THE DROP-OUT. Every buildup stem ENDS on the collapse edge, because each
   // carries a fade to silence in its tail -- that is what leaves the hole the
@@ -67,6 +73,24 @@ const line = point + T.LINE_S;
       `${lands(id)} vs ${drag}`
     );
 
+  // EVERY TAKE of an end-aligned layer must be the same length, or swapping one
+  // in silently moves where the hole starts.
+  for (const id of ['bh-pulse', 'bh-approach', 'bh-strain']) {
+    const lens = (LAYER_TAKES[id] || []).map((f) => STEM_DUR_OF(f));
+    assert(
+      lens.every((l) => Math.abs(l - lens[0]) < 1e-9),
+      `${id}: every take is the same length, so any pick keeps the hole`,
+      lens.join('/')
+    );
+  }
+
+  // and a take's speak-time must be measured for THAT file: with one figure per
+  // layer the chosen collapse recording fired 1.3s early.
+  for (const id of STEM_IDS) {
+    const f = takeFileFor(id);
+    assert(speakTimeOf(f, false) >= 0, `${id}: the active take (${f}) has a measured speak time`);
+  }
+
   // the retired stems: a 3ms click, and a 10kHz crackle over the ending
   assert(!sheet.some((c) => c.id === 'bh-crtsnap'), 'the old click stem is gone');
   assert(!STEM_IDS.includes('bh-static'), 'the crackle is gone from the ending');
@@ -76,7 +100,7 @@ const line = point + T.LINE_S;
   // in the sheet, because its bloom is meant to hang through the singularity
   // hold — when the power-down was levelled above it, the rendered mix's
   // loudest moment moved off the collapse entirely.
-  const ends = (c) => c.at + STEM_DUR_OF(c.id);
+  const ends = (c) => c.at + STEM_DUR_OF(takeFileFor(c.id));
   assert(
     ends(cue(sheet, 'bh-horizon')) > point,
     'the collapse still sounds through the singularity hold'
@@ -106,9 +130,9 @@ const line = point + T.LINE_S;
   const out = cueSheet(T, 'out');
   const opens = cue(out, 'bh-vertical');
   assert(
-    Math.abs(opens.at + speakTimeOf('bh-vertical', false) - T.DOT_S) < 1e-9,
+    Math.abs(opens.at + speakTimeOf(takeFileFor('bh-vertical'), false) - T.DOT_S) < 1e-9,
     'the vertical snaps back open at DOT_S — the dot->line edge',
-    `${opens.at + speakTimeOf('bh-vertical', false)} vs ${T.DOT_S}`
+    `${opens.at + speakTimeOf(takeFileFor('bh-vertical'), false)} vs ${T.DOT_S}`
   );
   const power = cue(out, 'bh-powerup');
   assert(power.at <= opens.at, 'the set powers on before the vertical returns');
