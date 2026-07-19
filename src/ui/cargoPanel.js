@@ -28,10 +28,6 @@ import {
 // kind → amber intensity (same hue, different presence)
 const KIND_TIER = {
   weapon: 1,
-  melee: 1,
-  suit: 0.82,
-  backpack: 0.82,
-  ammo: 0.6,
   consumable: 0.6,
   material: 0.46,
   warpcore: 0.9,
@@ -39,10 +35,6 @@ const KIND_TIER = {
 };
 const KIND_LABEL = {
   weapon: 'WEAPON',
-  melee: 'MELEE',
-  suit: 'SUIT',
-  backpack: 'PACK',
-  ammo: 'AMMO',
   consumable: 'CONSUMABLE',
   material: 'MATERIAL',
   morph: 'MORPH',
@@ -51,11 +43,9 @@ const KIND_LABEL = {
 };
 // stub flavour copy (placeholder — real descriptions come later)
 const STUB_DESC = {
-  weapon: 'Kinetic firearm rated for vacuum and pressure extremes. Field-stripped in seconds.',
-  melee: 'Close-quarters blade. Silent, dependable, never short of charge.',
-  suit: 'Sealed exo-layer regulating against vacuum, radiation and thermal load.',
-  backpack: 'Load-bearing rig that expands your field carry capacity.',
-  ammo: 'Munitions feed for compatible weapons. Pulled from the magazine on reload.',
+  // melee folded into weapon at the morph-combat pivot, so this copy covers both the
+  // greatsword and the heavy bolt — it can no longer describe a kinetic firearm.
+  weapon: 'Morph-mounted armament. Runs on the chassis core; no magazine, no reload.',
   consumable: 'Single-use field item with an immediate effect when applied.',
   material: 'Salvage stock — traded at outposts or refined into components.',
   warpcore: 'Charged singularity cell. Folds space between linked systems; one core per jump.',
@@ -65,13 +55,8 @@ const STUB_DESC = {
 };
 const STAT_LABELS = {
   damage: 'DAMAGE',
-  fireRate: 'FIRE RATE',
   range: 'RANGE',
-  magSize: 'MAGAZINE',
-  swingSpeed: 'SWING SPEED',
   effect: 'EFFECT',
-  envRating: 'ENV RATING',
-  defense: 'DEFENSE',
   value: 'VALUE',
   stack: 'STACK',
 };
@@ -106,18 +91,7 @@ function wrapText(text, scale, tracking, maxW) {
 
 // ── stub item-detail subjects ───────────────────────────────────────────────
 function statsOf(item) {
-  const keys = [
-    'damage',
-    'fireRate',
-    'range',
-    'magSize',
-    'swingSpeed',
-    'effect',
-    'envRating',
-    'defense',
-    'value',
-    'stack',
-  ];
+  const keys = ['damage', 'range', 'effect', 'value', 'stack'];
   const out = [];
   for (const k of keys) {
     let v = item[k];

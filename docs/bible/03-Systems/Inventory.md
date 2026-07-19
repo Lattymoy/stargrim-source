@@ -66,12 +66,14 @@ The **same view represents the surface** (Mac):
 the taxonomy is **PARKED** at Mac's call — revisit later, not the immediate next
 step. The as-built panel tiers items by `kind`; entailed cleanups so far:
 
-- **Retired:** `ammo` (no ammo), `suit` (Survivability is a stat), `backpack`
-  (its carry-expander role is replaced by the morph Storage stat).
+- **Retired (deleted from the catalog 2026-07-19):** `ammo` (no ammo), `suit`
+  (Survivability is a stat), `backpack` (its carry-expander role is replaced by the
+  morph Storage stat).
 - **`melee` folds into `weapon`** — melee is a weapon *type* now (Greatsword), not
-  a separate kind.
-- **Carried forward, pending the kinds pass:** `weapon`, `morph`, `consumable`,
-  `material`.
+  a separate kind. Also deleted 2026-07-19.
+- **As-built, pending the kinds pass:** `weapon`, `consumable`, `material`,
+  `warpcore`, `glint`. `morph` is a kind in the panel's label map but not in the item
+  catalog — the morph is carried on `inv.morph`, not as a template.
 
 The positive taxonomy — what kinds exist and what each does — is OPEN. Do not
 invent past it.
@@ -89,26 +91,26 @@ combat is fought in the morph, carry is the morph's Storage stat, weapons own
 their power via [[Weapons]], and survival is a pilot stat.
 
 **Built code from that model still exists** (flag for housekeeping). Orphaned:
-`src/inventory/grid.js` (the Tetris grid), `prototypes/inventory-prototype.html`, and
-`inventory-grid.test.mjs`. `src/inventory/items.js` is now WIRED — the cargo panel reads
-it via `getItem` for the live greatsword + heavy bolt — but it still carries the old
-superseded entries (rifle/machete/ammo/suit/backpack); a catalog cleanup is a later pass.
+`src/inventory/grid.js` (the Tetris grid) and `prototypes/inventory-prototype.html`.
+`inventory-grid.test.mjs` still runs, but it tests the grid algebra against local shape
+fixtures, not the catalog, so it survived the cleanup untouched.
 
-**Cleanup checklist (2026-07-19).** `inventory-items.test.mjs` used to assert the
-pre-pivot schema outright; it now covers the live weapons and pins the dead set in a
-`SUPERSEDED` const — `rifle`, `machete`, `ammo_light`, `ammo_heavy`, `scout_suit`,
-`satchel`, `rucksack` — asserted to be exactly that list, so it cannot silently grow.
-None are reachable in play: no loot path yields an item id (surface loot banks only
-`glint` and `cores`), and none appear anywhere in `src/` outside the catalog. They are
-inert data, so the cleanup is safe whenever it is wanted.
+**Catalog cleanup DONE 2026-07-19** (`be6ba2a`..). The seven superseded entries —
+`rifle`, `machete`, `ammo_light`, `ammo_heavy`, `scout_suit`, `satchel`, `rucksack` —
+are deleted, along with `ammoForWeapon` (with the ammo kind gone it could only ever
+return empty). `src/inventory/items.js` is WIRED and now holds eleven items in five
+kinds: `weapon` (greatsword, heavybolt), `warpcore`, `glint`, `consumable` (medkit,
+bandage, stim), `material` (scrap, alloy, power_cell, data_chip).
 
-Six assertions in that suite still describe the retired schema and pass only because
-these entries satisfy them — the `melee` / `suit` / `backpack` / `ammo` per-kind checks,
-`ammoForWeapon`, and `rifle/machete match combat-prototype stats`. **They must be deleted
-with the entries**, or the cleanup will report as six regressions.
+The cargo panel went with it: `KIND_TIER` / `KIND_LABEL` / `STUB_DESC` lost their
+`melee` / `suit` / `backpack` / `ammo` rows, and `STAT_LABELS` + `statsOf` lost
+`fireRate` / `magSize` / `swingSpeed` / `envRating` / `defense`. The weapon blurb had
+still called a weapon a *kinetic firearm field-stripped in seconds* — which is what the
+panel printed under a plasma greatsword — and is now written for the morph mount.
 
-One live coupling to settle at cleanup time: `cargoPanelController` gates the equip tap on
-`kind === 'weapon'`, and `rifle` carries that kind, so it would be equippable if it ever
-reached the stash — `setPlayerWeapon` has no case for it and falls through to the
-greatsword combo. Deleting `rifle` closes this; it is latent only while the entry is
-unreachable.
+`inventory-items.test.mjs` guards the retirement rather than describing it: **no item
+carries a retired kind** and **no item carries a retired pre-pivot field**
+(`fireRate`, `magSize`, `ammoType`, `slotClass`, `swingSpeed`, `envRating`, `defense`,
+`gridW`, `gridH`). The `rifle` equip coupling closed with the entry — `cargoPanelController`
+gates the equip tap on `kind === 'weapon'`, and the only items carrying that kind are now
+the two `setPlayerWeapon` actually understands.

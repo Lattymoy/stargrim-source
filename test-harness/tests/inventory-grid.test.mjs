@@ -38,10 +38,12 @@ function ok(name, fn) {
   }
 }
 
-// item templates (grid only reads id/w/h/stack)
-const RIFLE = { id: 'rifle', w: 5, h: 2, stack: 1 };
-const PISTOL = { id: 'pistol', w: 2, h: 2, stack: 1 };
-const AMMO = { id: 'ammo556', w: 1, h: 1, stack: 60 };
+// shape fixtures — the grid reads only id/w/h/stack, so these are footprints, not
+// catalog items. Named for shape since the catalog cleanup (2026-07-19) removed the
+// item archetypes they used to borrow names from.
+const LONG = { id: 'long_5x2', w: 5, h: 2, stack: 1 };
+const SQUARE = { id: 'square_2x2', w: 2, h: 2, stack: 1 };
+const STACKY = { id: 'stacky_1x1', w: 1, h: 1, stack: 60 };
 const TALL = { id: 'tall', w: 1, h: 3, stack: 1 };
 const BOX = { id: 'box', w: 2, h: 2, stack: 1 };
 
@@ -68,40 +70,40 @@ function cellsConsistent(grid) {
 
 // ── geometry (pure) ──
 ok('footprint swaps w/h on rotation', () => {
-  const a = footprint(RIFLE, 0);
-  const b = footprint(RIFLE, 1);
+  const a = footprint(LONG, 0);
+  const b = footprint(LONG, 1);
   return a.w === 5 && a.h === 2 && b.w === 2 && b.h === 5;
 });
 
 ok('cellsAt enumerates the full footprint', () => {
-  const cs = cellsAt(2, 1, PISTOL, 0);
+  const cs = cellsAt(2, 1, SQUARE, 0);
   return cs.length === 4 && cs.some((c) => c.x === 3 && c.y === 2);
 });
 
 ok('inBounds catches overflow on both axes', () => {
   const g = createGrid(6, 6);
   return (
-    inBounds(g, 0, 0, RIFLE, 0) && // 5x2 fits
-    !inBounds(g, 2, 0, RIFLE, 0) && // 2+5 > 6 wide
-    inBounds(g, 0, 0, RIFLE, 1) && // rotated 2x5 fits in 6x6
+    inBounds(g, 0, 0, LONG, 0) && // 5x2 fits
+    !inBounds(g, 2, 0, LONG, 0) && // 2+5 > 6 wide
+    inBounds(g, 0, 0, LONG, 1) && // rotated 2x5 fits in 6x6
     !inBounds(g, 0, 4, TALL, 0) // 1x3 at y=4 -> 4+3 > 6 tall
   );
 });
 
 ok('maxStack / isStackable read the stack field', () => {
-  return maxStack(AMMO) === 60 && maxStack(RIFLE) === 1 && isStackable(AMMO) && !isStackable(RIFLE);
+  return maxStack(STACKY) === 60 && maxStack(LONG) === 1 && isStackable(STACKY) && !isStackable(LONG);
 });
 
 // ── place / remove ──
 ok('place lands an item and paints its cells', () => {
   const g = createGrid(8, 6);
-  const p = place(g, RIFLE, 0, 0);
+  const p = place(g, LONG, 0, 0);
   return p !== null && placementAt(g, 4, 1) === p && freeCells(g) === 48 - 10;
 });
 
 ok('place rejects out of bounds', () => {
   const g = createGrid(4, 4);
-  return place(g, RIFLE, 0, 0) === null && g.placements.size === 0;
+  return place(g, LONG, 0, 0) === null && g.placements.size === 0;
 });
 
 ok('place rejects overlap', () => {
@@ -112,13 +114,13 @@ ok('place rejects overlap', () => {
 
 ok('place clamps count to stack cap', () => {
   const g = createGrid(4, 4);
-  const p = place(g, AMMO, 0, 0, 0, 999);
+  const p = place(g, STACKY, 0, 0, 0, 999);
   return p.count === 60;
 });
 
 ok('removePlacement frees the cells (round-trip)', () => {
   const g = createGrid(8, 6);
-  const p = place(g, RIFLE, 1, 1);
+  const p = place(g, LONG, 1, 1);
   const before = freeCells(g);
   removePlacement(g, p.pid);
   return freeCells(g) === before + 10 && g.placements.size === 0 && cellsConsistent(g);
@@ -134,7 +136,7 @@ ok('removeAt removes by cell', () => {
 // ── move ──
 ok('move repositions to a free region', () => {
   const g = createGrid(10, 4);
-  const p = place(g, RIFLE, 0, 0);
+  const p = place(g, LONG, 0, 0);
   return move(g, p.pid, 3, 2) && p.x === 3 && p.y === 2 && cellsConsistent(g);
 });
 
@@ -147,43 +149,43 @@ ok('move rejects a collision', () => {
 
 ok('move ignores its own cells (slide by one)', () => {
   const g = createGrid(10, 2);
-  const p = place(g, RIFLE, 0, 0);
+  const p = place(g, LONG, 0, 0);
   return move(g, p.pid, 1, 0) && p.x === 1; // overlaps its old footprint — must allow
 });
 
 // ── rotate ──
 ok('rotateInPlace toggles rot when there is room', () => {
   const g = createGrid(6, 6);
-  const p = place(g, RIFLE, 0, 0);
+  const p = place(g, LONG, 0, 0);
   return rotateInPlace(g, p.pid) && p.rot === 1 && cellsConsistent(g);
 });
 
 ok('rotateInPlace fails when blocked, leaving rot unchanged', () => {
   const g = createGrid(5, 2); // 5x2: rifle fits flat; rotated = 2x5, won't fit (h=5>2)
-  const p = place(g, RIFLE, 0, 0);
+  const p = place(g, LONG, 0, 0);
   return !rotateInPlace(g, p.pid) && p.rot === 0;
 });
 
 // ── stacking ──
 ok('merge combines identical stackables', () => {
   const g = createGrid(4, 4);
-  const a = place(g, AMMO, 0, 0, 0, 20);
-  const b = place(g, AMMO, 1, 0, 0, 30);
+  const a = place(g, STACKY, 0, 0, 0, 20);
+  const b = place(g, STACKY, 1, 0, 0, 30);
   const left = merge(g, b.pid, a.pid);
   return left === 0 && a.count === 50 && g.placements.size === 1; // b drained + removed
 });
 
 ok('merge respects the cap and leaves a remainder', () => {
   const g = createGrid(4, 4);
-  const a = place(g, AMMO, 0, 0, 0, 50);
-  const b = place(g, AMMO, 1, 0, 0, 40);
+  const a = place(g, STACKY, 0, 0, 0, 50);
+  const b = place(g, STACKY, 1, 0, 0, 40);
   const left = merge(g, b.pid, a.pid);
   return a.count === 60 && left === 30 && b.count === 30 && g.placements.size === 2;
 });
 
 ok('merge refuses different item ids', () => {
   const g = createGrid(4, 4);
-  const a = place(g, AMMO, 0, 0, 0, 10);
+  const a = place(g, STACKY, 0, 0, 0, 10);
   const other = place(g, { id: 'ammo762', w: 1, h: 1, stack: 60 }, 1, 0, 0, 10);
   const left = merge(g, other.pid, a.pid);
   return left === 10 && a.count === 10 && g.placements.size === 2;
@@ -191,8 +193,8 @@ ok('merge refuses different item ids', () => {
 
 ok('merge refuses non-stackables', () => {
   const g = createGrid(8, 4);
-  const a = place(g, PISTOL, 0, 0);
-  const b = place(g, PISTOL, 2, 0);
+  const a = place(g, SQUARE, 0, 0);
+  const b = place(g, SQUARE, 2, 0);
   return merge(g, b.pid, a.pid) === b.count && g.placements.size === 2;
 });
 
@@ -206,26 +208,26 @@ ok('firstFit finds the first row-major free spot', () => {
 
 ok('firstFit falls back to rotation when flat will not fit', () => {
   const g = createGrid(3, 5); // 3 wide: rifle flat (w5) never fits; rotated (2x5) fits
-  const spot = firstFit(g, RIFLE);
+  const spot = firstFit(g, LONG);
   return spot !== null && spot.rot === 1;
 });
 
 ok('addItem tops up an existing stack before opening a new cell', () => {
   const g = createGrid(4, 4);
-  place(g, AMMO, 0, 0, 0, 50);
-  const r = addItem(g, AMMO, 5); // 5 fits into the existing stack -> no new footprint
+  place(g, STACKY, 0, 0, 0, 50);
+  const r = addItem(g, STACKY, 5); // 5 fits into the existing stack -> no new footprint
   return r.placed === 5 && r.leftover === 0 && g.placements.size === 1;
 });
 
 ok('addItem spills into new stacks past the cap', () => {
   const g = createGrid(4, 4);
-  const r = addItem(g, AMMO, 130); // 60 + 60 + 10 -> three stacks
+  const r = addItem(g, STACKY, 130); // 60 + 60 + 10 -> three stacks
   return r.placed === 130 && r.leftover === 0 && g.placements.size === 3;
 });
 
 ok('addItem reports leftover when the grid is full', () => {
   const g = createGrid(2, 2); // 4 cells; ammo is 1x1 stack 60
-  const r = addItem(g, AMMO, 1000); // 4 stacks * 60 = 240 max
+  const r = addItem(g, STACKY, 1000); // 4 stacks * 60 = 240 max
   return r.placed === 240 && r.leftover === 760 && freeCells(g) === 0;
 });
 
@@ -234,7 +236,7 @@ ok('pids are deterministic by op order', () => {
   const build = () => {
     const g = createGrid(8, 6);
     const a = place(g, BOX, 0, 0);
-    const b = place(g, PISTOL, 3, 0);
+    const b = place(g, SQUARE, 3, 0);
     return [a.pid, b.pid];
   };
   const x = build();

@@ -17,46 +17,15 @@
 // catalog can later drive that weapon directly. All other numbers (envRating,
 // defense, values, grid sizes) are PROPOSED placeholders — tune freely.
 //
-// Kinds: weapon | melee | suit | backpack | ammo | consumable | material.
+// Kinds: weapon | consumable | material | warpcore | glint.
 // ─────────────────────────────────────────────────────────────
 
 /**
- * @typedef {'weapon'|'melee'|'suit'|'backpack'|'ammo'|'consumable'|'material'} Kind
+ * @typedef {'weapon'|'consumable'|'material'|'warpcore'|'glint'} Kind
  */
 
 // Authoring list. Built into the keyed + frozen ITEMS map below.
 const LIST = [
-  // ── ranged weapons (mirror combat-prototype WEAPONS) ──
-  {
-    id: 'rifle',
-    name: 'Rifle',
-    kind: 'weapon',
-    w: 5,
-    h: 2,
-    stack: 1,
-    value: 40,
-    damage: 8,
-    fireRate: 6.0,
-    range: 200,
-    magSize: 30,
-    ammoType: 'heavy',
-    slotClass: 'firearm',
-  },
-
-  // ── melee ──
-  {
-    id: 'machete',
-    name: 'Machete',
-    kind: 'melee',
-    w: 1,
-    h: 3,
-    stack: 1,
-    value: 14,
-    damage: 26,
-    swingSpeed: 2.2,
-    range: 34,
-  },
-
   // ── current combat weapons (the greatsword + heavy bolt the cargo panel swaps) ──
   {
     id: 'greatsword',
@@ -99,67 +68,6 @@ const LIST = [
     h: 1,
     stack: 9999,
     value: 1,
-  },
-
-  // ── ammo (itemized, stacks high; ammoType links to a weapon) ──
-  {
-    id: 'ammo_light',
-    name: 'Light Rounds',
-    kind: 'ammo',
-    w: 1,
-    h: 1,
-    stack: 60,
-    value: 1,
-    ammoType: 'light',
-  },
-  {
-    id: 'ammo_heavy',
-    name: 'Heavy Rounds',
-    kind: 'ammo',
-    w: 1,
-    h: 1,
-    stack: 60,
-    value: 2,
-    ammoType: 'heavy',
-  },
-
-  // ── suit (environmental + on-foot defense + small built-in grid) ──
-  {
-    id: 'scout_suit',
-    name: 'Scout Suit',
-    kind: 'suit',
-    w: 3,
-    h: 3,
-    stack: 1,
-    value: 45,
-    envRating: 1,
-    defense: 5,
-    gridW: 2,
-    gridH: 2,
-  },
-
-  // ── backpacks (provide the carry grid) ──
-  {
-    id: 'satchel',
-    name: 'Satchel',
-    kind: 'backpack',
-    w: 3,
-    h: 3,
-    stack: 1,
-    value: 14,
-    gridW: 6,
-    gridH: 5,
-  },
-  {
-    id: 'rucksack',
-    name: 'Rucksack',
-    kind: 'backpack',
-    w: 4,
-    h: 4,
-    stack: 1,
-    value: 32,
-    gridW: 10,
-    gridH: 8,
   },
 
   // ── consumables ──
@@ -210,16 +118,4 @@ export function allItems() {
 /** Templates of one kind. */
 export function itemsByKind(kind) {
   return allItems().filter((it) => it.kind === kind);
-}
-
-/**
- * Ammo item ids whose ammoType matches a given weapon's ammoType.
- * @returns {string[]} empty if the weapon is melee / unknown / typeless.
- */
-export function ammoForWeapon(weaponId) {
-  const w = ITEMS[weaponId];
-  if (!w || !w.ammoType) return [];
-  return allItems()
-    .filter((it) => it.kind === 'ammo' && it.ammoType === w.ammoType)
-    .map((it) => it.id);
 }
