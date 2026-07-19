@@ -3497,6 +3497,83 @@ export function buildShip(C, pose, dims, topo) {
     face([c[3], c[7], c[6], c[2]], side, [0, 1, 0.25]);
     face([c[0], c[1], c[5], c[4]], side, [0, -1, 0.25]);
   }
+  // y-axis two-ended taper: the SPANWISE one, which the ship had no primitive for.
+  // OUTBOARD (y1) face insets by insO [x0,x1,z0,z1], INBOARD (y0) by insI. Wings span on
+  // y and take their chord on x, so this is what shrinks a panel's chord and thickness
+  // toward the tip instead of terminating it in a square slab end.
+  //
+  // The mirror is the trap here, worse than it is for tbox2: y is the axis the wing
+  // mirrors across (sy(v) = side * v), so on the -y side the bounds arrive flipped AND
+  // inboard/outboard swap. Normalise, then swap the inset PAIR, or the port wing tapers
+  // the wrong way round. See tbox2's note -- same class, one axis over.
+  function ytaper(x0, x1, y0, y1, z0, z1, insI, insO, top, side, bot) {
+    bot = bot || side;
+    if (x0 > x1) {
+      const t = x0;
+      x0 = x1;
+      x1 = t;
+      insI = [insI[1], insI[0], insI[2], insI[3]];
+      insO = [insO[1], insO[0], insO[2], insO[3]];
+    }
+    if (z0 > z1) {
+      const t = z0;
+      z0 = z1;
+      z1 = t;
+      insI = [insI[0], insI[1], insI[3], insI[2]];
+      insO = [insO[0], insO[1], insO[3], insO[2]];
+    }
+    if (y0 > y1) {
+      const t = y0;
+      y0 = y1;
+      y1 = t;
+      const ti = insI;
+      insI = insO;
+      insO = ti; // inboard/outboard swap with the span
+    }
+    const mx = (x1 - x0) * 0.46,
+      mz = (z1 - z0) * 0.46;
+    const cl = (v, m2) => Math.min(m2, v);
+    const ox0 = x0 + cl(insO[0], mx),
+      ox1 = x1 - cl(insO[1], mx),
+      oz0 = z0 + cl(insO[2], mz),
+      oz1 = z1 - cl(insO[3], mz);
+    const ix0 = x0 + cl(insI[0], mx),
+      ix1 = x1 - cl(insI[1], mx),
+      iz0 = z0 + cl(insI[2], mz),
+      iz1 = z1 - cl(insI[3], mz);
+    const c = [
+      [ix0, y0, iz0],
+      [ix1, y0, iz0],
+      [ox1, y1, oz0],
+      [ox0, y1, oz0],
+      [ix0, y0, iz1],
+      [ix1, y0, iz1],
+      [ox1, y1, oz1],
+      [ox0, y1, oz1],
+    ];
+    face([c[4], c[5], c[6], c[7]], top, [0, 0, 1]);
+    face([c[3], c[2], c[1], c[0]], bot, [0, 0, -1]);
+    face([c[1], c[2], c[6], c[5]], side, [1, 0, 0.2]);
+    face([c[0], c[4], c[7], c[3]], side, [-1, 0, 0.2]);
+    face([c[3], c[7], c[6], c[2]], side, [0, 1, 0.2]);
+    face([c[0], c[1], c[5], c[4]], side, [0, -1, 0.2]);
+  }
+  // fold-aware wrapper for ytaper, mirroring partX / partT.
+  function partY(F, D, w, insI, insO, cF, cD, csF, csD) {
+    if (A) D = A.box(D);
+    ytaper(
+      L(F[0], D[0], w),
+      L(F[1], D[1], w),
+      L(F[2], D[2], w),
+      L(F[3], D[3], w),
+      L(F[4], D[4], w),
+      L(F[5], D[5], w),
+      insI.map((v) => v * w),
+      insO.map((v) => v * w),
+      LC(cF, cD, w),
+      LC(csF != null ? csF : cF, csD != null ? csD : cD, w),
+    );
+  }
   function partX(F, D, w, insA, insF, cF, cD, csF, csD) {
     if (A) D = A.box(D);
     xtaper(
@@ -3870,6 +3947,92 @@ export function buildShip(C, pose, dims, topo) {
         sy(L(5.75, A ? A.y(4.9) : 4.9, wWings)),
         L(2.3, A ? A.z(2.85) : 2.85, wWings),
       ];
+    } else if (WP === 'SWEPT') {
+      // SWEPT: the LOCKED planform with the squares taken off it. Same seven fold
+      // sources, same hinge points, same elevon -- what changes is that the panels
+      // TAPER on the span instead of terminating as rectangular slabs. Chord shrinks
+      // and the section thins toward the tip (partY insO insets x then z), so the
+      // outline reads as a wing rather than a stack of boards.
+      // insI / insO are [x0, x1, z0, z1] insets at the inboard / outboard end.
+      // inner panel: full chord at the root, a little off the leading edge outboard
+      partY(
+        [-2.0, 3.5, sy(3.8), sy(5.6), 2.0, 2.7],
+        [-3.5, 3.0, sy(2.8), sy(7.6), 2.7, 3.3],
+        wWings,
+        [0, 0, 0, 0],
+        [0.5, 0.9, 0.05, 0.05],
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullB,
+      );
+      // bridge panel: rakes the inner->outer joint instead of butting it square
+      partY(
+        [-4.6, -0.6, sy(5.5), sy(5.85), 2.0, 2.55],
+        [-7.8, -0.5, sy(5.2), sy(9.4), 2.8, 3.35],
+        wWings,
+        [0, 0.3, 0, 0],
+        [1.4, 1.1, 0.08, 0.08],
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullB,
+      );
+      // outer panel: the main taper. Chord narrows hard and the section thins.
+      partY(
+        [-3.8, 0.2, sy(4.6), sy(5.9), 2.0, 2.6],
+        [-11.0, -4.5, sy(7.4), sy(10.8), 2.9, 3.4],
+        wWings,
+        [0, 0.2, 0, 0],
+        [2.2, 1.3, 0.12, 0.12],
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullD,
+      );
+      // tip segment: carries the taper to a raked point rather than a square end
+      partY(
+        [-2.6, 1.5, sy(4.85), sy(5.9), 2.0, 2.55],
+        [-12.8, -6.5, sy(10.4), sy(13.2), 2.5, 3.0],
+        wWings,
+        [0, 0.4, 0, 0],
+        [2.6, 1.8, 0.16, 0.16],
+        C.hullT,
+        C.hullT,
+        C.hullB,
+        C.hullD,
+      );
+      // ELEVON: unchanged in behaviour -- it still deflects with the banking roll.
+      // Only the outboard end is drawn in, so it follows the tapered trailing edge.
+      partY(
+        [-4.4, -3.85, sy(4.7), sy(5.8), 2.05, 2.5],
+        [-13.4, -12.3, sy(8.0), sy(12.2), 2.62 + elv, 3.02 + elv],
+        wWings,
+        [0, 0, 0, 0],
+        [0, 0.35, 0.06, 0.06],
+        C.hullB,
+        C.hullD,
+      );
+      // leading-edge strake: thins as it runs outboard
+      partY(
+        [-2.2, -0.4, sy(5.6), sy(5.9), 2.15, 2.5],
+        [-4.0, 3.2, sy(6.8), sy(7.7), 2.95, 3.3],
+        wWings,
+        [0, 0, 0, 0],
+        [0.6, 0.4, 0.05, 0.05],
+        C.hullB,
+        C.hullD,
+      );
+      // wingtip fairing: tapered to a nub instead of a box on the end
+      partY(
+        [-1.5, 0.5, sy(5.6), sy(5.9), 2.1, 2.5],
+        [-12.4, -10.6, sy(12.5), sy(13.2), 2.5, 3.1],
+        wWings,
+        [0, 0, 0, 0],
+        [0.5, 0.5, 0.14, 0.14],
+        C.light,
+        C.light,
+      );
     } else {
       // inner panel: hinges off the waist
       part(
