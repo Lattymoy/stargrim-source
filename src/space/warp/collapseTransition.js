@@ -26,21 +26,24 @@
 // API mirrors warpTransition (start / tick / render / done) so the Runtime
 // drives it through the same shape.
 
-/** Phase lengths in seconds, and the look knobs. Tuned in
- *  prototypes/black-hole-jump.html; Mac's eye locks them. */
+/** Phase lengths in seconds, and the look knobs.
+ *  MAC-LOCKED 2026-07-19 from the tuner's COPY: fast, chunky, hard-twisted,
+ *  bright, with a long phosphor ghost. Re-tuning needs his word.
+ *  (ZOOM was not in his block — his page predated the slider — so the camera
+ *  push stays at its default until he calls it.) */
 export const COLLAPSE_TUNING = {
-  DRAG_S: 1.15, // space bending inward
-  POINT_S: 0.28, // held on the singularity
-  LINE_S: 0.16, // the vertical dies — image to a scanline
+  DRAG_S: 0.5, // space bending inward
+  POINT_S: 0.4, // held on the singularity
+  LINE_S: 0.14, // the vertical dies — image to a scanline
   DOT_S: 0.5, // the line to a dot, bloom, afterglow
-  RINGS: 26, // concentric slices the drag is built from
-  PULL: 1.0, // how far the outer rings are dragged in (1 = to the point)
-  TWIST: 2.5, // radians of swirl at the outer edge
+  RINGS: 6, // concentric slices the drag is built from
+  PULL: 0.5, // how far the rings are dragged in before the point takes over
+  TWIST: 6, // radians of swirl at the outer edge
   ZOOM: 1.9, // camera push INTO the hole across the drag (1 = no push)
-  EASE: 3.2, // drag acceleration (higher = later, harder collapse)
+  EASE: 6, // drag acceleration (higher = later, harder collapse)
   HOT: '#ffe6c4', // the scanline / dot phosphor
-  GLOW: 1.0, // bloom strength on the dot
-  AFTERGLOW: 0.16, // how long the dead-screen ghost lingers (fraction of DOT_S)
+  GLOW: 2, // bloom strength on the dot
+  AFTERGLOW: 0.6, // how long the dead-screen ghost lingers (fraction of DOT_S)
 };
 
 let _running = false;

@@ -589,14 +589,18 @@ Authored for the collapse transition ([[Universe Objects]], the core descent):
 | `blackhole-in.mp3` | falling through — the drag, the point, the screen dying | sub-bass gravitational groan rising and pitching down, metallic space-time strain, a hard electrical CRT snap, a thin dying phosphor whine |
 | `blackhole-out.mp3` | arriving — the set powering on, space unwinding | CRT power-on thunk and high-voltage whine, a vast sub-bass swell blooming outward, metallic shimmer settling |
 
-Both 2.2s stereo against a 2.09s sequence, `prompt_influence` 0.5 (one-shot
-cues, per the pipeline note above).
+Both **1.65s** stereo against the MAC-LOCKED 1.54s sequence, `prompt_influence`
+0.5 (one-shot cues, per the pipeline note above). The first pair was authored at
+2.2s against the pre-lock 2.09s timing; when Mac's tuning shortened the sequence
+to 1.54s the cues were **regenerated, not trimmed** — the CRT snap is a placed
+event inside the cue, and a fade would have left it landing after the screen was
+already dead. **A timing lock on a sequence re-opens its audio.**
 
 **LEVELLING IS PART OF THE PIPELINE, not an afterthought.** The raw generations
 came back at -3.9 / -5.1 dB mean — roughly **12 dB hotter** than the shipped
 warp one-shots (`warp.mp3` -15.7, `warp-arrival.mp3` -18.5). Shipping them raw
 would have blown the mix the moment the jump played. Both were re-encoded to
-**-16.8 dB mean** to sit in the family. Worth adding to the verification step:
+**-17.2 dB mean** to sit in the family. Worth adding to the verification step:
 check the level against a shipped neighbour, not just that the file is
 non-silent.
 
