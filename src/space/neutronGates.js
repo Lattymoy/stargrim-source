@@ -33,13 +33,14 @@ export const FIELD_GATE_MIN_R = 0.25;
 /** @typedef {{ galaxySeed: number, systemSeed: number }} GateRef */
 
 /**
- * The run-state block. Lives on `game.gates`; `home` is set once the start
- * location is picked (startRuntime), `field` grows as you traverse.
- * @returns {{ home: GateRef|null, field: string[], lastWarp: object|null, traversals: number }}
+ * The run-state block. Lives on `game.gates`; `home` + `origin` are set once
+ * the start location is picked (startRuntime), `field` grows as you traverse.
+ * @returns {{ home: GateRef|null, origin: object|null, field: string[], lastWarp: object|null, traversals: number }}
  */
 export function createGateState() {
   return {
     home: null, // the ONE gate in the starting galaxy
+    origin: null, // the system you started in — where a field gate returns you
     field: [], // gate keys spawned by traversal
     lastWarp: null, // the location the home gate returns you to (a full CosmosLocation)
     traversals: 0, // systems reached — drives the spawn roll's seed
@@ -144,6 +145,32 @@ export function rollFieldGate(gates, galaxySeed, nodes, arrivedSystemSeed) {
   const pick = open[Math.floor(rng() * open.length)];
   gates.field.push(gateKey(galaxySeed, pick));
   return pick;
+}
+
+/**
+ * Where does entering this gate send you, and what does the trip record?
+ *
+ * The network is a two-ended rope, and each end does the opposite job:
+ *   - a FIELD gate returns you to the system you started in, and bookmarks
+ *     the gate you left from so you can come back to exactly here;
+ *   - the HOME gate resumes that bookmark, putting you back at the gate in
+ *     the deep. With no bookmark yet it is inert — there is nowhere to
+ *     resume, so the action simply is not offered.
+ *
+ * Pure: it reads run state and returns the move, it never applies it.
+ * @param {object|null} gates
+ * @param {'home'|'field'|null} kind
+ * @param {object|null} here  the location of the gate being entered
+ * @returns {{to: object, bookmark: object|null}|null} null when there is no trip
+ */
+export function resolveGateWarp(gates, kind, here) {
+  if (!gates || !kind) return null;
+  if (kind === 'field') {
+    if (!gates.origin) return null;
+    return { to: gates.origin, bookmark: here || null };
+  }
+  if (!gates.lastWarp) return null; // home with no bookmark: inert
+  return { to: gates.lastWarp, bookmark: null };
 }
 
 /**

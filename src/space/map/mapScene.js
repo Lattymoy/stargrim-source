@@ -22,6 +22,7 @@
 import { Scene } from '../../game/Scene.js';
 import { GalaxyMap } from './galaxyMap.js';
 import { isCoreSystem } from './galaxyGen.js';
+import { gateKindAt, resolveGateWarp } from '../neutronGates.js';
 import { shortestPath } from './linkGraph.js';
 import {
   startOrbit,
@@ -76,6 +77,7 @@ export class MapScene extends Scene {
     this._dpr = 1;
     this._descend = false; // descend (top-bar schematic) open?
     this._selectedName = null;
+    this._selectedGate = null; // 'home' | 'field' | null — a gate is never enterable
     // galaxy ship-traversal: the vessel orbits / flies between systems (transit.js)
     this._vessel = null;
     this._route = null; // queued multi-hop waypoints (node indices) for graph traversal
@@ -205,6 +207,35 @@ export class MapScene extends Scene {
     this._descend = false;
   }
 
+  // NEUTRON GATE warp (Mac 2026-07-19). A gate is not enterable: entering IS the
+  // trip. A FIELD gate returns you to the system you started in and bookmarks
+  // where you left; the HOME gate resumes that bookmark, dropping you back at
+  // the gate in the deep. Same shape as the core descent — bind the destination
+  // galaxy if it differs, seat the location, orbit it — so both warps arrive the
+  // same way. Inert (no-op) when there is no trip to make.
+  _warpThroughGate(game) {
+    const here = this._selectedLocation;
+    const gates = game && game.gates;
+    const trip = resolveGateWarp(gates, this._selectedGate, here);
+    if (!trip) return;
+    if (trip.bookmark) gates.lastWarp = { ...trip.bookmark };
+    const dest = trip.to;
+    if (
+      dest.galaxySeed != null &&
+      this.map.galaxy &&
+      this.map.seed >>> 0 !== dest.galaxySeed >>> 0
+    ) {
+      // a different galaxy: bind it (the overlay re-applies, so its gates hold)
+      this.map.setHomeBySeed(dest.galaxySeed >>> 0, dest.galaxyX, dest.galaxyY);
+    }
+    game.location = { ...dest };
+    this._orbitSystem(this._currentSystemIdx(game));
+    this._shipSeed = (dest.systemSeed ?? 0) >>> 0;
+    this._route = null;
+    this._plan = null;
+    this._descend = false;
+  }
+
   // Movement-audio motion: the mothership's drive plays here (galaxy traversal),
   // idling between systems and swelling to full in transit. Read each frame by
   // the runtime -> ambience.setMovement.
@@ -258,9 +289,20 @@ export class MapScene extends Scene {
         this._selectedIsCore = this._selectedLocation
           ? isCoreSystem(this._selectedLocation.galaxySeed, this._selectedLocation.systemSeed)
           : false;
+        // NEUTRON GATES: a gate is not a place you can enter — entering IS the
+        // warp, so the orbited system's gate kind drives both the button and
+        // the action (see hudAction / _warpThroughGate).
+        this._selectedGate = this._selectedLocation
+          ? gateKindAt(
+              this._game && this._game.gates,
+              this._selectedLocation.galaxySeed,
+              this._selectedLocation.systemSeed,
+            )
+          : null;
       }
     } else if (this.map.mode === 'galaxy') {
       this._selectedLocation = null;
+      this._selectedGate = null;
     }
   }
 
@@ -470,8 +512,25 @@ export class MapScene extends Scene {
       !!this._vessel &&
       this._vessel.mode === 'orbit' &&
       !!sel &&
-      !this._selectedIsCore;
-    const ctx = this._plan ? 'plan' : canEmbark ? 'view_system' : 'other';
+      !this._selectedIsCore &&
+      !this._selectedGate; // a gate has no interior to embark into
+    // NEUTRON GATES: orbiting one offers the WARP instead — RETURN (a field gate
+    // sends you home) or RESUME (home sends you back to the gate you left). A
+    // home gate with no bookmark yet is inert, so it falls through to MENU.
+    const atGate =
+      !this._plan && !!this._vessel && this._vessel.mode === 'orbit' && !!this._selectedGate;
+    const gateTrip = atGate
+      ? resolveGateWarp(this._game && this._game.gates, this._selectedGate, sel)
+      : null;
+    const ctx = this._plan
+      ? 'plan'
+      : gateTrip
+        ? this._selectedGate === 'field'
+          ? 'gate_return'
+          : 'gate_resume'
+        : canEmbark
+          ? 'view_system'
+          : 'other';
     if (this._descend && sel) {
       return {
         level: 'system',
@@ -507,6 +566,8 @@ export class MapScene extends Scene {
         this._plan = null;
       } else if (this._vessel && this._vessel.mode === 'orbit' && this._selectedIsCore) {
         this._descendThroughCore(this._game); // black-hole-core warp -> drop into a new galaxy at its rim
+      } else if (this._selectedGate && this._vessel && this._vessel.mode === 'orbit') {
+        this._warpThroughGate(this._game); // NEUTRON GATE: entering IS the warp; there is no interior
       } else if (this._selectedLocation && this._vessel && this._vessel.mode === 'orbit') {
         this.requestTransition({
           to: 'flight',

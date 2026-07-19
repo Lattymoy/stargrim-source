@@ -25,6 +25,7 @@ import {
   pickHomeGate,
   rollFieldGate,
   applyGateOverlay,
+  resolveGateWarp,
   substituteClass,
   NEUTRON_CLASS,
   FIELD_GATE_CHANCE,
@@ -158,6 +159,68 @@ const SEEDS = [1, 7, 42, 913, 20260719];
 
   assert(neutronsIn(withGate).length === 1, 'the field gate is the galaxy\'s only neutron');
   assert(after > before, 'a gate raises the regional danger at its own node', `${before.toFixed(3)} -> ${after.toFixed(3)}`);
+}
+
+// ── 6. THE WARP: the two-ended rope ───────────────────────────────────────
+{
+  const HOME_G = 11,
+    DEEP_G = 77;
+  const gates = createGateState();
+  gates.origin = { universeSeed: 1, galaxySeed: HOME_G, systemSeed: 500 };
+  gates.home = { galaxySeed: HOME_G, systemSeed: 900 };
+  const homeLoc = { universeSeed: 1, galaxySeed: HOME_G, systemSeed: 900 };
+  const fieldLoc = { universeSeed: 1, galaxySeed: DEEP_G, systemSeed: 4242 };
+  gates.field.push(gateKey(DEEP_G, 4242));
+
+  // home with no bookmark is INERT -- nothing to resume, so no trip is offered
+  assert(resolveGateWarp(gates, 'home', homeLoc) === null, 'the home gate is inert with no bookmark');
+
+  // a field gate returns you to the ORIGIN system and bookmarks where you left
+  const out = resolveGateWarp(gates, 'field', fieldLoc);
+  assert(!!out, 'a field gate offers a trip');
+  assert(out.to.systemSeed === 500 && out.to.galaxySeed === HOME_G, 'a field gate returns you to the start system');
+  assert(
+    out.bookmark && out.bookmark.systemSeed === 4242 && out.bookmark.galaxySeed === DEEP_G,
+    'and bookmarks the gate you left from'
+  );
+
+  // apply the bookmark the way the scene does, then home RESUMES it
+  gates.lastWarp = { ...out.bookmark };
+  const back = resolveGateWarp(gates, 'home', homeLoc);
+  assert(!!back, 'the home gate is live once a bookmark exists');
+  assert(
+    back.to.systemSeed === 4242 && back.to.galaxySeed === DEEP_G,
+    'the home gate resumes exactly where you left'
+  );
+  assert(back.bookmark === null, 'resuming leaves the bookmark alone (the rope stays anchored)');
+
+  // the round trip is stable: return again from the same gate, resume again
+  const out2 = resolveGateWarp(gates, 'field', fieldLoc);
+  assert(out2.to.systemSeed === 500, 'the rope is re-usable in both directions');
+  assert(resolveGateWarp(gates, null, fieldLoc) === null, 'a non-gate system offers no trip');
+  assert(resolveGateWarp(null, 'field', fieldLoc) === null, 'no run state, no trip');
+}
+
+// ── 7. NOT ENTERABLE: every gate reads as a gate, so the scene can never ──
+//     route one to the embark branch (the flag drives both).
+{
+  const s = 42;
+  const gates = createGateState();
+  const nodes = generateGalaxy(s >>> 0, null).nodes;
+  gates.home = { galaxySeed: s >>> 0, systemSeed: pickHomeGate(nodes, nodes[9].systemSeed >>> 0) };
+  for (let i = 0; i < 40; i++) rollFieldGate(gates, s >>> 0, nodes, nodes[9].systemSeed >>> 0);
+  const g = applyGateOverlay(generateGalaxy(s >>> 0, null), s >>> 0, gates);
+  let mismatch = 0;
+  for (const n of g.nodes) {
+    const isNeutron = n.starClass === NEUTRON_CLASS;
+    const flagged = isGate(gates, s >>> 0, n.systemSeed);
+    if (isNeutron !== flagged) mismatch++;
+  }
+  assert(
+    mismatch === 0,
+    'every neutron on the map is a gate and every gate is a neutron (no enterable neutron can exist)',
+    `${mismatch}`
+  );
 }
 
 console.log(`\nneutron-gates: ${passed} passed, ${failed} failed`);

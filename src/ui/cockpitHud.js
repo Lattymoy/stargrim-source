@@ -96,6 +96,8 @@ export const CENTER_BY_CONTEXT = {
   orbit_star: { label: 'WARP', icon: 'warp' },
   view_system: { label: 'EMBARK', icon: 'land' },
   plan: { label: 'PLAN', icon: 'warp' },
+  gate_return: { label: 'RETURN', icon: 'warp' }, // a field neutron gate: warp home
+  gate_resume: { label: 'RESUME', icon: 'warp' }, // the home gate: back to where you left off
   other: { label: 'MENU', icon: 'menu' },
   descending: { label: 'RETRACT', icon: 'retract' },
 };

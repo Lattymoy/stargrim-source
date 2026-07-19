@@ -90,6 +90,7 @@ function seatHomeGate(game) {
   const nodes = generateGalaxy(loc.galaxySeed >>> 0, null).nodes;
   const seed = pickHomeGate(nodes, loc.systemSeed >>> 0);
   if (seed != null) game.gates.home = { galaxySeed: loc.galaxySeed >>> 0, systemSeed: seed };
+  game.gates.origin = { ...loc }; // the system a field gate returns you to
 }
 
 // Pick a coherent random start: a random galaxy within the map's universe search band, then
