@@ -140,17 +140,36 @@ export function combatComponents(comp) {
   // (traced 2026-07-12: a 96u-wide door strips 8 rows of combat inside the room). Probe
   // inward along the door's inward normal starting past that carve depth; the first
   // component cell wins. No hit within the ray = no mapping (honestly doorless).
+  // A FAN, NOT A RAY. This probed inward on the door's centre line alone and gave up after
+  // eight cells; where the carve ran deeper, or where the room's organic edge put rock on
+  // that one line, the door mapped to NOTHING and the component was recorded doorless. A
+  // zone then sealed with one gate or none while its floor ran out into the next room --
+  // measured by flooding: 32 of 52 zones escapable. The probe now sweeps the door's whole
+  // width at several lateral offsets and reaches twice as far, and takes the component seen
+  // by the most probes so a graze past a corner cannot outvote the room the door serves.
   for (const d of doors || []) {
     const carve = d.w / 2;
-    let hit = 0;
-    for (let step = carve + CELL / 2; step <= carve + 8 * CELL; step += CELL) {
-      const ix = Math.floor((d.x - d.dx * step - WXMIN) / CELL),
-        iy = Math.floor((d.y - d.dy * step - WYMIN) / CELL);
-      if (ix < 0 || iy < 0 || ix >= GW || iy >= GH) break;
-      hit = grid[iy * GW + ix];
-      if (hit) break;
+    const lx = -d.dy,
+      ly = d.dx;
+    const votes = new Map();
+    for (const frac of [0, -0.3, 0.3, -0.45, 0.45]) {
+      const ox = d.x + lx * d.w * frac,
+        oy = d.y + ly * d.w * frac;
+      for (let step = carve + CELL / 2; step <= carve + 16 * CELL; step += CELL) {
+        const ix = Math.floor((ox - d.dx * step - WXMIN) / CELL),
+          iy = Math.floor((oy - d.dy * step - WYMIN) / CELL);
+        if (ix < 0 || iy < 0 || ix >= GW || iy >= GH) break;
+        const hit = grid[iy * GW + ix];
+        if (hit) {
+          votes.set(hit, (votes.get(hit) || 0) + 1);
+          break;
+        }
+      }
     }
-    if (hit) comps[hit - 1].doors.push(d);
+    let best = 0,
+      bestN = 0;
+    for (const [id, n2] of votes) if (n2 > bestN) ((bestN = n2), (best = id));
+    if (best) comps[best - 1].doors.push(d);
   }
   return { grid, comps };
 }
