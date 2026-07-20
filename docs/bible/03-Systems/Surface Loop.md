@@ -419,6 +419,35 @@ seeds now run through a proper avalanche and collisions are zero.
 
 Gated by `test-harness/tests/wreck-sites.test.mjs` (22 assertions).
 
-**Still to come:** S2 render at the site with an LOD rule (a critical wreck is ~742
-faces against 402 pristine, so distant sites should draw plume only), and S3 the
-proximity interaction with the loot/enter split per state.
+### S2 — render (landed 2026-07-19)
+
+`renderWreckSites` in `surfaceWorld.js` draws the sites. The drawing is dominated by
+one problem: a critical wreck is ~740 faces against the player's 400, and several can be
+in view at once. Three things keep it affordable.
+
+**Build once.** The machine behind a site never changes, so its spec and base geometry
+are built the first time it comes into view and cached against the site key forever.
+
+**Repaint on a bucket.** Only the fire moves. `prepareWreck` splits the pass into its
+static half (breaches, scorch, lights, buckling, settling) and its moving half (fire),
+so a repaint recomputes only the flame. Measured: **2.76 ms → 0.20 ms per repaint**, 7%
+of the full pass, or 1.6 ms/s for a burning site at eight steps a second.
+
+**LOD by distance.** Past `WRECK_FULL_DIST` (620) the hull is a few pixels and not worth
+740 faces, so a distant site draws its smoke column only, straight to canvas with no
+geometry. That is also the right *read*: smoke on the horizon resolving into a hull as
+you close is exactly how a wreck should announce itself, and only fresh wrecks burn, so
+the lead expires.
+
+**`WRECK_CELL` had to be sized against the VIEW, not picked in the abstract.** `projX`
+scales world to screen by `ZV` (1.25), so a 480-wide render sees about 384 world units
+across. The first value, 460, put mean spacing at 1,228 units — a wreck could *never* be
+on screen, and the golden proved it by holding 16/16 when the renderer landed. At 260
+the spacing is ~695: slightly rarer than an arena (~533), so a wreck stays a find rather
+than scenery, and one turns up roughly every 1.8 screen-widths travelled.
+
+The surface golden was re-baselined on two combat scenarios. Disabling wreck rendering
+returns both hashes to their exact previous values, so the delta is wrecks and nothing
+else.
+
+**Still to come:** S3, the proximity interaction and the loot/enter split per state.

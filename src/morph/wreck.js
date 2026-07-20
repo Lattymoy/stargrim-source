@@ -119,13 +119,36 @@ function centroid(f) {
  * @returns {Array} a new face list; the input is not mutated
  */
 export function wreckMorph(faces, opts = {}) {
+  const prep = prepareWreck(faces, opts);
+  return prep.all(opts.phase || 0);
+}
+
+/**
+ * Split the wreck into its STATIC half and its moving half.
+ *
+ * Everything except the fire -- breaches, scorch, lights, buckling, settling -- is
+ * fixed for a given (state, seed) and never changes again. The fire is the only
+ * part that reads `phase`.
+ *
+ * A caller repainting a burning wreck eight times a second was running the whole
+ * pass each time, so a quarter of every repaint went on recomputing a hull that
+ * could not have changed. `prepareWreck` does that work once and hands back the
+ * hull plus a `fire(phase)` closure, so a repaint costs only what actually moves.
+ *
+ * Same arguments as wreckMorph. Returns { hull, fire(phase), all(phase) }.
+ */
+export function prepareWreck(faces, opts = {}) {
   const seed = (opts.seed | 0) ^ 0x00d5;
   const dmg =
     opts.damage != null
       ? Math.max(0, Math.min(1, opts.damage))
       : stateToDamage(opts.state || WRECK_STATE.CRITICAL, rnd(seed, 3));
-  if (dmg <= 0) return faces;
-  const phase = (((opts.phase || 0) % 1) + 1) % 1;
+  // zero damage is a no-op, but it still has to answer the split contract rather
+  // than handing back a bare array the caller cannot call .all() on
+  if (dmg <= 0) return { hull: faces, fire: () => [], all: () => faces };
+  // `phase` is no longer read here -- only the fire closure below uses it, and it
+  // takes its own, which is what lets a caller repaint the fire without redoing
+  // any of the static work.
   const grounded = opts.grounded !== false;
 
   // extent, so every threshold below is relative to the machine's own size and
@@ -306,165 +329,92 @@ export function wreckMorph(faces, opts = {}) {
     };
   }
 
-  // ── FIRE ────────────────────────────────────────────────────────────────
-  // Fire is a CLOCK, not a decoration. It says the wreck is FRESH, which is the
-  // one thing the silhouette cannot tell you: a breached hull looks the same an
-  // hour later and a week later. So flame peaks at CRITICAL -- the machine that
-  // just died -- and is gone from a husk, which the bible already wants dead-dark.
-  //
-  // This runs AFTER the settle, deliberately. Emitted before it, the flames were
-  // rotated with the hull, so a wreck canted 25 degrees burned sideways. Fire
-  // rises vertically however the machine came to rest, and the breach centres are
-  // pushed through the same settle transform so the fires stay in their holes.
-  //
-  // Since the light flicker was cut, this is the ONLY thing that moves on a wreck.
-  const FIRE_LO = 0.25;
-  const FIRE_HI = 0.8;
-  const fire =
-    dmg < FIRE_LO || dmg > FIRE_HI
-      ? 0
-      : Math.sin(((dmg - FIRE_LO) / (FIRE_HI - FIRE_LO)) * Math.PI);
-  if (fire > 0.02 && breaches.length) {
-    // A tongue is built from more stops than the ramp has, interpolated, so the
-    // colour runs continuously from a white-hot core up into smoke instead of
-    // stepping through four flat bands. SEG is the detail knob.
-    const SEG = 7;
-    const rampAt = (u) => {
-      const n = WRECK_FLAME.length - 1;
-      const x = Math.max(0, Math.min(0.999, u)) * n;
-      const i = Math.floor(x);
-      return mixC(WRECK_FLAME[i], WRECK_FLAME[Math.min(n, i + 1)], x - i);
-    };
-    for (let bi = 0; bi < breaches.length; bi++) {
-      const b0 = breaches[bi];
-      const b = { r: b0.r, c: settleP ? settleP(b0.c) : b0.c };
-      const tongues = 5 + Math.round(fire * 8);
-      for (let ti = 0; ti < tongues; ti++) {
-        const k = bi * 31 + ti * 7;
-        // each tongue lives, dies and returns on its own cycle -- never all at once
-        const life = (rnd(seed, k + 61) + phase * (0.6 + rnd(seed, k + 62) * 0.9)) % 1;
-        if (life > 0.82) continue;
-        // breathes rather than collapsing. Note the 0.5 + 0.5 * sin: writing
-        // `0.72 + 0.28 * sin` treats a -1..1 sine as if it ran 0..1 and quietly
-        // sets the real floor to 0.44, which halves every flame.
-        const gut =
-          0.72 + 0.28 * (0.5 + 0.5 * Math.sin(life * Math.PI * 2 + rnd(seed, k + 63) * 6.28));
-        const h = size * (0.12 + 0.11 * rnd(seed, k + 64)) * fire * gut;
-        if (h < size * 0.004) continue;
-        // rooted just inside the rim, so the fire reads as coming OUT of the hole
-        const ang = rnd(seed, k + 65) * Math.PI * 2;
-        const rr = b.r * (0.15 + 0.5 * rnd(seed, k + 66));
-        const bx = b.c[0] + Math.cos(ang) * rr;
-        const by = b.c[1] + Math.sin(ang) * rr;
-        const bz = b.c[2];
-        // Flame is scaled to the MACHINE, not to the hole. Scaling width off the
-        // breach radius reads as reasonable and produces slabs: breaches run 5-8
-        // units on a 44-unit ship, so a big hole grew a 3.5-unit-wide tongue.
-        const wid = size * (0.013 + 0.011 * rnd(seed, k + 67));
-        const lx = (rnd(seed, k + 68) - 0.5) * h * 0.2 * gut;
-        const ly = (rnd(seed, k + 69) - 0.5) * h * 0.2 * gut;
-        // the tip wanders independently of the base, so tongues curl rather than
-        // leaning as straight sticks
-        const curl = rnd(seed, k + 70) * 6.28;
-        for (let sgi = 0; sgi < SEG; sgi++) {
-          const t0 = sgi / SEG;
-          const t1 = (sgi + 1) / SEG;
-          // width falls away on a curve, not linearly: fat at the base, drawn to
-          // a point at the tip, which is the shape that reads as flame
-          const prof = (t) => Math.pow(1 - t, 0.75) * (1 - t * 0.12);
-          const w0 = wid * prof(t0);
-          const w1 = wid * prof(t1);
-          const sway = (t) =>
-            Math.sin(curl + t * 2.6 + phase * 6.28 * (0.5 + rnd(seed, k + 71))) * h * 0.09 * t;
-          const z0 = bz + h * t0;
-          const z1 = bz + h * t1;
-          const x0 = bx + lx * t0 + sway(t0);
-          const x1 = bx + lx * t1 + sway(t1);
-          const y0 = by + ly * t0 + sway(t0) * 0.6;
-          const y1 = by + ly * t1 + sway(t1) * 0.6;
-          // hottest at the root, cooling into smoke at the tip. The bottom eighth
-          // is pushed past the ramp's own top stop into EMBER_HOT so the base has
-          // a white core rather than starting at pale orange.
-          const u0 = t0 * 1.05;
-          const cB = t0 < 0.14 ? mixC(EMBER_HOT, WRECK_FLAME[0], t0 / 0.14) : rampAt(u0);
-          out.push({
-            p: [
-              [x0, y0 - w0, z0],
-              [x0, y0 + w0, z0],
-              [x1, y1 + w1, z1],
-              [x1, y1 - w1, z1],
-            ],
-            b: cB,
-            n: [0.45, 0.35, 0.82],
-            w: null,
-            fire: 1,
-          });
-        }
-        // EMBERS: specks lifting off the tip and cooling as they go. Cheap (one
-        // quad each) and they are what stops a tongue looking like a solid painted
-        // shape -- the eye reads the scatter above the flame as heat.
-        const sparks = 2 + Math.round(rnd(seed, k + 72) * 4 * fire);
-        for (let si = 0; si < sparks; si++) {
-          const sk = k * 5 + si * 13;
-          const rise = ((rnd(seed, sk + 81) + phase * 1.6) % 1) * 1.5;
-          if (rise > 1.25) continue;
-          const sz = bz + h * (1 + rise * 0.85);
-          const sp = wid * 0.42 * (1 - rise * 0.5);
-          if (sp <= 0) continue;
-          const sx = bx + lx + (rnd(seed, sk + 82) - 0.5) * h * 0.42 * rise;
-          const sy = by + ly + (rnd(seed, sk + 83) - 0.5) * h * 0.42 * rise;
-          out.push({
-            p: [
-              [sx - sp, sy - sp, sz],
-              [sx + sp, sy - sp, sz],
-              [sx + sp, sy + sp, sz],
-              [sx - sp, sy + sp, sz],
-            ],
-            b: mixC(EMBER_HOT, WRECK_FLAME[WRECK_FLAME.length - 1], Math.min(1, rise * 0.9)),
-            n: [0.45, 0.35, 0.82],
-            w: null,
-            fire: 1,
-          });
-        }
+  const hull = out;
 
-        // ── SMOKE ────────────────────────────────────────────────────────────
-        // Smoke is what makes a burning wreck legible from a distance: the flame
-        // is at hull scale, but the column above it is several times the machine's
-        // own height and is the part you see first across a field.
-        //
-        // It behaves nothing like the flame and is built that way. It EXPANDS as it
-        // climbs where the flame narrows, it DRIFTS steadily off-axis instead of
-        // swaying about a root, it cools from the ramp's smoke stop toward the
-        // scorch value so the top of the column dissolves into the sky rather than
-        // ending on a hard edge, and it runs at a fraction of the flame's tongue
-        // count so it reads as a few fat volumes rather than a comb of thin ones.
-        if (ti % 2 === 0) {
-          const SMOG = 11;
-          const sh = h * (3.1 + 2.4 * rnd(seed, k + 91));
-          const drift = (rnd(seed, k + 92) - 0.5) * sh * 0.55;
-          const drifty = (rnd(seed, k + 93) - 0.5) * sh * 0.55;
-          const churn = rnd(seed, k + 94) * 6.28;
-          for (let mi = 0; mi < SMOG; mi++) {
-            const t0 = mi / SMOG;
-            const t1 = (mi + 1) / SMOG;
-            // widens fast off the flame tip then keeps opening more slowly
-            const grow = (t) => wid * (1.2 + 8.4 * Math.pow(t, 0.6));
-            const w0 = grow(t0);
-            const w1 = grow(t1);
-            // billow: the column wanders as it rises, and the wander itself grows
-            const bil = (t) =>
-              Math.sin(churn + t * 3.1 + phase * 6.28 * 0.35) * sh * 0.1 * (0.3 + t);
-            const z0 = bz + h * 0.86 + sh * t0;
-            const z1 = bz + h * 0.86 + sh * t1;
-            const x0 = bx + lx + drift * t0 + bil(t0);
-            const x1 = bx + lx + drift * t1 + bil(t1);
-            const y0 = by + ly + drifty * t0 + bil(t0) * 0.7;
-            const y1 = by + ly + drifty * t1 + bil(t1) * 0.7;
-            // bottom of the column still carries heat from the flame under it
-            const base =
-              t0 < 0.22
-                ? mixC(WRECK_FLAME[WRECK_FLAME.length - 1], SMOKE, t0 / 0.22)
-                : mixC(SMOKE, SCORCH, Math.min(1, (t0 - 0.22) / 0.78));
+  // Everything above is fixed for this (state, seed). Only what follows moves.
+  const makeFire = (phase) => {
+    const out = [];
+    // ── FIRE ────────────────────────────────────────────────────────────────
+    // Fire is a CLOCK, not a decoration. It says the wreck is FRESH, which is the
+    // one thing the silhouette cannot tell you: a breached hull looks the same an
+    // hour later and a week later. So flame peaks at CRITICAL -- the machine that
+    // just died -- and is gone from a husk, which the bible already wants dead-dark.
+    //
+    // This runs AFTER the settle, deliberately. Emitted before it, the flames were
+    // rotated with the hull, so a wreck canted 25 degrees burned sideways. Fire
+    // rises vertically however the machine came to rest, and the breach centres are
+    // pushed through the same settle transform so the fires stay in their holes.
+    //
+    // Since the light flicker was cut, this is the ONLY thing that moves on a wreck.
+    const FIRE_LO = 0.25;
+    const FIRE_HI = 0.8;
+    const fire =
+      dmg < FIRE_LO || dmg > FIRE_HI
+        ? 0
+        : Math.sin(((dmg - FIRE_LO) / (FIRE_HI - FIRE_LO)) * Math.PI);
+    if (fire > 0.02 && breaches.length) {
+      // A tongue is built from more stops than the ramp has, interpolated, so the
+      // colour runs continuously from a white-hot core up into smoke instead of
+      // stepping through four flat bands. SEG is the detail knob.
+      const SEG = 7;
+      const rampAt = (u) => {
+        const n = WRECK_FLAME.length - 1;
+        const x = Math.max(0, Math.min(0.999, u)) * n;
+        const i = Math.floor(x);
+        return mixC(WRECK_FLAME[i], WRECK_FLAME[Math.min(n, i + 1)], x - i);
+      };
+      for (let bi = 0; bi < breaches.length; bi++) {
+        const b0 = breaches[bi];
+        const b = { r: b0.r, c: settleP ? settleP(b0.c) : b0.c };
+        const tongues = 5 + Math.round(fire * 8);
+        for (let ti = 0; ti < tongues; ti++) {
+          const k = bi * 31 + ti * 7;
+          // each tongue lives, dies and returns on its own cycle -- never all at once
+          const life = (rnd(seed, k + 61) + phase * (0.6 + rnd(seed, k + 62) * 0.9)) % 1;
+          if (life > 0.82) continue;
+          // breathes rather than collapsing. Note the 0.5 + 0.5 * sin: writing
+          // `0.72 + 0.28 * sin` treats a -1..1 sine as if it ran 0..1 and quietly
+          // sets the real floor to 0.44, which halves every flame.
+          const gut =
+            0.72 + 0.28 * (0.5 + 0.5 * Math.sin(life * Math.PI * 2 + rnd(seed, k + 63) * 6.28));
+          const h = size * (0.12 + 0.11 * rnd(seed, k + 64)) * fire * gut;
+          if (h < size * 0.004) continue;
+          // rooted just inside the rim, so the fire reads as coming OUT of the hole
+          const ang = rnd(seed, k + 65) * Math.PI * 2;
+          const rr = b.r * (0.15 + 0.5 * rnd(seed, k + 66));
+          const bx = b.c[0] + Math.cos(ang) * rr;
+          const by = b.c[1] + Math.sin(ang) * rr;
+          const bz = b.c[2];
+          // Flame is scaled to the MACHINE, not to the hole. Scaling width off the
+          // breach radius reads as reasonable and produces slabs: breaches run 5-8
+          // units on a 44-unit ship, so a big hole grew a 3.5-unit-wide tongue.
+          const wid = size * (0.013 + 0.011 * rnd(seed, k + 67));
+          const lx = (rnd(seed, k + 68) - 0.5) * h * 0.2 * gut;
+          const ly = (rnd(seed, k + 69) - 0.5) * h * 0.2 * gut;
+          // the tip wanders independently of the base, so tongues curl rather than
+          // leaning as straight sticks
+          const curl = rnd(seed, k + 70) * 6.28;
+          for (let sgi = 0; sgi < SEG; sgi++) {
+            const t0 = sgi / SEG;
+            const t1 = (sgi + 1) / SEG;
+            // width falls away on a curve, not linearly: fat at the base, drawn to
+            // a point at the tip, which is the shape that reads as flame
+            const prof = (t) => Math.pow(1 - t, 0.75) * (1 - t * 0.12);
+            const w0 = wid * prof(t0);
+            const w1 = wid * prof(t1);
+            const sway = (t) =>
+              Math.sin(curl + t * 2.6 + phase * 6.28 * (0.5 + rnd(seed, k + 71))) * h * 0.09 * t;
+            const z0 = bz + h * t0;
+            const z1 = bz + h * t1;
+            const x0 = bx + lx * t0 + sway(t0);
+            const x1 = bx + lx * t1 + sway(t1);
+            const y0 = by + ly * t0 + sway(t0) * 0.6;
+            const y1 = by + ly * t1 + sway(t1) * 0.6;
+            // hottest at the root, cooling into smoke at the tip. The bottom eighth
+            // is pushed past the ramp's own top stop into EMBER_HOT so the base has
+            // a white core rather than starting at pale orange.
+            const u0 = t0 * 1.05;
+            const cB = t0 < 0.14 ? mixC(EMBER_HOT, WRECK_FLAME[0], t0 / 0.14) : rampAt(u0);
             out.push({
               p: [
                 [x0, y0 - w0, z0],
@@ -472,17 +422,102 @@ export function wreckMorph(faces, opts = {}) {
                 [x1, y1 + w1, z1],
                 [x1, y1 - w1, z1],
               ],
-              b: base,
-              n: [0.4, 0.3, 0.87],
+              b: cB,
+              n: [0.45, 0.35, 0.82],
               w: null,
               fire: 1,
-              smoke: 1,
             });
+          }
+          // EMBERS: specks lifting off the tip and cooling as they go. Cheap (one
+          // quad each) and they are what stops a tongue looking like a solid painted
+          // shape -- the eye reads the scatter above the flame as heat.
+          const sparks = 2 + Math.round(rnd(seed, k + 72) * 4 * fire);
+          for (let si = 0; si < sparks; si++) {
+            const sk = k * 5 + si * 13;
+            const rise = ((rnd(seed, sk + 81) + phase * 1.6) % 1) * 1.5;
+            if (rise > 1.25) continue;
+            const sz = bz + h * (1 + rise * 0.85);
+            const sp = wid * 0.42 * (1 - rise * 0.5);
+            if (sp <= 0) continue;
+            const sx = bx + lx + (rnd(seed, sk + 82) - 0.5) * h * 0.42 * rise;
+            const sy = by + ly + (rnd(seed, sk + 83) - 0.5) * h * 0.42 * rise;
+            out.push({
+              p: [
+                [sx - sp, sy - sp, sz],
+                [sx + sp, sy - sp, sz],
+                [sx + sp, sy + sp, sz],
+                [sx - sp, sy + sp, sz],
+              ],
+              b: mixC(EMBER_HOT, WRECK_FLAME[WRECK_FLAME.length - 1], Math.min(1, rise * 0.9)),
+              n: [0.45, 0.35, 0.82],
+              w: null,
+              fire: 1,
+            });
+          }
+
+          // ── SMOKE ────────────────────────────────────────────────────────────
+          // Smoke is what makes a burning wreck legible from a distance: the flame
+          // is at hull scale, but the column above it is several times the machine's
+          // own height and is the part you see first across a field.
+          //
+          // It behaves nothing like the flame and is built that way. It EXPANDS as it
+          // climbs where the flame narrows, it DRIFTS steadily off-axis instead of
+          // swaying about a root, it cools from the ramp's smoke stop toward the
+          // scorch value so the top of the column dissolves into the sky rather than
+          // ending on a hard edge, and it runs at a fraction of the flame's tongue
+          // count so it reads as a few fat volumes rather than a comb of thin ones.
+          if (ti % 2 === 0) {
+            const SMOG = 11;
+            const sh = h * (3.1 + 2.4 * rnd(seed, k + 91));
+            const drift = (rnd(seed, k + 92) - 0.5) * sh * 0.55;
+            const drifty = (rnd(seed, k + 93) - 0.5) * sh * 0.55;
+            const churn = rnd(seed, k + 94) * 6.28;
+            for (let mi = 0; mi < SMOG; mi++) {
+              const t0 = mi / SMOG;
+              const t1 = (mi + 1) / SMOG;
+              // widens fast off the flame tip then keeps opening more slowly
+              const grow = (t) => wid * (1.2 + 8.4 * Math.pow(t, 0.6));
+              const w0 = grow(t0);
+              const w1 = grow(t1);
+              // billow: the column wanders as it rises, and the wander itself grows
+              const bil = (t) =>
+                Math.sin(churn + t * 3.1 + phase * 6.28 * 0.35) * sh * 0.1 * (0.3 + t);
+              const z0 = bz + h * 0.86 + sh * t0;
+              const z1 = bz + h * 0.86 + sh * t1;
+              const x0 = bx + lx + drift * t0 + bil(t0);
+              const x1 = bx + lx + drift * t1 + bil(t1);
+              const y0 = by + ly + drifty * t0 + bil(t0) * 0.7;
+              const y1 = by + ly + drifty * t1 + bil(t1) * 0.7;
+              // bottom of the column still carries heat from the flame under it
+              const base =
+                t0 < 0.22
+                  ? mixC(WRECK_FLAME[WRECK_FLAME.length - 1], SMOKE, t0 / 0.22)
+                  : mixC(SMOKE, SCORCH, Math.min(1, (t0 - 0.22) / 0.78));
+              out.push({
+                p: [
+                  [x0, y0 - w0, z0],
+                  [x0, y0 + w0, z0],
+                  [x1, y1 + w1, z1],
+                  [x1, y1 - w1, z1],
+                ],
+                b: base,
+                n: [0.4, 0.3, 0.87],
+                w: null,
+                fire: 1,
+                smoke: 1,
+              });
+            }
           }
         }
       }
     }
-  }
 
-  return out;
+    return out;
+  };
+
+  return {
+    hull,
+    fire: (phase) => makeFire((((phase || 0) % 1) + 1) % 1),
+    all: (phase) => hull.concat(makeFire((((phase || 0) % 1) + 1) % 1)),
+  };
 }

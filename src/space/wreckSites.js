@@ -142,7 +142,13 @@ export function isBurning(site) {
 // ── tunables (exported so the scene + harness share one source of truth) ──
 export const WRECK_CHANCE = 0.14; // fraction of cells holding a wreck -- rarer than an arena
 export const CELL_JITTER = 0.55; // wander inside the cell; wrecks may sit closer together than arenas
-export const WRECK_CELL = 460; // suggested world units per wreck cell (arenas use 320)
+// Sized against the VIEW, not picked in the abstract. projX scales world to screen
+// by ZV (1.25), so a 480-wide render sees about 384 world units across. The first
+// value here was 460, which put mean spacing at 1,228 units -- a wreck could never
+// be on screen, and the golden proved it by holding 16/16 when the renderer landed.
+// At 260 the spacing is ~694: slightly rarer than an arena (~533), so a wreck stays
+// a find rather than scenery, while still turning up while driving.
+export const WRECK_CELL = 260;
 
 // state shares, summing to 1. Husks carry the distribution; a functional find is
 // the tail, because it is effectively a free morph.

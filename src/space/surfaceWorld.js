@@ -66,6 +66,9 @@ let figMov = 0, // eased gait intensity 0..1 (on foot)
 const FIG_RUN_SPEED = 32; // world-u/s at full stick (tunable feel)
 const FIG_GAIT_RATE = 5.4; // rad/s of gait phase while walking
 import { zonesNear, ZoneRuntime, confineToArena } from './encounterZones.js';
+import { wrecksNear, isBurning, WRECK_CELL } from './wreckSites.js';
+import { prepareWreck } from '../morph/wreck.js';
+import { generateMorphSpec } from '../morph/morphgen.js';
 import {
   SUN,
   computeSun,
@@ -1147,6 +1150,7 @@ function renderSurface(ctx, w, h, opts) {
   gctx = ctx;
   renderArrivalAtmo(ctx, w, h); // cloud deck (under the ship so the ship reads through it)
   const _ptAtmo = _pp ? _now() : 0;
+  renderWreckSites(tod); // world props before the player's machine
   renderMorph();
   const _ptMorph = _pp ? _now() : 0;
 
@@ -1719,6 +1723,162 @@ function enterMorph() {
 }
 function isOnFoot() {
   return onFoot;
+}
+
+// ── WRECK SITES: derelict morphs found out on the surface ────────────────────
+//
+// Placement comes from wreckSites (pure, hash-gated, nothing stored). This owns
+// only the drawing, and the drawing is dominated by one problem: a critical wreck
+// is around 740 faces against the player's 400, and several can be in view at
+// once. Rebuilding and re-rendering all of them every frame is not affordable.
+//
+// Three things keep it cheap:
+//
+//   BUILD ONCE. The machine behind a site never changes, so its spec and base
+//   geometry are built the first time it comes into view and cached against the
+//   site key forever. This is the expensive half and it happens once.
+//
+//   REPAINT ON A BUCKET. Only the fire moves, so the sprite is re-rendered when
+//   the phase bucket changes rather than every frame -- eight steps a second,
+//   which is more than a distant flame needs.
+//
+//   LOD BY DISTANCE. Past WRECK_FULL_DIST the hull is a handful of pixels and not
+//   worth 740 faces, so a distant site draws its smoke column only, straight to
+//   canvas with no geometry at all. That is also the right READ: smoke on the
+//   horizon resolving into a hull as you close on it is exactly how a wreck
+//   should announce itself, and only fresh wrecks burn, so the lead expires.
+const wreckCache = new Map(); // key -> { faces, buf, bucket }
+const wreckWalkCache = new Map(); // key -> boolean (terrain is static, as with zones)
+const WRECK_FULL_DIST = 620; // inside this, draw the machine; outside, plume only
+const WRECK_PX = 46; // blit size for a wreck sprite
+let WRECK_PAL = null;
+
+function wreckSpotOk(w) {
+  let ok = wreckWalkCache.get(w.key);
+  if (ok === undefined) {
+    const zc = elevAt(w.x, w.y);
+    const gx = elevAt(w.x + 6, w.y) - elevAt(w.x - 6, w.y);
+    const gy = elevAt(w.x, w.y + 6) - elevAt(w.x, w.y - 6);
+    // same verdict the zone advertiser uses: no water, no cliff face
+    ok = !(tempAmt > 0 && zc < WATER_LVL + 2) && Math.hypot(gx, gy) < 10;
+    wreckWalkCache.set(w.key, ok);
+  }
+  return ok;
+}
+
+// the machine behind a site, built once and kept
+function wreckFaces(w) {
+  let rec = wreckCache.get(w.key);
+  if (rec) return rec;
+  if (!WRECK_PAL) WRECK_PAL = makePalette('DESERT');
+  const spec = generateMorphSpec(w.morphSeed);
+  let base;
+  if (w.form === 'bot')
+    base = buildWalker(
+      WRECK_PAL,
+      { phase: 0, mov: 0, m: 1, t: 0 },
+      spec.body.bot.dims,
+      spec.body.bot.topo,
+    );
+  else if (w.form === 'ship')
+    base = buildShip(
+      WRECK_PAL,
+      { s: 1, t: 0, gear: 1, thrust: 0 },
+      spec.body.ship.dims,
+      spec.body.ship.topo,
+    );
+  else base = buildRover(WRECK_PAL);
+  // prepare ONCE: breaches, scorch, lights, buckling and settling are fixed for
+  // this site forever, and only the fire reads phase. Repainting through the full
+  // pass spent 90% of every repaint recomputing a hull that could not change --
+  // measured 1.84 ms against 0.18 ms for the fire alone.
+  rec = { base, prep: null, buf: null, bucket: -1 };
+  wreckCache.set(w.key, rec);
+  return rec;
+}
+
+// a distant site: the plume alone, drawn straight to canvas. No geometry, so a
+// horizon full of smoke costs almost nothing.
+function drawWreckPlume(w, sx, sy, t) {
+  const puffs = 7;
+  gctx.save();
+  for (let i = 0; i < puffs; i++) {
+    const k = i / puffs;
+    const drift = Math.sin(t * 0.6 + i * 1.7 + w.key * 0.001) * 5 * (0.3 + k);
+    const px = sx + drift;
+    const py = sy - 8 - k * 52 * ZV;
+    const r = (2.5 + k * 11) * ZV;
+    // cools from the flame's smoke stop toward the sky as it climbs, matching
+    // the geometry path's own ramp so near and far read as one effect
+    const a = 0.3 * (1 - k) + 0.05;
+    gctx.globalAlpha = a;
+    gctx.fillStyle = `rgb(${54 - k * 18},${59 - k * 20},${68 - k * 22})`;
+    gctx.beginPath();
+    gctx.ellipse(px, py, r, r * 0.72, 0, 0, Math.PI * 2);
+    gctx.fill();
+  }
+  gctx.globalAlpha = 1;
+  gctx.restore();
+}
+
+function renderWreckSites(t) {
+  if (gasGiantMode) return; // nothing has come down on a gas giant
+  const near = wrecksNear(cam.x, cam.y, WRECK_CELL, SEED, null, 2);
+  if (!near.length) return;
+  // back to front, so nearer wrecks paint over further ones
+  near.sort((a, b) => a.y - b.y);
+  const bucket = Math.floor(t * 8);
+  for (const w of near) {
+    if (!wreckSpotOk(w)) continue;
+    let gz = roverGroundH(w.x, w.y);
+    if (tempAmt > 0 && gz < WATER_FLOOR) gz = WATER_FLOOR;
+    const sx = projX(w.x);
+    const sy = projY(w.y, gz);
+    if (sx < -80 || sx > BW + 80 || sy < -120 || sy > BH + 120) continue;
+    const dx = w.x - buggy.x;
+    const dy = w.y - buggy.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist > WRECK_FULL_DIST) {
+      if (isBurning(w)) drawWreckPlume(w, sx, sy, t);
+      continue;
+    }
+
+    const rec = wreckFaces(w);
+    if (!rec.buf) {
+      rec.buf = document.createElement('canvas');
+      rec.buf.width = rec.buf.height = WRECK_PX * 2;
+    }
+    // only a burning wreck needs repainting; a cold one is drawn once and kept
+    const needsPaint = rec.bucket < 0 || (isBurning(w) && rec.bucket !== bucket);
+    if (needsPaint) {
+      rec.bucket = bucket;
+      const N = rec.buf.width;
+      const bc = rec.buf.getContext('2d');
+      bc.clearRect(0, 0, N, N);
+      if (!rec.prep) rec.prep = prepareWreck(rec.base, { state: w.state, seed: w.wreckSeed });
+      const faces = rec.prep.all((t * 0.35) % 1);
+      renderRoverSprite(rec.buf, faces, WRECK_PAL, {
+        heading: w.heading,
+        scale: N / 46,
+        sun: (SUN.az * 180) / Math.PI,
+        bands: 4,
+        anchorY: N * 0.72, // low anchor: the plume needs headroom in the buffer
+      });
+    }
+    const N = rec.buf.width;
+    gctx.imageSmoothingEnabled = false;
+    depthClipDraw(
+      rec.buf,
+      snapDraw(sx - N / 2),
+      snapDraw(sy - N * 0.72),
+      N,
+      N,
+      w.y - cam.y,
+      gz,
+      undefined,
+    );
+  }
 }
 
 function renderMorph() {
