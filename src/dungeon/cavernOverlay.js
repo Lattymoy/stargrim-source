@@ -13,8 +13,15 @@ import { RW, ZV, T_CT, T_HS, camZ, HORIZON } from './cavernTerrain.js';
 
 // the painted opening's shape. A door is TALLER than it is wide, and the wall it is painted
 // on is only ~20 world units, so the width is its own number rather than the port's.
-const DOOR_W = 34, // world units across, regardless of how wide the port is
-  DOOR_H = 0.98, // the opening's height, as a fraction of floor-to-rock
+// THE MOUTH IS THE WHOLE WALL (Mac 2026-07-20: "this needs to encompass the entire wall.
+// It's too small"). It has been sized twice and both were wrong in the same direction. First
+// it took the PORT's full width at 0.62 of the wall's height -- 127 screen px by 14, a
+// letterbox bar. Then it was narrowed to a door's proportions, 34 units wide, which read as a
+// door set INTO a wall. It is not a door: it is where the cavern ends and the sky begins, so
+// it takes the wall -- the port's full span, the full floor-to-rock height, and a little
+// PROUD of the rock line so no lip of stone caps it.
+const DOOR_WIDEN = 1.35, // the opening spans the port and then some: no jamb of wall either side
+  DOOR_H = 1.16, // past the rock line, so the mouth has no stone lid
   DOOR_STEPS = 6; // the opening's own flat bands, brightest at the top
 
 export function createCavernOverlay({ field }) {
@@ -49,7 +56,7 @@ export function createCavernOverlay({ field }) {
       // noon, molten at the horizon hours and a cold slot at night.
       for (let i = 0; i < O.openings.length; i++) {
         const o = O.openings[i];
-        const hw = Math.min(o.w, DOOR_W) / 2;
+        const hw = (o.w * DOOR_WIDEN) / 2;
         // the doorway's feet, on the wall line, and the floor just inside it
         const ax = o.dx === 0 ? o.x - hw : o.x,
           ay = o.dx === 0 ? o.y : o.y - hw;
