@@ -1098,18 +1098,29 @@
         vctx.ellipse(
           Math.floor(fx / PIX) * PIX,
           Math.floor(fy / PIX) * PIX,
-          11,
-          4.1,
+          11 * PIX * 0.5,
+          4.1 * PIX * 0.5,
           0,
           0,
           Math.PI * 2,
         );
         vctx.fill();
+        // ── THE MORPH IS DRAWN ON THE PIXEL GRID (Mac 2026-07-19: "should be 1 to 1 as it is
+        // on the surface") ──────────────────────────────────────────────────────────────
+        // Same scale number, a third of the size, and the reason was never the number. The
+        // SURFACE renders its whole scene -- terrain, morph, everything -- into a 1/PS buffer
+        // and upscales it; the dungeon renders TERRAIN at 1/PIX and then draws sprites at full
+        // view resolution on top, so the machine was the one thing in the frame that never got
+        // the magnification. Blitting it at PIX makes it the surface's size AND puts its pixels
+        // on the same grid as the ground it stands on, which is what the surface gets for free
+        // by rendering everything through one buffer.
         vctx.imageSmoothingEnabled = false;
         vctx.drawImage(
           botBuf,
-          Math.floor((fx - botBuf.width / 2) / PIX) * PIX,
-          Math.floor((fy - BOT_ANCHOR) / PIX) * PIX,
+          Math.floor((fx - (botBuf.width * PIX) / 2) / PIX) * PIX,
+          Math.floor((fy - BOT_ANCHOR * PIX) / PIX) * PIX,
+          botBuf.width * PIX,
+          botBuf.height * PIX,
         );
       }
       function drawStick() {
