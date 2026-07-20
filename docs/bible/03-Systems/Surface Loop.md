@@ -475,3 +475,39 @@ every frame) with the flame cycling 350 times a second. The lava/foam clock in t
 file already reads `nowT / 1000`; this now matches it.
 
 **Still to come:** S3, the proximity interaction and the loot/enter split per state.
+
+---
+
+## Presenting the low-res terrain (2026-07-19, `?smoothterrain=1`)
+
+Mac: *"the pixelized area thats for performance. Can we keep this but move it
+offscreen."*
+
+**The cheap render is already offscreen.** The terrain rasters into `terBuf` at
+1/RS — that IS the saving — and is then blitted up to full size. What reads as
+blocky is not where it is computed but how it is PRESENTED: that upscale is
+NEAREST, so every cheap sample becomes a hard RS×RS square.
+
+So the option is a change to the blit, not the sampling. `?smoothterrain=1`
+presents the same buffer with interpolation. Measured on a booted surface:
+
+| | colours in the near band | edges | median frame |
+| --- | --- | --- | --- |
+| nearest (default) | 631 | 8648 | 50.4 ms |
+| smoothed | **2317** | 18251 | 44.0 ms |
+
+Hard steps become gradients — 3.7× the colours — and **the cost is a wash**
+(the difference is noise under software rendering; the raster is identical
+either way, only its presentation changed).
+
+**Default is unchanged and PARITY HELD 16/16.**
+
+### And the distance LOD is NOT the thing being seen
+
+Worth recording against the obvious next idea. `terrainKernel` grows its march
+step with depth (2.0 near, then 3, 5, 9). Flattening it to 2.0 everywhere costs
+**+50 % render time** and produces a **byte-identical frame** — 446 colours and
+4491 edges either way. It is tuned to roughly one sample per output pixel, so
+extra samples land on pixels already filled. **Moving the LOD threshold further
+out would buy nothing visually and cost real time.** The chunkiness is the global
+upscale, uniformly, near and far.

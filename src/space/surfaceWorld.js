@@ -251,6 +251,13 @@ function applyVariant(v) {
 
 // ── camera / view state (static establishing view; values match the prototype) ──
 const cam = { x: 0, y: 0 };
+
+// Present the low-res terrain buffer with interpolation instead of nearest.
+// Costs nothing (the raster is unchanged) and trades blockiness for softness.
+const SMOOTH_TERRAIN =
+  typeof window !== 'undefined' &&
+  window.location &&
+  new URLSearchParams(window.location.search).get('smoothterrain') === '1';
 let camZ = 0; // eased to the rover's ground height by updateMorph
 let camVert = 0; // camera vertical: landing bob + speed rumble, set by updateMorph
 let arrivalT = null; // ship-arrival descent timer (s); null when not arriving (spawn-from-orbit)
@@ -1095,8 +1102,18 @@ function renderSurface(ctx, w, h, opts) {
   computeSun(tod);
   renderTerrain();
   const _ptTer = _pp ? _now() : 0;
-  ctx.imageSmoothingEnabled = false;
+  // ── THE TERRAIN PRESENT ───────────────────────────────────────────────
+  // The raster is already offscreen at 1/RS — that IS the performance saving,
+  // and it is untouched here. What makes it read as blocky is this upscale
+  // being NEAREST: every cheap sample becomes a hard RS x RS square.
+  //
+  // ?smoothterrain=1 presents the same buffer with interpolation instead. Same
+  // sample count, same cost, softer result. Mac's eye decides; default is the
+  // nearest-neighbour look exactly as before.
+  ctx.imageSmoothingEnabled = SMOOTH_TERRAIN;
+  if (SMOOTH_TERRAIN) ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(terBuf, 0, 0, terBuf.width, terBuf.height, 0, 0, w, h);
+  ctx.imageSmoothingEnabled = false;
   const _ptBlit = _pp ? _now() : 0;
   gctx = ctx;
   renderArrivalAtmo(ctx, w, h); // cloud deck (under the ship so the ship reads through it)
