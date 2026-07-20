@@ -137,11 +137,57 @@ axis-aligned blocks.
 
 ---
 
+## Follow-up, same day
+
+**The fold fix broke the family law, and shipped.** The bells were made to grow out of
+the housing's *deployed* aft face (−15.6) rather than its live one, so when folded they
+protruded from a housing still sitting at −13.2. Folded length went 26.20 → 29.00. It
+shipped because the family law had been measured *before* the continuity fix and not
+after — the invariant praised in the section above was broken in the same commit.
+
+Fixed: the bells now ride the housing's own lerp. Folded mass is back to
+26.20 × 14.70 × 7.47 for every family, engine count and wing plan.
+
+**Only the 3-engine branch had been fixed.** The 2- and 4-engine glow faces still had
+`wNoz > 0.5`. Found by the new gate, not by eye.
+
+**New gate: `test-harness/tests/morph-fold.test.mjs`, 195 assertions**, registered in
+`test:fast`. It protects both invariants across ship and bot — every family × topology ×
+engine count folds to the same mass, and no fold pops. Proven red against both break
+classes (70 and 5 failures respectively) before being trusted green.
+
+The continuity assertion took two attempts. Asserting "face count never changes" failed
+the bot on clean code: at m = 0.612 the foot deliberately swaps two keyed blocks for a
+tapered heel/toe pair. That is a representation change, not a pop. The working
+formulation is scale-free — a face-count change is a pop only if it moves the
+silhouette more than the fold's own ordinary motion:
+
+```
+bot foot swap   0.746 against 0.810 ordinary   ratio 0.92   fine
+ship bell pop   4.44  against ~0.6  ordinary   ratio 7.4    defect
+```
+
+That framing needs no magic number, which matters because the raw step depends on sweep
+resolution: the bot's swap measures 0.746 at 100 steps, 0.369 at 200, 0.074 at 1000,
+all the same event.
+
+**NOSE and NOZZLES de-boxed.** The prow was two stacked slabs — half-width 1.5 running
+to x 19.5, then 0.6 starting at 18.0 — so the "sharpening" was a step, not a taper.
+Measured before and after:
+
+```
+             x=18.0   x=21.0   x=22.5   x=24.0
+before         1.89     0.71     1.77     0.71
+after          1.96     0.71     0.77     0.12
+```
+
+The jump back up to 1.77 was the blunt slab behind the tip. The five nozzle housings
+now flare aft toward the exit and draw in where they meet the hull. Ship primitive mix
+went 46 hard / 30 tapered to **36 / 39**; NOSE is 0 boxes, NOZZLES 6.
+
 ## Ranked opportunity
 
-1. **De-box the NOSE.** Four boxes, front and centre, zero taper. The `partX`
-   primitive is already in scope and the fuselage next to it already uses it.
-2. **De-box the NOZZLES** — 12 hard calls, now that they deploy continuously.
+1. ~~**De-box the NOSE**~~ and ~~**the NOZZLES**~~ — done, see above.
 3. **The nose and fuselage still have no rolled axis**, so every ship has the same
    prow at different lengths. This is the ship's version of the standing shape-vs-
    stretch gap.

@@ -3776,31 +3776,54 @@ export function buildShip(C, pose, dims, topo) {
   ); // roof deck -> dorsal spine
 
   // ── NOSE: the block stretches forward + sharpens to the wedge ──
-  part(
+  // It used to say that and not do it. The prow was two stacked boxes -- a slab at
+  // half-width 1.5 running to x 19.5, then a second slab at 0.6 starting at 18.0 --
+  // so the "sharpening" was a STEP down, not a taper, and every edge of the most-seen
+  // part of the ship met at a right angle. partX was already in scope and the fuselage
+  // immediately behind it already used it.
+  //
+  // Now the block draws in as it runs forward and the tip wedge carries that same line
+  // out to a near-point, so the prow reads as one continuous wedge. Insets scale with
+  // the fold weight, so the folded buggy state is untouched.
+  partX(
     [11.0, 13.0, -1.8, 1.8, 1.6, 2.85],
     [12.5, 19.5, -1.5, 1.5, 1.9, 3.0],
     wNose,
+    [0, 0, 0, 0],
+    [0.85, 0.85, 0.22, 0.34],
     C.hullT,
     C.hullT,
     C.hullB,
     C.hullD,
   );
-  part(
+  partX(
     [12.8, 13.0, -1.2, 1.2, 1.8, 2.5],
     [18.0, 20.6, -0.6, 0.6, 2.0, 2.6],
     wNose,
+    [0, 0, 0, 0],
+    [0.5, 0.5, 0.24, 0.24],
     C.hullB,
     C.hullD,
-  ); // tip wedge
-  // glacis headlights -> cheek nav lamps
-  part(
+  ); // tip wedge, drawn to a near-point
+  // glacis headlights -> cheek nav lamps (raked back into the cheek line)
+  partX(
     [11.4, 12.2, -2.4, -1.3, 2.9, 3.6],
     [13.6, 15.2, -2.3, -1.6, 2.2, 2.9],
     wNose,
+    [0.12, 0.02, 0.08, 0.08],
+    [0.24, 0.06, 0.14, 0.14],
     C.light,
     C.light,
   );
-  part([11.4, 12.2, 1.3, 2.4, 2.9, 3.6], [13.6, 15.2, 1.6, 2.3, 2.2, 2.9], wNose, C.light, C.light);
+  partX(
+    [11.4, 12.2, 1.3, 2.4, 2.9, 3.6],
+    [13.6, 15.2, 1.6, 2.3, 2.2, 2.9],
+    wNose,
+    [0.02, 0.12, 0.08, 0.08],
+    [0.06, 0.24, 0.14, 0.14],
+    C.light,
+    C.light,
+  );
 
   // ── WINGS: the side mass swings out in two segments and sweeps back ──
   for (const side of [-1, 1]) {
@@ -4322,10 +4345,12 @@ export function buildShip(C, pose, dims, topo) {
   if (ENG === 2) {
     shipPose.nozzles.length = 0;
     // the center vent's fold target: a flush tail vent between the twins
-    part(
+    partX(
       [-13.2, -12.6, -0.6, 0.6, 2.5, 3.6],
       [-15.3, -14.5, -0.5, 0.5, 2.75, 3.55],
       wNoz,
+      [0, 0, 0, 0],
+      [0.18, 0.18, 0.14, 0.14],
       C.gunD,
       C.frameD,
       C.frameD,
@@ -4333,26 +4358,32 @@ export function buildShip(C, pose, dims, topo) {
     );
     for (const i of [-1, 1]) {
       const ny = i * L(1.6, A ? A.y(3.3) : 3.3, wNoz);
-      part(
+      partX(
         [-13.2, -12.6, i * 1.6 - 0.55, i * 1.6 + 0.55, 2.5, 3.6],
         [-16.7, -14.3, ny - 1.18, ny + 1.18, 2.2, 4.25],
         wNoz,
+        [0, 0, 0, 0],
+        [0.5, 0.5, 0.35, 0.35],
         C.gun,
         C.gunD,
         C.gunD,
         C.frameD,
-      ); // the BIG twin bell
-      if (wNoz > 0.5)
+      ); // the BIG twin bell: flares aft to the exit, narrows into the hull
+      {
+        // grows out of the twin housing's LIVE aft face (-13.2 -> -16.7 under wNoz)
+        // rather than appearing at a threshold. Same rule as the main bell.
+        const tx = L(-13.2, A ? A.x(-16.7) : -16.7, wNoz);
         box(
-          A ? A.x(-17.05) : -17.05,
-          A ? A.x(-16.65) : -16.65,
-          ny - 0.92,
-          ny + 0.92,
-          A ? A.z(2.5) : 2.5,
-          A ? A.z(3.95) : 3.95,
+          L(tx, A ? A.x(-17.05) : -17.05, wNoz),
+          L(tx, A ? A.x(-16.65) : -16.65, wNoz),
+          ny - 0.92 * wNoz,
+          ny + 0.92 * wNoz,
+          L(L(2.5, A ? A.z(2.2) : 2.2, wNoz), A ? A.z(2.5) : 2.5, wNoz),
+          L(L(3.6, A ? A.z(4.25) : 4.25, wNoz), A ? A.z(3.95) : 3.95, wNoz),
           nozGlow,
           nozGlow,
         );
+      }
       shipPose.nozzles.push([
         L(-12.9, A ? A.x(-17.2) : -17.2, wNoz),
         ny,
@@ -4365,26 +4396,31 @@ export function buildShip(C, pose, dims, topo) {
       const ny = q * L(1.1, A ? A.y(1.95) : 1.95, wNoz);
       // inner pair shares the center source (it SPLITS); outers keep theirs
       const srcY = Math.abs(q) < 1 ? [-0.6, 0.6] : [q * 1.07 - 0.55, q * 1.07 + 0.55];
-      part(
+      partX(
         [-13.2, -12.6, srcY[0], srcY[1], 2.5, 3.6],
         [-15.8, -14.4, ny - 0.68, ny + 0.68, 2.5, 3.9],
         wNoz,
+        [0, 0, 0, 0],
+        [0.28, 0.28, 0.22, 0.22],
         C.gun,
         C.gunD,
         C.gunD,
         C.frameD,
-      ); // one of the quad row
-      if (wNoz > 0.5)
+      ); // one of the quad row, each flaring aft
+      {
+        // grows out of the quad housing's LIVE aft face (-13.2 -> -15.8 under wNoz)
+        const qx = L(-13.2, A ? A.x(-15.8) : -15.8, wNoz);
         box(
-          A ? A.x(-16.1) : -16.1,
-          A ? A.x(-15.75) : -15.75,
-          ny - 0.5,
-          ny + 0.5,
-          A ? A.z(2.72) : 2.72,
-          A ? A.z(3.68) : 3.68,
+          L(qx, A ? A.x(-16.1) : -16.1, wNoz),
+          L(qx, A ? A.x(-15.75) : -15.75, wNoz),
+          ny - 0.5 * wNoz,
+          ny + 0.5 * wNoz,
+          L(L(2.5, A ? A.z(2.5) : 2.5, wNoz), A ? A.z(2.72) : 2.72, wNoz),
+          L(L(3.6, A ? A.z(3.9) : 3.9, wNoz), A ? A.z(3.68) : 3.68, wNoz),
           nozGlow,
           nozGlow,
         );
+      }
       shipPose.nozzles.push([
         L(-12.9, A ? A.x(-16.3) : -16.3, wNoz),
         ny,
@@ -4401,15 +4437,17 @@ export function buildShip(C, pose, dims, topo) {
       const ny = i * L(1.6, A ? A.y(2.85) : 2.85, wNoz);
       if (main) {
         // housing -> throat -> flared lip: a proper engine bell, dominant at the tail
-        part(
+        partX(
           [-13.2, -12.6, -0.6, 0.6, 2.5, 3.6],
           [-15.6, -14.2, -1.5, 1.5, 1.85, 4.6],
           wNoz,
+          [0, 0, 0, 0],
+          [0.45, 0.45, 0.4, 0.4],
           C.gun,
           C.gunD,
           C.gunD,
           C.frameD,
-        ); // housing block
+        ); // housing block, drawing in where it meets the hull
         {
           // THE BELL GROWS, it does not appear. This was gated behind `wNoz > 0.5`,
           // which is a hard threshold inside a continuous fold: measured across the
@@ -4419,9 +4457,19 @@ export function buildShip(C, pose, dims, topo) {
           // the bell telescopes out of the housing instead. At wNoz = 1 each value is
           // identical to the authored one, so the deployed ship is byte-for-byte
           // unchanged -- only the journey to it is continuous.
-          const gx = (f, t) => L(A ? A.x(f) : f, A ? A.x(t) : t, wNoz);
-          const gy = (f, t) => L(A ? A.y(f) : f, A ? A.y(t) : t, wNoz);
-          const gz = (f, t) => L(A ? A.z(f) : f, A ? A.z(t) : t, wNoz);
+          //
+          // The collapse target must be the housing's LIVE aft face, not its deployed
+          // one. Collapsing to the deployed face (-15.6) left the bell protruding from
+          // the folded buggy and broke the family law: folded length went 26.20 -> 29.00.
+          // The housing itself lerps [-13.2,-12.6, +-0.6, 2.5..3.6] -> [-15.6,-14.2,
+          // +-1.5, 1.85..4.6] under wNoz, so the bell has to ride that same lerp.
+          const hx = L(-13.2, A ? A.x(-15.6) : -15.6, wNoz);
+          const hy = L(0.6, A ? A.y(1.5) : 1.5, wNoz);
+          const hz0 = L(2.5, A ? A.z(1.85) : 1.85, wNoz);
+          const hz1 = L(3.6, A ? A.z(4.6) : 4.6, wNoz);
+          const gx = (f, t) => L(hx, A ? A.x(t) : t, wNoz);
+          const gy = (f, t) => L(Math.sign(f) * hy, A ? A.y(t) : t, wNoz);
+          const gz = (f, t) => L(f < 3 ? hz0 : hz1, A ? A.z(t) : t, wNoz);
           xtaper(
             gx(-15.6, -17.0),
             gx(-15.6, -15.5),
@@ -4475,10 +4523,12 @@ export function buildShip(C, pose, dims, topo) {
         ];
       } else {
         // outboard pair: slim auxiliary nozzles flanking the main bell
-        part(
+        partX(
           [-13.2, -12.6, i * 1.6 - 0.55, i * 1.6 + 0.55, 2.5, 3.6],
           [-16.0, -14.4, ny - 0.78, ny + 0.78, 2.45, 3.95],
           wNoz,
+          [0, 0, 0, 0],
+          [0.3, 0.3, 0.25, 0.25],
           C.gun,
           C.gunD,
           C.gunD,
@@ -4486,16 +4536,21 @@ export function buildShip(C, pose, dims, topo) {
         );
         // same growth rule as the main bell: the aux glow face telescopes out of its
         // own housing aft face rather than appearing when wNoz crosses a threshold
-        box(
-          L(A ? A.x(-16.0) : -16.0, A ? A.x(-16.3) : -16.3, wNoz),
-          L(A ? A.x(-16.0) : -16.0, A ? A.x(-15.95) : -15.95, wNoz),
-          ny - 0.55 * wNoz,
-          ny + 0.55 * wNoz,
-          L(A ? A.z(2.45) : 2.45, A ? A.z(2.7) : 2.7, wNoz),
-          L(A ? A.z(3.95) : 3.95, A ? A.z(3.7) : 3.7, wNoz),
-          nozGlow,
-          nozGlow,
-        );
+        {
+          // same rule: collapse to the aux housing's LIVE aft face, which itself
+          // lerps -13.2 -> -16.0 under wNoz
+          const ax = L(-13.2, A ? A.x(-16.0) : -16.0, wNoz);
+          box(
+            L(ax, A ? A.x(-16.3) : -16.3, wNoz),
+            L(ax, A ? A.x(-15.95) : -15.95, wNoz),
+            ny - 0.55 * wNoz,
+            ny + 0.55 * wNoz,
+            L(L(2.5, A ? A.z(2.45) : 2.45, wNoz), A ? A.z(2.7) : 2.7, wNoz),
+            L(L(3.6, A ? A.z(3.95) : 3.95, wNoz), A ? A.z(3.7) : 3.7, wNoz),
+            nozGlow,
+            nozGlow,
+          );
+        }
         shipPose.nozzles[i + 1] = [
           L(-12.9, A ? A.x(-16.5) : -16.5, wNoz),
           ny,
