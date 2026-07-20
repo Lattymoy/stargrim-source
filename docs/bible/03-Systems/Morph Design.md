@@ -280,12 +280,23 @@ step, a strobing patchwork bolted to the machine. Cut. Lights are now static per
 running warm when functional, barely alive at critical, dead-dark on a husk. **On a
 wreck the only thing that moves is the fire**, and that is asserted.
 
-**Fire is detailed.** Tongues rise from the breach rims, seven segments each,
-interpolated across `flameRamp('smoky')` rather than stepping through its four stops —
-a white-hot core at the root cooling into smoke at the tip. Widths fall on a curve
-(fat at the base, drawn to a point), the tips curl and sway independently of the base
-so tongues are not straight sticks, and embers lift off the tips and cool as they rise.
-129 fire faces and 26 tones on a critical ship, against 40 faces in 4 flat bands before.
+**Fire is detailed, and it smokes.** Tongues rise from the breach rims, seven segments
+each, interpolated across `flameRamp('smoky')` rather than stepping through its four
+stops — a white-hot core at the root cooling into smoke at the tip. Widths fall on a
+curve, fat at the base and drawn to a point. Tips curl and sway independently of the
+base so tongues are not straight sticks. Embers lift off and cool as they rise.
+
+**The smoke column is the part seen first.** The flame sits at hull scale; the plume
+above it runs several times the machine's own height and is what reads across a field.
+It is built to behave nothing like flame: it **expands** where flame narrows, **drifts**
+steadily off-axis instead of swaying about a root, **billows** more as it climbs, and
+cools from the ramp's smoke stop toward scorch so the top dissolves rather than ending
+on an edge. It runs on every second tongue, so it reads as a few fat volumes rather than
+a comb of thin ones, and its base still carries heat from the flame beneath it.
+
+Measured on a critical ship: 339 hull faces, 249 flame, 154 smoke. The plume reaches
+**4.5× hull height** (3.9× on the buggy, 1.8× on the taller bot) and widens from 15
+units across at the base to 25 at mid-column.
 
 Things that had to be right, most of them wrong first:
 

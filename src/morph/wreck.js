@@ -41,6 +41,7 @@ const CHAR = [23, 27, 34];
 const SCORCH = [12, 14, 18];
 const EMBER = [255, 106, 31];
 const EMBER_HOT = [255, 210, 74];
+const SMOKE = [54, 59, 68]; // DMG.smoke, #363b44
 
 // The fire uses the genome's own flame vocabulary rather than two ad-hoc ember
 // constants: flameRamp returns the same 4-stop ramp the engine plumes are built
@@ -337,7 +338,7 @@ export function wreckMorph(faces, opts = {}) {
     for (let bi = 0; bi < breaches.length; bi++) {
       const b0 = breaches[bi];
       const b = { r: b0.r, c: settleP ? settleP(b0.c) : b0.c };
-      const tongues = 3 + Math.round(fire * 5);
+      const tongues = 5 + Math.round(fire * 8);
       for (let ti = 0; ti < tongues; ti++) {
         const k = bi * 31 + ti * 7;
         // each tongue lives, dies and returns on its own cycle -- never all at once
@@ -348,7 +349,7 @@ export function wreckMorph(faces, opts = {}) {
         // sets the real floor to 0.44, which halves every flame.
         const gut =
           0.72 + 0.28 * (0.5 + 0.5 * Math.sin(life * Math.PI * 2 + rnd(seed, k + 63) * 6.28));
-        const h = size * (0.075 + 0.06 * rnd(seed, k + 64)) * fire * gut;
+        const h = size * (0.12 + 0.11 * rnd(seed, k + 64)) * fire * gut;
         if (h < size * 0.004) continue;
         // rooted just inside the rim, so the fire reads as coming OUT of the hole
         const ang = rnd(seed, k + 65) * Math.PI * 2;
@@ -359,7 +360,7 @@ export function wreckMorph(faces, opts = {}) {
         // Flame is scaled to the MACHINE, not to the hole. Scaling width off the
         // breach radius reads as reasonable and produces slabs: breaches run 5-8
         // units on a 44-unit ship, so a big hole grew a 3.5-unit-wide tongue.
-        const wid = size * (0.009 + 0.007 * rnd(seed, k + 67));
+        const wid = size * (0.013 + 0.011 * rnd(seed, k + 67));
         const lx = (rnd(seed, k + 68) - 0.5) * h * 0.2 * gut;
         const ly = (rnd(seed, k + 69) - 0.5) * h * 0.2 * gut;
         // the tip wanders independently of the base, so tongues curl rather than
@@ -399,10 +400,10 @@ export function wreckMorph(faces, opts = {}) {
             fire: 1,
           });
         }
-        // EMBERS: a few specks lifting off the tip and cooling as they go. Cheap
-        // (one quad each) and they are what stops a tongue looking like a solid
-        // painted shape -- the eye reads the scatter above the flame as heat.
-        const sparks = 1 + Math.round(rnd(seed, k + 72) * 2 * fire);
+        // EMBERS: specks lifting off the tip and cooling as they go. Cheap (one
+        // quad each) and they are what stops a tongue looking like a solid painted
+        // shape -- the eye reads the scatter above the flame as heat.
+        const sparks = 2 + Math.round(rnd(seed, k + 72) * 4 * fire);
         for (let si = 0; si < sparks; si++) {
           const sk = k * 5 + si * 13;
           const rise = ((rnd(seed, sk + 81) + phase * 1.6) % 1) * 1.5;
@@ -424,6 +425,60 @@ export function wreckMorph(faces, opts = {}) {
             w: null,
             fire: 1,
           });
+        }
+
+        // ── SMOKE ────────────────────────────────────────────────────────────
+        // Smoke is what makes a burning wreck legible from a distance: the flame
+        // is at hull scale, but the column above it is several times the machine's
+        // own height and is the part you see first across a field.
+        //
+        // It behaves nothing like the flame and is built that way. It EXPANDS as it
+        // climbs where the flame narrows, it DRIFTS steadily off-axis instead of
+        // swaying about a root, it cools from the ramp's smoke stop toward the
+        // scorch value so the top of the column dissolves into the sky rather than
+        // ending on a hard edge, and it runs at a fraction of the flame's tongue
+        // count so it reads as a few fat volumes rather than a comb of thin ones.
+        if (ti % 2 === 0) {
+          const SMOG = 11;
+          const sh = h * (3.1 + 2.4 * rnd(seed, k + 91));
+          const drift = (rnd(seed, k + 92) - 0.5) * sh * 0.55;
+          const drifty = (rnd(seed, k + 93) - 0.5) * sh * 0.55;
+          const churn = rnd(seed, k + 94) * 6.28;
+          for (let mi = 0; mi < SMOG; mi++) {
+            const t0 = mi / SMOG;
+            const t1 = (mi + 1) / SMOG;
+            // widens fast off the flame tip then keeps opening more slowly
+            const grow = (t) => wid * (1.2 + 8.4 * Math.pow(t, 0.6));
+            const w0 = grow(t0);
+            const w1 = grow(t1);
+            // billow: the column wanders as it rises, and the wander itself grows
+            const bil = (t) =>
+              Math.sin(churn + t * 3.1 + phase * 6.28 * 0.35) * sh * 0.1 * (0.3 + t);
+            const z0 = bz + h * 0.86 + sh * t0;
+            const z1 = bz + h * 0.86 + sh * t1;
+            const x0 = bx + lx + drift * t0 + bil(t0);
+            const x1 = bx + lx + drift * t1 + bil(t1);
+            const y0 = by + ly + drifty * t0 + bil(t0) * 0.7;
+            const y1 = by + ly + drifty * t1 + bil(t1) * 0.7;
+            // bottom of the column still carries heat from the flame under it
+            const base =
+              t0 < 0.22
+                ? mixC(WRECK_FLAME[WRECK_FLAME.length - 1], SMOKE, t0 / 0.22)
+                : mixC(SMOKE, SCORCH, Math.min(1, (t0 - 0.22) / 0.78));
+            out.push({
+              p: [
+                [x0, y0 - w0, z0],
+                [x0, y0 + w0, z0],
+                [x1, y1 + w1, z1],
+                [x1, y1 - w1, z1],
+              ],
+              b: base,
+              n: [0.4, 0.3, 0.87],
+              w: null,
+              fire: 1,
+              smoke: 1,
+            });
+          }
         }
       }
     }

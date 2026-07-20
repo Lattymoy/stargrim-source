@@ -178,7 +178,11 @@ for (const [form, base] of Object.entries(FORMS)) {
 // hour after it died and a week after. So fire peaks on CRITICAL -- the machine
 // that just went down -- and is absent from a FUNCTIONAL find and from a HUSK,
 // which is burnt out and dead-dark.
-const fireOf = (f) => f.filter((x) => x.fire);
+// Smoke faces are tagged fire too (they are part of the same effect and share its
+// state gating), so the flame assertions have to exclude them explicitly -- counting
+// smoke as flame would let a fat plume satisfy a check about tongue shape.
+const fireOf = (f) => f.filter((x) => x.fire && !x.smoke);
+const smokeOf = (f) => f.filter((x) => x.smoke);
 
 for (const [form, base] of Object.entries(FORMS)) {
   ok(`${form}: a CRITICAL wreck burns`, () => {
@@ -236,6 +240,60 @@ for (const [form, base] of Object.entries(FORMS)) {
         ),
       );
     return seen.size > 2;
+  });
+}
+
+// ── SMOKE ───────────────────────────────────────────────────────────────────
+// Smoke is what makes a burning wreck legible from a distance: the flame sits at
+// hull scale, but the column above it runs several times the machine's own height
+// and is the part seen first across a field. It behaves nothing like flame --
+// it expands where flame narrows, and it has to clear the fire beneath it.
+for (const [form, base] of Object.entries(FORMS)) {
+  ok(`${form}: a burning wreck smokes`, () => {
+    return (
+      smokeOf(wreckMorph(base, { state: WRECK_STATE.CRITICAL, seed: 7, phase: 0.3 })).length > 0
+    );
+  });
+  ok(`${form}: only a burning wreck smokes`, () => {
+    for (const st of [WRECK_STATE.FUNCTIONAL, WRECK_STATE.HUSK])
+      for (let i = 0; i < 4; i++)
+        if (smokeOf(wreckMorph(base, { state: st, seed: 7, phase: i / 4 })).length) return false;
+    return true;
+  });
+  ok(`${form}: the plume rises clear above the flame`, () => {
+    const r = wreckMorph(base, { state: WRECK_STATE.CRITICAL, seed: 7, phase: 0.3 });
+    const fl = fireOf(r);
+    const sm = smokeOf(r);
+    if (!fl.length || !sm.length) return false;
+    const topZ = (a) => Math.max(...a.flatMap((x) => x.p.map((p) => p[2])));
+    return topZ(sm) > topZ(fl);
+  });
+  // Measure each QUAD's own width, not the aggregate spread of the plume. The
+  // first version compared total width in a low band against a mid band, which
+  // grows from columns drifting apart as they rise -- pinning every column to a
+  // constant width still passed it.
+  ok(`${form}: the plume expands as it climbs`, () => {
+    const sm = smokeOf(wreckMorph(base, { state: WRECK_STATE.CRITICAL, seed: 7, phase: 0.3 }));
+    if (!sm.length) return false;
+    const zs = sm.flatMap((x) => x.p.map((p) => p[2]));
+    const lo = Math.min(...zs);
+    const hi = Math.max(...zs);
+    const meanW = (a, b) => {
+      const band = sm.filter((x) => {
+        const z = x.p.reduce((t, p) => t + p[2], 0) / x.p.length;
+        return z >= a && z <= b;
+      });
+      if (!band.length) return 0;
+      return (
+        band.reduce((t, x) => {
+          const ys = x.p.map((p) => p[1]);
+          return t + (Math.max(...ys) - Math.min(...ys));
+        }, 0) / band.length
+      );
+    };
+    const low = meanW(lo, lo + (hi - lo) * 0.3);
+    const high = meanW(lo + (hi - lo) * 0.5, hi);
+    return high > low * 1.4;
   });
 }
 
