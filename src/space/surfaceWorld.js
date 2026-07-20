@@ -69,6 +69,7 @@ import { zonesNear, ZoneRuntime, confineToArena } from './encounterZones.js';
 import { wrecksNear, isBurning, WRECK_CELL } from './wreckSites.js';
 import { prepareWreck } from '../morph/wreck.js';
 import { generateMorphSpec } from '../morph/morphgen.js';
+import { buildProcBuggy } from '../morph/morphbody.js';
 import {
   SUN,
   computeSun,
@@ -1805,7 +1806,14 @@ function wreckFaces(w) {
       spec.body.ship.dims,
       spec.body.ship.topo,
     );
-  else base = buildRover(WRECK_PAL);
+  // buildProcBuggy, not buildRover. buildRover(C) takes ONLY a palette -- no dims, no
+  // topo -- so passing the rolled spec was impossible and every buggy wreck on the map
+  // came out the byte-identical machine. Measured before this change: 1 distinct
+  // geometry across 400 sites, against bot 119 and ship 84, on the form that is HALF of
+  // all sites. The nine buggy families the generator produces had never reached the
+  // game. (Recorded in the Buggy Audit as "two buggies, the game renders the fixed
+  // one"; this wires the other one for wrecks. The PLAYER's buggy is still fixed.)
+  else base = buildProcBuggy(WRECK_PAL, spec);
   // prepare ONCE: breaches, scorch, lights, buckling and settling are fixed for
   // this site forever, and only the fire reads phase. Repainting through the full
   // pass spent 90% of every repaint recomputing a hull that could not change --

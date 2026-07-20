@@ -415,11 +415,21 @@ Rate and spacing are given under *Spawn rate* below.
 > | bot | 119 |
 > | ship | 84 |
 >
-> **Every buggy wreck on the map is the byte-identical machine**, and buggies are 50% of
-> sites. The cause is the one [[Buggy Audit 2026-07-19]] already recorded: there are two
-> buggies, and the game renders the fixed one. `buildProcBuggy` (nine families, in the
-> genome editor) is not wired. Until it is, half the wrecks cannot vary, and the same
-> blocker stands in front of a player morph that could be spec-driven.
+> **Every buggy wreck on the map was the byte-identical machine**, and buggies are 50% of
+> sites. The cause is the one [[Buggy Audit 2026-07-19]] recorded: there are two buggies,
+> and the game rendered the fixed one.
+>
+> **FIXED 2026-07-20.** The wreck branch now calls `buildProcBuggy(WRECK_PAL, spec)`.
+> Distinct buggy geometries across 400 buggy sites: **1 → 400**. The nine families reach
+> the game for the first time. `buildProcBuggy` was already healthy work waiting on a
+> consumer — 4,000 buggies across 21 family/construction combinations with zero defects
+> per the audit — and it is face-compatible with `buildRover`: identical face keys
+> (`b, n, p, w`) and the same wheel tags 0–5 the suspension reads. 300 procedural buggies
+> were run through the wreck pass with zero failures before wiring.
+>
+> **The PLAYER's buggy is still fixed.** `buildRover(RC)` takes only a palette, and the
+> ship and walker branches pass no `dims`/`topo` either, so the player's machine cannot
+> vary at all. That is the remaining half, and it is what the FUNCTIONAL swap in S3 needs.
 
 | roll | shares | why |
 | --- | --- | --- |

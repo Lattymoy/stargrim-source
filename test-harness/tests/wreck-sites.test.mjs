@@ -25,6 +25,8 @@ import {
   SHIP_SHARE,
 } from '../../src/space/wreckSites.js';
 import { generateMorphSpec } from '../../src/morph/morphgen.js';
+import { makePalette, buildWalker, buildShip } from '../../src/morph/rover.js';
+import { buildProcBuggy } from '../../src/morph/morphbody.js';
 import { allOf } from '../lib/harness.mjs';
 
 let pass = 0;
@@ -243,6 +245,60 @@ ok('rolled sites cover the full family vocabulary', () => {
     );
   }
   return fams.size >= 17; // 9 buggy + 5 bot + 5 ship = 19 available
+});
+
+// THE SPEC IS NOT THE GEOMETRY. The assertion above this one checks that rolled sites
+// cover the family vocabulary -- and it passed for months while every buggy wreck on the
+// map was the byte-identical machine, because the renderer called buildRover(palette),
+// which has no dims or topo parameter, and silently discarded the family. Measured at the
+// time: 1 distinct buggy geometry across 400 sites, against bot 119 and ship 84, on the
+// form that is half of all sites.
+//
+// So this measures what is BUILT, per form, the way the scene builds it.
+const paletteForGate = makePalette('DESERT');
+const geomSig = (fs) =>
+  fs.length +
+  ':' +
+  fs
+    .slice(0, 60)
+    .map((f) => f.p[0].map((v) => v.toFixed(2)).join(','))
+    .join('|');
+function builtFor(site) {
+  const sp = generateMorphSpec(site.morphSeed);
+  if (site.form === 'bot')
+    return buildWalker(
+      paletteForGate,
+      { phase: 0, mov: 0, m: 1, t: 0 },
+      sp.body.bot.dims,
+      sp.body.bot.topo,
+    );
+  if (site.form === 'ship')
+    return buildShip(
+      paletteForGate,
+      { s: 1, t: 0, gear: 1, thrust: 0 },
+      sp.body.ship.dims,
+      sp.body.ship.topo,
+    );
+  return buildProcBuggy(paletteForGate, sp);
+}
+
+for (const form of ['buggy', 'bot', 'ship']) {
+  ok(`${form} wrecks are not all the same machine`, () => {
+    const of = sites.filter((s) => s.form === form).slice(0, 120);
+    if (of.length < 20) return false;
+    const seen = new Set(of.map((s) => geomSig(builtFor(s))));
+    // anything below "most sites differ" means a spec is being discarded somewhere
+    return seen.size > of.length * 0.8;
+  });
+}
+
+ok('every form builds finite geometry from its site seed', () => {
+  for (const s of sites.slice(0, 90)) {
+    const fs = builtFor(s);
+    if (!fs.length) return false;
+    if (!fs.every((f) => f.p.every((p) => p.every(Number.isFinite)))) return false;
+  }
+  return true;
 });
 
 ok('a site seed produces a complete, valid spec', () => {
