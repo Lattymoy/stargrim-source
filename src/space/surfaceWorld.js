@@ -267,6 +267,19 @@ const PIXEL_LOCK =
   window.location &&
   new URLSearchParams(window.location.search).get('pixellock') === '1';
 
+/**
+ * Where a world-anchored SPRITE lands. Sprites already rounded to the nearest
+ * screen pixel, which was right until the ground stopped moving in screen
+ * pixels: the terrain renders at 1/RS and upscales, so it steps in RS-pixel
+ * blocks while a sprite stepped in 1. A morph can therefore move a pixel while
+ * the ground under it has not moved at all — the actors sliding against the
+ * ground, which is the same relative-motion fault as two cameras, one level
+ * down. Under pixel lock they share the terrain's grid.
+ */
+function snapDraw(v) {
+  return PIXEL_LOCK ? Math.round(v / RS) * RS : Math.round(v);
+}
+
 /** Recompute the display camera. Called once per frame, before anything draws. */
 function syncDisplayCam() {
   if (!PIXEL_LOCK || !ZV) {
@@ -1606,16 +1619,7 @@ function renderFigure() {
   fc.globalCompositeOperation = 'source-over';
   gctx.imageSmoothingEnabled = false;
   const relY = buggy.y - cam.y;
-  depthClipDraw(
-    figureBuf,
-    Math.round(sx - N / 2),
-    Math.round(sy - N * 0.92),
-    N,
-    N,
-    relY,
-    e,
-    undefined,
-  );
+  depthClipDraw(figureBuf, snapDraw(sx - N / 2), snapDraw(sy - N * 0.92), N, N, relY, e, undefined);
 }
 
 // ── on-foot: the morph stays parked + visible where you stepped out. Re-blit the
@@ -1642,8 +1646,8 @@ function renderParkedMorph() {
     gctx.globalAlpha = shA;
     depthClipDraw(
       shadowBuf,
-      Math.round(sgx - sox),
-      Math.round(groundSY + 1 - soy),
+      snapDraw(sgx - sox),
+      snapDraw(groundSY + 1 - soy),
       sbw,
       sbh,
       relY,
@@ -1655,8 +1659,8 @@ function renderParkedMorph() {
   const baseW = roverBuf.width;
   depthClipDraw(
     roverBuf,
-    Math.round(sgx - (baseW * ZV) / 2),
-    Math.round(groundSY - ROVER_ANCHOR * ZV),
+    snapDraw(sgx - (baseW * ZV) / 2),
+    snapDraw(groundSY - ROVER_ANCHOR * ZV),
     Math.round(baseW * ZV),
     Math.round(roverBuf.height * ZV),
     relY,
@@ -2134,8 +2138,8 @@ function renderMorph() {
     gctx.globalAlpha = shA;
     depthClipDraw(
       shadowBuf,
-      Math.round(sgx - sox + offx),
-      Math.round(shGY + 1 - soy + offy),
+      snapDraw(sgx - sox + offx),
+      snapDraw(shGY + 1 - soy + offy),
       sbw,
       sbh,
       relY,
@@ -2197,7 +2201,7 @@ function renderMorph() {
     flCtx.restore();
     gctx.save();
     gctx.globalCompositeOperation = 'lighter';
-    depthClipDraw(flameBuf, Math.round(sgx - fox), Math.round(baseY - foy), fW, fH, relY, buggy.z);
+    depthClipDraw(flameBuf, snapDraw(sgx - fox), snapDraw(baseY - foy), fW, fH, relY, buggy.z);
     gctx.restore();
   }
   // ── ship jet ribbon: the solid luminous streak hanging in the sky where it was burned, drawn
@@ -3301,7 +3305,7 @@ function drawEnemyActor(e) {
     color: '#04060c',
   });
   gctx.globalAlpha = (e.dead ? Math.max(0, 1 - (e.fadeT || 0) / 0.4) : 1) * 0.4 * hk;
-  gctx.drawImage(enemyShadowBuf, Math.round(esx - esbw * 0.5), Math.round(esy - esbh * 0.62));
+  gctx.drawImage(enemyShadowBuf, snapDraw(esx - esbw * 0.5), snapDraw(esy - esbh * 0.62));
   gctx.globalAlpha = 1;
   // body (lifted by height; tele attacker rears back while winding, recoils on a hit)
   renderRoverSprite(enemyBuf, eFaces, ENEMY_PAL, {
@@ -5150,6 +5154,13 @@ function surfaceCameraProbe() {
     unit: () => 1 / ZV,
     /** the terrain's own quantum, in screen pixels */
     terrainQuantumPx: () => RS,
+    /**
+     * Where the morph's sprite ACTUALLY lands, after snapping. The camera sweep
+     * structurally cannot see actor motion — it holds the world still and moves
+     * the view — so this is what proves a sprite shares the ground's grid rather
+     * than sliding a pixel against it.
+     */
+    spriteX: () => snapDraw(projX(buggy.x)),
     set(x, y) {
       cam.x = x;
       if (y != null) cam.y = y;

@@ -20,6 +20,9 @@
         createSurface,
         renderSurface,
         surfaceCameraProbe,
+        updateMorph,
+        resetMorphState,
+        flightDebug,
       } from '../src/space/surfaceWorld.js';
       import { BIOME_VARIANTS } from '../src/space/biomePalettes.js';
 
@@ -31,7 +34,21 @@
       const TIME = 12.5; // pinned: the lava/foam clock must not advance
       const draw = () => renderSurface(ctx, c.width, c.height, { time: TIME });
       draw();
-      window.__SURF = { c, ctx, draw, probe: surfaceCameraProbe() };
+      // The page is the driver: a probe cannot import src through the preview
+      // (which serves built assets), so everything a measurement needs is handed
+      // out here. `tick` moves the ACTOR while the camera stays put — the case
+      // the camera sweep structurally cannot see.
+      window.__SURF = {
+        c,
+        ctx,
+        draw,
+        probe: surfaceCameraProbe(),
+        reset: resetMorphState,
+        tick: (n, joy) => {
+          for (let i = 0; i < n; i++) updateMorph(1 / 60, joy || { x: 1, y: 0 });
+        },
+        actor: flightDebug,
+      };
     </script>
   </body>
 </html>

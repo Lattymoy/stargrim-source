@@ -322,3 +322,41 @@ feel instead of argument.**
 | In-system / flight | LOCKED | 0 |
 
 Every view the game has is now measurable, and every one reads locked.
+
+---
+
+## Phase 4b — THE SPRITES (Mac: *"what about sprites like the morphs, enemies, vessel"*)
+
+His question found a gap the camera sweep **structurally could not see**: the
+ruler holds the world still and moves the view, so an actor moving through a
+still world is invisible to it.
+
+**The good half:** every surface sprite blit already rounded its destination —
+morph, figure, shadows, enemies, flame. Pre-existing good practice, and the
+reason Phase 3's "the projection subsumes the sprite rule" held for the map and
+the flight view.
+
+**The gap:** they rounded to **1 screen pixel**, while the terrain steps in
+**RS** (it renders at 1/RS and upscales, RS_BASE = 2). So a morph could move a
+pixel while the ground under it had not moved at all — **the actors sliding
+against the ground**, which is the same relative-motion fault as two cameras,
+one level down. Under pixel lock, `snapDraw` puts every world-anchored sprite on
+the ground's own grid.
+
+### Measured, with the camera HELD and the actor driven
+
+| | distinct landings | step size | landings on an odd pixel |
+| --- | --- | --- | --- |
+| default | 7 | **1px** | **4** |
+| `?pixellock=1` | 3 | **2px** | **0** |
+
+Zero odd-pixel landings is the proof: the sprite is on the terrain's grid, not
+its own. Proving it needed `spriteX()` on the camera probe — reporting where the
+sprite ACTUALLY lands after snapping — because frame-hashing could not isolate
+it: the rover animates every tick regardless of where it is drawn, so the frame
+changes either way.
+
+**The vessel and the in-system bodies were already covered** — they go through
+`_project`, which rounds. The dungeon's foes likewise. This gap was the
+surface's alone, and only because the surface is the one view whose ground moves
+on a coarser grid than its actors.
