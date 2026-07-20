@@ -1065,8 +1065,13 @@ export function renderVesselInto(target, cam, tSec, burnT) {
       for (let i = 0; i < curExhaust.length; i++) {
         const [nx, ny, nz, nr] = curExhaust[i];
         const R = rot(nx, ny, nz);
-        const bx = CX + R[0] * cam.scale;
-        const by = CYs + (R[1] * ct - R[2] * stilt) * cam.scale;
+        // Subtract the SAME recentering offset the hull uses (see offX/offY above).
+        // Without it the plume sits at the un-recentered position while the hull is
+        // shifted to pivot in place, so the trail floats off the nozzles -- and
+        // because the offset is the projected centroid, the gap moves as the ship
+        // turns. Any point drawn in this space has to use the hull's offset.
+        const bx = CX + R[0] * cam.scale - offX;
+        const by = CYs + (R[1] * ct - R[2] * stilt) * cam.scale - offY;
         const flick = 1 - 0.15 + Math.random() * 0.3; // MIRROR flame stack
         const U = nr * cam.scale * ((1 - burnT) * 0.34 + burnT * 0.78) * flick; // spacing unit
         const W = nr * cam.scale * (0.62 + 0.42 * burnT); // blob size base
