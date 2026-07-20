@@ -232,7 +232,32 @@ scene reads them from the runtime, the prototype from its own listeners — and 
 sim only ever wanted the direction they add up to.
 
 **The prototype is 1,486 lines, from 2,605 when the arc opened.** Nine slices.
-What remains for Phase 0 is the `CavernScene` wrapper itself.
+
+---
+
+### Phase 0 is CLOSED
+
+`src/dungeon/cavernScene.js` — `CavernScene extends Scene`, registered in
+`startRuntime.js` beside `SurfaceScene`. It owns nothing of its own beyond the
+wiring: a field to sample, a surface to shade with, a terrain to march, an
+overlay to project through, bodies, a morph, and a sim to step them. That is the
+whole point of the phase — everything that draws or steps a cavern lives in a
+module the game imports, and the prototype imports the same ones.
+
+Proved by mounting it standalone (`test-harness/cavern-scene.html`, registered in
+`vite.config.js` as every HTML must be): given a two-room layout and nothing
+else, it bakes, navs, rolls its encounters, and renders — **206 tones, the full
+frame lit**, with no prototype anywhere in the page.
+
+The repo's own orphan guard then failed it, correctly: a scene no entry point
+reaches is dead code. Registering it is what made it real.
+
+**It does not choose where it is, deliberately.** A cavern's seed will derive
+from the pair of surface mouths it connects (Phase C); until those exist, the
+scene takes its layout from `game.cavern`. `exit()` persists where the player
+stood.
+
+**Phase A is next**: mouths as seeded features of a planet's surface.
 
 **Still to move:** the projection (`projX`/`projY`), the overlays still inside
 `renderView` (the painted opening, the arena ring, the sprites, the HUD),

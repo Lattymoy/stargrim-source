@@ -25,6 +25,7 @@ import { MapScene } from '../space/map/mapScene.js';
 // SystemScene stay in-tree, retired.
 import { VesselScene } from '../space/vesselScene.js';
 import { SurfaceScene } from '../space/surfaceScene.js';
+import { CavernScene } from '../dungeon/cavernScene.js';
 import { queryUniverse } from '../space/map/universeGen.js';
 import { createGateState, pickHomeGate } from '../space/neutronGates.js';
 import { generateGalaxy } from '../space/map/galaxyGen.js';
@@ -61,6 +62,10 @@ export function startRuntime(canvas, opts = {}) {
   runtime.register(new MapScene());
   runtime.register(new VesselScene()); // key 'flight' — the top-down in-system view
   runtime.register(new SurfaceScene()); // key 'surface' — the ground you land on (Surface Integration Arc)
+  // key 'cavern' — under that ground (Cavern Integration Arc, Phase 0). It builds only when
+  // game.cavern carries a layout to bake, and no-ops otherwise; Phase C is what will put one
+  // there, when a cavern's seed derives from the pair of surface mouths it connects.
+  runtime.register(new CavernScene());
   // The cockpit HUD is now a PERSISTENT OVERLAY (src/ui/cockpitHudController),
   // drawn over the scenes that opt in — not a standalone scene. Boot into the
   // system view (the HUD rides it); the bar's MAP takes you out to the galaxy.

@@ -1,0 +1,218 @@
+// ── THE CAVERN SCENE ─────────────────────────────────────────────────────────────────────
+// Cavern Integration Arc, Phase 0, the close. The nine extracted modules composed into a
+// Scene the runtime can hold: enter / update / render / exit, the shape SurfaceScene and
+// VesselScene already use.
+//
+// It owns nothing of its own beyond the composition. A cavern is:
+//
+//   field    a baked composite plus the four questions the renderer asks of it
+//   surface  the shading pipeline, handed its world per frame
+//   terrain  the march, the scroll cache, the sub-pixel blit -- and the display camera
+//   overlay  the projection, the opening painted on wall, the arena ring
+//   bodies   the roster's telegraphs, billboards and volleys
+//   morph    the player's machine, on the pixel grid
+//   sim      the step: drive, confinement, the string, the seal lifecycle, the camera
+//
+// The only thing this file adds is the wiring between them and the runtime's lifecycle,
+// which is the point of the whole phase: everything that draws or steps a cavern already
+// lives in a module the game can import, and the prototype imports the same ones.
+//
+// WHAT IT DOES NOT DO YET (Phase A onward, deliberately): it does not choose WHERE it is.
+// A cavern's seed will derive from the pair of surface mouths it connects, and until those
+// exist the scene takes a bake from its caller.
+import { Scene } from '../game/Scene.js';
+import { bakeComposite } from './composite.js';
+import { buildDungeonNav } from './dungeonNav.js';
+import { rollEncounters, DungeonZoneRuntime } from './encounters.js';
+import { createCavernField } from './cavernField.js';
+import { createCavernSurface } from './cavernSurface.js';
+import { createCavernTerrain, BW, BH, RHL } from './cavernTerrain.js';
+import { createCavernOverlay } from './cavernOverlay.js';
+import { createFoeRender, loadFoeAtlas } from './cavernBodies.js';
+import { createPlayerRender } from './cavernPlayer.js';
+import { createCavernSim } from './cavernSim.js';
+import { todFor, sunElFor, dayAmtFor } from './cavernDay.js';
+import { GREATSWORD_COMBO } from '../space/combatCore.js';
+
+const FLOOR = -13; // the painted floor depth the assembler bakes to
+
+export class CavernScene extends Scene {
+  constructor() {
+    super('cavern');
+    this._built = false;
+    this._joy = { x: 0, y: 0 };
+    this._touchId = null;
+    this._jx0 = 0;
+    this._jy0 = 0;
+    this._keys = Object.create(null);
+    this._tod = null; // null = run the day on the clock; a number pins it
+    this._t = 0;
+  }
+
+  /**
+   * Mount. `game.cavern` carries the descent: { instances, connectors, biome, seed } --
+   * the layout to bake and the palette to wear. Until Phase C binds a cavern to a pair of
+   * surface mouths, the caller supplies it.
+   */
+  enter(game, ctx, W, H) {
+    const spec = (game && game.cavern) || null;
+    if (!spec) return; // nothing to build; render() will no-op
+    const station = spec.biome && spec.biome.type === 'STATION';
+    const comp = bakeComposite(spec.instances, spec.connectors, FLOOR, station);
+    const nav = buildDungeonNav(comp, { x: spec.instances[0].x, y: spec.instances[0].y });
+    const roll = rollEncounters(comp, nav, spec.seed >>> 0 || 1, {
+      excludeAt: { x: spec.instances[0].x, y: spec.instances[0].y },
+    });
+
+    const field = createCavernField();
+    field.setComposite(comp);
+    const surface = createCavernSurface({
+      elev: (x, y) => field.elev(x, y),
+      combatAt: (x, y) => field.combatAt(x, y),
+      bounds: field,
+      showZones: false, // the zone wash is an editor affordance; it never ships
+    });
+    const terrain = createCavernTerrain({ field, surface });
+    terrain.setBackdrop(this._backdrop());
+    const overlay = createCavernOverlay({ field });
+    const bodies = createFoeRender({ field, view: overlay });
+    const morph = createPlayerRender({ field, view: overlay, combo: GREATSWORD_COMBO });
+    const sim = createCavernSim({ field, combo: GREATSWORD_COMBO });
+    sim.setWorld({ comp, nav, encRoll: roll, zone: new DungeonZoneRuntime(roll.encounters) });
+    sim.place(spec.instances[0].x, spec.instances[0].y);
+
+    // the foe atlas is fetched once, from wherever this build is served
+    loadFoeAtlas(['./foes', '/foes', 'foes']);
+
+    this._w = { comp, field, surface, terrain, overlay, bodies, morph, sim };
+    this._biome = spec.biome;
+    this._built = true;
+    this.W = W;
+    this.H = H;
+  }
+
+  /** the backdrop table: a banded gradient down the frame, world-independent */
+  _backdrop() {
+    // BW/BH/RHL come from the terrain itself rather than being re-derived here: the buffer
+    // carries a sub-pixel margin, and a backdrop sized by arithmetic would drift from it the
+    // moment that margin changed
+    const fill = new Uint8ClampedArray(BW * BH * 4);
+    for (let yy = 0; yy < BH; yy++) {
+      const tg = Math.round((yy / RHL) * 4) / 4;
+      const cr = 52 + 18 * tg,
+        cg = 49 + 17 * tg,
+        cb = 64 + 21 * tg;
+      for (let sx = 0; sx < BW; sx++) {
+        const i = (yy * BW + sx) * 4;
+        fill[i] = cr;
+        fill[i + 1] = cg;
+        fill[i + 2] = cb;
+        fill[i + 3] = 255;
+      }
+    }
+    return fill;
+  }
+
+  update(dt, game) {
+    if (!this._built) return;
+    const s = dt / 1000; // the runtime steps in ms; everything below runs in seconds
+    this._t += s;
+    const k = this._keys;
+    let mx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+    let my = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0);
+    mx += this._joy.x;
+    my += this._joy.y;
+    const { sim } = this._w;
+    // hitstop: a landed blade stops the world for a beat, as it does on the surface
+    let step = s;
+    if (sim.hitstopT > 0) {
+      sim.hitstopT -= s;
+      step = 0;
+    }
+    sim.t = this._t;
+    sim.step(step, mx, my);
+    void game;
+  }
+
+  render(ctx, W, H, game) {
+    if (!this._built) return;
+    const { field, surface, terrain, overlay, bodies, morph, sim } = this._w;
+    const tod = todFor(this._t, this._tod);
+    const el = sunElFor(tod),
+      day = dayAmtFor(el);
+    // the shading pipeline's frame
+    surface.biome = this._biome;
+    surface.openings = this._w.comp.openings;
+    surface.doors = this._w.comp.doors;
+    surface.t = this._t;
+    surface.el = el;
+    surface.day = day;
+    // the overlays ride the TRUE camera; the terrain hands back the snapped one it drew at
+    overlay.camX = sim.camX;
+    overlay.camY = sim.camY;
+    overlay.openings = this._w.comp.openings;
+    overlay.doors = this._w.comp.doors;
+    overlay.enc = sim.enc;
+    overlay.fade = sim.gateFade;
+    overlay.t = this._t;
+    overlay.el = el;
+    overlay.day = day;
+    bodies.foes = sim.foes;
+    bodies.shots = sim.shots;
+    bodies.t = this._t;
+    morph.player = sim.player;
+    morph.figPhase = sim.figPhase;
+    morph.figMov = sim.figMov;
+    morph.figHeading = sim.figHeading;
+    morph.comboActive = sim.comboActive;
+    morph.comboT = sim.comboT;
+    morph.t = this._t;
+
+    terrain.render(ctx, sim.camX, sim.camY);
+    overlay.drawOpenings(ctx);
+    overlay.drawArena(ctx);
+    bodies.draw(ctx);
+    morph.draw(ctx);
+    void field;
+    void W;
+    void H;
+    void game;
+  }
+
+  exit(game) {
+    // the fight state is transient by design; what persists is where the player stood
+    if (this._built && game) {
+      game.cavernAt = { x: this._w.sim.player.x, y: this._w.sim.player.y };
+    }
+    this._built = false;
+    this._w = null;
+  }
+
+  // ── input the runtime forwards ──
+  keyInput(type, code) {
+    this._keys[code] = type === 'down';
+  }
+
+  pointerDown(id, x, y) {
+    if (this._touchId !== null) return;
+    this._touchId = id;
+    this._jx0 = x;
+    this._jy0 = y;
+    this._joy = { x: 0, y: 0 };
+  }
+
+  pointerMove(id, x, y) {
+    if (id !== this._touchId) return;
+    const dx = x - this._jx0,
+      dy = y - this._jy0;
+    const m = Math.hypot(dx, dy);
+    const c = Math.min(1, m / 42); // the stick's throw, in client px
+    this._joy = m > 0.001 ? { x: (dx / m) * c, y: (dy / m) * c } : { x: 0, y: 0 };
+  }
+
+  pointerUp(id) {
+    if (id !== this._touchId) return;
+    this._touchId = null;
+    this._joy = { x: 0, y: 0 };
+  }
+}
