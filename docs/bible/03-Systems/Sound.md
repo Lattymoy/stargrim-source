@@ -741,3 +741,25 @@ Rendered with it in place: peak 0.881, **0.0 % above 4 kHz**, and the dread hole
 measures **−8.9 dB** (a touch deeper than the synth buildup managed). The two
 transitions now share a voice, which is worth more than either sounding
 individually clever.
+
+#### The screen is CUT, not switched (2026-07-19)
+
+Mac: *"the click on and click off, I wanna use a different instead of TV
+clicking."* Both were literally TV: the off was an on/off button recording, the
+on was a CRT switch. Filtering the click out of one had treated the symptom.
+
+Replaced with **power cuts**. `bh-vertical-fs3` is a CC0 "Power Down" — 129 Hz
+centroid, **0.0 % above 2 kHz**, a 112 ms fall rather than a transient. And the
+cut-ON is **that same sound reversed** (`bh-powerup-fs3`), so the screen dying
+and the screen returning are ONE voice instead of two unrelated clicks — which
+is what the sequence already is, since the arrival is the collapse run
+backwards. Measured against the old take, in-page: brightness **0.0003 vs
+0.0099**, thirty-three times less.
+
+The old CRT button survives as `fs2` for A/B, and a punchier power-down as
+`fs4`. Rendered: peak 0.927 / 0.641, **0.0 % above 4 kHz** either way, and the
+cut-off still lands as a 1.57× accent on the dying vertical.
+
+**A search note worth keeping:** Freesound ANDs query terms, so
+`power shutdown deep machine` returns ZERO while `power down` returns 206. Long
+descriptive queries look thorough and find nothing. Keep them to two words.

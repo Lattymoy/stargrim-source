@@ -54,3 +54,11 @@ attack at a 509 Hz centroid. The unfiltered original is one command away
 (`warp-charge.mp3` / `warp-arrival.mp3`, ElevenLabs, [[Sound]]), re-trimmed to
 these layers. Reused deliberately so the black-hole jump and the warp share a
 voice.
+
+## The power cuts (2026-07-19)
+
+| layer | take | freesound id | note |
+| --- | --- | --- | --- |
+| `vertical` | FS3 | [169994](https://freesound.org/s/169994/) | "Power Down" — the shipped cut-off |
+| `vertical` | FS4 | [159399](https://freesound.org/s/159399/) | punchier alternative |
+| `powerup` | FS3 | [169994](https://freesound.org/s/169994/) | the SAME sound reversed — the cut-on |

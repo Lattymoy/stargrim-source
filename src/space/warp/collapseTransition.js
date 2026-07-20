@@ -115,6 +115,7 @@ const SPEAKS_AT = {
   'bh-powerup': 0.0,
   'bh-powerup-fs1': 0.02,
   'bh-powerup-fs2': 0.189,
+  'bh-powerup-fs3': 0.012,
   'bh-pulse': 1.7,
   'bh-pulse-fs1': 1.7,
   'bh-pulse-fs2': 1.7,
@@ -131,6 +132,8 @@ const SPEAKS_AT = {
   'bh-vertical': 0.001,
   'bh-vertical-fs1': 0.189,
   'bh-vertical-fs2': 0.02,
+  'bh-vertical-fs3': 0.047,
+  'bh-vertical-fs4': 0.016,
   'bh-void': 0.0,
   'bh-void-fs1': 0.0,
   'bh-void-fs2': 0.0,
@@ -169,6 +172,8 @@ const STEM_DUR = {
   'bh-vertical': 1.15,
   'bh-vertical-fs1': 1.15,
   'bh-vertical-fs2': 1.15,
+  'bh-vertical-fs3': 1.15,
+  'bh-vertical-fs4': 1.15,
   'bh-void': 1.6,
   'bh-void-fs1': 1.6,
   'bh-void-fs2': 1.6,
@@ -204,9 +209,19 @@ export const LAYER_TAKES = {
   'bh-pulse': ['bh-pulse', 'bh-pulse-fs1', 'bh-pulse-fs2', 'bh-pulse-fs3'],
   'bh-strain': ['bh-strain', 'bh-strain-fs1', 'bh-strain-fs2', 'bh-strain-fs3'],
   'bh-horizon': ['bh-horizon', 'bh-horizon-fs1', 'bh-horizon-fs2', 'bh-horizon-fs3'],
-  'bh-vertical': ['bh-vertical', 'bh-vertical-fs1', 'bh-vertical-fs2'],
+  // fs3/fs4 are POWER-DOWNS, not TV clicks (Mac): the screen is cut, not
+  // switched. fs2 is the old CRT button, kept for A/B.
+  'bh-vertical': [
+    'bh-vertical',
+    'bh-vertical-fs1',
+    'bh-vertical-fs2',
+    'bh-vertical-fs3',
+    'bh-vertical-fs4',
+  ],
   'bh-void': ['bh-void', 'bh-void-fs1', 'bh-void-fs2', 'bh-void-fs3'],
-  'bh-powerup': ['bh-powerup', 'bh-powerup-fs1', 'bh-powerup-fs2'],
+  // fs3 is the CUT-OFF REVERSED — the screen returning in the same voice it
+  // died in, rather than a second unrelated click
+  'bh-powerup': ['bh-powerup', 'bh-powerup-fs1', 'bh-powerup-fs2', 'bh-powerup-fs3'],
   'bh-release': [
     'bh-release',
     'bh-release-fs1',
@@ -229,9 +244,9 @@ export const LAYER_MIX = {
   'bh-pulse': { take: 3, gain: 1, nudge: 0, blend: 0.25 },
   'bh-strain': { take: 0, gain: 1, nudge: 0, blend: 1 },
   'bh-horizon': { take: 3, gain: 1, nudge: 0, blend: 0 },
-  'bh-vertical': { take: 2, gain: 1, nudge: -5, blend: 1 },
+  'bh-vertical': { take: 3, gain: 1, nudge: -5, blend: 1 }, // a power CUT, not a TV click (Mac)
   'bh-void': { take: 2, gain: 1, nudge: 0, blend: 0 },
-  'bh-powerup': { take: 2, gain: 1, nudge: 0, blend: 0 },
+  'bh-powerup': { take: 3, gain: 1, nudge: 0, blend: 0 }, // the cut-off reversed
   'bh-release': { take: 3, gain: 1, nudge: 0, blend: 0 },
 };
 
