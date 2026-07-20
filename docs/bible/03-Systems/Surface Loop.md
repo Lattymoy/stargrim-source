@@ -449,4 +449,29 @@ The surface golden was re-baselined on two combat scenarios. Disabling wreck ren
 returns both hashes to their exact previous values, so the delta is wrecks and nothing
 else.
 
+### Render fixes (2026-07-19, Mac reported)
+
+Three faults, all in the same block.
+
+**Wrecks were 1.74x the player.** The sprite rendered at `scale: N / 46` = 2.0 while the
+player's own machine renders at `ROVER_SCALE` = 1.15, so a found buggy read larger than
+the identical one being driven. Now on `ROVER_SCALE`. This also fixed something nobody
+had spotted: at 2.0 a burning ship's smoke column measured 95px against 66px of buffer
+headroom, so **the top of every ship plume was being clipped off**. At 1.15 it is 55px
+and fits.
+
+**Wrecks did not scale with the camera.** The blit was a fixed `N x N`, so a wreck held
+one screen size no matter where the camera sat — it did not grow as you descended toward
+it. The player's blit scales by `ZV` (`w2 = blitBuf.width * ZV`), which eases per form
+(rover 1.25 / walker 1.45). The wreck blit now does the same, and `WRECK_ANCHOR` is a
+named fraction so the buffer's anchor row and the blit's offset cannot drift apart.
+
+**The fire never moved.** `renderWreckSites(tod)` was handed the time-of-day CONSTANT
+(`const tod = 0.32`), so the phase bucket never advanced: a burning wreck was painted
+once and held that frame forever. It now takes `nowT / 1000`. The unit matters — the
+scene passes `time: this._t * 1000`, so nowT is in milliseconds, and passing it raw
+would have run the bucket at **8,000 steps a second** (every burning wreck repainting
+every frame) with the flame cycling 350 times a second. The lava/foam clock in the same
+file already reads `nowT / 1000`; this now matches it.
+
 **Still to come:** S3, the proximity interaction and the loot/enter split per state.

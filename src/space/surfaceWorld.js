@@ -1101,7 +1101,14 @@ function renderSurface(ctx, w, h, opts) {
   gctx = ctx;
   renderArrivalAtmo(ctx, w, h); // cloud deck (under the ship so the ship reads through it)
   const _ptAtmo = _pp ? _now() : 0;
-  renderWreckSites(tod); // world props before the player's machine
+  // nowT / 1000, not tod. Two faults in one line: `tod` is the time-of-day CONSTANT
+  // (0.32), so the phase bucket never advanced and a burning wreck was painted once and
+  // held that frame forever -- the fire and smoke simply did not move. And nowT is in
+  // MILLISECONDS (the scene passes `time: this._t * 1000`, and the lava/foam clock below
+  // reads `nowT / 1000`), so handing it over raw would run the bucket at 8000 steps a
+  // second: every burning wreck repainting every frame, with the flame cycling 350 times
+  // a second. Seconds is the unit this renderer wants.
+  renderWreckSites(nowT / 1000); // world props before the player's machine
   renderMorph();
   const _ptMorph = _pp ? _now() : 0;
 
@@ -1710,7 +1717,10 @@ function isOnFoot() {
 const wreckCache = new Map(); // key -> { faces, buf, bucket }
 const wreckWalkCache = new Map(); // key -> boolean (terrain is static, as with zones)
 const WRECK_FULL_DIST = 620; // inside this, draw the machine; outside, plume only
-const WRECK_PX = 46; // blit size for a wreck sprite
+const WRECK_PX = 46; // buffer half-size for a wreck sprite
+// Ground-contact row as a FRACTION of the buffer, so the render and the blit read one
+// number. Low, because the smoke column needs headroom above the hull.
+const WRECK_ANCHOR = 0.72;
 let WRECK_PAL = null;
 
 function wreckSpotOk(w) {
@@ -1820,20 +1830,31 @@ function renderWreckSites(t) {
       const faces = rec.prep.all((t * 0.35) % 1);
       renderRoverSprite(rec.buf, faces, WRECK_PAL, {
         heading: w.heading,
-        scale: N / 46,
+        // ROVER_SCALE, the same value the player's own machine renders at. This was
+        // N / 46 = 2.0, which drew every wreck 1.74x the size of the identical machine
+        // under the player -- a found buggy read bigger than the one being driven.
+        scale: ROVER_SCALE,
         sun: (SUN.az * 180) / Math.PI,
         bands: 4,
-        anchorY: N * 0.72, // low anchor: the plume needs headroom in the buffer
+        anchorY: N * WRECK_ANCHOR, // low anchor: the plume needs headroom in the buffer
       });
     }
     const N = rec.buf.width;
+    // The blit scales with ZV, exactly as the player's does (`w2 = blitBuf.width * ZV`).
+    // It was drawn at a fixed N x N, so a wreck held one screen size no matter where the
+    // camera was -- it did not grow as you descended toward it, and it did not shrink
+    // when the walker's wider zoom kicked in. ZV eases per form (rover 1.25 / walker
+    // 1.45), so reading it here keeps a wreck locked to the same world scale the player
+    // is drawn at.
+    const dw = N * ZV;
+    const dh = N * ZV;
     gctx.imageSmoothingEnabled = false;
     depthClipDraw(
       rec.buf,
-      Math.round(sx - N / 2),
-      Math.round(sy - N * 0.72),
-      N,
-      N,
+      Math.round(sx - dw / 2),
+      Math.round(sy - WRECK_ANCHOR * dh),
+      dw,
+      dh,
       w.y - cam.y,
       gz,
       undefined,
