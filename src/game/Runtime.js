@@ -24,6 +24,7 @@
 
 import { isScene } from './Scene.js';
 import { setLocation } from './gameState.js';
+import { advanceTravel } from './travelClock.js';
 import { CockpitHud } from '../ui/cockpitHudController.js';
 import {
   startWarp,
@@ -167,7 +168,15 @@ export class Runtime {
     }
 
     if (prev) prev.exit(this.game);
+    // The travel clock ticks here because this is the ONE place a location is
+    // committed. Read the old system before the move, advance after, so arriving
+    // somewhere new charges the payroll that has come due.
+    const prevSystem = this.game && this.game.location ? this.game.location.systemSeed : null;
     if (opts.location) setLocation(this.game, opts.location);
+    if (opts.location) {
+      const report = advanceTravel(this.game, prevSystem);
+      if (report && report.departed.length) this._payrollReport = report;
+    }
     this.game.scene = key;
     this.active = next;
     this.resize(); // size the buffer for this scene (full-res opt-out honoured)

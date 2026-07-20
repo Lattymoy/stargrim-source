@@ -83,6 +83,7 @@ export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
     gates: createGateState(), // NEUTRON GATES: the return-valve network's placement + bookmark (see src/space/neutronGates.js)
     crew: { starfarers: [], activeId: null }, // seeded by StargazeScene when the player picks
     progress: {
+      systemsVisited: 0, // the TRAVEL CLOCK: crew wages are denominated in this
       discovered: {}, // keyed by galaxySeed/systemSeed -> true
       missions: [],
       flags: {},
