@@ -1,7 +1,11 @@
 // Item catalog conformance harness. Run: node test-harness/tests/inventory-items.test.mjs
 import { ITEMS, getItem, allItems, itemsByKind } from '../../src/inventory/items.js';
+// allOf is .every() that cannot pass on an empty list. Stubbing itemsByKind to return
+// [] used to leave this file at 17 passed / 1 failed: five assertions below were
+// checking nothing and reporting green.
 import { createGameState } from '../../src/game/gameState.js';
 import { createGrid, place, maxStack } from '../../src/inventory/grid.js';
+import { allOf } from '../lib/harness.mjs';
 
 let pass = 0;
 let fail = 0;
@@ -67,9 +71,7 @@ const RETIRED_FIELDS = [
   'gridH',
 ];
 
-ok('no item carries a retired kind', () =>
-  RETIRED_KINDS.every((k) => itemsByKind(k).length === 0),
-);
+ok('no item carries a retired kind', () => RETIRED_KINDS.every((k) => itemsByKind(k).length === 0));
 
 ok('no item carries a retired pre-pivot field', () =>
   items.every((i) => RETIRED_FIELDS.every((f) => i[f] === undefined)),
@@ -79,12 +81,13 @@ ok('no item carries a retired pre-pivot field', () =>
 // As-built: a weapon carries damage + range. The weapons are the greatsword + heavy bolt
 // the cargo panel swaps; melee is a weapon *type* now, not a kind.
 ok('weapons carry damage/range', () =>
-  itemsByKind('weapon').every(
+  allOf(
+    itemsByKind('weapon'),
     (w) => isNum(w.damage) && w.damage > 0 && isNum(w.range) && w.range > 0,
   ),
 );
 
-ok('consumables carry an effect', () => itemsByKind('consumable').every((c) => isStr(c.effect)));
+ok('consumables carry an effect', () => allOf(itemsByKind('consumable'), (c) => isStr(c.effect)));
 
 ok('materials carry only the universal block (no kind-specific fields)', () => {
   const extra = [
@@ -101,7 +104,7 @@ ok('materials carry only the universal block (no kind-specific fields)', () => {
     'gridH',
     'effect',
   ];
-  return itemsByKind('material').every((m) => extra.every((k) => !(k in m)));
+  return allOf(itemsByKind('material'), (m) => extra.every((k) => !(k in m)));
 });
 
 ok('warp cores carry only the universal block (no kind-specific fields)', () => {
@@ -119,7 +122,7 @@ ok('warp cores carry only the universal block (no kind-specific fields)', () => 
     'gridH',
     'effect',
   ];
-  return itemsByKind('warpcore').every((m) => extra.every((k) => !(k in m)));
+  return allOf(itemsByKind('warpcore'), (m) => extra.every((k) => !(k in m)));
 });
 
 ok('glint carries only the universal block (no kind-specific fields)', () => {
@@ -137,7 +140,7 @@ ok('glint carries only the universal block (no kind-specific fields)', () => {
     'gridH',
     'effect',
   ];
-  return itemsByKind('glint').every((m) => extra.every((k) => !(k in m)));
+  return allOf(itemsByKind('glint'), (m) => extra.every((k) => !(k in m)));
 });
 
 // ── cross-references ──

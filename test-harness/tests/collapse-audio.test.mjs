@@ -25,6 +25,7 @@ import {
   LAYER_TAKES,
   LAYER_MIX,
 } from '../../src/space/warp/collapseTransition.js';
+import { allOf } from '../lib/harness.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -54,8 +55,16 @@ const line = point + T.LINE_S;
   const sheet = cueSheet(T, 'in');
   // the law reads the take that will actually PLAY — Mac's pick, not the spine
   const lands = (id) => cue(sheet, id).at + speakTimeOf(takeFileFor(id), false);
-  assert(Math.abs(lands('bh-horizon') - drag) < 1e-9, 'the collapse HIT lands on the singularity', `${lands('bh-horizon')} vs ${drag}`);
-  assert(Math.abs(lands('bh-vertical') - point) < 1e-9, 'the thump lands where the vertical dies', `${lands('bh-vertical')} vs ${point}`);
+  assert(
+    Math.abs(lands('bh-horizon') - drag) < 1e-9,
+    'the collapse HIT lands on the singularity',
+    `${lands('bh-horizon')} vs ${drag}`,
+  );
+  assert(
+    Math.abs(lands('bh-vertical') - point) < 1e-9,
+    'the thump lands where the vertical dies',
+    `${lands('bh-vertical')} vs ${point}`,
+  );
   assert(Math.abs(lands('bh-void') - line) < 1e-9, 'the dread hum starts on the dot');
   // NOT asserted: that the collapse stem has a long pre-roll suck. The synth
   // spine does; a chosen recording may be a bare implosion with its transient
@@ -70,7 +79,7 @@ const line = point + T.LINE_S;
     assert(
       Math.abs(lands(id) - drag) < 1e-9,
       `${id} ends exactly on the collapse — it drops out into the hole`,
-      `${lands(id)} vs ${drag}`
+      `${lands(id)} vs ${drag}`,
     );
 
   // EVERY TAKE of an end-aligned layer must be the same length, or swapping one
@@ -78,9 +87,9 @@ const line = point + T.LINE_S;
   for (const id of ['bh-pulse', 'bh-approach', 'bh-strain']) {
     const lens = (LAYER_TAKES[id] || []).map((f) => STEM_DUR_OF(f));
     assert(
-      lens.every((l) => Math.abs(l - lens[0]) < 1e-9),
+      allOf(lens, (l) => Math.abs(l - lens[0]) < 1e-9),
       `${id}: every take is the same length, so any pick keeps the hole`,
-      lens.join('/')
+      lens.join('/'),
     );
   }
 
@@ -94,7 +103,10 @@ const line = point + T.LINE_S;
   // the retired stems: a 3ms click, and a 10kHz crackle over the ending
   assert(!sheet.some((c) => c.id === 'bh-crtsnap'), 'the old click stem is gone');
   assert(!STEM_IDS.includes('bh-static'), 'the crackle is gone from the ending');
-  assert(!STEM_IDS.includes('bh-flyback'), 'and so is the flyback layer that stopped earning its place');
+  assert(
+    !STEM_IDS.includes('bh-flyback'),
+    'and so is the flyback layer that stopped earning its place',
+  );
 
   // THE COLLAPSE OWNS THE SEQUENCE. Its stem must be the longest-reaching cue
   // in the sheet, because its bloom is meant to hang through the singularity
@@ -103,7 +115,7 @@ const line = point + T.LINE_S;
   const ends = (c) => c.at + STEM_DUR_OF(takeFileFor(c.id));
   assert(
     ends(cue(sheet, 'bh-horizon')) > point,
-    'the collapse still sounds through the singularity hold'
+    'the collapse still sounds through the singularity hold',
   );
 }
 
@@ -114,7 +126,10 @@ const line = point + T.LINE_S;
   // strain aligns by its END (it drops out), so forward it speaks at its full
   // duration and REVERSED it speaks at 0 — its loudest moment is now the first
   // thing you hear. Mirrored, not equal: that is the whole point of the table.
-  assert(Math.abs(fwd - rev - (fwd - 0)) < 1e-9 || fwd !== rev, 'forward and reversed speak times are mirrored');
+  assert(
+    Math.abs(fwd - rev - (fwd - 0)) < 1e-9 || fwd !== rev,
+    'forward and reversed speak times are mirrored',
+  );
   assert(Math.abs(fwd - rev) > 0.5, 'and genuinely different', `${fwd} vs ${rev}`);
   assert(rev >= 0, 'a reversed speak time is never negative', `${rev}`);
   const out = cueSheet(T, 'out');
@@ -122,7 +137,11 @@ const line = point + T.LINE_S;
   assert(strain.rev === true, 'the arrival unwinds with a reversed stem');
   // it must sit AFTER the picture starts unwinding, not near the top
   const unwinds = T.DOT_S + T.LINE_S + T.POINT_S;
-  assert(strain.at > unwinds, 'and it sounds after the unwinding begins', `${strain.at} vs ${unwinds}`);
+  assert(
+    strain.at > unwinds,
+    'and it sounds after the unwinding begins',
+    `${strain.at} vs ${unwinds}`,
+  );
 }
 
 // ── 4. ARRIVAL EDGES COME FROM THE TIME REVERSAL ──────────────────────────
@@ -132,7 +151,7 @@ const line = point + T.LINE_S;
   assert(
     Math.abs(opens.at + speakTimeOf(takeFileFor('bh-vertical'), false) - T.DOT_S) < 1e-9,
     'the vertical snaps back open at DOT_S — the dot->line edge',
-    `${opens.at + speakTimeOf(takeFileFor('bh-vertical'), false)} vs ${T.DOT_S}`
+    `${opens.at + speakTimeOf(takeFileFor('bh-vertical'), false)} vs ${T.DOT_S}`,
   );
   const power = cue(out, 'bh-powerup');
   assert(power.at <= opens.at, 'the set powers on before the vertical returns');
@@ -144,10 +163,13 @@ const line = point + T.LINE_S;
   const B = cueSheet({ ...T, DRAG_S: 2.0 }, 'in');
   assert(
     Math.abs(cue(B, 'bh-vertical').at - cue(A, 'bh-vertical').at - 1.5) < 1e-9,
-    'a 1.5s drag change moves the thump by exactly 1.5s'
+    'a 1.5s drag change moves the thump by exactly 1.5s',
   );
   const C = cueSheet({ ...T, POINT_S: T.POINT_S + 1 }, 'in');
-  assert(cue(C, 'bh-horizon').at === cue(B, 'bh-horizon').at, 'and never moves a cue belonging to an earlier phase');
+  assert(
+    cue(C, 'bh-horizon').at === cue(B, 'bh-horizon').at,
+    'and never moves a cue belonging to an earlier phase',
+  );
   assert(cue(C, 'bh-vertical').at > cue(B, 'bh-vertical').at, 'while later cues do move');
 }
 
@@ -162,7 +184,11 @@ const line = point + T.LINE_S;
           for (const mode of ['in', 'out'])
             for (const c of cueSheet({ ...T, DRAG_S: d, POINT_S: p, LINE_S: l, DOT_S: dt }, mode))
               if (!(c.at >= 0) || !isFinite(c.at)) bad++;
-  assert(bad === 0, 'no cue is negative or non-finite across 1250 tunings x 2 directions', `${bad}`);
+  assert(
+    bad === 0,
+    'no cue is negative or non-finite across 1250 tunings x 2 directions',
+    `${bad}`,
+  );
 }
 
 console.log(`\ncollapse-audio: ${passed} passed, ${failed} failed`);

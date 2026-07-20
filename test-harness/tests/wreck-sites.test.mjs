@@ -25,6 +25,7 @@ import {
   SHIP_SHARE,
 } from '../../src/space/wreckSites.js';
 import { generateMorphSpec } from '../../src/morph/morphgen.js';
+import { allOf } from '../lib/harness.mjs';
 
 let pass = 0;
 let fail = 0;
@@ -212,7 +213,7 @@ ok('nearestWreck picks the closest, and distSqTo agrees', () => {
   if (near.length < 2) return false;
   const n = nearestWreck(near, 9000, 9000);
   const d = distSqTo(n, 9000, 9000);
-  return near.every((s) => distSqTo(s, 9000, 9000) >= d - 1e-9);
+  return allOf(near, (s) => distSqTo(s, 9000, 9000) >= d - 1e-9);
 });
 
 ok('nearestWreck on an empty list is null, not a throw', () => nearestWreck([], 0, 0) === null);

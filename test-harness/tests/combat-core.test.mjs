@@ -38,6 +38,7 @@ import {
   spawnBolt,
   updateBolts,
 } from '../../src/space/combatCore.js';
+import { allOf } from '../lib/harness.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -55,11 +56,11 @@ for (const def of [GREATSWORD_COMBO, HEAVYBOLT_COMBO]) {
   // structural contract: positive per-step durations, interior strike
   // instants, sane gap-close strides, a non-negative rest, real grace
   assert(
-    def.steps.every((w) => w.dur > 0 && w.strikeAt > 0 && w.strikeAt < 1),
+    allOf(def.steps, (w) => w.dur > 0 && w.strikeAt > 0 && w.strikeAt < 1),
     'combo: every step has a positive duration and an interior strike instant',
   );
   assert(
-    def.steps.every((w) => Number.isFinite(w.stepIn) && w.stepIn >= 0 && w.stepIn <= 20),
+    allOf(def.steps, (w) => Number.isFinite(w.stepIn) && w.stepIn >= 0 && w.stepIn <= 20),
     'combo: gap-close strides are finite and bounded',
   );
   assert(def.rest >= 0 && def.grace > 0, 'combo: rest beat + grace window are sane');

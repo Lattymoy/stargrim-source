@@ -30,6 +30,7 @@ import {
   laneEnd,
   updateShot,
 } from '../../src/dungeon/foes.js';
+import { allOf } from '../lib/harness.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -344,7 +345,7 @@ const mkRavCtx = (player, dt, over = {}) => {
   assert(times.length === 3, 'volley: exactly three rounds');
   const gaps = [times[1] - times[0], times[2] - times[1]];
   assert(
-    gaps.every((g) => Math.abs(g - RAVAGER.VOLLEY_GAP) <= 1 / 45),
+    allOf(gaps, (g) => Math.abs(g - RAVAGER.VOLLEY_GAP) <= 1 / 45),
     'volley: rounds ride the 0.16s gap',
     gaps.map((g) => g.toFixed(3)).join(','),
   );
@@ -353,7 +354,8 @@ const mkRavCtx = (player, dt, over = {}) => {
   for (let i = 0; i < 400 && live.length; i++) live = live.filter((s) => updateShot(s, sctx));
   assert(
     hits.length === 3 &&
-      hits.every(
+      allOf(
+        hits,
         (h) =>
           h.dmg === RAVAGER.DMG &&
           Math.abs(h.nx - shots[0].dx) < 1e-9 &&

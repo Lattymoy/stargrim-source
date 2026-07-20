@@ -63,3 +63,20 @@ export function harness(label) {
     },
   };
 }
+
+// ── allOf: .every() that cannot pass on nothing ─────────────────────────────
+//
+// `[].every(pred)` is true. That is correct JavaScript and a trap in a gate: an
+// assertion of the form `itemsByKind('weapon').every(isWellFormed)` says nothing
+// at all if the catalog returns no weapons, and it says it in green.
+//
+// Measured 2026-07-19: stubbing `itemsByKind` to return [] left inventory-items at
+// 17 passed / 1 failed. Five separate assertions -- about weapons, consumables,
+// materials, warp cores and glint -- all passed on empty sets. Only a dedicated
+// partition check noticed anything was wrong.
+//
+// Use this wherever the collection is COMPUTED rather than a module-level literal.
+// A fixed array like STAT_KEYS cannot be empty and does not need it.
+export function allOf(list, pred) {
+  return Array.isArray(list) && list.length > 0 && list.every(pred);
+}

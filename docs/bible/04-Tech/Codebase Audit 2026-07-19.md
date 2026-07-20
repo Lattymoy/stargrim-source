@@ -112,18 +112,40 @@ That widening needed one refinement. `warpTransition` also jitters the camera on
 `audio-rng-exempt` marker written next to the draw. An exemption is now a visible,
 justified decision rather than a silent gap.
 
-### Vacuous-pass exposure, generally
+### Vacuous-pass exposure — measured, then closed
 
-100 `.every()` calls across the gates. `.every()` on an empty array returns true, so
-each one needs its subject proven non-empty *somewhere* in the file. **Ten gates use
-`.every()` without ever asserting non-emptiness**: `collapse-audio`, `combat-core`,
-`crew-wages`, `dungeon-encounters`, `dungeon-foes`, `morph-attack`, `shell` (fixed),
-`starfarer-roster`, `surface-world`, `warp-cores`.
+`[].every(pred)` is `true`. That is correct JavaScript and a trap in a gate: an
+assertion of the form `itemsByKind('weapon').every(isWellFormed)` says nothing at all if
+the catalog returns no weapons, and it says it in green.
 
-Several are safe by construction — `surface-world` samples a fixed 8,100-point grid that
-cannot be empty. The rest are unproven rather than known-broken, and are worth a pass.
-`inventory-items` shows the pattern that works: one dedicated `catalog is non-empty`
-assertion guarding sixteen `.every()` calls behind it.
+Proven rather than inferred. Stubbing `itemsByKind` to return `[]`:
+
+```
+before   inventory-items: 17 passed, 1 failed
+after    inventory-items: 12 passed, 6 failed
+```
+
+Five separate assertions — about weapons, consumables, materials, warp cores and
+glint — had all been checking nothing. Only a dedicated partition check noticed anything
+was wrong at all.
+
+**FIXED** with `allOf(list, pred)`, added to `test-harness/lib/harness.mjs`: `.every()`
+that returns false on an empty list. It is applied where the collection is **computed**,
+across `inventory-items`, `combat-core`, `station-panel-controller`, `starfarer-roster`,
+`collapse-audio`, `dungeon-foes`, `figure` and `wreck-sites`. Module-level literals like
+`STAT_KEYS` or `PLANS` cannot be empty and are left alone.
+
+Two notes on the detection itself, because it kept moving. A first pass reported 36
+unguarded calls by looking for guards on the same line; a second reported 10 by looking
+file-wide; a third reported 62 after widening the comparison forms it recognised. All
+three were wrong in different directions, because a guard can be `=== 2` on the line
+above, `>= 10` forty lines earlier, or structural (a fixed 8,100-point sample grid that
+cannot be empty). **The count was never the useful artefact — the empty-stub experiment
+was.** `warp-cores` and `crew-wages` both looked unguarded to two of the three detectors
+and are in fact fine, each paired with a length assertion on the adjacent line.
+
+`test-harness/lib/harness.mjs` also had **zero consumers** before this; `allOf` gives it
+its first.
 
 ---
 

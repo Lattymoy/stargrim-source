@@ -5,6 +5,7 @@
 import { StationPanelController, hireFee } from '../../src/ui/stationPanelController.js';
 import { countStack } from '../../src/inventory/stacks.js';
 import { layoutStationPanel } from '../../src/ui/stationPanel.js';
+import { allOf } from '../lib/harness.mjs';
 
 let pass = 0,
   fail = 0;
@@ -54,7 +55,8 @@ ok('different stations have different books', () => {
   return a !== b;
 });
 ok('everyone on the books carries both wage factors', () =>
-  primed().pool.every(
+  allOf(
+    primed().pool,
     (s) => s.wageGlint >= 15 && s.wageGlint <= 100 && s.payEvery >= 1 && s.payEvery <= 4,
   ),
 );
@@ -177,7 +179,7 @@ ok('the fee tracks the per-system rate, not the raw wage', () => {
 });
 ok('every fee is positive and a round number', () => {
   const { c } = rich();
-  return c.pool.every((s) => hireFee(s) >= 5 && hireFee(s) % 5 === 0);
+  return allOf(c.pool, (s) => hireFee(s) >= 5 && hireFee(s) % 5 === 0);
 });
 ok('canAfford agrees with what hire() will actually do', () => {
   const { c } = rich('st-1', 0);

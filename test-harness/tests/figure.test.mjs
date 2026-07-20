@@ -6,6 +6,7 @@
 // the palette has every slot; and flatBlack collapses all tones to one ink.
 
 import { buildFigure, figurePalette, figureGait, FIGURE_H } from '../../prototypes/figure.js';
+import { allOf } from '../lib/harness.mjs';
 
 let pass = 0;
 let fail = 0;
@@ -119,7 +120,7 @@ ok(
   const wide = buildFigure(P, { shoulderW: 1.4, tall: 1.2 });
   ok(
     'dims still produce valid faces',
-    wide.every((f) => f.p.length === 4),
+    allOf(wide, (f) => f.p.length === 4),
   );
   let zmax2 = -Infinity;
   for (const f of wide) for (const pt of f.p) if (pt[2] > zmax2) zmax2 = pt[2];
@@ -248,7 +249,7 @@ ok(
   const captive = buildFigure(P, { dragged: 1, struggle: 0.85, t: 0.5 });
   ok(
     'dragged+struggle composes (the thrashing captive)',
-    captive.every((q) => q.p.length === 4),
+    allOf(captive, (q) => q.p.length === 4),
   );
 }
 

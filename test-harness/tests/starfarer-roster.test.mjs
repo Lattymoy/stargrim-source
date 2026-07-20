@@ -17,6 +17,7 @@ import {
   generate,
   MARKS_BLOOD,
 } from '../../src/starfarer/index.js';
+import { allOf } from '../lib/harness.mjs';
 
 let pass = 0;
 let fail = 0;
@@ -65,7 +66,7 @@ ok('rollStarterCandidates: deterministic', () => {
   return JSON.stringify(a) === JSON.stringify(b);
 });
 ok('rollStarterCandidates: gradePool honored', () =>
-  rollStarterCandidates(9, 5, ['B']).every((s) => s.grade === 'B'),
+  allOf(rollStarterCandidates(9, 5, ['B']), (s) => s.grade === 'B'),
 );
 
 // ── create + active ──
