@@ -48,21 +48,22 @@ export const BUGGY_FAMILIES = [
   'LONGHAUL', // stretched land-train: cab hump + long cargo spine
   'BULLNOSE', // blunt heavy bow, tapered tail
   'MANTIS', // pinched waist, flared nose + tail
+  'MULE', // military truck: cab-over volume, hard step, long flat load bed, 6x6
 ];
 
 export function rollBuggyBody(r, archetypeId, _tier) {
   // family bias by archetype voice (every family reachable somewhere)
   const fam =
     {
-      VANGUARD: ['SCARAB', 'BRICK', 'BULLNOSE'],
+      VANGUARD: ['SCARAB', 'BRICK', 'BULLNOSE', 'MULE'],
       DUNERUNNER: ['SKIFF', 'CRAWLER', 'SCARAB'],
       RAZORWING: ['WEDGE', 'SKIFF', 'MANTIS'],
-      IRONCLAD: ['BRICK', 'BULLNOSE', 'LONGHAUL'],
+      IRONCLAD: ['BRICK', 'BULLNOSE', 'LONGHAUL', 'MULE'],
       SPECTRE: ['WEDGE', 'MANTIS', 'SKIFF'],
       CORSAIR: ['SKIFF', 'LONGHAUL', 'CRAWLER'],
       AURELIAN: ['SCARAB', 'WEDGE', 'BULLNOSE'],
-      TIDEBREAKER: ['SCARAB', 'LONGHAUL', 'BRICK'],
-      EMBERWORN: ['BRICK', 'CRAWLER', 'BULLNOSE'],
+      TIDEBREAKER: ['SCARAB', 'LONGHAUL', 'BRICK', 'MULE'],
+      EMBERWORN: ['BRICK', 'CRAWLER', 'BULLNOSE', 'MULE'],
       NULLDRIFT: ['WEDGE', 'MANTIS', 'SCARAB'],
     }[archetypeId] || BUGGY_FAMILIES;
   const family = pick(r, fam);
@@ -133,6 +134,19 @@ export function rollBuggyBody(r, archetypeId, _tier) {
       R: [2.2, 2.9],
       lift: [0.1, 0.5],
     },
+    // MULE -- the military truck. 6x6 with no other option: the three-axle
+    // stance IS the read, and a 4-wheel version reads as a pickup. Long
+    // enough to carry a real bed behind the cab, wide and tall, riding high
+    // on big rubber. Lift never drops below 0.55 -- a truck that sits low
+    // reads civilian.
+    MULE: {
+      L: [13.5, 16.5],
+      W: [5.8, 6.9],
+      H: [6.4, 7.8],
+      n: [6, 6, 6],
+      R: [2.7, 3.4],
+      lift: [0.55, 1.0],
+    },
   }[family];
   const len = rf(r, T.L[0], T.L[1]);
   const wid = rf(r, T.W[0], T.W[1]);
@@ -151,7 +165,8 @@ export function rollBuggyBody(r, archetypeId, _tier) {
   const belly = +(baseBelly + liftZ).toFixed(2);
   const hgt = +(baseH + liftZ).toFixed(2);
 
-  const heavySet = archetypeId === 'IRONCLAD' || family === 'BRICK' || family === 'LONGHAUL';
+  const heavySet =
+    archetypeId === 'IRONCLAD' || family === 'BRICK' || family === 'LONGHAUL' || family === 'MULE';
   const count = pick(r, T.n);
   const R = Rpre * (heavySet ? rf(r, 1.0, 1.1) : 1);
   const TY = wid + rf(r, -0.4, 0.6);
@@ -159,13 +174,17 @@ export function rollBuggyBody(r, archetypeId, _tier) {
 
   // cross-section character: belly / shoulder / top width ratios
   const sect =
-    family === 'BRICK' || family === 'LONGHAUL' || family === 'BULLNOSE'
-      ? { Wb: rf(r, 0.78, 0.9), Ws: rf(r, 0.95, 1.0), Wt: rf(r, 0.72, 0.86) }
-      : family === 'WEDGE' || family === 'MANTIS'
-        ? { Wb: rf(r, 0.5, 0.62), Ws: rf(r, 0.8, 0.9), Wt: rf(r, 0.3, 0.46) }
-        : family === 'SKIFF'
-          ? { Wb: rf(r, 0.66, 0.78), Ws: rf(r, 0.86, 0.94), Wt: rf(r, 0.5, 0.66) }
-          : { Wb: rf(r, 0.56, 0.66), Ws: rf(r, 0.82, 0.9), Wt: rf(r, 0.46, 0.56) }; // SCARAB / CRAWLER
+    family === 'MULE'
+      ? // near-vertical sides: the slab is the point. Wider at the top than any
+        // other family, so the body reads as a box on wheels rather than a hull.
+        { Wb: rf(r, 0.86, 0.94), Ws: rf(r, 0.97, 1.0), Wt: rf(r, 0.84, 0.93) }
+      : family === 'BRICK' || family === 'LONGHAUL' || family === 'BULLNOSE'
+        ? { Wb: rf(r, 0.78, 0.9), Ws: rf(r, 0.95, 1.0), Wt: rf(r, 0.72, 0.86) }
+        : family === 'WEDGE' || family === 'MANTIS'
+          ? { Wb: rf(r, 0.5, 0.62), Ws: rf(r, 0.8, 0.9), Wt: rf(r, 0.3, 0.46) }
+          : family === 'SKIFF'
+            ? { Wb: rf(r, 0.66, 0.78), Ws: rf(r, 0.86, 0.94), Wt: rf(r, 0.5, 0.66) }
+            : { Wb: rf(r, 0.56, 0.66), Ws: rf(r, 0.82, 0.9), Wt: rf(r, 0.46, 0.56) }; // SCARAB / CRAWLER
   const canopy = pick(
     r,
     family === 'SKIFF'
@@ -174,7 +193,9 @@ export function rollBuggyBody(r, archetypeId, _tier) {
         ? ['VISOR', 'BUBBLE']
         : family === 'CRAWLER'
           ? ['NONE', 'BUBBLE', 'VISOR']
-          : ['BUBBLE', 'VISOR', 'TANDEM'],
+          : family === 'MULE'
+            ? ['VISOR', 'TANDEM'] // flat glass on a flat cab; a bubble would round it off
+            : ['BUBBLE', 'VISOR', 'TANDEM'],
   );
   const kit =
     {
@@ -803,6 +824,23 @@ function familyStations(body) {
         [-L * 0.34, W * 0.82, zf(0.12), zf(0.74)],
         [-L * 0.68, W * 0.96, zf(0.1), zf(0.86)],
         [-L, W * 0.32, zf(0.06), zf(0.4)],
+      ];
+    // MULE -- the military truck. Two volumes, not one: a cab-over box forward
+    // that holds full height right to its back wall, then a HARD STEP down to a
+    // long flat load bed running to a squared-off tail. The step is the whole
+    // silhouette, and it is what no existing family does -- BRICK is a single
+    // slab, LONGHAUL is a stretched hull, BULLNOSE tapers away at the tail.
+    // The near-identical x on the two middle stations is deliberate: that tiny
+    // run is what makes the drop read as a wall instead of a ramp.
+    case 'MULE':
+      return [
+        [L, W * 0.84, zf(0.06), zf(0.88)], // flat bow face, already near full width
+        [L * 0.8, W * 0.96, zf(0.06), zf(1.0)], // cab at full height
+        [L * 0.36, W * 0.96, zf(0.06), zf(1.0)], // cab back wall, still full height
+        [L * 0.3, W, zf(0.06), zf(0.52)], // the step: deck line
+        [-L * 0.5, W, zf(0.06), zf(0.5)], // long flat bed
+        [-L * 0.9, W * 0.99, zf(0.06), zf(0.5)], // bed carries full width aft
+        [-L, W * 0.92, zf(0.06), zf(0.47)], // squared tail, barely drawn in
       ];
     default: // SCARAB -- the rounded survey hull
       return [

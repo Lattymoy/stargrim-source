@@ -684,6 +684,14 @@ export function generateMorphSpec(seed, opts = {}) {
       ['ENCLOSED', 5],
       ['OPENFRAME', 3],
     ],
+    // MULE is a working truck, so FLATBED dominates -- that construction crops
+    // the loft to a cab and decks the rest, which is exactly the cab-and-bed read
+    // the family's stations are shaped for. ENCLOSED is the covered cargo body.
+    // No OPENFRAME: a military truck is not a skeleton buggy.
+    MULE: [
+      ['FLATBED', 6],
+      ['ENCLOSED', 3],
+    ],
   }[bg.family];
   const construction = wpick(r2, CONSTR_W);
   const cab = wpick(
