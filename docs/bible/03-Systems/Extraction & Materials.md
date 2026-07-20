@@ -124,6 +124,10 @@ lose the yield.
 
 ---
 
+> **How it LOOKS is [[Extraction Visual Design]]** — the beacon, the survey stake,
+> the grade field, the descent staging, the amber wall, and the launch. This
+> section is the rules; that one is the picture.
+
 ## The extraction flow (MAC, 2026-07-20 — DECIDED)
 
 Supersedes the proposal above where they differ. The shape is confirmed:
