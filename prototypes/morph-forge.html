@@ -298,6 +298,24 @@
         </div>
 
         <div class="sec">
+          <h4>wreck</h4>
+          <div class="row">
+            <label>state</label>
+            <select id="wState">
+              <option value="">intact</option>
+              <option value="FUNCTIONAL">functional</option>
+              <option value="CRITICAL">critical</option>
+              <option value="HUSK">husk</option>
+            </select>
+          </div>
+          <div class="row">
+            <label>seed</label>
+            <input id="wSeed" type="range" min="0" max="40" step="1" value="7" />
+            <span class="v" id="vWSeed">7</span>
+          </div>
+        </div>
+
+        <div class="sec">
           <h4>palette</h4>
           <div class="row">
             <label>theme</label>
@@ -327,6 +345,7 @@
     </div>
 
     <script type="module">
+      import { wreckMorph } from '../src/morph/wreck.js';
       import {
         buildRover,
         buildWalker,
@@ -478,6 +497,15 @@
             M = structuredClone(m);
             selected = i;
             syncControls();
+            for (const id of ['wState', 'wSeed']) {
+              const el = document.getElementById(id);
+              if (el)
+                el.addEventListener('input', () => {
+                  const v = document.getElementById('vWSeed');
+                  if (v) v.textContent = document.getElementById('wSeed').value;
+                });
+            }
+
             drawRoster();
           };
           const del = document.createElement('button');
@@ -566,6 +594,17 @@
         else if (form === 'walker')
           faces = buildWalker(C, { phase: t * 2, mov: 0, m: 1, t }, M.dims, topo);
         else faces = buildShip(C, { t, m: 1 }, M.dims, topo);
+
+        // WRECK: a post-process over whatever was just built, so it works on every
+        // form, family and topology without the builders knowing about it. `t` drives
+        // the powered flicker; a husk ignores it and stays dead-dark.
+        const wState = document.getElementById('wState').value;
+        if (wState)
+          faces = wreckMorph(faces, {
+            state: wState,
+            seed: +document.getElementById('wSeed').value,
+            phase: (t * 0.6) % 1,
+          });
 
         const S = Math.max(64, Math.min(view.width, view.height) * 0.5);
         if (!buf || buf.width !== (S | 0)) {

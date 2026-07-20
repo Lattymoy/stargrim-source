@@ -229,6 +229,51 @@ field-swap (extraction is now a clean pull). Kept as a future idea, NOT abandone
 may still earn a place on its own (e.g. a chance-triggered haul-risk when
 extracting loaded cargo). Revisit later; do not build unprompted.
 
+### Wreck state — the found-morph read (BUILT 2026-07-19)
+
+`src/morph/wreck.js`, `wreckMorph(faces, { state, seed, phase })`. A post-process over
+a built face list rather than a fourth builder: buildRover / buildWalker / buildShip
+already cover every family, topology and fold state, and a wreck is what the world did
+to one of those, so the pass applies to whatever it is handed and never asks which form
+it was.
+
+The three states exist because [[Universe Objects]] requires that **function be legible
+in form**, and here the function is a rule this doc already sets — a FUNCTIONAL find is
+device-extractable, a CRITICAL one is not ("the chassis is gone"), and a husk is a loot
+popup. The player has to read which from a distance, so the states are separated on the
+axes the derelict row names, *"Powered flicker vs dead-dark; breaches"*:
+
+| state | silhouette | lights | charring |
+| --- | --- | --- | --- |
+| FUNCTIONAL | whole (100% of faces) | live, stuttering | patchy scuffing |
+| CRITICAL | breached (~72–84%) | nearly out, sputtering | over half |
+| HUSK | heavily breached (~54–63%) | **dead-dark, zero lit** | most of the hull |
+
+Measured on the ship: 402 faces / 61 lit intact, 402 / 56 functional, 339 / 9 critical,
+252 / 0 husk.
+
+Notes on the implementation worth keeping:
+
+- **Damage colours are fixed**, reusing the `DMG` values from
+  `src/sprite/ship/modules.js` so the 2D vessel sprites and the 3D morphs char to the
+  same palette. Fire is fire regardless of hull paint.
+- **Breaches are clusters, not scattered faces.** A hull missing random single faces
+  reads as a rendering fault; two or three ragged holes read as something that was hit.
+- **Scorch is blotchy**, driven by a low-frequency spatial hash. A flat darken reads as
+  a palette swap — it needs clean metal between the burns.
+- **Buckling runs on unique vertices.** The builders share corner arrays between
+  adjacent faces (the ship's sweep pass carries the same warning); displacing per-face
+  would tear every welded seam apart.
+- **A settled wreck re-seats on the ground.** Rolling a wide body raises its vertical
+  extent — canting the ship turned 31 units of span into height and left it hanging
+  above the spot it fell on. The pass finds the new lowest point and drops the machine
+  back onto the original ground line.
+- **Deterministic in `seed`:** the wreck at a location is the same wreck every time it
+  is looked at. `phase` drives flicker only.
+
+Gated by `test-harness/tests/morph-wreck.test.mjs` (44 assertions), which asserts
+separation between the states on every form rather than any particular look.
+
 ### Permanent destruction (Q7 — core SETTLED, degradation parked)
 The destruction sequence (morph Integrity → critical):
 1. **Morph goes CRITICAL** — a state, not an instant delete.
