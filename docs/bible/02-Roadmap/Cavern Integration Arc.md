@@ -96,6 +96,24 @@ clock (a frame carrying pulses and gaits cannot be diffed), and `__lb.set` zeroe
 velocity, because the machine has momentum now and a teleport that leaves it
 running keeps sliding.
 
+**Slices landed.** Each one moves code out verbatim, has the prototype import it
+back so there is one copy, and is checked against the oracle before it ships.
+
+| slice | what moved | oracle |
+| --- | --- | --- |
+| 1 | `cavernShade.js` — the pipeline's pure half: `smooth`, `hash2`, `ihash`, `norm3`, `rampRGB`, `vn`, `mix3`, `seamF` | 0 bytes |
+| 2 | `cavernDay.js` — the day clock: `todFor`, `sunElFor`, `dayAmtFor`, `skyGroundAt` | 0 bytes |
+
+The day's functions take their inputs rather than reading globals, which is what
+lets the scene own a clock without the prototype's URL pins coming with it. The
+pins stay behind.
+
+**Still to move:** `treatBand` and the `TEX` dials, `shadeRGB` (needs a context —
+it reads the composite, the biome and the openings), `doorDetail`, the samplers
+(`hfAt`, `elev`, `walkable`, `combatAt`), the projection, `renderView` with the
+march and the scroll cache, `drawPlayer`, and the `update`/`updateFight` wiring.
+Then the `CavernScene` wrapper around them.
+
 ---
 
 ## Phase A — the mouth on the surface

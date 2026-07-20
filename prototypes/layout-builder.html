@@ -199,6 +199,19 @@
       // for the body, renderRoverSprite for the sprite, makePalette for the coat -- so the
       // dungeon's player IS the surface's player rather than a lookalike. buildRover and
       // buildShip are deliberately not imported: the other two forms are not in this scene.
+      // the shading pipeline's pure half now lives in src/ (Cavern Integration Arc, Phase 0):
+      // the same bytes, imported back, so the prototype stays the tuning surface over one copy
+      import {
+        smooth,
+        hash2,
+        ihash,
+        norm3,
+        rampRGB,
+        vn,
+        mix3,
+        seamF,
+      } from '../src/dungeon/cavernShade.js';
+      import { todFor, sunElFor, dayAmtFor, skyGroundAt } from '../src/dungeon/cavernDay.js';
       import { buildWalker, renderRoverSprite, makePalette } from '../src/morph/rover.js';
       // the walker's drive, shared with the surface so the machine handles the same in both
       import { driveWalker, WALKER_DRIVE } from '../src/morph/drive.js';
@@ -244,23 +257,6 @@
       // ---------------- constants (lifted from cavern-builder / block-builder) ----------------
       const FLOORMIN = -30;
       const LIB_KEY = 'blockLib_v1';
-      function smooth(t) {
-        t = t < 0 ? 0 : t > 1 ? 1 : t;
-        return t * t * (3 - 2 * t);
-      }
-      function hash2(x, y) {
-        const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-        return s - Math.floor(s);
-      }
-      function ihash(x, y) {
-        let n = (x * 374761393 + y * 668265263) | 0;
-        n = Math.imul(n ^ (n >>> 13), 1274126177) | 0;
-        return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
-      }
-      function norm3(x, y, z) {
-        const m = Math.hypot(x, y, z) || 1;
-        return [x / m, y / m, z / m];
-      }
 
       // ---------------- dynamic composite (computed at bake from the layout) ----------------
       let WXMIN = -500,
@@ -311,44 +307,16 @@
       const DOOR_W = 34, // world units across, regardless of how wide the port is
         DOOR_H = 0.98, // the opening's height, as a fraction of floor-to-rock
         DOOR_STEPS = 6; // the opening's own flat bands, brightest at the top
-      // THE DAY (Mac: "light or shadow, depending on time of day"). One scalar, 0..1: 0 and 1
-      // are midnight, 0.25 dawn, 0.5 noon, 0.75 dusk. `?tod=` scrubs it; left alone it runs on
-      // the clock at DAY_SEC per full cycle so the mouth changes while you play.
-      const DAY_SEC = 240;
+      // THE DAY: the clock itself lives in src/dungeon/cavernDay.js now (Cavern Integration
+      // Arc, Phase 0, slice 2). The PINS stay here because they are URL surface -- prototype
+      // only, and the scene will take them as options if it takes them at all.
       const TOD_PIN = new URLSearchParams(location.search).get('tod');
       const T_PIN_Q = new URLSearchParams(location.search).get('t');
       const T_PIN = T_PIN_Q != null ? +T_PIN_Q : null; // the oracle's frozen clock
-      function todNow() {
-        return TOD_PIN != null ? +TOD_PIN : ((tNow / DAY_SEC) % 1) + 0;
-      }
-      // the sun's height, -1 at midnight to +1 at noon, and the daylight fraction over it
-      function sunEl() {
-        return -Math.cos(todNow() * 6.2831853);
-      }
-      function dayAmt() {
-        // 0 at midnight, ~0.35 at dawn and dusk (the sun on the horizon), 1 at noon. The first
-        // curve (sunEl * 2.2 + 0.15) saturated by mid-morning and left dawn barely above night.
-        return Math.max(0, Math.min(1, sunEl() * 1.6 + 0.35));
-      }
-      // the ground beyond a mouth: lit by the sky rather than by the dungeon, so it carries
-      // the day's own colour -- molten at the horizon hours, near-white at noon, a cold blue
-      // wash under a night sky -- and it BANDS like everything else (the quantise-last law).
-      function skyGround(wx, wy) {
-        const d = dayAmt(),
-          horizon = 1 - Math.abs(sunEl());
-        const warm = d * horizon;
-        let r = 26 + 210 * d + 40 * warm,
-          g = 32 + 200 * d + 6 * warm,
-          b = 48 + 176 * d - 26 * warm;
-        // the ground out there is not flat light: one banded step of its own, world-anchored
-        const v = hash2(Math.floor(wx / 14), Math.floor(wy / 14)) < 0.5 ? 0.94 : 1;
-        const q = 26; // the same flat-cluster discipline the interior gets
-        return [
-          Math.round((r * v) / q) * q,
-          Math.round((g * v) / q) * q,
-          Math.round((b * v) / q) * q,
-        ];
-      }
+      const todNow = () => todFor(tNow, TOD_PIN != null ? +TOD_PIN : null);
+      const sunEl = () => sunElFor(todNow());
+      const dayAmt = () => dayAmtFor(sunEl());
+      const skyGround = (wx, wy) => skyGroundAt(wx, wy, dayAmt(), sunEl());
       function combatAt(wx, wy) {
         const gx = Math.round((wx - WXMIN) / CELL),
           gy = Math.round((wy - WYMIN) / CELL);
@@ -541,40 +509,6 @@
         }),
       );
       let activeBiome = BIOMES[0];
-      function rampRGB(rgb, t) {
-        t = t < 0 ? 0 : t > 1 ? 1 : t;
-        const f = t * (rgb.length - 1),
-          i = Math.floor(f),
-          fr = f - i;
-        const a = rgb[i],
-          b = rgb[Math.min(i + 1, rgb.length - 1)];
-        return [a[0] + (b[0] - a[0]) * fr, a[1] + (b[1] - a[1]) * fr, a[2] + (b[2] - a[2]) * fr];
-      }
-      // cheap bilinear value noise (hash2 is [0,1))
-      function vn(x, y) {
-        const xi = Math.floor(x),
-          yi = Math.floor(y),
-          xf = x - xi,
-          yf = y - yi;
-        const u = xf * xf * (3 - 2 * xf),
-          v = yf * yf * (3 - 2 * yf);
-        const a = hash2(xi, yi),
-          b = hash2(xi + 1, yi),
-          c = hash2(xi, yi + 1),
-          d = hash2(xi + 1, yi + 1);
-        return a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v;
-      }
-      function mix3(col, t, g) {
-        col[0] = col[0] * (1 - g) + t[0] * g;
-        col[1] = col[1] * (1 - g) + t[1] * g;
-        col[2] = col[2] * (1 - g) + t[2] * g;
-      }
-      // distance to the nearest panel-grid line (1 = mid-panel, 0 = on the seam)
-      function seamF(v, P, w) {
-        const m = ((v % P) + P) % P,
-          d = Math.min(m, P - m);
-        return d < w ? d / w : 1;
-      }
       // per-biome surface treatment layered onto the ramp colour
       // ── TEXTURE PIECE 1: THE MATERIAL LAYER JOINS THE BANDS (Mac 2026-07-19) ──────────
       // Piece 2 snaps the lambert to SHADE_BANDS cel steps, and the wall proves it works: the
