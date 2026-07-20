@@ -140,11 +140,32 @@ export function bakeComposite(instances, connectors, floor, building) {
   if (freePorts.length && instances.length) {
     const s = instances[0];
     const d2 = (P) => (P.x - s.x) * (P.x - s.x) + (P.y - s.y) * (P.y - s.y);
-    let near = freePorts[0],
-      far = freePorts[0];
-    for (const P of freePorts) {
-      if (d2(P) < d2(near)) near = P;
-      if (d2(P) > d2(far)) far = P;
+    // ── A MOUTH MUST FACE THE PLAYER (Mac 2026-07-20: "fix it") ──────────────────────
+    // The walk view's camera yaw is FIXED, looking down -y. A port whose outward normal is
+    // +y therefore faces away: its painted opening can only be seen from outside the map,
+    // where nobody can stand. Choosing purely by distance split the pairs exactly 10 seen /
+    // 10 away across ten layouts -- half of every cavern's mouths were invisible in play.
+    // Facing is the primary key now, distance the secondary one:
+    //   0  faces -y      square to the camera, walked straight into
+    //   1  faces +/-x    seen obliquely from inside the room; usable
+    //   2  faces +y      away from the camera; a last resort, and reported as such
+    // The entrance takes the nearest port of the best class available. The exit then takes
+    // the farthest of what remains, again preferring the best class -- so a layout that has
+    // only one good port still gets its ENTRANCE right, which is the one you arrive by.
+    const facing = (P) => (P.dir[1] < 0 ? 0 : P.dir[0] !== 0 ? 1 : 2);
+    const best = (pool) => {
+      const rank = Math.min(...pool.map(facing));
+      return pool.filter((P) => facing(P) === rank);
+    };
+    const entryPool = best(freePorts);
+    let near = entryPool[0];
+    for (const P of entryPool) if (d2(P) < d2(near)) near = P;
+    const rest = freePorts.filter((P) => P !== near);
+    let far = near;
+    if (rest.length) {
+      const exitPool = best(rest);
+      far = exitPool[0];
+      for (const P of exitPool) if (d2(P) > d2(far)) far = P;
     }
     const mouth = (P, kind) => ({
       x: P.x,
@@ -153,6 +174,9 @@ export function bakeComposite(instances, connectors, floor, building) {
       dy: P.dir[1],
       w: P.w * CELL,
       kind,
+      // how well this mouth faces the camera: 0 square to it, 1 oblique, 2 away. A 2 means
+      // the layout offered nothing better, and the pairing in Phase C should know.
+      facing: facing(P),
     });
     openings.push(mouth(near, 'entrance'));
     if (far !== near) openings.push(mouth(far, 'exit'));

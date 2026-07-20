@@ -249,6 +249,10 @@ export function createCavernSurface(deps) {
       // day").
       for (let oi = 0; oi < S.openings.length; oi++) {
         const o = S.openings[oi];
+        // the same rule the painting follows: a mouth facing +y is never seen from inside,
+        // so its light must not land either -- a shaft with no visible source is worse than
+        // no shaft. The bake still carries the opening; only this camera cannot use it.
+        if (o.dy > 0) continue;
         const din = -((wx - o.x) * o.dx + (wy - o.y) * o.dy); // into the room
         if (din < -SHAFT_LIP) continue;
         const el = S.el,

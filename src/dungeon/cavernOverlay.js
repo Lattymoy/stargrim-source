@@ -64,6 +64,13 @@ export function createCavernOverlay({ field }) {
       // noon, molten at the horizon hours and a cold slot at night.
       for (let i = 0; i < O.openings.length; i++) {
         const o = O.openings[i];
+        // A MOUTH THAT FACES AWAY IS NOT PAINTED. The camera's yaw is fixed looking -y, so a
+        // +y-facing opening can only be seen from outside the map -- painting it is work
+        // nobody sees, and worse, its bloom bleeds through the wall it is behind. The bake
+        // still RETURNS it (composite.js ranks by facing and flags what it had to settle
+        // for), because Phase C pairs a cavern to two surface mouths and needs both ends
+        // whether or not this camera can look at one.
+        if (o.dy > 0) continue;
         const hw = (o.w * DOOR_WIDEN) / 2;
         // the doorway's feet, on the wall line, and the floor just inside it
         const ax = o.dx === 0 ? o.x - hw : o.x,
