@@ -22,6 +22,7 @@ import { generate } from '../starfarer/generator.js';
 import { recruit } from '../starfarer/roster.js';
 import { glintPerSystem } from '../starfarer/wages.js';
 import { STAT_KEYS } from '../starfarer/data.js';
+import { countStack, spendStack } from '../inventory/stacks.js';
 import {
   faces,
   DESIGNS,
@@ -36,6 +37,21 @@ const amber = (a) => `rgba(247,179,77,${a})`;
 // The mechanic's paint schemes. Seed 0 restores the AUTHORED BASE coat exactly;
 // the rest roll a coherent scheme and paintInfo reports what came out.
 const PAINT_SEEDS = [0, 7, 23, 41, 88, 137, 219, 404, 777];
+
+/**
+ * The signing fee, in glint. Priced off the SAME two factors as the wage, so a
+ * cheap-but-frequent hand and a dear-but-rare one cost differently to take on as
+ * well as to keep -- otherwise the two wage dials only ever traded against each
+ * other and never against the purse.
+ *
+ * Six systems of upkeep up front: enough that a full roster is a real decision,
+ * cheap enough that one hire is not a run-ending commitment.
+ */
+export function hireFee(sf) {
+  if (!sf) return 0;
+  const perSystem = (sf.wageGlint || 0) / (sf.payEvery > 0 ? sf.payEvery : 1);
+  return Math.max(5, Math.round((perSystem * 6) / 5) * 5);
+}
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 export class StationPanelController {
@@ -63,6 +79,7 @@ export class StationPanelController {
     // Who is aboard. Backed by game.crew when the panel is wired to the runtime,
     // so hiring at one station and flying to another keeps the crew.
     this._roster = { starfarers: [], activeId: null };
+    this._purse = [{ id: 'glint', qty: 0 }]; // stand-in when unwired
     // mechanic state. Indices into DESIGNS / PAINT_SEEDS.
     this.design = 0;
     this.paint = 0;
@@ -75,6 +92,20 @@ export class StationPanelController {
       const pi = PAINT_SEEDS.indexOf(game.ship.paintSeed);
       if (pi >= 0) this.paint = pi;
     }
+  }
+
+  /**
+   * The purse. Docked at a station you are at your ship, so the fee comes out of
+   * the HOLD rather than the on-person stash. Wages bill against the stash
+   * (losable on death, deliberately); a signing fee does not.
+   */
+  get purse() {
+    return this.game && this.game.ship && Array.isArray(this.game.ship.cargo)
+      ? this.game.ship.cargo
+      : this._purse;
+  }
+  get glint() {
+    return countStack(this.purse, 'glint');
   }
 
   /** The roster slice: the game's when wired, the panel's own otherwise. */
@@ -119,7 +150,10 @@ export class StationPanelController {
   open(stationId) {
     if (stationId != null && stationId !== this._stationId) {
       this._stationId = stationId;
-      this.pool = buildPool(stationId);
+      const b = this._books();
+      const taken = new Set(b.taken);
+      this.pool = buildPool(stationId).filter((s) => !taken.has(s.id));
+      for (const sf of b.left) if (!this.pool.some((s) => s.id === sf.id)) this.pool.push(sf);
       this.picked = 0;
       this.scroll = 0;
       this.sel = 'hire';
@@ -281,23 +315,44 @@ export class StationPanelController {
 
     // action
     const aboard = this.sel === 'crew';
+    const fee = hireFee(sf);
+    const afford = aboard || this.glint >= fee;
     const bw = 96,
       bh = GLYPH_H + 12;
     const bx = x + w - bw,
       by = y + 2;
-    L.action = { x: bx, y: by, w: bw, h: bh, id: sf.id, aboard };
-    ctx.fillStyle = aboard ? 'rgba(20,14,5,0.85)' : 'rgba(60,42,12,0.5)';
+    // an unaffordable hire is not registered as a target at all, so the tap does
+    // nothing rather than failing silently inside hire()
+    L.action = afford ? { x: bx, y: by, w: bw, h: bh, id: sf.id, aboard } : null;
+    ctx.fillStyle = afford && !aboard ? 'rgba(60,42,12,0.5)' : 'rgba(20,14,5,0.85)';
     ctx.fillRect(bx, by, bw, bh);
-    ctx.strokeStyle = aboard ? P.edgeDim : P.edge;
+    ctx.strokeStyle = afford ? (aboard ? P.edgeDim : P.edge) : 'rgba(150,108,58,0.28)';
     ctx.lineWidth = 1;
     ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
-    drawText(ctx, aboard ? 'DISMISS' : 'HIRE', bx + bw / 2, by + 6, {
+    drawText(ctx, aboard ? 'DISMISS' : afford ? 'HIRE' : 'CANNOT AFFORD', bx + bw / 2, by + 6, {
       scale: 1,
-      color: aboard ? P.label : P.labelActive,
+      color: aboard ? P.label : afford ? P.labelActive : 'rgba(150,108,58,0.55)',
       align: 'center',
       baseline: 'top',
       tracking: 1,
     });
+    // the price, and what the hold holds, right under the button
+    if (!aboard) {
+      drawText(ctx, 'FEE ' + fee, bx + bw / 2, by + bh + 4, {
+        scale: 1,
+        color: afford ? P.accentBright : 'rgba(150,108,58,0.55)',
+        align: 'center',
+        baseline: 'top',
+        tracking: 1,
+      });
+      drawText(ctx, this.glint + ' GLINT HELD', bx + bw / 2, by + bh + GLYPH_H + 7, {
+        scale: 1,
+        color: 'rgba(150,108,58,0.8)',
+        align: 'center',
+        baseline: 'top',
+        tracking: 1,
+      });
+    }
   }
 
   // ── mechanic ─────────────────────────────────────────────────────────────
@@ -516,12 +571,21 @@ export class StationPanelController {
   }
 
   // ── roster moves ─────────────────────────────────────────────────────────
+  /** Can the hold cover this hire? */
+  canAfford(sf) {
+    return this.glint >= hireFee(sf);
+  }
+
   hire(id) {
     const i = this.pool.findIndex((s) => s.id === id);
     if (i < 0) return false;
     const sf = this.pool[i];
+    // ALL OR NOTHING. spendStack refuses a short purse outright, so there is no
+    // path where the fee is taken and the hire does not happen.
+    if (!spendStack(this.purse, 'glint', hireFee(sf))) return false;
     this.pool.splice(i, 1);
     recruit(this.roster, sf);
+    this._books().taken.push(sf.id); // this station remembers who left with you
     this.picked = Math.min(this.picked, Math.max(0, this.pool.length - 1));
     return true;
   }
@@ -538,8 +602,29 @@ export class StationPanelController {
     if (this.roster.activeId === id)
       this.roster.activeId = this.roster.starfarers.length ? this.roster.starfarers[0].id : null;
     this.pool.push(sf);
+    // and this station remembers who you left behind. A record, not an id: they
+    // may have been hired somewhere else entirely, so the station cannot
+    // reconstruct them from its own seed.
+    const b = this._books();
+    b.left.push(sf);
+    const t = b.taken.indexOf(sf.id);
+    if (t >= 0) b.taken.splice(t, 1); // re-hireable here again
     this.picked = Math.min(this.picked, Math.max(0, this.roster.starfarers.length - 1));
     return true;
+  }
+
+  /**
+   * This station's ledger, on the game state so it outlives the panel.
+   * Stores only the DELTA against the seeded pool -- who was taken, who was left
+   * -- rather than the whole roster. The pool itself still regenerates for free,
+   * so a station you have never touched costs nothing to remember.
+   */
+  _books() {
+    const host = this.game || this;
+    if (!host.stations) host.stations = {};
+    const k = String(this._stationId);
+    if (!host.stations[k]) host.stations[k] = { taken: [], left: [] };
+    return host.stations[k];
   }
 }
 

@@ -23,6 +23,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { Scene } from '../game/Scene.js';
+import { addStack } from '../inventory/stacks.js';
 import { getSystem } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { CELESTIAL_TO_BIOME, BIOME_VARIANTS, bodyVariant } from './biomePalettes.js';
@@ -63,14 +64,7 @@ import {
   playUiClose,
 } from '../audio/uiAudio.js';
 
-const STACK_CAP = 9999; // universal max per stack
 // merge a stack into an inventory list ([{ id, qty }]): bump the qty if present (capped), else push
-function addStack(inv, id, qty) {
-  const slot = inv.find((s) => s.id === id);
-  if (slot) slot.qty = Math.min(slot.qty + qty, STACK_CAP);
-  else inv.push({ id, qty: Math.min(qty, STACK_CAP) });
-}
-
 export class SurfaceScene extends Scene {
   constructor() {
     super('surface');

@@ -2,7 +2,8 @@
 // are the ones about the panel being DRIVEN -- a controller whose hit-tests never
 // fire, or whose pool is empty, would pass a shallow test while the panel does
 // nothing on screen.
-import { StationPanelController } from '../../src/ui/stationPanelController.js';
+import { StationPanelController, hireFee } from '../../src/ui/stationPanelController.js';
+import { countStack } from '../../src/inventory/stacks.js';
 import { layoutStationPanel } from '../../src/ui/stationPanel.js';
 
 let pass = 0,
@@ -22,8 +23,11 @@ const ok = (name, fn) => {
   }
 };
 // a controller with geometry, without needing a canvas
+// A controller with geometry and a purse deep enough that the hire FEE is not
+// what is under test. Fee behaviour has its own block below.
 const primed = (id = 'st-1') => {
   const c = new StationPanelController();
+  c._purse = [{ id: 'glint', qty: 100000 }];
   c.open(id);
   c._progress = 1;
   c._L = layoutStationPanel(430, 600, 1);
@@ -133,9 +137,101 @@ ok('dragging the strip scrolls it, and a drag does not select', () => {
   return scrolled && c.picked === 0;
 });
 
+// ── the hire fee ──
+const rich = (id = 'st-1', glint = 100000) => {
+  const game = {
+    crew: { starfarers: [], activeId: null },
+    ship: { cargo: [{ id: 'glint', qty: glint }] },
+  };
+  const c = new StationPanelController(game);
+  c.open(id);
+  c._progress = 1;
+  c._L = layoutStationPanel(430, 600, 1);
+  return { c, game };
+};
+
+ok('a hire costs glint, taken from the hold', () => {
+  const { c, game } = rich();
+  const sf = c.pool[0];
+  const fee = hireFee(sf);
+  const before = countStack(game.ship.cargo, 'glint');
+  c.hire(sf.id);
+  return fee > 0 && countStack(game.ship.cargo, 'glint') === before - fee;
+});
+ok('a short purse REFUSES the hire and spends nothing', () => {
+  const { c, game } = rich('st-1', 1);
+  const sf = c.pool[0];
+  const n = c.pool.length;
+  const r = c.hire(sf.id);
+  return (
+    r === false &&
+    c.pool.length === n &&
+    c.roster.starfarers.length === 0 &&
+    countStack(game.ship.cargo, 'glint') === 1
+  );
+});
+ok('the fee tracks the per-system rate, not the raw wage', () => {
+  const dear = { wageGlint: 100, payEvery: 4 }; // 25/sys
+  const cheap = { wageGlint: 40, payEvery: 1 }; // 40/sys
+  return hireFee(cheap) > hireFee(dear);
+});
+ok('every fee is positive and a round number', () => {
+  const { c } = rich();
+  return c.pool.every((s) => hireFee(s) >= 5 && hireFee(s) % 5 === 0);
+});
+ok('canAfford agrees with what hire() will actually do', () => {
+  const { c } = rich('st-1', 0);
+  const sf = c.pool[0];
+  return c.canAfford(sf) === false && c.hire(sf.id) === false;
+});
+
+// ── per-station persistence ──
+ok('someone hired away is GONE from that station next visit', () => {
+  const { c, game } = rich('st-A');
+  const id = c.pool[0].id;
+  c.hire(id);
+  const b = new StationPanelController(game);
+  b.open('st-A');
+  return !b.pool.some((s) => s.id === id);
+});
+ok('someone dismissed at a station is THERE next visit', () => {
+  const { c, game } = rich('st-A');
+  const id = c.pool[0].id;
+  c.hire(id);
+  c.sel = 'crew';
+  c.dismiss(id);
+  const b = new StationPanelController(game);
+  b.open('st-A');
+  return b.pool.some((s) => s.id === id);
+});
+ok('crew dismissed at one station do NOT appear at another', () => {
+  const { c, game } = rich('st-A');
+  const id = c.pool[0].id;
+  c.hire(id);
+  c.sel = 'crew';
+  c.dismiss(id);
+  const b = new StationPanelController(game);
+  b.open('st-B');
+  return !b.pool.some((s) => s.id === id);
+});
+ok('a station never visited costs nothing to remember', () => {
+  const { game } = rich('st-A');
+  return !game.stations || !game.stations['st-Z'];
+});
+ok('the ledger stores a DELTA, not the whole pool', () => {
+  const { c, game } = rich('st-A');
+  const poolSize = c.pool.length;
+  c.hire(c.pool[0].id);
+  const b = game.stations['st-A'];
+  return b.taken.length === 1 && b.left.length === 0 && poolSize > 2;
+});
+
 // ── persistence across scenes and warps ──
 ok('wired to game state, hires land on game.crew not a private slice', () => {
-  const game = { crew: { starfarers: [], activeId: null }, ship: {} };
+  const game = {
+    crew: { starfarers: [], activeId: null },
+    ship: { cargo: [{ id: 'glint', qty: 100000 }] },
+  };
   const c = new StationPanelController(game);
   c.open('st-1');
   c._progress = 1;
@@ -144,7 +240,10 @@ ok('wired to game state, hires land on game.crew not a private slice', () => {
   return game.crew.starfarers.length === 1 && c.roster === game.crew;
 });
 ok('a second panel over the same game sees the crew already aboard', () => {
-  const game = { crew: { starfarers: [], activeId: null }, ship: {} };
+  const game = {
+    crew: { starfarers: [], activeId: null },
+    ship: { cargo: [{ id: 'glint', qty: 100000 }] },
+  };
   const a = new StationPanelController(game);
   a.open('st-1');
   a.hire(a.pool[0].id);
@@ -169,6 +268,7 @@ ok('a recorded choice is restored when the panel is rebuilt', () => {
 });
 ok('without a game object it still works, on its own slices', () => {
   const c = new StationPanelController();
+  c._purse = [{ id: 'glint', qty: 100000 }];
   c.open('st-1');
   c._progress = 1;
   c._L = layoutStationPanel(430, 600, 1);
