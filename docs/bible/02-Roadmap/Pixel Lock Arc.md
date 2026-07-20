@@ -190,3 +190,32 @@ a locked view read as crawling:
 **The noise floor was measured before any of it**: three back-to-back renders
 with the camera untouched differ by 0 pixels, so the map renders
 deterministically and every reading above is real signal.
+
+---
+
+## Audit after Phase 2 (2026-07-19)
+
+Driven, not reasoned about. **Nothing broken; two findings.**
+
+| checked | result |
+| --- | --- |
+| **Selection still works** (rounding `project` and snapping `unproject` shifts hit-testing) | **58/58** nodes select when tapped at their own projected pixel. The snap error is **0.00017 world units against a 0.0081 selection radius — 2.08 %** |
+| Render determinism | three back-to-back renders, camera untouched: **0** changed pixels |
+| Dungeon calibration held through the ruler's repairs | still **LOCKED**, 0 across the whole sweep |
+
+**FINDING — zoom breaks the lock while it is changing.** `_viewScale()` is
+`(H/2) × zoom`, so the snap grid's SPACING is a function of zoom: a **0.05 %**
+zoom nudge changes **2172** pixels, 0.2 % changes 3313. The lock holds whenever
+zoom is still, and zoom only moves during an active pinch (traversal SETS it
+rather than easing it), so this is bounded to "the frame resamples while you are
+pinching" — which is motion you asked for. **Recorded, not fixed:** quantising
+zoom to a ladder would make pinch feel stepped, and that is a feel decision for
+Mac, not a bug to paper over. It is the same open question Phase 2 was scoped
+with.
+
+**FINDING — the ruler was filed as a "capture" and is not one.** The harness
+README exists because the directory "used to look like one pile of fifty
+scripts"; captures write PNGs and never fail, while the ruler writes nothing and
+reaches a verdict. It is now documented as its own family, with the three things
+worth copying into any future ruler — calibrate against a known-good subject,
+sample atomically, judge the shape of a curve rather than a threshold.
