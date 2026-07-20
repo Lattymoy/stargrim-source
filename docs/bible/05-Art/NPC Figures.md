@@ -28,7 +28,7 @@ Files: `prototypes/figure.js` (the model + poses), `prototypes/figure-anim.js`
 
 `buildFigure(P, opt)` returns a flat list of faces (each a 4-point quad + unit
 normal + `[r,g,b]`), which `renderRoverSprite` paints. Exports alongside it:
-`figurePalette(opt)`, `FIGURE_H = 16`, `figureGait`, `figureStrikePhase`,
+`figurePalette(opt)`, `FIGURE_H = 16.05`, `figureGait`, `figureStrikePhase`,
 `PUNCH_RATE = 1.4`, `IMPACT_PH = 0.3`.
 
 **Every animation is an independent weighted pose layer.** Each is a single

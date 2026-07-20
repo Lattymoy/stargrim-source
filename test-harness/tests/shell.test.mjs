@@ -47,10 +47,21 @@ ok('phaser is not a dependency', () => {
   return all.phaser === undefined;
 });
 
+// The walk must actually find files. Emptied, every check below passes on nothing:
+// measured, `srcFiles = []` still returned 5/5 green.
+ok('the source walk finds modules to check', () => srcFiles.length > 50);
+
+// This missed the simplest way phaser could come back. The old pattern matched only
+// `from 'phaser'` and `require('phaser')`, so a BARE side-effect import -- plain
+// `import 'phaser';` -- passed straight through the one gate whose job is keeping it
+// out. Planted in src/space/scale.js, the gate stayed green.
 ok('no src module imports phaser', () =>
-  srcFiles.every(
-    (f) => !/from\s+['"]phaser['"]|require\(\s*['"]phaser['"]/.test(readFileSync(f, 'utf8')),
-  ),
+  srcFiles.every((f) => {
+    const t = readFileSync(f, 'utf8');
+    return !/(?:^|[\s;])(?:import|export)\s[^;]*['"]phaser['"]|import\s*\(\s*['"]phaser['"]|require\(\s*['"]phaser['"]/m.test(
+      t,
+    );
+  }),
 );
 
 ok('the retired Phaser shell files are absent', () =>

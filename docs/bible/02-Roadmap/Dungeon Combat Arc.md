@@ -699,7 +699,9 @@ the biome accents (strata, grit, tints) into flat pixel clusters: 536 ->
 
 **Piece 2 SHIPPED 2026-07-12 -- palette banding.** The continuous
 gradients snap to flat cel bands, the sprites' own language: the biome
-ramp lookup quantizes to SHADE_BANDS (5) levels inside shadeRGB (the
+ramp lookup quantizes to SHADE_BANDS (9 as of 2026-07-19; shipped at 5, and
+BAND_SCALE still carries the note that the TEX deltas were tuned against the
+original 5-band ramp) levels inside shadeRGB (the
 lambert + height factor fold in before the snap), the slab's vertical
 falloff x block-variation factor snaps to FALLOFF_STEPS (4) quarter
 steps, and the backdrop gradient bands (4 row steps + quarter-step

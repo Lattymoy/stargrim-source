@@ -14,6 +14,8 @@
 // for verification (check the rendered buffer is non-silent).
 // ─────────────────────────────────────────────────────────────
 
+import { arand } from '../audio/rng.js';
+
 let _ctx = null;
 function ac() {
   if (_ctx) return _ctx;
@@ -35,7 +37,13 @@ function noiseBuffer(ctx) {
   const len = Math.floor(ctx.sampleRate * 1.0);
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
   const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  // arand, not Math.random. The audio layer must not draw from the gameplay stream:
+  // audio fires on the AUDIO clock, so the number of values consumed between two
+  // gameplay ticks depends on wall time and every later gameplay draw shifts, which is
+  // what made a seeded combat capture refuse to reproduce (traced 2026-07-19).
+  // This module is dormant -- nothing imports it yet -- so the violation was latent,
+  // and the audio-rng gate could not see it because that gate only walked src/audio/.
+  for (let i = 0; i < len; i++) d[i] = arand() * 2 - 1;
   _noiseBuf = buf;
   _noiseCtx = ctx;
   return buf;

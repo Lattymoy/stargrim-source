@@ -24,6 +24,7 @@
 // renderStar / renderGalaxy). The warp VFX + audio are the authored work.
 // ─────────────────────────────────────────────────────────────
 
+import { arand } from '../../audio/rng.js';
 import { PALETTE, renderCockpitHud, renderVisorHud, cfgFor } from '../../ui/cockpitHud.js';
 import { renderVesselInto, applyPaint } from '../../vessel/vessel.js';
 import { glyphRows as titleRows, glyphWidth as titleW } from '../../ui/titleFont.js';
@@ -248,7 +249,13 @@ function noiseSource(c, dur) {
   const len = Math.floor(c.sampleRate * dur);
   const buf = c.createBuffer(1, len, c.sampleRate);
   const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  // arand, not Math.random. This module builds its own AudioContext and schedules on
+  // _actx.currentTime, so a draw here consumes a gameplay-stream value at a wall-time
+  // dependent point and shifts every later gameplay draw -- the exact fault that made
+  // a seeded combat capture refuse to reproduce (traced 2026-07-19). The audio-rng
+  // gate did not catch this because it only walked src/audio/, and this is a live
+  // module, not a dormant one.
+  for (let i = 0; i < len; i++) d[i] = arand() * 2 - 1;
   const s = c.createBufferSource();
   s.buffer = buf;
   return s;
@@ -1331,6 +1338,10 @@ function renderFrame() {
     trem = 1.2 * Math.sin(Math.PI * clamp01(STATE.clock / TUNE.distortDur));
   // idle breathing
   const breath = STATE.phase === 'idle' ? Math.sin(STATE.t * 0.8) * 0.6 : 0;
+  // audio-rng-exempt: camera tremor, drawn on the FRAME not the audio clock. Left on
+  // Math.random deliberately -- moving it would change rendering and the surface
+  // golden, and it does not carry the wall-time hazard the audio draws do. Flagged
+  // here rather than hidden so the gate can distinguish the two.
   const tx = (trem ? (Math.random() - 0.5) * trem * 2 : 0) + breath;
   const ty = (trem ? (Math.random() - 0.5) * trem * 1.4 : 0) + breath * 0.5;
   ctx.save();

@@ -34,8 +34,8 @@ export function wreckForCell(ci, cj, cs, seed) {
   // jitter the site inside its cell so wrecks never sit on a lattice
   const jx = hashi(ci, cj, seed ^ 0x0d1) - 0.5;
   const jy = hashi(ci, cj, seed ^ 0x0d2) - 0.5;
-  const x = (ci + 0.5 + jx * CELL_JITTER) * cs;
-  const y = (cj + 0.5 + jy * CELL_JITTER) * cs;
+  const x = (ci + 0.5 + jx * WRECK_JITTER) * cs;
+  const y = (cj + 0.5 + jy * WRECK_JITTER) * cs;
 
   // STATE. Rarity inverts value, because the three states are not decoration --
   // [[Morph Design]] makes a FUNCTIONAL find device-extractable and effectively a
@@ -141,7 +141,11 @@ export function isBurning(site) {
 
 // ── tunables (exported so the scene + harness share one source of truth) ──
 export const WRECK_CHANCE = 0.14; // fraction of cells holding a wreck -- rarer than an arena
-export const CELL_JITTER = 0.55; // wander inside the cell; wrecks may sit closer together than arenas
+// Named WRECK_JITTER, not CELL_JITTER. encounterZones already exports CELL_JITTER at
+// 0.3, and two modules exporting one name at two values makes every reference to it in
+// the bible ambiguous -- there is no way to write "CELL_JITTER is 0.3" and have it stay
+// true. The same hazard already exists on CELL_H (three modules, 8 / 9 / 10).
+export const WRECK_JITTER = 0.55; // wander inside the cell; wrecks may sit closer together than arenas
 // Sized against the VIEW, not picked in the abstract. projX scales world to screen
 // by ZV (1.25), so a 480-wide render sees about 384 world units across. The first
 // value here was 460, which put mean spacing at 1,228 units -- a wreck could never

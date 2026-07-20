@@ -16,7 +16,7 @@
 // crashes, replays just quietly stop matching.
 import { readdirSync, readFileSync, statSync } from 'fs';
 import { fileURLToPath } from 'url';
-import { dirname, join, relative } from 'path';
+import { dirname, join, relative, sep } from 'path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(dirname(here));
@@ -47,12 +47,42 @@ const walk = (d, out = []) => {
   return out;
 };
 
-const files = walk(audioDir);
+// SCOPE. This gate walked src/audio/ only, but the invariant is not about a
+// directory -- it is about anything that schedules on the AUDIO clock, because those
+// draws are what desynchronise the gameplay stream. src/starfarer/synth.js is a full
+// synth layer (voiceBeam, voiceBolt, voiceMelee) living outside src/audio/, and it
+// drew from Math.random while scheduling on c.currentTime: a live violation of this
+// exact invariant that the gate could not see. It is dormant -- nothing imports it --
+// so nothing was broken, but wiring it up would have silently broken seeded replay
+// with this gate green.
+//
+// The walk now follows the invariant instead of the folder: every module that touches
+// an AudioContext is in scope.
+const AUDIO_CLOCK = /AudioContext|createOscillator|currentTime|OfflineAudioContext/;
+const files = [
+  ...walk(audioDir),
+  ...walk(join(root, 'src')).filter(
+    (f) => !f.includes(`${sep}audio${sep}`) && AUDIO_CLOCK.test(readFileSync(f, 'utf8')),
+  ),
+];
 // strip comments before scanning: this file's own prose says "Math.random" repeatedly,
 // and so does rng.js, which would make the gate fail on its own documentation
+// Strip comments before scanning: this file's own prose says "Math.random" repeatedly,
+// and so does rng.js, which would make the gate fail on its own documentation.
+//
+// Lines carrying `audio-rng-exempt` are dropped too. A module can do audio AND draw
+// for something that is not audio -- warpTransition schedules on its own AudioContext
+// but also jitters the camera on the FRAME, which carries none of the wall-time hazard.
+// The marker has to be written next to the draw and says why, so an exemption is a
+// visible decision rather than a silent gap.
 const codeOf = (f) =>
   readFileSync(f, 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .split('\n')
+    .map((l, i, all) =>
+      /audio-rng-exempt/.test(all.slice(Math.max(0, i - 5), i + 1).join('\n')) ? ' ' : l,
+    )
+    .join('\n')
     .replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
 
 ok(
@@ -60,7 +90,7 @@ ok(
   () => files.length >= 5,
 );
 
-ok('no Math.random anywhere under src/audio/', () => {
+ok('no Math.random in any module that schedules on the audio clock', () => {
   const bad = files
     .filter((f) => /Math\s*\.\s*random/.test(codeOf(f)))
     .map((f) => relative(root, f));

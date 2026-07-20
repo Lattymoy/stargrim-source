@@ -379,7 +379,7 @@ target + the haul), [[Starfarers]] (the starter pick + permadeath stakes),
 ## Wreck sites (S1 landed 2026-07-19 — placement only)
 
 `src/space/wreckSites.js` places derelict morphs over the surface the way
-[[encounterZones]] places arenas, and for the same reason: a coarse grid of cells, a
+`encounterZones` places arenas, and for the same reason: a coarse grid of cells, a
 hash gate so only a fraction host anything, and every site a pure function of
 `(cell, seed)`. Nothing is stored, and the wreck at a given spot is the same wreck
 forever, on every device, without a save file knowing it exists.
@@ -388,8 +388,7 @@ The module owns only the math. It imports no builder and never touches geometry 
 returns a descriptor and the scene turns that into a machine. That is what makes the
 distribution testable in isolation.
 
-**This is how the procedural generator reaches the game.** The [[Buggy Audit
-2026-07-19]] found `buildProcBuggy` unwired because the player's own machine is a fixed
+**This is how the procedural generator reaches the game.** The [[Buggy Audit 2026-07-19]] found `buildProcBuggy` unwired because the player's own machine is a fixed
 hero vehicle with a deliberately constant silhouette. Found morphs have the opposite
 requirement — they *should* all differ, that is the point of finding one. So a wreck
 site rolls `morphSeed`, that goes to `generateMorphSpec`, and every derelict on the map
