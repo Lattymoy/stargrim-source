@@ -5,7 +5,7 @@
     <canvas id="c" width="270" height="480" style="width:270px;height:480px"></canvas>
     <script type="module">
       import { CavernScene } from '../src/dungeon/cavernScene.js';
-      import { genModuleRoom, MODULES } from '../prototypes/dungeonModules.js';
+      import { genModuleRoom, MODULES } from '../src/dungeon/modules.js';
       const c = document.getElementById('c');
       const ctx = c.getContext('2d');
       // a two-room layout, seeded: the scene bakes it, navs it, rolls it and mounts

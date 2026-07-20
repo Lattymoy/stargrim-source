@@ -1,0 +1,90 @@
+// THE SCENE'S CONTRACT WITH ITS PARTS.
+//
+// CavernScene composes seven modules and calls into them by name. When the mouth moved out of
+// the overlay and into the march, `drawOpenings` was deleted -- and the scene went on calling
+// it. Nothing caught that: the frame oracle drives the PROTOTYPE, and the scene's own smoke
+// test needs a browser, so it does not run in test:fast. The scene was broken in main for a
+// commit and only turned up when the smoke test was next run by hand.
+//
+// So this checks the join statically, with no browser: every `x.method(` the scene calls on a
+// collaborator must actually be defined on the factory that builds it. It is a shape test,
+// not a behaviour test, and that is the point -- it costs nothing and it catches the exact
+// class of break that a renaming or a removal causes on the other side of a seam.
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const read = (p) => readFileSync(join(root, p), 'utf8');
+
+let pass = 0,
+  fail = 0;
+function assert(ok, what, got) {
+  if (ok) pass++;
+  else {
+    fail++;
+    console.log('  FAIL:', what, got !== undefined ? '-- ' + got : '');
+  }
+}
+
+const scene = read('src/dungeon/cavernScene.js');
+
+// the local name the scene gives each collaborator -> the module that builds it
+const PARTS = {
+  field: 'src/dungeon/cavernField.js',
+  surface: 'src/dungeon/cavernSurface.js',
+  terrain: 'src/dungeon/cavernTerrain.js',
+  overlay: 'src/dungeon/cavernOverlay.js',
+  bodies: 'src/dungeon/cavernBodies.js',
+  morph: 'src/dungeon/cavernPlayer.js',
+  sim: 'src/dungeon/cavernSim.js',
+};
+
+// what a factory module defines: `name(args) {`, `name: value`, `name,` in its returned
+// object, or `X.name = ...` assigned onto it afterwards.
+function membersOf(src) {
+  const out = new Set();
+  for (const m of src.matchAll(/^\s{2,6}([A-Za-z_$][\w$]*)\s*\(/gm)) out.add(m[1]);
+  for (const m of src.matchAll(/^\s{2,6}([A-Za-z_$][\w$]*)\s*:/gm)) out.add(m[1]);
+  for (const m of src.matchAll(/^\s{2,6}(?:get|set)\s+([A-Za-z_$][\w$]*)\s*\(/gm)) out.add(m[1]);
+  for (const m of src.matchAll(/\b[A-Z]\.([A-Za-z_$][\w$]*)\s*=/g)) out.add(m[1]);
+  for (const m of src.matchAll(/^\s{2,6}([A-Za-z_$][\w$]*),\s*$/gm)) out.add(m[1]);
+  return out;
+}
+
+let checked = 0;
+for (const [local, path] of Object.entries(PARTS)) {
+  const members = membersOf(read(path));
+  assert(members.size > 0, `contract: ${path} exposes something`, String(members.size));
+  // every method the scene calls on this part, and every field it assigns
+  const calls = new Set(
+    [...scene.matchAll(new RegExp(`\\b${local}\\.([A-Za-z_$][\\w$]*)\\s*\\(`, 'g'))].map(
+      (m) => m[1],
+    ),
+  );
+  const sets = new Set(
+    [...scene.matchAll(new RegExp(`\\b${local}\\.([A-Za-z_$][\\w$]*)\\s*=[^=]`, 'g'))].map(
+      (m) => m[1],
+    ),
+  );
+  for (const c of calls) {
+    checked++;
+    assert(members.has(c), `contract: ${local}.${c}() exists on ${path}`);
+  }
+  for (const f of sets) {
+    checked++;
+    assert(members.has(f), `contract: ${local}.${f} is a field of ${path}`);
+  }
+}
+
+assert(checked > 20, 'contract: the scene actually wires its parts', `${checked} joins checked`);
+
+// and the runtime holds it: a scene nothing registers is dead however well it renders
+const runtime = read('src/game/startRuntime.js');
+assert(
+  /new CavernScene\(\)/.test(runtime) && /cavernScene\.js/.test(runtime),
+  'contract: the runtime registers CavernScene',
+);
+
+console.log(`\ncavern-scene-contract: ${pass} passed, ${fail} failed  (${checked} joins)`);
+if (fail) process.exit(1);

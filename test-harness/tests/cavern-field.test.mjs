@@ -4,7 +4,7 @@
 import { bakeComposite, CELL, ROCK } from '../../src/dungeon/composite.js';
 import { WALK_T } from '../../src/dungeon/dungeonNav.js';
 import { createCavernField } from '../../src/dungeon/cavernField.js';
-import { genModuleRoom, FLOOR } from '../../prototypes/dungeonModules.js';
+import { genModuleRoom, FLOOR } from '../../src/dungeon/modules.js';
 
 let pass = 0,
   fail = 0;

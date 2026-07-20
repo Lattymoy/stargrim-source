@@ -21,7 +21,7 @@
 // A cavern's seed will derive from the pair of surface mouths it connects, and until those
 // exist the scene takes a bake from its caller.
 import { Scene } from '../game/Scene.js';
-import { bakeComposite } from './composite.js';
+import { bakeComposite, ROCK } from './composite.js';
 import { buildDungeonNav } from './dungeonNav.js';
 import { rollEncounters, DungeonZoneRuntime } from './encounters.js';
 import { createCavernField } from './cavernField.js';
@@ -35,6 +35,7 @@ import { todFor, sunElFor, dayAmtFor } from './cavernDay.js';
 import { GREATSWORD_COMBO } from '../space/combatCore.js';
 
 const FLOOR = -13; // the painted floor depth the assembler bakes to
+const MOUTH_H = 4.6; // the opening's height, in multiples of the wall's own span
 
 export class CavernScene extends Scene {
   constructor() {
@@ -147,6 +148,16 @@ export class CavernScene extends Scene {
     surface.t = this._t;
     surface.el = el;
     surface.day = day;
+    // the aperture's geometry: the mouth is painted BY THE MARCH now, so the surface needs
+    // one floor reference at the opening (both jambs rise from it equally) and how tall it
+    // stands. Missing these is what the standalone smoke test caught after the mouth moved
+    // out of the overlay -- the scene had been calling a drawOpenings that no longer existed.
+    const ops = this._w.comp.openings;
+    if (ops.length) {
+      const o0 = ops[0];
+      surface.apBase = field.hfAt(o0.x - o0.dx * 5, o0.y - o0.dy * 5);
+      surface.apHeight = (ROCK - surface.apBase) * MOUTH_H;
+    }
     // the overlays ride the TRUE camera; the terrain hands back the snapped one it drew at
     overlay.camX = sim.camX;
     overlay.camY = sim.camY;
@@ -169,11 +180,9 @@ export class CavernScene extends Scene {
     morph.t = this._t;
 
     terrain.render(ctx, sim.camX, sim.camY);
-    overlay.drawOpenings(ctx);
     overlay.drawArena(ctx);
     bodies.draw(ctx);
     morph.draw(ctx);
-    void field;
     void W;
     void H;
     void game;

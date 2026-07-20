@@ -1,3 +1,8 @@
+// ── THE ROOM LIBRARY ─────────────────────────────────────────────────────────────────────
+// Moved from prototypes/ into src/ (Cavern Integration Arc, Phase A). It had always been a
+// real module rather than prototype scaffolding -- the composite's own tests import it -- but
+// while it lived under prototypes/ the GAME could not, and a cavern built from a seed needs
+// its rooms. Nothing about the generation changed in the move.
 // Shared procedural room-module generators -- the single source of truth for both
 // prototypes/block-builder.html (room authoring) and prototypes/layout-builder.html
 // (layout + walk). Previously this logic was duplicated in both files and had drifted
