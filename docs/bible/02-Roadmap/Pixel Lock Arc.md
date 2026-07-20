@@ -78,7 +78,7 @@ but each one is low risk, and Phase 1's probe scores it honestly.
   invisible, at slow manoeuvre potentially notchy. **This is the one real
   design decision in the arc.**
 
-**Phase 5 — VESSEL / SYSTEM VIEW + interiors.** Same law, remaining surfaces.
+**Phase 5 — INTERIORS.** Same law, remaining surfaces.
 
 ## OPEN — the decision this arc turns on
 
@@ -219,3 +219,47 @@ scripts"; captures write PNGs and never fail, while the ruler writes nothing and
 reaches a verdict. It is now documented as its own family, with the three things
 worth copying into any future ruler — calibrate against a known-good subject,
 sample atomically, judge the shape of a curve rather than a threshold.
+
+---
+
+## Phase 3 — THE IN-SYSTEM VIEW (shipped 2026-07-19)
+
+**Result: LOCKED.** Every world-anchored thing in the flight view — bodies,
+orbit rings, the ship — goes through one snapped display camera
+(`_displayCam()`), and `_project` rounds on the way out. Sub-quantum camera
+motion changes **0 pixels**; the frame then steps in plateaus (1954 four times,
+then 3270).
+
+The orbit rings were already sampled through `_project`, so they came along for
+free — which is the argument for having ONE projection rather than each feature
+placing itself.
+
+### The ruler was wrong again, and this is the version that holds
+
+Phase 3's first readings said the flight view crawled (89 changed pixels at a
+tenth of a pixel). It did not. **Real time was passing between the ruler's
+samples**, and anything that animates on a clock inside `render()` moved between
+readings and landed in the numbers as if it were the camera. Swept back-to-back
+in a single page call, the same view read exactly **0**.
+
+Two further repairs came with it:
+
+- **The diffing moved in-page.** Returning ten full RGBA frames as JSON arrays
+  is ~7 million numbers and killed the node heap outright. Only the counts cross
+  now.
+- **The noise floor is measured every run and gates the verdict.** A view that
+  cannot render the same frame twice cannot be judged, and the ruler now says so
+  rather than reporting a number that means nothing.
+
+### Where the arc stands
+
+| view | verdict | noise floor |
+| --- | --- | --- |
+| Dungeon walk (calibration) | **LOCKED** | 0 |
+| Galaxy map | **LOCKED** | 0 |
+| In-system / flight | **LOCKED** | 0 |
+| Surface | **unmeasurable** — still needs the camera hook (phase 4's first task) |
+
+The sprite rule Mac asked for turns out to be **subsumed by the projection**:
+every view fixed so far had its sprites land correctly the moment its one
+projection rounded. There is no separate pass to do for these three.
