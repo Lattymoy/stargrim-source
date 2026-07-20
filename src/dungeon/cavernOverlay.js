@@ -20,8 +20,16 @@ import { RW, ZV, T_CT, T_HS, camZ, HORIZON } from './cavernTerrain.js';
 // door set INTO a wall. It is not a door: it is where the cavern ends and the sky begins, so
 // it takes the wall -- the port's full span, the full floor-to-rock height, and a little
 // PROUD of the rock line so no lip of stone caps it.
+// Height is the third correction, and the one that names the real constraint (Mac: "it should
+// be taller. Looks like you're walking over it"). The wall a mouth is painted on is only
+// ROCK - floor = 20 world units, which is 23 SCREEN PX at this projection -- while the machine
+// standing in front of it is 75px. Three times the height of the thing it walks into, so of
+// course it reads as walking over it.
+// The painting is not bound by that. It is a visual on solid rock by design, not a hole cut
+// to the geometry's height, so DOOR_H is a multiple of the wall's span rather than a fraction
+// of it: the mouth rises well past the rock line and the machine walks INTO it.
 const DOOR_WIDEN = 1.35, // the opening spans the port and then some: no jamb of wall either side
-  DOOR_H = 1.16, // past the rock line, so the mouth has no stone lid
+  DOOR_H = 4.6, // MULTIPLES of floor-to-rock: ~105px, half again the machine's own height
   DOOR_STEPS = 6; // the opening's own flat bands, brightest at the top
 
 export function createCavernOverlay({ field }) {
