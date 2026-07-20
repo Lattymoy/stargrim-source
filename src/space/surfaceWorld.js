@@ -426,7 +426,15 @@ let BW = 0,
 // only under SUSTAINED load and returns toward baseline once there's clear
 // headroom. The wide dead band + cooldown keep capable devices at RS_BASE so the
 // look is unchanged there; only a struggling device coarsens.
-const RS_BASE = 2,
+// The terrain rasters at 1/RS and upscales. RS_BASE 2 is the tuned look AND the
+// performance floor; `?rs=N` overrides it so the cost of turning the
+// pixelation off (RS 1 = full resolution) can be MEASURED rather than argued.
+const RS_OVERRIDE = (() => {
+  if (typeof window === 'undefined' || !window.location) return 0;
+  const n = parseInt(new URLSearchParams(window.location.search).get('rs') || '', 10);
+  return Number.isFinite(n) && n >= 1 && n <= 5 ? n : 0;
+})();
+const RS_BASE = RS_OVERRIDE || 2,
   RS_MAX = 5;
 let RS = RS_BASE;
 let dtEMA = 16.7, // smoothed wall-clock frame interval (ms) → detects dropped frames

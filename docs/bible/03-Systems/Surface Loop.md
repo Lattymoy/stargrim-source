@@ -511,3 +511,39 @@ step with depth (2.0 near, then 3, 5, 9). Flattening it to 2.0 everywhere costs
 extra samples land on pixels already filled. **Moving the LOD threshold further
 out would buy nothing visually and cost real time.** The chunkiness is the global
 upscale, uniformly, near and far.
+
+### Turning the pixelation OFF — what it actually costs (`?rs=N`, 2026-07-19)
+
+Mac: *"I think we can turn it off. You keep avoiding that."* Fair, so here is the
+number rather than another workaround. `?rs=N` overrides `RS_BASE` so the cost is
+measurable on a real device instead of argued.
+
+| | median frame | colours in the near band |
+| --- | --- | --- |
+| RS 2 (shipped) | **15.4 ms** | 436 |
+| RS 1, inline | **153.8 ms** | 3951 |
+| RS 1 + `?worker=1` | **2.6 ms** | — |
+| RS 2 + `?worker=1` | 2.0 ms | — |
+
+Full resolution is **10× the cost inline** — and the terrain march is pure CPU
+(a software rasteriser writing into an ImageData buffer), so that ratio carries
+to a device even though these absolute numbers are software-rendered.
+
+**Off-thread it is essentially free.** But the worker was turned OFF by Mac on
+2026-07-19 for exactly one reason: it blits the most-recent COMPLETED terrain, so
+the ground trails the foreground by one worker render — the land lag — and he
+judged that worse than the cost.
+
+**So the half-resolution raster is buying no-land-lag at a playable frame rate.**
+That is the real trade, and it is a three-way one:
+
+1. **RS 2 inline** (shipped) — pixelated, smooth, no lag.
+2. **RS 1 inline** — crisp, no lag, ~10× cost.
+3. **RS 1 + worker** — crisp, fast, land lag (already rejected).
+
+**A fourth worth considering: `RS_BASE = 1` with the governor left live.** The
+governor already coarsens under sustained load and refines when there is
+headroom, so a fast device would run full resolution and a slow one would fall
+back on its own. That turns "is it affordable" from a global guess into a
+per-device answer — but on anything that cannot hold it, the result is simply
+RS 2 again, arrived at automatically.
