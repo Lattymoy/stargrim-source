@@ -1,0 +1,131 @@
+// ── CAVE MOUTHS: where a planet's surface opens into a cavern.
+//
+// Cavern Integration Arc, Phase A. Placed exactly the way [[wreckSites]] and
+// [[encounterZones]] place their things, and for the same reason: a coarse grid
+// of CELLS, each of which may deterministically host one mouth, gated by a hash
+// so only a fraction do. Every mouth is a pure function of (cell, seed) --
+// nothing is stored, and the mouth at a given spot is the same mouth forever, on
+// every device, without a save file knowing it exists.
+//
+// This module owns ONLY the math. It does not import a cavern, a bake or a
+// renderer: it hands back a descriptor, and the scene turns that into a place by
+// feeding `cavernSeed` to the assembler. Keeping it pure is what makes the
+// distribution testable in isolation, which is why the two modules it copies are
+// shaped this way.
+//
+// WHY MOUTHS ARE RARER THAN WRECKS. A wreck is a thing you look at and drive on
+// from; a mouth is a door out of the surface scene entirely, and Mac's framing --
+// "planet surfaces will be cavern entrances and exits" -- makes a PAIR of them a
+// route through terrain. Two mouths close together are a shortcut worth nothing.
+// So the cell is large and the gate is tight, and the pairing (Phase C) will look
+// for a partner at a distance rather than the nearest one.
+
+function hashi(i, j, s) {
+  let h = (i | 0) * 374761393 + (j | 0) * 668265263 + (s | 0) * 144124211;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/**
+ * The mouth in a cell, or null when the cell's gate is closed (most cells).
+ * @param {number} ci cell index, x
+ * @param {number} cj cell index, y
+ * @param {number} cs cell size, world units
+ * @param {number} seed the planet's own seed
+ */
+export function mouthForCell(ci, cj, cs, seed) {
+  // gate: salted differently from the wreck and zone gates, so a mouth is an
+  // independent draw and CAN share ground with either. A wreck outside a cave
+  // mouth reads as somebody who did not make it back out.
+  const g = hashi(ci, cj, seed ^ 0x3c0e);
+  if (g > MOUTH_CHANCE) return null;
+
+  // jitter inside the cell so mouths never sit on a lattice
+  const jx = hashi(ci, cj, seed ^ 0x0e1) - 0.5;
+  const jy = hashi(ci, cj, seed ^ 0x0e2) - 0.5;
+  const x = (ci + 0.5 + jx * MOUTH_JITTER) * cs;
+  const y = (cj + 0.5 + jy * MOUTH_JITTER) * cs;
+
+  // WHICH WAY IT FACES. A mouth is cut into a hillside, so it has an outward
+  // normal on the surface just as it does inside the cavern -- and the cavern
+  // side already ranks its openings by facing, because a fixed camera can only
+  // see some of them. Kept as an angle rather than a compass point: the surface
+  // camera turns with the player, so nothing here needs to prefer one heading.
+  const face = hashi(ci, cj, seed ^ 0x0e3) * Math.PI * 2;
+
+  // SIZE. The cavern side paints its opening across a whole wall; the surface
+  // side should read at the same scale from outside, so the mouth carries its
+  // own width and the two ends can agree rather than each guessing.
+  const w = MOUTH_W_MIN + hashi(ci, cj, seed ^ 0x0e4) * (MOUTH_W_MAX - MOUTH_W_MIN);
+
+  // THE CAVERN BEHIND IT. Derived here so that a mouth and its cavern are one
+  // fact: walk into the same hillside twice and it is the same place. Phase C
+  // replaces this with a seed derived from the mouth PAIR -- a cave being a
+  // route rather than a pocket -- and this single-ended form is what a dead-end
+  // cavern will keep using.
+  const cavernSeed = (hashi(ci, cj, seed ^ 0x0e5) * 0xffffffff) >>> 0;
+
+  return { ci, cj, x, y, face, w, cavernSeed };
+}
+
+/**
+ * Every mouth within `reach` cells of a world point. `walkable` (optional) drops
+ * mouths that landed somewhere the player could never stand -- deep water, a
+ * cliff -- the same clause wrecksNear takes.
+ */
+export function mouthsNear(wx, wy, cs, seed, walkable, reach = 2) {
+  const ci0 = Math.floor(wx / cs);
+  const cj0 = Math.floor(wy / cs);
+  const out = [];
+  for (let di = -reach; di <= reach; di++)
+    for (let dj = -reach; dj <= reach; dj++) {
+      const m = mouthForCell(ci0 + di, cj0 + dj, cs, seed);
+      if (!m) continue;
+      if (walkable && !walkable(m.x, m.y)) continue;
+      out.push(m);
+    }
+  return out;
+}
+
+/** squared distance from a mouth to a point (no sqrt in the hot path) */
+export function distSqTo(mouth, px, py) {
+  const dx = mouth.x - px,
+    dy = mouth.y - py;
+  return dx * dx + dy * dy;
+}
+
+/** the nearest of a set, or null. The scene uses this for the enter prompt. */
+export function nearestMouth(mouths, px, py) {
+  let best = null,
+    bd = Infinity;
+  for (const m of mouths) {
+    const d = distSqTo(m, px, py);
+    if (d < bd) {
+      bd = d;
+      best = m;
+    }
+  }
+  return best;
+}
+
+/**
+ * Is the player close enough to enter? A mouth is entered by walking into it,
+ * the way the surface already handles its own contact events -- no prompt, no
+ * button, unless Mac wants one.
+ */
+export function atMouth(mouth, px, py) {
+  return distSqTo(mouth, px, py) <= ENTER_R * ENTER_R;
+}
+
+// ── tunables (exported so the scene + harness share one source of truth) ──
+// The cell is larger than the wreck cell (520) and the gate tighter than its
+// 0.05, for the reason in the header: a mouth is a door out of the scene, and a
+// pair of them is a route. At 0.035 / cell 900 the mean spacing between mouths
+// is on the order of ten thousand units -- minutes of driving -- so finding one
+// is an event and finding its partner is a journey.
+export const MOUTH_CHANCE = 0.035; // fraction of cells holding a mouth
+export const MOUTH_CELL = 900; // world units per cell
+export const MOUTH_JITTER = 0.6; // wander inside the cell
+export const MOUTH_W_MIN = 70; // world units across, the narrow end
+export const MOUTH_W_MAX = 130; // and the wide
+export const ENTER_R = 26; // walk this close and you are inside

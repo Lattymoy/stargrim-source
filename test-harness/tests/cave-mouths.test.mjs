@@ -1,0 +1,176 @@
+// CAVE MOUTHS: the surface's openings into a cavern (Cavern Integration Arc, Phase A).
+// The distribution is the whole contract -- placement is pure, so it can be measured exactly
+// rather than eyeballed on a planet.
+import {
+  mouthForCell,
+  mouthsNear,
+  nearestMouth,
+  atMouth,
+  distSqTo,
+  MOUTH_CHANCE,
+  MOUTH_CELL,
+  MOUTH_JITTER,
+  MOUTH_W_MIN,
+  MOUTH_W_MAX,
+  ENTER_R,
+} from '../../src/space/caveMouths.js';
+
+let pass = 0,
+  fail = 0;
+function assert(ok, what, got) {
+  if (ok) pass++;
+  else {
+    fail++;
+    console.log('  FAIL:', what, got !== undefined ? '-- ' + got : '');
+  }
+}
+
+// ── determinism: a mouth is a fact about a place, not a roll ──
+{
+  let same = 0,
+    n = 0;
+  for (let i = -40; i < 40; i++)
+    for (let j = -40; j < 40; j++) {
+      const a = mouthForCell(i, j, MOUTH_CELL, 12345);
+      const b = mouthForCell(i, j, MOUTH_CELL, 12345);
+      n++;
+      if (JSON.stringify(a) === JSON.stringify(b)) same++;
+    }
+  assert(same === n, 'mouths: the same cell and seed always give the same mouth', `${same}/${n}`);
+}
+
+// a different seed is a different planet
+{
+  let differ = 0,
+    held = 0;
+  for (let i = 0; i < 200; i++) {
+    const a = mouthForCell(i, 7, MOUTH_CELL, 1);
+    const b = mouthForCell(i, 7, MOUTH_CELL, 2);
+    if (!!a !== !!b) differ++;
+    else if (a && b && a.x !== b.x) differ++;
+    else held++;
+  }
+  assert(differ > 0, 'mouths: a different seed rolls a different planet', `${differ} of 200 differ`);
+  void held;
+}
+
+// ── the gate: the rate is what the tunable says ──
+{
+  let hit = 0,
+    n = 0;
+  for (let i = -120; i < 120; i++)
+    for (let j = -120; j < 120; j++) {
+      n++;
+      if (mouthForCell(i, j, MOUTH_CELL, 99)) hit++;
+    }
+  const rate = hit / n;
+  assert(
+    Math.abs(rate - MOUTH_CHANCE) < 0.01,
+    'mouths: the gate matches MOUTH_CHANCE over 57,600 cells',
+    rate.toFixed(4),
+  );
+}
+
+// ── siting: inside its own cell, never on the lattice ──
+{
+  let outside = 0,
+    onLattice = 0,
+    n = 0;
+  for (let i = -60; i < 60; i++)
+    for (let j = -60; j < 60; j++) {
+      const m = mouthForCell(i, j, MOUTH_CELL, 7);
+      if (!m) continue;
+      n++;
+      const lx = m.x / MOUTH_CELL - i,
+        ly = m.y / MOUTH_CELL - j;
+      if (lx < 0 || lx > 1 || ly < 0 || ly > 1) outside++;
+      if (Math.abs(lx - 0.5) < 1e-9 && Math.abs(ly - 0.5) < 1e-9) onLattice++;
+    }
+  assert(n > 100, 'mouths: the sample has enough mouths to judge', String(n));
+  assert(outside === 0, 'mouths: a mouth stays inside its own cell', String(outside));
+  assert(onLattice === 0, 'mouths: the jitter keeps them off the lattice', String(onLattice));
+  assert(MOUTH_JITTER > 0 && MOUTH_JITTER < 1, 'mouths: the jitter cannot push one out of cell');
+}
+
+// ── the descriptor: every field inside its stated range ──
+{
+  let bad = 0,
+    n = 0;
+  for (let i = -60; i < 60; i++)
+    for (let j = -60; j < 60; j++) {
+      const m = mouthForCell(i, j, MOUTH_CELL, 31);
+      if (!m) continue;
+      n++;
+      if (!(m.w >= MOUTH_W_MIN && m.w <= MOUTH_W_MAX)) bad++;
+      if (!(m.face >= 0 && m.face < Math.PI * 2)) bad++;
+      if (!Number.isFinite(m.x) || !Number.isFinite(m.y)) bad++;
+      if (!(m.cavernSeed >>> 0 === m.cavernSeed)) bad++;
+    }
+  assert(bad === 0, 'mouths: width, facing, position and cavern seed all in range', `${bad}/${n}`);
+}
+
+// ── the cavern behind a mouth is that mouth's own, and stable ──
+{
+  const a = mouthForCell(3, 4, MOUTH_CELL, 555);
+  const b = mouthForCell(3, 4, MOUTH_CELL, 555);
+  const other = mouthForCell(9, 4, MOUTH_CELL, 555);
+  if (a && b) assert(a.cavernSeed === b.cavernSeed, 'mouths: the same mouth opens the same cavern');
+  if (a && other)
+    assert(a.cavernSeed !== other.cavernSeed, 'mouths: two mouths do not share one cavern');
+}
+
+// ── the near query: what it returns is what the grid holds ──
+{
+  const cs = MOUTH_CELL;
+  const near = mouthsNear(0, 0, cs, 4242, null, 2);
+  let byHand = 0;
+  for (let di = -2; di <= 2; di++)
+    for (let dj = -2; dj <= 2; dj++) if (mouthForCell(di, dj, cs, 4242)) byHand++;
+  assert(near.length === byHand, 'mouths: mouthsNear returns exactly the cells in reach');
+  const gated = mouthsNear(0, 0, cs, 4242, () => false, 2);
+  assert(gated.length === 0, 'mouths: an unwalkable site is dropped');
+}
+
+// ── nearest + entry ──
+{
+  const set = [
+    { x: 100, y: 0 },
+    { x: 10, y: 0 },
+    { x: 500, y: 500 },
+  ];
+  assert(nearestMouth(set, 0, 0).x === 10, 'mouths: nearestMouth picks the nearest');
+  assert(nearestMouth([], 0, 0) === null, 'mouths: nearestMouth of nothing is null');
+  assert(distSqTo({ x: 3, y: 4 }, 0, 0) === 25, 'mouths: distSqTo is squared distance');
+  assert(atMouth({ x: 0, y: 0 }, ENTER_R - 1, 0), 'mouths: inside the entry radius enters');
+  assert(!atMouth({ x: 0, y: 0 }, ENTER_R + 1, 0), 'mouths: outside it does not');
+}
+
+// ── spacing: rare enough that finding one is an event ──
+{
+  const found = [];
+  for (let i = -80; i < 80; i++)
+    for (let j = -80; j < 80; j++) {
+      const m = mouthForCell(i, j, MOUTH_CELL, 2026);
+      if (m) found.push(m);
+    }
+  let sum = 0;
+  for (const m of found) {
+    let bd = Infinity;
+    for (const o of found) {
+      if (o === m) continue;
+      const d = distSqTo(o, m.x, m.y);
+      if (d < bd) bd = d;
+    }
+    sum += Math.sqrt(bd);
+  }
+  const mean = sum / found.length;
+  assert(
+    mean > 2500,
+    'mouths: mean spacing to the nearest other mouth is thousands of units',
+    Math.round(mean) + 'u',
+  );
+  console.log(`  (${found.length} mouths over 160x160 cells, mean nearest-neighbour ${Math.round(mean)}u)`);
+}
+
+console.log(`\ncave-mouths: ${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);
