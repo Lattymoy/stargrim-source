@@ -633,3 +633,43 @@ byte-identical. Cost is one extra `drawImage` of the same buffer.
 **Baseline re-cut deliberately** (`surface-parity --update`, 16 scenarios): the
 far band genuinely changed, which is the point. `HORIZON_SOFT_FRAC = 0` disables
 it in one edit.
+
+### The far band is NOT resolution-limited — measured, and the fix abandoned
+
+Mac: *"the farther up the screen, the more pixelated the game gets."* The
+perception is right; the cause is not resolution.
+
+**The blocks are the same size everywhere.** One buffer at 1/RS, one uniform
+upscale — a 2×2 square near the morph and a 2×2 square at the horizon. What
+changes is how VISIBLE they are: the near band carries **2747 distinct colours**
+and the far band **442**, so up there the same squares sit on flat ground with
+nothing to break them up.
+
+**Four candidates were ruled out by CONTROL-TESTED experiment**, each one
+verified to have actually landed before its result was believed:
+
+| candidate | result |
+| --- | --- |
+| the distance LOD | **never executes** — `step = 40` gave a byte-identical frame, because the march exits once terrain fills the buffer |
+| the haze | no change in any band |
+| finer depth sampling (`step` 2.0 → 1.0) | near band **+13 %**, top band **+1 %** |
+| **rendering the far band at FULL resolution** (a second raster pass at `FAR_RS = 1`) | top band **+11 %**, cost **15 ms → 352 ms — 23×** |
+
+That last one is the definitive answer: **the far band has no more detail to
+give.** Rendering it at 1:1 barely changes it, because the terrain out there is
+genuinely uniform. It is not resolution-limited, so no amount of resolution
+fixes it. The second pass was built, measured and abandoned.
+
+**What is actually left, and none of it is a rendering fix:**
+
+1. Accept it — distance reads as flat because it IS flat.
+2. Put detail out there that does not currently exist (more terrain variation or
+   texture at range) — a CONTENT change.
+3. Hide the blocks by softening that band (`HORIZON_SOFT_FRAC`, shipped) — which
+   treats the symptom, and Mac has seen it.
+
+**The methodological lesson, which cost most of a session:** four experiments in
+a row returned "no change", and three of those were true nulls while one was an
+edit that never ran. The only way to tell them apart is a CONTROL that forces an
+unmissable result through the same code path. Without it, a dead experiment and a
+real null are indistinguishable — and I read several of each before building one.
