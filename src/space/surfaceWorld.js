@@ -1494,10 +1494,36 @@ const GSLOPE = 130, // gravity along the grade (base gravity; body-gravity scali
   GRAV = 42, // air gravity (world u/s^2; the Normal-gravity default, matching GSLOPE)
   DROOP = 1.3, // suspension droop when airborne (wheels hang)
   JUMP_V = 30; // reference launch velocity — normalizes the booster-flame intensity (proto 597)
-const WHO = []; // 6 wheel offsets (model space): ROVER.WX x ±ROVER.TY
+const WHO = []; // the ISSUED machine's 6 wheel offsets (model space): ROVER.WX x ±ROVER.TY
 for (const _wx of ROVER.WX) {
   WHO.push([_wx, -ROVER.TY]);
   WHO.push([_wx, ROVER.TY]);
+}
+
+// The wheel offsets of the machine currently being driven.
+//
+// This was the constant above, six entries, and wiring a claimed morph exposed why that
+// could not stay: procedural buggies run 4, 6, 8 or 10 wheels, and 14% of them tag a
+// wheel past index 5. The renderer reads `susp[f.w]`, so a wheel the suspension array
+// did not cover resolved to `undefined` and put NaN straight into a vertex -- measured,
+// not inferred.
+//
+// The ordering here has to match how buildProcBuggy emits its tags, which is axle by
+// axle, -ty then +ty. That is the same pattern the issued machine's WHO uses, so the two
+// agree by construction rather than by coincidence.
+function wheelOffsets() {
+  if (!playerSpec) return WHO;
+  const b = playerSpec.body.buggy;
+  const W = b.wheels;
+  const pairs = W.count / 2;
+  const span = b.len * 0.62;
+  const out = [];
+  for (let i = 0; i < pairs; i++) {
+    const wx = pairs === 1 ? 0 : span - (2 * span * i) / (pairs - 1);
+    out.push([wx, -W.ty]);
+    out.push([wx, W.ty]);
+  }
+  return out;
 }
 function sizeMorphBuffers() {
   roverBuf = document.createElement('canvas');
@@ -1516,7 +1542,9 @@ function sizeMorphBuffers() {
   tiltBuf.height = 120;
   ROVER_ANCHOR = Math.round(roverBuf.height * (27 / 42));
   RC = makePalette('ALLIANCE');
-  roverFaces = buildRover(RC);
+  // the issued hero unless a morph has been claimed, in which case the same procedural
+  // path every wreck buggy now uses
+  roverFaces = playerSpec ? buildProcBuggy(RC, playerSpec) : buildRover(RC);
   // enemy bodies are rover-class: they SHARE the player buffer geometry (deriving from roverBuf
   // kills the anchor-desync class). ENEMY_PAL = ALLIANCE with the blue identity channels swapped
   // for a hostile crimson, so enemies light + shade correctly like any build. (proto 490-519)
@@ -1822,6 +1850,39 @@ const WRECK_PX = 46; // buffer half-size for a wreck sprite
 // Ground-contact row as a FRACTION of the buffer, so the render and the blit read one
 // number. Low, because the smoke column needs headroom above the hull.
 const WRECK_ANCHOR = 0.72;
+
+// ── THE PLAYER'S MACHINE ─────────────────────────────────────────────────────
+//
+// null means the ISSUED machine: `buildRover`'s hand-built hero, which is what every
+// run starts in. Mac's call, 2026-07-20 -- fixed on starting, not rolled.
+//
+// The reason is that finding has to be the event. Q6 calls a found morph "a
+// read-on-approach gamble" and makes ownership mean surviving the extraction; none of
+// that reads without a baseline to compare against. Start on a rolled machine and a
+// found one is just a different roll. Start on the issued one and EVERY variation the
+// player ever sees is something they went and got, which is also what makes "function
+// must be legible in form" work -- legibility needs a reference silhouette.
+//
+// It is also not a downgrade dodge: the hand-built hero is 698 faces against a
+// procedural mean of 376 and a procedural MAX of 681, so putting the starter on a
+// generated spec would visibly lose detail.
+//
+// Once a spec is set, the same three forms build from it exactly as a wreck does. So
+// this one branch carries the whole decision: issued until you claim something.
+let playerSpec = null;
+
+// Set the machine the player is piloting. null restores the issued one. The caller owns
+// what this means -- claiming a found morph, or reverting on death -- this only decides
+// what gets built.
+function setPlayerMorph(spec) {
+  playerSpec = spec || null;
+  roverFaces = null; // force the cached buggy geometry to rebuild against the new spec
+  return playerSpec;
+}
+
+function getPlayerMorph() {
+  return playerSpec;
+}
 let WRECK_PAL = null;
 
 function wreckSpotOk(w) {
@@ -2353,24 +2414,34 @@ function renderMorph() {
   };
   const liveFaces =
     buggy.morphS > 0.03
-      ? buildShip(RC, shipP)
+      ? buildShip(
+          RC,
+          shipP,
+          playerSpec ? playerSpec.body.ship.dims : undefined,
+          playerSpec ? playerSpec.body.ship.topo : undefined,
+        )
       : buggy.morph > 0.03
-        ? buildWalker(RC, {
-            phase: buggy.walkPh,
-            mov: Math.min(1, spdR / 30),
-            m: buggy.morph,
-            t: nowT / 1000,
-            air: buggy.airAnim,
-            fall: Math.max(0, Math.min(1, -buggy.vz / 18)),
-            run: Math.max(0, Math.min(1, (spdR - 38) / 26)),
-            // the weapon is EQUIPPED whenever the walker is up (carry stance / low ready); the
-            // combo swing or the gun aim only layers on top (proto 3818-3822)
-            ...(buggy.morph > 0.5 ? { weapon: playerWeapon } : {}),
-            ...(playerWeapon === 'greatsword' && playerAtk ? { atk: playerAtk } : {}),
-            ...(playerWeapon === 'heavybolt' && buggy.morph > 0.5
-              ? { gun: playerGun || { aim: gunAim } }
-              : {}),
-          })
+        ? buildWalker(
+            RC,
+            {
+              phase: buggy.walkPh,
+              mov: Math.min(1, spdR / 30),
+              m: buggy.morph,
+              t: nowT / 1000,
+              air: buggy.airAnim,
+              fall: Math.max(0, Math.min(1, -buggy.vz / 18)),
+              run: Math.max(0, Math.min(1, (spdR - 38) / 26)),
+              // the weapon is EQUIPPED whenever the walker is up (carry stance / low ready); the
+              // combo swing or the gun aim only layers on top (proto 3818-3822)
+              ...(buggy.morph > 0.5 ? { weapon: playerWeapon } : {}),
+              ...(playerWeapon === 'greatsword' && playerAtk ? { atk: playerAtk } : {}),
+              ...(playerWeapon === 'heavybolt' && buggy.morph > 0.5
+                ? { gun: playerGun || { aim: gunAim } }
+                : {}),
+            },
+            playerSpec ? playerSpec.body.bot.dims : undefined,
+            playerSpec ? playerSpec.body.bot.topo : undefined,
+          )
         : roverFaces;
   // snapshot the player's bore-mouth NOW, before any enemy buildWalker (in drawCombatEnemies)
   // overwrites the shared walkerPose — the slug's muzzle anchor must stay the player's, not an
@@ -3975,18 +4046,29 @@ function updateMorph(dt, joy) {
   }
   const chh = Math.cos(buggy.heading),
     shh = Math.sin(buggy.heading);
-  // sample the ground under each of the 6 wheels (heading-rotated model offsets)
+  // sample the ground under EVERY wheel this machine has (heading-rotated model offsets)
+  const WOFF = wheelOffsets();
   const hs = [];
-  for (let i = 0; i < 6; i++) {
-    const mx = WHO[i][0],
-      my = WHO[i][1];
+  for (let i = 0; i < WOFF.length; i++) {
+    const mx = WOFF[i][0],
+      my = WOFF[i][1];
     hs[i] = roverGroundH(buggy.x + (mx * chh - my * shh), buggy.y + (mx * shh + my * chh));
     if (tempAmt > 0 && hs[i] < WATER_FLOOR) hs[i] = WATER_FLOOR; // buoyant: wheels float, not sink
   }
+  // Front/rear from the FIRST and LAST axle pair, sides from the odd/even tags, rather
+  // than from hardcoded indices 0,1 / 4,5 / 0,2,4. On a four-wheeler the old indices
+  // read wheels that do not exist; on an eight-wheeler they ignored half the machine.
   const meanFront = (hs[0] + hs[1]) / 2,
-    meanRear = (hs[4] + hs[5]) / 2;
-  const meanRight = (hs[0] + hs[2] + hs[4]) / 3,
-    meanLeft = (hs[1] + hs[3] + hs[5]) / 3;
+    meanRear = (hs[hs.length - 2] + hs[hs.length - 1]) / 2;
+  let sumR = 0,
+    sumL = 0;
+  for (let i = 0; i < hs.length; i += 2) {
+    sumR += hs[i];
+    sumL += hs[i + 1];
+  }
+  const half = hs.length / 2;
+  const meanRight = sumR / half,
+    meanLeft = sumL / half;
   // slope-aware driving: gravity along the grade in the travel direction (uphill drags,
   // downhill assists), clamped so a steep grade is felt but never stalls (grounded only)
   let slopeA = (meanFront - meanRear) / 16;
@@ -4241,10 +4323,11 @@ function updateMorph(dt, joy) {
   buggy.roll += ((shipLock ? 0 : tRoll) - buggy.roll) * Math.min(1, dt * (shipLock ? 4 : 10));
   // per-wheel suspension: compression vs the tilted plane grounded; the wheels droop in air
   // (proto 2473-2478)
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < WOFF.length; i++) {
     const res = buggy.air
       ? -DROOP
-      : hs[i] - gz - (WHO[i][0] * Math.sin(buggy.pitch) + WHO[i][1] * Math.sin(buggy.roll));
+      : hs[i] - gz - (WOFF[i][0] * Math.sin(buggy.pitch) + WOFF[i][1] * Math.sin(buggy.roll));
+    if (buggy.susp[i] == null) buggy.susp[i] = 0; // a claimed machine may carry more wheels
     buggy.susp[i] += (res - buggy.susp[i]) * Math.min(1, dt * 14);
   }
   // pitchOut reads the PRIOR frame's accPitch (updated just below) + the idle bob (proto 2479-2482)
@@ -5335,7 +5418,7 @@ function resetMorphState() {
   buggy.roll = 0;
   buggy.rollOut = 0;
   buggy.sq = 0;
-  for (let i = 0; i < 6; i++) buggy.susp[i] = 0;
+  buggy.susp = wheelOffsets().map(() => 0); // sized to the machine, not to six
   buggy.prevSpeed = 0;
   buggy.prevHeading = 0;
   buggy.accSm = 0;
@@ -5874,4 +5957,6 @@ export {
   exitMorph,
   enterMorph,
   shipFlightMotion,
+  setPlayerMorph,
+  getPlayerMorph,
 };

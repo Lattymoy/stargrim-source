@@ -473,3 +473,49 @@ list below — each its own conversation, none blocking — plus the eventual co
 Design first, code later. No integration resumes until the function is concrete.
 Decisions captured here become the spec the Morph Generation Integration Arc (and
 combat/progression) build toward.
+
+---
+
+## The player's machine (2026-07-20 — Mac: fixed on starting)
+
+`playerSpec` in `surfaceWorld.js` is the identity. **`null` means the ISSUED machine** —
+`buildRover`'s hand-built hero — which is what every run starts in. Set it and all three
+forms build from that spec exactly as a wreck does.
+
+**Why fixed rather than rolled.** Finding has to be the event. Q6 calls a found morph *a
+read-on-approach gamble* and makes ownership mean surviving the extraction; none of that
+reads without a baseline to compare against. Start on a rolled machine and a found one is
+just a different roll. Start on the issued one and every variation the player ever sees is
+something they went and got — which is also what makes *"function must be legible in
+form"* work, since legibility needs a reference silhouette.
+
+It is not a way of dodging a downgrade either: the hand-built hero is **698 faces against
+a procedural mean of 376 and a procedural maximum of 681**, so putting the starter on a
+generated spec would visibly lose detail.
+
+### What wiring it exposed: the driving model assumed six wheels
+
+The player's call sites had never passed `dims`/`topo`. The walker and ship builders have
+always accepted them, so the geometry silently fell back to a default and nothing looked
+wrong; `buildRover` has no such parameter at all.
+
+Threading a spec through surfaced a real defect one layer down. **Procedural buggies run
+4, 6, 8 or 10 wheels**, and 14% of them tag a wheel past index 5 — but `buggy.susp` was
+a six-entry literal, the sampling loop ran `i < 6`, and `WHO` was a six-entry constant
+built from `ROVER.WX`. The renderer reads `susp[f.w]`, so an uncovered wheel resolved to
+`undefined` and put **NaN straight into a vertex**.
+
+Fixed at the root rather than clamped:
+
+- `wheelOffsets()` derives the layout from the machine being driven — axle by axle,
+  `-ty` then `+ty`, which is the order `buildProcBuggy` emits its tags in, so the two
+  agree by construction rather than by coincidence.
+- The sampling loop, the suspension loop and the reset all follow that length.
+- Front/rear now read the **first and last axle pair**, and the side means average the
+  odd/even tags. The old code used fixed indices `0,1 / 4,5 / 0,2,4`, which on a
+  four-wheeler read wheels that do not exist and on an eight-wheeler ignored half the
+  machine.
+
+Gated by `test-harness/tests/player-morph.test.mjs` (13 assertions), which asserts what
+BUILDS rather than what the spec says — the distinction that let the same class of fault
+survive for months in the wreck renderer.
