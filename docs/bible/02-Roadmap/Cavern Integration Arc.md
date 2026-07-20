@@ -107,6 +107,7 @@ back so there is one copy, and is checked against the oracle before it ships.
 | 4 | `cavernField.js` — the samplers over the bake: `hfAt`, `elev`, `walkable`, `combatAt`, and the composite state itself | 0 bytes |
 | 5 | `cavernTerrain.js` — the march: the snapped camera, the column raymarch with its courses and ledge ink, the scroll cache, the sub-pixel blit, and the view's geometry | 0 bytes |
 | 6 | `cavernOverlay.js` — the projection, the opening painted on wall, and the arena ring | 0 bytes |
+| 7 | `cavernBodies.js` — the roster's rendering: the locked telegraphs, the billboard bodies with their slab fallback, the volleys, and the sprite atlas | 0 bytes / 1960 px |
 
 Slice 3 is the first that could not simply be lifted: `shadeRGB` reads the
 composite, the biome, the openings and the doors. Its world is **handed** to it
@@ -185,8 +186,29 @@ with no renderer in the way.
 `test-harness/cavern-frame-diff.mjs` compares two captures with no tolerance
 anywhere in it, deliberately.
 
-**The prototype is 1,968 lines, from 2,605 when the arc opened.** Six slices,
-every one at 0 bytes.
+Slice 7 took the sprite atlas with it, because it exists for nothing else; its
+search paths are passed in rather than baked, so the prototype looks beside
+itself and a scene will look wherever it is served from.
+
+**The oracle had to grow before that slice could be trusted.** Both existing
+frames were foe-free, so extracting the bodies would have passed at 0 bytes with
+nothing drawing. A FOES frame was added — one of each kind spawned into a FROZEN
+world (`__lb.freeze`: the sim stops, the frame keeps drawing) — and the freeze
+has to land *before* the spawns, since a body created into a stopped world has
+never been stepped.
+
+It still would not sit still: 79 bytes of drift, 35 with the freeze moved
+earlier, 60 after waiting on the atlas (a real race — a body draws as a slab
+until it loads — just not this one). So it is not compared across captures at
+all. It is compared to a **control inside the same capture**: the terrain frame
+is the same camera with no bodies, so the pixels differing between them ARE the
+bodies. 1960 of them, before the slice and after.
+
+That is the discriminating test the arena ring never got, and the difference is
+the control. Without one, a detector cannot tell a thing from its absence — every
+colour test tried on the ring fired about as often on ring-free terrain.
+
+**The prototype is 1,749 lines, from 2,605 when the arc opened.** Seven slices.
 
 **Still to move:** the projection (`projX`/`projY`), the overlays still inside
 `renderView` (the painted opening, the arena ring, the sprites, the HUD),
