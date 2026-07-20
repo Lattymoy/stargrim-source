@@ -396,8 +396,30 @@ is a different machine. [[Morph Design]] Q6 then closes the loop: a functional f
 be entered and piloted, and becomes yours if you extract with it. The genome reaches the
 player's hands without anyone redesigning the hero buggy.
 
-Rate and spacing are given under *Spawn rate* below. Across 300 rolled sites, **19 distinct families appear — all
-nine buggy, five bot and five ship**, so the whole vocabulary reaches the map.
+Rate and spacing are given under *Spawn rate* below.
+
+> **CORRECTION (2026-07-20).** This section previously claimed that **19 distinct
+> families appear across 300 rolled sites — all nine buggy, five bot and five ship — so
+> the whole vocabulary reaches the map.** That is false as rendered, and the error is
+> instructive: it measured the SPEC, not the GEOMETRY.
+>
+> `wreckFaces` passes `spec.body.bot.dims/topo` to `buildWalker` and
+> `spec.body.ship.dims/topo` to `buildShip`, but the buggy branch is
+> `buildRover(WRECK_PAL)` — and `buildRover(C)` takes **only a palette**. It has no
+> `dims` or `topo` parameter at all, so the rolled buggy family is computed and thrown
+> away. Measured over 400 sites, distinct rendered geometries are:
+>
+> | form | distinct geometries |
+> | --- | --- |
+> | buggy | **1** |
+> | bot | 119 |
+> | ship | 84 |
+>
+> **Every buggy wreck on the map is the byte-identical machine**, and buggies are 50% of
+> sites. The cause is the one [[Buggy Audit 2026-07-19]] already recorded: there are two
+> buggies, and the game renders the fixed one. `buildProcBuggy` (nine families, in the
+> genome editor) is not wired. Until it is, half the wrecks cannot vary, and the same
+> blocker stands in front of a player morph that could be spec-driven.
 
 | roll | shares | why |
 | --- | --- | --- |
