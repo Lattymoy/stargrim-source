@@ -1,0 +1,147 @@
+# Cavern Integration Arc
+
+**Status:** OPENED 2026-07-19 (planning, Mac). Takes the prototype-complete walk
+view from the [[Dungeon Combat Arc]] and puts it in the game. Mac's framing
+decision, which this arc is built around:
+
+> "Planet surfaces will be cavern entrances and exits."
+
+A cavern is not a separate place you teleport to. It is a hole in a planet's
+ground, entered at a mouth you can see and stand on, and left at another one —
+so a cavern is also a way of getting somewhere on the surface.
+
+---
+
+## Where this starts from (the true state, 2026-07-19)
+
+Half the integration is already done, because the work went into shared modules
+rather than into the prototype's HTML. **These link today, unchanged:**
+
+| module | what it gives the game |
+| --- | --- |
+| `src/dungeon/composite.js` | the bake: cells, combat mask, heightfield, doors, openings |
+| `src/dungeon/dungeonNav.js` | navmesh + the combat-component flood |
+| `src/dungeon/encounters.js` | zones, waves, the arena seal |
+| `src/dungeon/foes.js` | the roster (husk, ravager, idol, flicker) |
+| `src/morph/rover.js` | the machine itself |
+| `src/morph/drive.js` | its movement — shared with the surface as of `cf37a9d1` |
+| `src/space/combatCore.js` | its combat — shared with the surface as of `3a23ae9f` |
+| `src/space/encounterZones.js` | the arena confinement, shared with the surface |
+
+**What is NOT linkable** is the walk view's renderer and loop: roughly a thousand
+lines living inside `prototypes/layout-builder.html` — the samplers over the
+composite, the day clock, the band shading pipeline, the projection, the march
+with its scroll cache and sub-pixel blit, the entrance painting, the arena ring,
+the player draw, and the update/fight wiring. Nothing of that exists anywhere
+else; it **is** the cavern's look. Linking without extracting it means the game
+re-draws the cavern itself, which is the duplication that produced
+`composite.js` in the first place — the bake lived in two places and drifted.
+
+The layout editor (the top ~850 lines of the prototype) does **not** cross over.
+It is an authoring tool and stays one.
+
+---
+
+## Phase 0 — the scene comes out of the prototype
+
+**The prerequisite. Nothing else in this arc can start.**
+
+`src/dungeon/cavernScene.js` — a `CavernScene extends Scene`, the shape
+`SurfaceScene` and `VesselScene` already use: `enter(game, ctx, W, H)`,
+`update(dt, game)`, `render(ctx, W, H, game)`, `exit(game)`. It takes a baked
+composite and owns its canvas. Registered by key in `startRuntime.js` beside the
+others.
+
+The extraction is mechanical, not a rewrite: the functions move verbatim and the
+prototype then imports them back, so there is exactly one copy and the prototype
+keeps working as the tuning surface.
+
+**Verified the way `composite.js` was:** render one pinned frame — fixed seed,
+fixed biome, fixed camera, fixed `tod` — in both the prototype and the extracted
+scene, and compare byte for byte. A port that changes the picture fails the
+check. This is the whole reason the extraction is safe to do at all.
+
+**Not crossing over:** `__lb`, the URL dials (`?tod`, the TEX knobs), the tuner
+probes. The scene takes what it needs as constructor options; the rest is
+prototype-only.
+
+---
+
+## Phase A — the mouth on the surface
+
+A cavern mouth is a real feature of a planet's ground, not a menu entry.
+
+- **Placement.** Seeded per planet, from the planet's own seed, so a world's
+  mouths are stable across visits and identical for every player. Density and
+  siting rules (terrain slope, biome, distance apart) are a tuning question and
+  belong on Mac's eye, on a dial.
+- **The visual.** A dark opening in the terrain with the surface's own lighting
+  on its lip. The cavern side already paints an opening on rock with a day-driven
+  shaft (`c521e863`, `e47e799b`); the surface side should read as its outside
+  face, not as a different object.
+- **The trigger.** Walking into the mouth enters, the way the surface already
+  handles its own contact events. No prompt, no button, unless Mac wants one.
+
+---
+
+## Phase B — the transition
+
+`src/space/caveTransition.js`, on `descentTransition.js`'s exact shape:
+`startCave / tickCave / renderCave / caveDone`, the module owning the frame while
+it runs with the Runtime frozen underneath.
+
+The beat: the surface frame darkens toward the mouth, the light narrows to the
+opening, a flash masks the swap, and the cavern's first frame is revealed with
+the day's own colour still in its entrance shaft — so walking in at dusk arrives
+at dusk. Reversed on the way out.
+
+---
+
+## Phase C — the pairing
+
+This is the part Mac's framing actually decides, and it is worth stating plainly:
+**a cavern connects two surface mouths.** Its entrance is the one you came in by;
+its exit puts you out somewhere else on the planet.
+
+- The cavern's seed derives from the **mouth pair**, so the same two mouths
+  always yield the same cavern — a cave is a place, not a roll.
+- `bakeComposite` already chooses and returns `openings`: the free port nearest
+  the spawn is the entrance, the farthest is the exit (`3ff4bd4c`). Those two
+  bind to the two surface mouths.
+- Coming back out at the entrance returns you to the mouth you entered by.
+  Reaching the exit puts you at its partner — which makes a cavern a shortcut
+  through terrain, and gives a reason to go through rather than around.
+
+**Open for Mac:** whether every cavern is a through-route, or some are dead ends
+with one mouth. The bake supports both today — a layout with a single free port
+yields an entrance and no exit.
+
+---
+
+## Phase D — persistence
+
+On `game`, the way every other scene persists:
+
+- which mouths the player has found
+- which caverns have been entered, and which of their encounters are cleared
+- the mouth last used, so a save inside a cavern restores where it was
+
+---
+
+## Order, and why
+
+0 → A → B → C → D. Phase 0 is a prerequisite for everything and carries no design
+risk, so it should go first even though it is the least visible. A and B together
+are the first thing that is actually playable end to end: stand on a planet, walk
+into a hole, and be somewhere else. C is what makes it matter. D is what makes it
+survive a session.
+
+---
+
+## Rules this arc inherits
+
+- Anything shared with the surface comes from the surface's module, never a copy.
+  Movement and combat already do; the transition and the mouth visuals should.
+- Every extraction is checksum- or frame-verified against what it extracted from.
+- The prototype stays alive as the tuning surface after Phase 0, importing the
+  same modules the game does.
