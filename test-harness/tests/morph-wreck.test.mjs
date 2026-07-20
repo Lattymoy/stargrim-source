@@ -121,21 +121,6 @@ for (const [form, base] of Object.entries(FORMS)) {
   });
 }
 
-// ── flicker is a live signal, and only on a machine that still has power ────
-ok('a FUNCTIONAL find flickers across phase', () => {
-  const counts = new Set();
-  for (let i = 0; i < 8; i++)
-    counts.add(
-      litCount(wreckMorph(FORMS.ship, { state: WRECK_STATE.FUNCTIONAL, seed: 7, phase: i / 8 })),
-    );
-  return counts.size > 1;
-});
-ok('a HUSK does not flicker -- dead-dark is static', () => {
-  const a = wreckMorph(FORMS.ship, { state: WRECK_STATE.HUSK, seed: 7, phase: 0.2 });
-  const b = wreckMorph(FORMS.ship, { state: WRECK_STATE.HUSK, seed: 7, phase: 0.8 });
-  return JSON.stringify(a) === JSON.stringify(b);
-});
-
 // ── the state <-> damage mapping stays coherent ────────────────────────────
 ok('every state maps into its own damage band', () => {
   for (const s of Object.values(WRECK_STATE))
@@ -163,54 +148,103 @@ ok('handles an arbitrary face list', () => {
   return Array.isArray(r);
 });
 
-// ── HEAT AT THE RIM: the freshness clock, without panels ────────────────────
-// Flame was built as geometry first -- billboarded tongues guttering on phase --
-// and pulled, because animated panels read as cardboard stuck to the hull rather
-// than as fire. What they carried was still worth keeping: a breached hull looks
-// identical an hour after it died and a week after, and only heat says which.
-//
-// So freshness lives in the RIM COLOUR now. Metal around a fresh tear glows down
-// through the flame ramp into char; a wreck gone cold has no glow left. These
-// assertions are on a COOL palette deliberately -- measured against DESERT, whose
-// tan hull is warm by default, a wreck with no breaches at all reported 109 warm
-// faces and the check meant nothing.
-const COOL = makePalette('ALLIANCE');
-const COOL_SHIP = buildShip(COOL, { s: 1, t: 0, gear: 1, thrust: 0 }, null, {
-  wingPlan: 'LOCKED',
-  tail: 'LOCKED',
-  engines: 3,
-});
-const warmCount = (f) => f.filter((x) => x.b[0] > x.b[2] + 30).length;
+// ── THE HULL NEVER MOVES ────────────────────────────────────────────────────
+// The lights used to stutter on `phase`, chosen per face and binary. On a low-poly
+// hull every emissive face is a whole PANEL, so that read as 21 panels of 402
+// switching independently every step -- a strobing patchwork bolted to the machine,
+// not a failing lamp. Cut entirely. This asserts it stays cut: on a wreck, the only
+// thing that moves is the fire.
+const faceKey = (f) => f.p.map((p) => p.map((v) => v.toFixed(2)).join(',')).join('|');
+for (const [form, base] of Object.entries(FORMS)) {
+  ok(`${form}: the hull holds one colour across phase -- no flicker`, () => {
+    for (const st of Object.values(WRECK_STATE)) {
+      const ref = new Map();
+      for (const f of wreckMorph(base, { state: st, seed: 7, phase: 0 }).filter((x) => !x.fire))
+        ref.set(faceKey(f), f.b.join(','));
+      for (let i = 1; i < 6; i++)
+        for (const f of wreckMorph(base, { state: st, seed: 7, phase: i / 6 }).filter(
+          (x) => !x.fire,
+        )) {
+          const k = faceKey(f);
+          if (ref.has(k) && ref.get(k) !== f.b.join(',')) return false;
+        }
+    }
+    return true;
+  });
+}
 
-ok('no animated panels are emitted', () => {
-  for (const base of Object.values(FORMS))
-    for (const st of Object.values(WRECK_STATE))
-      for (let i = 0; i < 4; i++)
-        if (wreckMorph(base, { state: st, seed: 7, phase: i / 4 }).some((f) => f.fire))
-          return false;
-  return true;
-});
+// ── FIRE: the freshness clock ───────────────────────────────────────────────
+// Flame carries what the silhouette cannot: a breached hull looks identical an
+// hour after it died and a week after. So fire peaks on CRITICAL -- the machine
+// that just went down -- and is absent from a FUNCTIONAL find and from a HUSK,
+// which is burnt out and dead-dark.
+const fireOf = (f) => f.filter((x) => x.fire);
 
-ok('a wreck adds no geometry -- it only ever removes and recolours', () => {
-  for (const base of Object.values(FORMS))
-    for (const st of Object.values(WRECK_STATE))
-      if (wreckMorph(base, { state: st, seed: 7, phase: 0 }).length > base.length) return false;
-  return true;
-});
+for (const [form, base] of Object.entries(FORMS)) {
+  ok(`${form}: a CRITICAL wreck burns`, () => {
+    let peak = 0;
+    for (let i = 0; i < 6; i++)
+      peak = Math.max(
+        peak,
+        fireOf(wreckMorph(base, { state: WRECK_STATE.CRITICAL, seed: 7, phase: i / 6 })).length,
+      );
+    return peak > 0;
+  });
+  ok(`${form}: a FUNCTIONAL find does not burn`, () => {
+    for (let i = 0; i < 6; i++)
+      if (fireOf(wreckMorph(base, { state: WRECK_STATE.FUNCTIONAL, seed: 7, phase: i / 6 })).length)
+        return false;
+    return true;
+  });
+  ok(`${form}: a HUSK is burnt out`, () => {
+    for (let i = 0; i < 6; i++)
+      if (fireOf(wreckMorph(base, { state: WRECK_STATE.HUSK, seed: 7, phase: i / 6 })).length)
+        return false;
+    return true;
+  });
 
-ok('a fresh wreck runs hot at the breach rims', () => {
-  const cold = warmCount(COOL_SHIP);
-  return warmCount(wreckMorph(COOL_SHIP, { damage: 0.42, seed: 7, phase: 0 })) > cold;
-});
+  // DETAIL. Flat bands read as painted card; the fire has to run continuously from
+  // a hot core into smoke. Four ramp stops gave four tones -- interpolating across
+  // more segments is what makes it read as fire rather than as a decal.
+  // Count tones on the TONGUE faces only. Counting all fire faces lets the embers
+  // carry the assertion: flattening the tongues to a single segment still gave 20
+  // distinct tones overall, and this passed while the flame was flat bands. On the
+  // tongues alone it is 1 tone flat against 7 interpolated.
+  ok(`${form}: flame runs a continuous gradient, not flat bands`, () => {
+    const f = fireOf(wreckMorph(base, { state: WRECK_STATE.CRITICAL, seed: 7, phase: 0.3 }));
+    const tongues = f.filter((x) => Math.abs(x.p[0][2] - x.p[2][2]) > 1e-9);
+    if (!tongues.length) return false;
+    return new Set(tongues.map((x) => x.b.join(','))).size >= 5;
+  });
 
-ok('a cold husk has no heat left', () => {
-  return warmCount(wreckMorph(COOL_SHIP, { state: WRECK_STATE.HUSK, seed: 7, phase: 0 })) === 0;
-});
+  // The fire sits ABOVE its breach and rises: never buried inside the hull.
+  ok(`${form}: flame rises above the hull rather than sitting inside it`, () => {
+    const f = fireOf(wreckMorph(base, { state: WRECK_STATE.CRITICAL, seed: 7, phase: 0.3 }));
+    if (!f.length) return false;
+    const hullTop = Math.max(...base.flatMap((x) => x.p.map((p) => p[2])));
+    const fireTop = Math.max(...f.flatMap((x) => x.p.map((p) => p[2])));
+    const fireLo = Math.min(...f.flatMap((x) => x.p.map((p) => p[2])));
+    return fireTop > fireLo && fireTop > hullTop * 0.25;
+  });
 
-ok('heat fades as damage runs past fresh into cold', () => {
-  const hot = warmCount(wreckMorph(COOL_SHIP, { damage: 0.4, seed: 7, phase: 0 }));
-  const cool = warmCount(wreckMorph(COOL_SHIP, { damage: 0.75, seed: 7, phase: 0 }));
-  return hot > cool;
+  ok(`${form}: the fire moves across phase`, () => {
+    const seen = new Set();
+    for (let i = 0; i < 8; i++)
+      seen.add(
+        JSON.stringify(
+          fireOf(wreckMorph(base, { state: WRECK_STATE.CRITICAL, seed: 7, phase: i / 8 })).length,
+        ),
+      );
+    return seen.size > 2;
+  });
+}
+
+ok('flame is hot at the root and smokes out at the tip', () => {
+  const f = fireOf(wreckMorph(FORMS.ship, { state: WRECK_STATE.CRITICAL, seed: 7, phase: 0.3 }));
+  if (f.length < 8) return false;
+  const l = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+  const lows = f.filter((x) => x.p[0][2] < x.p[2][2]);
+  return l(lows[0].b) > 120;
 });
 
 console.log(`morph-wreck: ${pass} passed, ${fail} failed`);

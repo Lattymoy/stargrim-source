@@ -271,32 +271,39 @@ Notes on the implementation worth keeping:
 - **Deterministic in `seed`:** the wreck at a location is the same wreck every time it
   is looked at. `phase` drives flicker only.
 
-**Heat at the rim (2026-07-19).** Freshness needs saying somehow: a breached hull looks
-identical an hour after it died and a week after, and nothing in the silhouette
-distinguishes them.
+**No flicker; detailed fire (2026-07-19).** Two decisions, both Mac's.
 
-Flame was built as geometry first — billboarded tongues rising from the breach rims,
-guttering on `phase`, coloured through `flameRamp('smoky')`. **Pulled at Mac's call:
-animated panels read as cardboard stuck to the hull rather than as fire.** Worth
-recording that the proportion work behind them was sound by the end (60 of 60 tongues
-taller than wide, mean 3.2:1) and the approach still did not carry — flat billboards
-sit badly against faceted geometry no matter how well proportioned they are.
+**The lights hold one state.** They previously stuttered on `phase`, chosen per face
+and binary. On a low-poly hull every emissive face is a whole *panel*, so that did not
+read as a light stuttering — it read as 21 panels of 402 switching independently every
+step, a strobing patchwork bolted to the machine. Cut. Lights are now static per state:
+running warm when functional, barely alive at critical, dead-dark on a husk. **On a
+wreck the only thing that moves is the fire**, and that is asserted.
 
-What they carried was kept. Freshness now lives in the **rim colour**: metal around a
-fresh tear glows down through the same `flameRamp('smoky')` ramp into char, and a wreck
-gone cold has no glow left at all. Static, no added geometry, and it still says how
-recently this happened.
+**Fire is detailed.** Tongues rise from the breach rims, seven segments each,
+interpolated across `flameRamp('smoky')` rather than stepping through its four stops —
+a white-hot core at the root cooling into smoke at the tip. Widths fall on a curve
+(fat at the base, drawn to a point), the tips curl and sway independently of the base
+so tongues are not straight sticks, and embers lift off the tips and cool as they rise.
+129 fire faces and 26 tones on a critical ship, against 40 faces in 4 flat bands before.
 
-Measured on a cool palette (ALLIANCE — a warm palette like DESERT makes this
-unmeasurable, see the gate note): base ship 36 warm faces, FUNCTIONAL 41, CRITICAL 67,
-**HUSK 0**.
+Things that had to be right, most of them wrong first:
 
-The wreck pass therefore only ever **removes and recolours**. It never adds a face,
-which is asserted.
+- **Fire is emitted AFTER the settle.** Before it, flames rotated with the hull, so a
+  wreck canted 25 degrees burned sideways.
+- **Flame scales to the MACHINE, not the hole.** Scaling tongue width off the breach
+  radius produces slabs — breaches run 5–8 units on a 44-unit ship.
+- **`0.72 + 0.28 * sin(x)` is not a floor of 0.72.** Sine runs −1 to 1, so the real
+  floor is 0.44 and every flame comes out half height.
+- **Scorch radiates from the damage**, on smooth summed sines. An earlier version
+  hashed position into cells of `size * 0.18` — about five cells across the hull —
+  which paints hard-edged axis-aligned rectangles rather than blotches.
 
-Gated by `test-harness/tests/morph-wreck.test.mjs` (49 assertions), which asserts
-separation between the states on every form rather than any particular look, that no
-animated panels are emitted, and that the pass never grows the face count.
+Gated by `test-harness/tests/morph-wreck.test.mjs` (64 assertions): state separation on
+every form, that the hull holds one colour across phase, and that flame runs a
+continuous gradient. That last one is measured on the **tongue faces only** — counting
+all fire faces let the embers carry it, and flattening the tongues to flat bands still
+passed.
 
 ### Permanent destruction (Q7 — core SETTLED, degradation parked)
 The destruction sequence (morph Integrity → critical):
