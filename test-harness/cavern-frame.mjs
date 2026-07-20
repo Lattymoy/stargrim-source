@@ -62,6 +62,35 @@ const ent = (await p.evaluate(() => window.__lb.openings)).find((o) => o.kind ==
 await p.evaluate((e) => window.__lb.set(e.x - e.dx * 70, e.y - e.dy * 70), ent);
 await p.waitForTimeout(1200);
 const entrance = await grab();
-fs.writeFileSync(out, Buffer.concat([terrain, entrance]));
-console.log('frames: terrain + entrance ->', out, '| errors', errs.length, errs[0] || '');
+// 3. FOES: one of each kind spawned beside the player, then the world FROZEN so their
+// bodies hold still. A live fight cannot be diffed -- that frame was built and dropped -- but
+// a frozen one can, and without it an extraction of the foe rendering would pass at 0 bytes
+// with nothing drawing at all.
+await p.evaluate(() => window.__lb.set(0, 120));
+await p.waitForTimeout(600);
+// freeze FIRST, then spawn: a body created into a stopped world has never been stepped, so
+// its timers sit at their spawn defaults. Freezing after a settle left each foe's animation
+// wherever the wall clock had carried it -- 79 bytes of drift, small but not a fact.
+// the foe atlas must be in before the capture: until it lands a body draws as a SLAB, and
+// catching a different half of that race is what made this frame drift by 18 pixels.
+await p.waitForFunction('window.__lb.spritesReady === true', { timeout: 15000 });
+await p.evaluate(() => window.__lb.freeze(true));
+await p.waitForTimeout(200);
+for (const id of ['huskSpawn', 'ravSpawn', 'idolSpawn', 'flkSpawn']) {
+  await p.click('#' + id);
+  await p.waitForTimeout(80);
+}
+await p.waitForTimeout(300);
+const foes = await grab();
+await p.evaluate(() => window.__lb.freeze(false));
+fs.writeFileSync(out, Buffer.concat([terrain, entrance, foes]));
+console.log(
+  'frames: terrain + entrance + foes ->',
+  out,
+  '| foes:',
+  (await p.evaluate(() => window.__lb.state().foes)).length,
+  '| errors',
+  errs.length,
+  errs[0] || '',
+);
 await b.close();

@@ -479,6 +479,7 @@
       // the greatsword string, run exactly as the surface runs it: it advances ONLY while the
       // machine is stopped with a mark in reach, and resets the instant you move
       const PLAYER_COMBO = GREATSWORD_COMBO;
+      let frozen = false; // __lb.freeze(): stop the sim, keep drawing (the oracle's need)
       let comboActive = false,
         comboT = 0,
         comboPrevT = 0,
@@ -1630,6 +1631,11 @@
         // clamp guards a tab-sleep or a stall from teleporting the world on the first frame back
         let dt = Math.min(0.05, (_now - (loop.last ?? _now - 16.7)) / 1000);
         loop.last = _now;
+        // FROZEN: the world stops stepping but the frame keeps drawing. The oracle needs it --
+        // a foe walks on dt, so a frame with live bodies in it cannot be diffed (a sealed-zone
+        // frame measured 0.4% drift once and 7.75% the next, and was dropped for it). Frozen,
+        // a spawned foe holds still and its pixels become a fact. Prototype-only surface.
+        if (frozen) dt = 0;
         // HITSTOP: a landed blade stops the world for a beat, exactly as it does on the
         // surface -- the bite is what makes a hit feel like contact rather than a number
         if (hitstopT > 0) {
@@ -1923,6 +1929,12 @@
       window.__lb = {
         get player() {
           return { x: player.x, y: player.y };
+        },
+        get spritesReady() {
+          return SPRITES.ready; // the foe atlas: until it lands, bodies draw as slabs
+        },
+        freeze(on = true) {
+          frozen = !!on;
         },
         get botSprite() {
           return botBuf ? botBuf.toDataURL() : null; // the morph's own buffer, for a clean look
