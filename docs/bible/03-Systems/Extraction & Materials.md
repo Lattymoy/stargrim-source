@@ -134,10 +134,29 @@ and the player should feel which one they are in without being told.
 
 Extraction then runs, [[the danger meter]] ratchets per unit, and waves come.
 
-> **UNVERIFIED:** the interact/exit-vehicle control could not be located in
-> `surfaceWorld.js` or `surfaceScene.js` under any of the obvious names
-> (`isExiting()` is scene ASCENT, not dismounting). Either it is named something
-> else or it is not built. Confirm before wiring step 2 to it.
+**The control is REAL and already shaped for this** (traced 2026-07-20):
+
+| | |
+| --- | --- |
+| drawn by | `renderActionButton()` — `src/ui/surfaceHud.js:358` |
+| placed + hit-rected | `surfaceScene.js:479-489`, as `this._btnHit` |
+| taps routed | `surfaceScene.pointerDown()` line 329, claimed BEFORE the joystick so the tap never also drives the walker |
+| handled by | `surfaceScene._onActionButton()` line 508 |
+
+Its current behaviour is the contextual switch the flow assumes:
+
+```
+in combat      -> requestSmash()                    (charged coup; on foot, no ability)
+out of combat  -> isOnFoot() ? enterMorph() : exitMorph()
+```
+
+Its own comment already anticipates step 2: *"out of combat it's a placeholder for
+interactions / exiting the suit."*
+
+So ACTIVATE EXTRACTION is a third case in a switch that already exists, not a new
+affordance. `renderActionButton` already takes `mode: 'combat' | 'idle'` plus
+`onFoot`, so the glyph swap is an added mode; `_onActionButton` needs a branch
+ahead of the morph toggle when the player stands in an unarmed amber zone.
 
 **Still undecided (extractor numbers):**
 
