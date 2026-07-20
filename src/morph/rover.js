@@ -1902,26 +1902,30 @@ export function buildWalker(C, pose, dims, topo) {
   // antenna's lock-last window), a cargo HUMP, or a WINGPACK (the outboard
   // strips become stub wings, the center one a spine fin). LOCKED verbatim. ──
   if (BT === 'STACKS') {
-    part(
+    partT(
       [-9.4, -4.8, -2.6, 2.6, 4.95, 6.0],
       [-3.5, -2.3, -2.0, 2.0, 10.4 + bob, 13.0 + bob],
       wPack,
+      [0.3, 0.16, 0.26, 0.26],
+      [0.04, 0.04, 0.06, 0.06],
       C.gun,
       C.gun,
       C.gunD,
       C.gunD,
     ); // rack -> the slimmer pack core
     for (let i = -1; i <= 1; i++) {
-      part(
+      partT(
         [-13.2, -12.6, i * 1.6 - 0.6, i * 1.6 + 0.6, 2.5, 3.6],
         [-3.85, -3.2, i * 1.5 - 0.5, i * 1.5 + 0.5, 11.5 + bob, 16.0 + bob + (i === 0 ? 0.7 : 0)],
         wPack,
+        [0.22, 0.18, 0.2, 0.2],
+        [0, 0, 0.04, 0.04],
         C.gunD,
         C.gunD,
         C.frameD,
         C.frameD,
       ); // thruster -> exhaust CHIMNEY (center stack runs taller)
-      part(
+      partT(
         [-13.0, -12.8, i * 1.6 - 0.2, i * 1.6 + 0.2, 3.3, 3.55],
         [
           -3.78,
@@ -1932,6 +1936,8 @@ export function buildWalker(C, pose, dims, topo) {
           16.35 + bob + (i === 0 ? 0.7 : 0),
         ],
         W(0.88, 1.0),
+        [0.06, 0.06, 0.06, 0.06],
+        [0, 0, 0, 0],
         C.light,
         C.light,
       ); // the tip IGNITES as the stack completes (lock-last, like the antenna)
@@ -1949,27 +1955,31 @@ export function buildWalker(C, pose, dims, topo) {
       C.gunD,
     ); // rack -> the rounded cargo shell: the turtle-back
     for (let i = -1; i <= 1; i++)
-      part(
+      partT(
         [-13.2, -12.6, i * 1.6 - 0.6, i * 1.6 + 0.6, 2.5, 3.6],
         [-4.0, -3.6, i * 1.4 - 0.5, i * 1.4 + 0.5, 10.7 + bob, 11.4 + bob],
         wPack,
+        [0.14, 0.1, 0.12, 0.12],
+        [0.03, 0.03, 0.03, 0.03],
         C.gunD,
         C.gunD,
         C.frameD,
         C.frameD,
       ); // thrusters -> low vents under the shell
   } else if (BT === 'WINGPACK') {
-    part(
+    partT(
       [-9.4, -4.8, -2.6, 2.6, 4.95, 6.0],
       [-3.4, -2.4, -3.2, 3.2, 11.0 + bob, 13.2 + bob],
       wPack,
+      [0.3, 0.16, 0.26, 0.26],
+      [0.04, 0.04, 0.06, 0.06],
       C.gun,
       C.gun,
       C.gunD,
       C.gunD,
     ); // rack -> the wide mounting plate
     for (let i = -1; i <= 1; i++)
-      part(
+      partT(
         [-13.2, -12.6, i * 1.6 - 0.6, i * 1.6 + 0.6, 2.5, 3.6],
         i === 0
           ? [-3.9, -3.3, -0.3, 0.3, 13.16 + bob, 15.6 + bob]
@@ -1982,16 +1992,20 @@ export function buildWalker(C, pose, dims, topo) {
               12.55 + bob,
             ],
         wPack,
+        [0.28, 0.2, 0.1, 0.1],
+        [0.04, 0.04, 0, 0],
         C.gunD,
         i === 0 ? C.hullB : C.hullB,
         C.frameD,
         C.frameD,
       ); // outboard thrusters -> stub wings; the center one -> the spine fin
   } else {
-    part(
+    partT(
       [-9.4, -4.8, -2.6, 2.6, 4.95, 6.0],
       [-3.6, -2.2, -2.4, 2.4, 10.4 + bob, 13.4 + bob],
       wPack,
+      [0.3, 0.16, 0.26, 0.26],
+      [0.04, 0.04, 0.06, 0.06],
       C.gun,
       C.gun,
       C.gunD,
@@ -2000,10 +2014,12 @@ export function buildWalker(C, pose, dims, topo) {
     // the buggy's three thrusters are NOT the bot's boosters (those live in the feet + gauntlets):
     // they fold FLAT into the pack as recessed vent strips
     for (let i = -1; i <= 1; i++)
-      part(
+      partT(
         [-13.2, -12.6, i * 1.6 - 0.6, i * 1.6 + 0.6, 2.5, 3.6],
         [-3.95, -3.5, i * 1.5 - 0.58, i * 1.5 + 0.58, 11.3 + bob, 12.1 + bob],
         wPack,
+        [0.14, 0.1, 0.12, 0.12],
+        [0.03, 0.03, 0.03, 0.03],
         C.gunD,
         C.gunD,
         C.frameD,
@@ -2917,10 +2933,12 @@ export function buildWalker(C, pose, dims, topo) {
   // LOCKED is the authored head verbatim. All variants stay inside the
   // twist pass's composed-head band (yaw blends above z 13.8). ──
   if (HT === 'DOME') {
-    part(
+    partT(
       [5.2, 6.2, -0.7, 0.7, 4.5, 4.95],
       [-0.1, 0.9, -0.65, 0.65, 13.95 + bob, 14.45 + bob],
       wHead,
+      [0.14, 0.14, 0.12, 0.12],
+      [0, 0, 0, 0],
       C.frameD,
       C.frameD,
     ); // neck post
@@ -2935,36 +2953,44 @@ export function buildWalker(C, pose, dims, topo) {
       C.gunD,
       C.gun,
     ); // housing -> the rounded dome
-    part(
+    partT(
       [6.9, 7.5, -1.9, 1.9, 4.4, 4.9],
       [0.95, 1.5, -0.55, 0.55, 15.05 + bob, 15.8 + bob],
       wHead,
+      [0.05, 0.02, 0.07, 0.07],
+      [0.02, 0.05, 0.03, 0.03],
       C.gunD,
       C.glass,
       C.gunD,
       C.glass,
     ); // hidden slit -> the MONO EYE
-    part(
+    partT(
       [-1.4, 1.0, -1.0, 1.0, 5.85, 6.6],
       [0.7, 1.0, -0.85, 0.85, 14.9 + bob, 15.95 + bob],
       wHead,
+      [0.05, 0.02, 0.07, 0.07],
+      [0.02, 0.05, 0.03, 0.03],
       C.frame,
       C.hullB,
       C.frameD,
       C.hullD,
     ); // LIDAR dome -> the eye's proud ring plate
-    part(
+    partT(
       [-3.3, -3.0, 1.3, 1.7, 5.85, 7.6],
       [-0.45, -0.05, -0.2, 0.2, 16.46 + bob, L(16.68, 17.3, wAnt) + bob],
       W(0.62, 0.95),
+      [0.26, 0.2, 0.14, 0.14],
+      [0, 0, 0, 0],
       C.frameD,
       C.frameD,
     ); // antenna -> a short crown stub
   } else if (HT === 'SLAB') {
-    part(
+    partT(
       [5.2, 6.2, -0.7, 0.7, 4.5, 4.95],
       [-0.1, 0.9, -0.65, 0.65, 13.95 + bob, 14.45 + bob],
       wHead,
+      [0.14, 0.14, 0.12, 0.12],
+      [0, 0, 0, 0],
       C.frameD,
       C.frameD,
     ); // neck post
@@ -2979,36 +3005,44 @@ export function buildWalker(C, pose, dims, topo) {
       C.gunD,
       C.gun,
     ); // housing -> the wide flat slab
-    part(
+    partT(
       [6.9, 7.5, -1.9, 1.9, 4.4, 4.9],
       [1.3, 1.7, -1.8, 1.8, 14.75 + bob, 15.35 + bob],
       wHead,
+      [0.05, 0.02, 0.07, 0.07],
+      [0.02, 0.05, 0.03, 0.03],
       C.gunD,
       C.glass,
       C.gunD,
       C.glass,
     ); // hidden slit -> the FULL-WIDTH visor band
-    part(
+    partT(
       [-1.4, 1.0, -1.0, 1.0, 5.85, 6.6],
       [-0.2, 1.8, -2.2, 2.2, 15.67 + bob, 16.15 + bob],
       wHead,
+      [0.24, 0.1, 0.18, 0.18],
+      [0.05, 0.05, 0.05, 0.05],
       C.frame,
       C.hullB,
       C.frameD,
       C.hullD,
     ); // LIDAR dome -> the overhanging cap
-    part(
+    partT(
       [-3.3, -3.0, 1.3, 1.7, 5.85, 7.6],
       [-0.6, 0.2, 0.9, 1.3, 15.74 + bob, L(15.94, 16.6, wAnt) + bob],
       W(0.62, 0.95),
+      [0.26, 0.2, 0.14, 0.14],
+      [0, 0, 0, 0],
       C.frameD,
       C.frameD,
     ); // antenna -> a low side blade
   } else if (HT === 'TWINHORN') {
-    part(
+    partT(
       [5.2, 6.2, -0.7, 0.7, 4.5, 4.95],
       [-0.1, 0.9, -0.65, 0.65, 13.95 + bob, 14.45 + bob],
       wHead,
+      [0.14, 0.14, 0.12, 0.12],
+      [0, 0, 0, 0],
       C.frameD,
       C.frameD,
     ); // neck post
@@ -3023,36 +3057,44 @@ export function buildWalker(C, pose, dims, topo) {
       C.gunD,
       C.gun,
     ); // housing -> the tall narrow helm
-    part(
+    partT(
       [6.9, 7.5, -1.9, 1.9, 4.4, 4.9],
       [1.05, 1.45, -0.5, 0.5, 15.2 + bob, 15.85 + bob],
       wHead,
+      [0.05, 0.02, 0.07, 0.07],
+      [0.02, 0.05, 0.03, 0.03],
       C.gunD,
       C.glass,
       C.gunD,
       C.glass,
     ); // hidden slit -> the narrow slit eye
-    part(
+    partT(
       [-1.4, 1.0, -1.0, 1.0, 5.85, 6.6],
       [0.0, 0.55, 0.7, 1.2, 16.5 + bob, 18.0 + bob],
       wHead,
+      [0.3, 0.24, 0.3, 0.3],
+      [0, 0, 0.04, 0.04],
       C.frame,
       C.hullB,
       C.frameD,
       C.hullD,
     ); // LIDAR dome -> the STARBOARD horn
-    part(
+    partT(
       [-3.3, -3.0, 1.3, 1.7, 5.85, 7.6],
       [0.0, 0.5, -1.2, -0.7, 16.5 + bob, L(17.0, 18.2, wAnt) + bob],
       W(0.62, 0.95),
+      [0.3, 0.24, 0.3, 0.3],
+      [0, 0, 0.04, 0.04],
       C.frameD,
       C.frameD,
     ); // antenna -> the PORT horn (the masts cross mid-fold: a swirl)
   } else if (HT === 'HEADLESS') {
-    part(
+    partT(
       [5.2, 6.2, -0.7, 0.7, 4.5, 4.95],
       [-0.4, 1.0, -0.9, 0.9, 13.52 + bob, 13.92 + bob],
       wHead,
+      [0.14, 0.14, 0.12, 0.12],
+      [0, 0, 0, 0],
       C.frameD,
       C.frameD,
     ); // neck post -> a flush collar
@@ -3067,36 +3109,44 @@ export function buildWalker(C, pose, dims, topo) {
       C.gunD,
       C.gun,
     ); // housing -> the embedded sensor block: the hunch
-    part(
+    partT(
       [6.9, 7.5, -1.9, 1.9, 4.4, 4.9],
       [1.2, 1.55, -1.1, 1.1, 13.73 + bob, 14.22 + bob],
       wHead,
+      [0.05, 0.02, 0.07, 0.07],
+      [0.02, 0.05, 0.03, 0.03],
       C.gunD,
       C.glass,
       C.gunD,
       C.glass,
     ); // hidden slit -> the chest slit eye
-    part(
+    partT(
       [-1.4, 1.0, -1.0, 1.0, 5.85, 6.6],
       [-0.6, 1.5, -1.7, 1.7, 14.66 + bob, 15.03 + bob],
       wHead,
+      [0.24, 0.1, 0.18, 0.18],
+      [0.05, 0.05, 0.05, 0.05],
       C.frame,
       C.hullB,
       C.frameD,
       C.hullD,
     ); // LIDAR dome -> the low cowl plate
-    part(
+    partT(
       [-3.3, -3.0, 1.3, 1.7, 5.85, 7.6],
       [-2.8, -2.4, 1.6, 2.0, 14.43 + bob, L(15.43, 17.62, wAnt) + bob],
       W(0.62, 0.95),
+      [0.26, 0.2, 0.14, 0.14],
+      [0, 0, 0, 0],
       C.frameD,
       C.frameD,
     ); // antenna -> the shoulder whip
   } else {
-    part(
+    partT(
       [5.2, 6.2, -0.7, 0.7, 4.5, 4.95],
       [-0.1, 0.9, -0.65, 0.65, 13.95 + bob, 14.45 + bob],
       wHead,
+      [0.14, 0.14, 0.12, 0.12],
+      [0, 0, 0, 0],
       C.frameD,
       C.frameD,
     ); // neck post (hidden in the housing when folded)
@@ -3111,29 +3161,35 @@ export function buildWalker(C, pose, dims, topo) {
       C.gunD,
       C.gun,
     ); // housing -> head (the crown tapers: a sculpted helm)
-    part(
+    partT(
       [6.9, 7.5, -1.9, 1.9, 4.4, 4.9],
       [1.35, 1.75, -1.1, 1.1, 15.0 + bob, 16.0 + bob],
       wHead,
+      [0.05, 0.02, 0.07, 0.07],
+      [0.02, 0.05, 0.03, 0.03],
       C.gunD,
       C.glass,
       C.gunD,
       C.glass,
     ); // hidden slit -> visor
-    part(
+    partT(
       [-1.4, 1.0, -1.0, 1.0, 5.85, 6.6],
       [0.2, 1.7, -1.4, 1.4, 16.2 + bob, 16.8 + bob],
       wHead,
+      [0.24, 0.1, 0.18, 0.18],
+      [0.05, 0.05, 0.05, 0.05],
       C.frame,
       C.hullB,
       C.frameD,
       C.hullD,
     ); // LIDAR dome -> brow plate
-    // antenna masts -> the bot's antenna, locking last
-    part(
+    // antenna masts -> the bot's antenna, locking last (tapered to a tip)
+    partT(
       [-3.3, -3.0, 1.3, 1.7, 5.85, 7.6],
       [-0.15, 0.35, -0.25, 0.25, 16.6 + bob, L(16.9, 18.2, wAnt) + bob],
       W(0.62, 0.95),
+      [0.26, 0.2, 0.14, 0.14],
+      [0, 0, 0, 0],
       C.frameD,
       C.frameD,
     );
