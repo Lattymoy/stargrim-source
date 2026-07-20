@@ -4178,14 +4178,18 @@ export function buildShip(C, pose, dims, topo) {
     const wr = LP([-8, sy(6), 2.7], [-11.4, sy(7.9), 4.0], wWRear);
     wheelP(wr[0], wr[1], wr[2], L(2.7, 1.9, wWRear), L(1.35, 1.0, wWRear), wWRear * 7);
     // nacelle body grows around the ring as it locks, on a PYLON tying it into the wing
-    if (wWRear > 0.55) {
+    {
+      // the nacelle GROWS around its ring rather than appearing at wWRear > 0.55,
+      // which added 24 faces in one step at s = 0.29. nk runs 0 -> 1 across the same
+      // window, so at full deploy the box is identical to the authored one.
+      const nk = Math.max(0, Math.min(1, (wWRear - 0.15) / 0.85));
       box(
-        wr[0] - 2.6,
-        wr[0] + 2.2,
-        wr[1] - 0.9,
-        wr[1] + 0.9,
-        wr[2] - 1.4,
-        wr[2] + 1.4,
+        wr[0] - 2.6 * nk,
+        wr[0] + 2.2 * nk,
+        wr[1] - 0.9 * nk,
+        wr[1] + 0.9 * nk,
+        wr[2] - 1.4 * nk,
+        wr[2] + 1.4 * nk,
         C.hullB,
         C.hullD,
       );
@@ -4406,43 +4410,54 @@ export function buildShip(C, pose, dims, topo) {
           C.gunD,
           C.frameD,
         ); // housing block
-        if (wNoz > 0.5) {
+        {
+          // THE BELL GROWS, it does not appear. This was gated behind `wNoz > 0.5`,
+          // which is a hard threshold inside a continuous fold: measured across the
+          // whole transformation, 30 faces and 4.44 units of ship length arrived in a
+          // single 0.01 step at s = 0.60, where wNoz crosses 0.5. Every coordinate now
+          // lerps out of the housing's own aft face (x -15.6, y +-1.5, z 1.85..4.6), so
+          // the bell telescopes out of the housing instead. At wNoz = 1 each value is
+          // identical to the authored one, so the deployed ship is byte-for-byte
+          // unchanged -- only the journey to it is continuous.
+          const gx = (f, t) => L(A ? A.x(f) : f, A ? A.x(t) : t, wNoz);
+          const gy = (f, t) => L(A ? A.y(f) : f, A ? A.y(t) : t, wNoz);
+          const gz = (f, t) => L(A ? A.z(f) : f, A ? A.z(t) : t, wNoz);
           xtaper(
-            A ? A.x(-17.0) : -17.0,
-            A ? A.x(-15.5) : -15.5,
-            A ? A.y(-1.45) : -1.45,
-            A ? A.y(1.45) : 1.45,
-            A ? A.z(2.05) : 2.05,
-            A ? A.z(4.4) : 4.4,
+            gx(-15.6, -17.0),
+            gx(-15.6, -15.5),
+            gy(-1.5, -1.45),
+            gy(1.5, 1.45),
+            gz(1.85, 2.05),
+            gz(4.6, 4.4),
             [0.1, 0.1, 0.05, 0.05],
             [-0.1, -0.1, -0.1, -0.1],
             C.gunD,
             C.frameD,
           ); // throat: widening aft
           xtaper(
-            A ? A.x(-18.1) : -18.1,
-            A ? A.x(-16.9) : -16.9,
-            A ? A.y(-1.55) : -1.55,
-            A ? A.y(1.55) : 1.55,
-            A ? A.z(1.95) : 1.95,
-            A ? A.z(4.5) : 4.5,
+            gx(-15.6, -18.1),
+            gx(-15.6, -16.9),
+            gy(-1.5, -1.55),
+            gy(1.5, 1.55),
+            gz(1.85, 1.95),
+            gz(4.6, 4.5),
             [-0.4, -0.4, -0.35, -0.35],
             [0, 0, 0, 0],
             C.gunD,
             C.gunD,
           ); // the bell LIP: a true frustum flare
-          if (A)
-            box(
-              A.x(-18.25),
-              A.x(-17.95),
-              A.y(-1.55),
-              A.y(1.55),
-              A.z(1.95),
-              A.z(4.5),
-              nozGlow,
-              nozGlow,
-            );
-          else box(-18.25, -17.95, -1.55, 1.55, 1.95, 4.5, nozGlow, nozGlow); // the burning throat face
+          // the burning throat face rides the same growth, so it never appears
+          // detached from a bell that is still telescoping out
+          box(
+            gx(-15.6, -18.25),
+            gx(-15.6, -17.95),
+            gy(-1.5, -1.55),
+            gy(1.5, 1.55),
+            gz(1.85, 1.95),
+            gz(4.6, 4.5),
+            nozGlow,
+            nozGlow,
+          );
           // glowing rim ring around the lip under thrust
           if (thrust > 0.05) {
             const rim = LC(C.frameD, C.light, Math.min(1, thrust));
@@ -4469,17 +4484,18 @@ export function buildShip(C, pose, dims, topo) {
           C.gunD,
           C.frameD,
         );
-        if (wNoz > 0.5)
-          box(
-            A ? A.x(-16.3) : -16.3,
-            A ? A.x(-15.95) : -15.95,
-            ny - 0.55,
-            ny + 0.55,
-            A ? A.z(2.7) : 2.7,
-            A ? A.z(3.7) : 3.7,
-            nozGlow,
-            nozGlow,
-          );
+        // same growth rule as the main bell: the aux glow face telescopes out of its
+        // own housing aft face rather than appearing when wNoz crosses a threshold
+        box(
+          L(A ? A.x(-16.0) : -16.0, A ? A.x(-16.3) : -16.3, wNoz),
+          L(A ? A.x(-16.0) : -16.0, A ? A.x(-15.95) : -15.95, wNoz),
+          ny - 0.55 * wNoz,
+          ny + 0.55 * wNoz,
+          L(A ? A.z(2.45) : 2.45, A ? A.z(2.7) : 2.7, wNoz),
+          L(A ? A.z(3.95) : 3.95, A ? A.z(3.7) : 3.7, wNoz),
+          nozGlow,
+          nozGlow,
+        );
         shipPose.nozzles[i + 1] = [
           L(-12.9, A ? A.x(-16.5) : -16.5, wNoz),
           ny,
