@@ -258,43 +258,31 @@
         g.drawImage(vbuf, Math.round(x), Math.round(y));
       }
 
-      function cycleBtns(x, y, w, tag) {
-        const bh = GLYPH_H + 10;
-        const out = [
-          { tag, d: -1, x: x + w - 60, y, w: 26, h: bh },
-          { tag, d: 1, x: x + w - 28, y, w: 26, h: bh },
-        ];
-        for (const b of out) {
-          g.fillStyle = 'rgba(20,14,5,0.85)';
-          g.fillRect(b.x, b.y, b.w, b.h);
-          g.strokeStyle = P.edgeDim;
-          g.lineWidth = 1;
-          g.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
-          drawText(g, b.d < 0 ? '<' : '>', b.x + b.w / 2, b.y + 5, {
+      function drawMechanic(x, y, w, h, tSec) {
+        L.picks = [];
+        // DESIGN -- all three shown and directly selectable, not hidden behind < >
+        const dh = GLYPH_H + 10;
+        const dw = Math.floor((w - 8) / DESIGNS.length);
+        for (let i = 0; i < DESIGNS.length; i++) {
+          const bx = x + i * (dw + 4);
+          const on = i === ship.design;
+          g.fillStyle = on ? 'rgba(60,42,12,0.5)' : 'rgba(20,14,5,0.85)';
+          g.fillRect(bx, y, dw, dh);
+          g.strokeStyle = on ? P.edge : P.edgeDim;
+          g.lineWidth = on ? 1.5 : 1;
+          g.strokeRect(bx + 0.5, y + 0.5, dw - 1, dh - 1);
+          drawText(g, DESIGNS[i].toUpperCase(), bx + dw / 2, y + 5, {
             scale: 1,
-            color: P.labelActive,
+            color: on ? P.labelActive : P.label,
             align: 'center',
             baseline: 'top',
             tracking: 1,
           });
+          L.picks.push({ kind: 'design', i, x: bx, y, w: dw, h: dh });
         }
-        return out;
-      }
-
-      function drawMechanic(x, y, w, h, tSec) {
-        L.cycles = [];
-        // DESIGN
-        drawText(g, 'DESIGN', x, y + 4, { scale: 1, color: P.label, baseline: 'top', tracking: 1 });
-        drawText(g, DESIGNS[ship.design].toUpperCase(), x + 56, y, {
-          scale: 2,
-          color: P.labelActive,
-          baseline: 'top',
-          tracking: 1,
-        });
-        L.cycles.push(...cycleBtns(x, y - 2, w, 'design'));
 
         // the vessel, in its own colours -- this bay's subject IS colour
-        const pvY = y + GLYPH_H * 2 + 8;
+        const pvY = y + dh + 8;
         const pvH = Math.round(h * 0.46);
         g.fillStyle = 'rgba(0,0,0,0.4)';
         g.fillRect(x, pvY, w, pvH);
@@ -303,20 +291,35 @@
         g.lineWidth = 1;
         g.strokeRect(x + 0.5, pvY + 0.5, w - 1, pvH - 1);
 
-        // PAINT
+        // PAINT -- every scheme shown, B is the authored BASE coat
         const py = pvY + pvH + 10;
-        drawText(g, 'PAINT', x, py + 4, { scale: 1, color: P.label, baseline: 'top', tracking: 1 });
-        const nm = ship.paint === 0 ? 'BASE' : 'SCHEME ' + ship.paint;
-        drawText(g, nm, x + 56, py, {
-          scale: 2,
-          color: P.labelActive,
+        const pw = Math.floor((w - (PAINT_SEEDS.length - 1) * 3) / PAINT_SEEDS.length);
+        for (let i = 0; i < PAINT_SEEDS.length; i++) {
+          const bx = x + i * (pw + 3);
+          const on = i === ship.paint;
+          g.fillStyle = on ? 'rgba(60,42,12,0.5)' : 'rgba(20,14,5,0.85)';
+          g.fillRect(bx, py, pw, dh);
+          g.strokeStyle = on ? P.edge : P.edgeDim;
+          g.lineWidth = on ? 1.5 : 1;
+          g.strokeRect(bx + 0.5, py + 0.5, pw - 1, dh - 1);
+          drawText(g, i === 0 ? 'B' : String(i), bx + pw / 2, py + 5, {
+            scale: 1,
+            color: on ? P.labelActive : P.label,
+            align: 'center',
+            baseline: 'top',
+            tracking: 1,
+          });
+          L.picks.push({ kind: 'paint', i, x: bx, y: py, w: pw, h: dh });
+        }
+        drawText(g, 'PAINT', x, py + dh + 4, {
+          scale: 1,
+          color: P.label,
           baseline: 'top',
           tracking: 1,
         });
-        L.cycles.push(...cycleBtns(x, py - 2, w, 'paint'));
 
         // what the roll actually produced, straight off paintInfo
-        const iy = py + GLYPH_H * 2 + 8;
+        const iy = py + dh + GLYPH_H + 8;
         const info = [
           ['HULL', paintInfo.cls],
           ['LAYOUT', paintInfo.layout],
@@ -392,7 +395,7 @@
         const bw = L.w / n;
         L.bays = [];
         L.action = null;
-        L.cycles = [];
+        L.picks = [];
         for (let i = 0; i < n; i++) {
           const b = BAYS[i];
           const bx = L.x0 + i * bw;
@@ -658,11 +661,10 @@
           drag = { x: p.x, s: scroll, moved: 0 };
           return;
         }
-        for (const b of L.cycles || [])
+        for (const b of L.picks || [])
           if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) {
-            if (b.tag === 'design')
-              ship.design = (ship.design + b.d + DESIGNS.length) % DESIGNS.length;
-            else ship.paint = (ship.paint + b.d + PAINT_SEEDS.length) % PAINT_SEEDS.length;
+            if (b.kind === 'design') ship.design = b.i;
+            else ship.paint = b.i;
             applyShip();
             return;
           }
