@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><title>Wreck render</title>
+<style>
+ body{background:#14141a;color:#ddd;font:14px/1.5 system-ui,sans-serif;margin:0;padding:24px}
+ h1{font-size:18px;margin:0 0 4px} h2{font-size:14px;margin:28px 0 8px;color:#9fb}
+ p{color:#999;margin:0 0 18px;max-width:70ch}
+ img{image-rendering:pixelated;border:1px solid #333;background:#785f40;display:block;margin:8px 0}
+ .row{display:flex;gap:14px;flex-wrap:wrap} .row figure{margin:0}
+ figcaption{color:#888;font-size:12px;margin-top:4px}
+</style>
+<h1>Wreck render — 2026-07-19</h1>
+<p>Captured from the running game (seed 1, BARREN, a CRITICAL ship) and from the sprite
+buffer in isolation.</p>
+
+<h2>Smoke: before and after</h2>
+<p>The old plume was one connected quad strip that widened as it rose, which in a
+flat-shaded opaque renderer draws a solid wedge. It also cooled toward SCORCH (12,14,18),
+nearly black, so the column darkened as it climbed. And it was wide enough to bury the
+fire: 249 flame faces survived as 24 lit pixels.</p>
+<img src="smoke-comparison.png" width="900">
+<div class="row">
+  <figure><img src="smoke-before/old-scale-2.0.png" width="330"><figcaption>before</figcaption></figure>
+  <figure><img src="smoke-after/old-scale-2.0.png" width="330"><figcaption>after — discrete puffs, soot to ash</figcaption></figure>
+</div>
+
+<h2>Scale and distance, in game</h2>
+<p>Wrecks rendered at sprite scale 2.0 against the player's 1.15, and blitted at a fixed
+size so they never tracked the camera. Both now match the player's own path.</p>
+<div class="row">
+  <figure><img src="after/a-far.png" width="290"><figcaption>700u — plume only</figcaption></figure>
+  <figure><img src="after/b-approach.png" width="290"><figcaption>400u — machine resolves</figcaption></figure>
+  <figure><img src="after/c-close.png" width="290"><figcaption>90u — beside the player</figcaption></figure>
+</div>
+
+<h2>Animation</h2>
+<p>renderWreckSites was handed the time-of-day constant (0.32), so the phase bucket never
+advanced and a burning wreck held one frame forever. Measured inside the wreck's own
+pixels: 0 moving before, 3,346 after.</p>
+<div class="row">
+  <figure><img src="after/d-burn-t0.png" width="290"><figcaption>t = 1.00s</figcaption></figure>
+  <figure><img src="after/e-burn-t1.png" width="290"><figcaption>t = 1.45s</figcaption></figure>
+  <figure><img src="after/f-burn-t2.png" width="290"><figcaption>t = 1.90s</figcaption></figure>
+</div>

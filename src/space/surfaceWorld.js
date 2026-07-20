@@ -1392,6 +1392,29 @@ if (typeof window !== 'undefined')
     }
     return false;
   };
+// dev/test: put the player a chosen distance from the nearest wreck of a given state, so
+// a capture can show the same site at several LODs without driving to it. `back` is how
+// far short of the site to stop, along the approach line. Side-effect only; the render
+// path is untouched. Returns the real distance achieved, or null if no such site is near.
+if (typeof window !== 'undefined')
+  window['__gotoWreck'] = (state, back = 0) => {
+    const all = wrecksNear(buggy.x, buggy.y, WRECK_CELL, SEED, null, 6)
+      .filter((w) => !state || w.state === state)
+      .map((w) => ({ w, d: Math.hypot(w.x - buggy.x, w.y - buggy.y) }))
+      .sort((a, b) => a.d - b.d);
+    if (!all.length) return null;
+    const { w } = all[0];
+    // approach from the south so the site sits up-screen and the plume has room
+    const px = w.x;
+    const py = w.y - Math.max(1, back);
+    buggy.x = px;
+    buggy.y = py;
+    buggy.z = elevAt(px, py);
+    buggy.vz = 0;
+    cam.x = px;
+    cam.y = py;
+    return { dist: Math.hypot(w.x - px, w.y - py), form: w.form, state: w.state };
+  };
 // dev/test: read live combat state (arena sealed? how many enemies alive?) for in-combat
 // perf/parity measurement.
 if (typeof window !== 'undefined')

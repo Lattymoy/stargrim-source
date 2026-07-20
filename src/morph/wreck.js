@@ -41,7 +41,11 @@ const CHAR = [23, 27, 34];
 const SCORCH = [12, 14, 18];
 const EMBER = [255, 106, 31];
 const EMBER_HOT = [255, 210, 74];
-const SMOKE = [54, 59, 68]; // DMG.smoke, #363b44
+// Smoke runs dark to pale as it disperses. The old ramp ended on SCORCH (12,14,18),
+// nearly black, so the column DARKENED as it climbed -- the wrong way round. DMG.smoke
+// (#363b44) was the old mid stop and SOOT sits just under it.
+const SOOT = [38, 40, 47];
+const ASH = [136, 140, 150];
 
 // The fire uses the genome's own flame vocabulary rather than two ad-hoc ember
 // constants: flameRamp returns the same 4-stop ramp the engine plumes are built
@@ -467,45 +471,67 @@ export function prepareWreck(faces, opts = {}) {
           // ending on a hard edge, and it runs at a fraction of the flame's tongue
           // count so it reads as a few fat volumes rather than a comb of thin ones.
           if (ti % 2 === 0) {
-            const SMOG = 11;
+            // PUFFS, not a ribbon. The first version emitted one connected quad strip
+            // that widened as it rose, which in a flat-shaded opaque renderer draws a
+            // solid straight-sided wedge -- it read as a shadow cast upward rather than
+            // as smoke, and being that wide it buried the fire underneath it (249 flame
+            // faces survived as 24 lit pixels, measured).
+            //
+            // Three things make it read as smoke instead:
+            //   DISCRETE, WITH GAPS. Separated volumes let the eye see individual
+            //   puffs, and the gaps let the flame show through near the base.
+            //   LIGHTENS AS IT CLIMBS. Soot is dark at the source and disperses pale.
+            //   The old ramp cooled toward SCORCH (12,14,18), which is nearly black, so
+            //   the column got DARKER as it rose -- backwards.
+            //   THINS OUT. The puffs grow but also scatter further apart with height,
+            //   so the top of the column breaks up instead of ending on an edge.
+            const PUFFS = 7;
             const sh = h * (3.1 + 2.4 * rnd(seed, k + 91));
             const drift = (rnd(seed, k + 92) - 0.5) * sh * 0.55;
             const drifty = (rnd(seed, k + 93) - 0.5) * sh * 0.55;
             const churn = rnd(seed, k + 94) * 6.28;
-            for (let mi = 0; mi < SMOG; mi++) {
-              const t0 = mi / SMOG;
-              const t1 = (mi + 1) / SMOG;
-              // widens fast off the flame tip then keeps opening more slowly
-              const grow = (t) => wid * (1.2 + 8.4 * Math.pow(t, 0.6));
-              const w0 = grow(t0);
-              const w1 = grow(t1);
-              // billow: the column wanders as it rises, and the wander itself grows
-              const bil = (t) =>
-                Math.sin(churn + t * 3.1 + phase * 6.28 * 0.35) * sh * 0.1 * (0.3 + t);
-              const z0 = bz + h * 0.86 + sh * t0;
-              const z1 = bz + h * 0.86 + sh * t1;
-              const x0 = bx + lx + drift * t0 + bil(t0);
-              const x1 = bx + lx + drift * t1 + bil(t1);
-              const y0 = by + ly + drifty * t0 + bil(t0) * 0.7;
-              const y1 = by + ly + drifty * t1 + bil(t1) * 0.7;
-              // bottom of the column still carries heat from the flame under it
+            // clear of the flame tip, so the fire is not painted over
+            const root = bz + h * 1.02;
+            for (let mi = 0; mi < PUFFS; mi++) {
+              const t = (mi + 0.5) / PUFFS;
+              // each puff is its own volume: a gap is left between it and the next
+              const half = (sh / PUFFS) * (0.3 + 0.16 * t);
+              const cz = root + sh * t;
+              // widens off the flame, but nothing like the old 8.4x -- a plume that
+              // wide is a wall
+              const rad = wid * (1.0 + 4.8 * Math.pow(t, 0.7));
+              const bil = Math.sin(churn + t * 3.1 + phase * 6.28 * 0.35) * sh * 0.1 * (0.3 + t);
+              // scatter grows with height: dispersal, and it breaks the silhouette
+              const sc = (n) => (rnd(seed, k + n + mi * 7) - 0.5) * rad * 1.5 * t;
+              const cx = bx + lx + drift * t + bil + sc(120);
+              const cy = by + ly + drifty * t + bil * 0.7 + sc(140);
+              // dark soot at the source, pale ash at the top
               const base =
-                t0 < 0.22
-                  ? mixC(WRECK_FLAME[WRECK_FLAME.length - 1], SMOKE, t0 / 0.22)
-                  : mixC(SMOKE, SCORCH, Math.min(1, (t0 - 0.22) / 0.78));
-              out.push({
-                p: [
-                  [x0, y0 - w0, z0],
-                  [x0, y0 + w0, z0],
-                  [x1, y1 + w1, z1],
-                  [x1, y1 - w1, z1],
-                ],
-                b: base,
-                n: [0.4, 0.3, 0.87],
-                w: null,
-                fire: 1,
-                smoke: 1,
-              });
+                t < 0.16
+                  ? mixC(WRECK_FLAME[WRECK_FLAME.length - 1], SOOT, t / 0.16)
+                  : mixC(SOOT, ASH, Math.min(1, (t - 0.16) / 0.84));
+              // two quads crossed through the puff centre, so it holds a rounded
+              // silhouette from any heading instead of turning edge-on
+              for (let q = 0; q < 2; q++) {
+                const a = q ? Math.PI / 2 : 0;
+                const ux = Math.cos(a) * rad;
+                const uy = Math.sin(a) * rad;
+                out.push({
+                  p: [
+                    [cx - ux, cy - uy, cz - half],
+                    [cx + ux, cy + uy, cz - half],
+                    [cx + ux, cy + uy, cz + half],
+                    [cx - ux, cy - uy, cz + half],
+                  ],
+                  b: base,
+                  // tilt the normal per puff so neighbours do not all take the same
+                  // shading band and flatten into one mass
+                  n: [0.35 + 0.3 * Math.sin(churn + mi), 0.25, 0.87],
+                  w: null,
+                  fire: 1,
+                  smoke: 1,
+                });
+              }
             }
           }
         }
