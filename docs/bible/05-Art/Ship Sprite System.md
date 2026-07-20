@@ -1,6 +1,6 @@
 # Ship Sprite System
 
-**Status:** LIVE. Procedural, modular ship sprites in `src/sprite/ship/`, tuned in the **Ship Editor** (`editors/ship-editor.html`, main) and `prototypes/ship-side-tuner.html` (silhouette), with flight feel + handling tuned in the **Ship Tuner** (`editors/ship-tuner.html`). This is the ship that plugs into [[Space Integration Arc]] Phase 4. **Note (2026-06-20):** the LIVE in-system flight view (the top-down `VesselScene`, [[Vessel Integration Arc]]) flies the hand-authored `src/vessel/vessel.js` **mothership** -- now a fleet of three selectable hulls -- NOT this procedural sprite ship. Whether/how this sprite system surfaces in-game is an open reconciliation (see [[Ships]]).
+**Status:** LIVE. Procedural, modular ship sprites in `src/sprite/ship/`, tuned in the **Ship Editor** (`editors/ship-editor.html`, main) and `prototypes/ship-side-tuner.html` (silhouette), with flight feel + handling tuned in the **Ship Tuner** (`editors/ship-tuner.html`). This is the ship that plugs into [[Space Integration Arc]] Phase 4. **Note (2026-06-20):** the LIVE in-system flight view (the top-down `VesselScene`, [[Vessel Integration Arc]]) flies the hand-authored `src/vessel/vessel.js` **mothership** -- now a fleet of four selectable hulls -- NOT this procedural sprite ship. Whether/how this sprite system surfaces in-game is an open reconciliation (see [[Ships]]).
 
 > The FUNCTION + role layer (what a ship IS to the player, how classes and archetypes fold into the survival loop, and the design-to-code gap) lives in [[Ships]]. This doc is the FORM.
 

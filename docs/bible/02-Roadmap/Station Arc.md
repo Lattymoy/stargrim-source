@@ -1,6 +1,6 @@
 # Station Arc
 
-**Status:** IN PROGRESS 2026-07-19. Piece 0 (prototype) shipped; crew upkeep shipped ahead of
+**Status:** SHIPPED 2026-07-19 (S1-S4). Docking opens the station panel in the running game. Remaining work is content, not structure -- see _Still open_.
 its piece because Mac specified it directly.
 
 Docking at a space station. The headline decision, and the reason this arc is small
@@ -90,41 +90,64 @@ here is ambiguous. (Candidate: `port`, `dock`, `hab`, `waystation`.)
 
 ---
 
-## Build plan
+## What shipped
 
-**Piece 0 — `prototypes/station-lab.html`.** [SHIPPED `3d9bdce3`, deployed `b4bc8774`]
-Live at `/prototypes/station-lab.html`. Real captain (`figure.js`), real crew records driven
-by `vesselCrew`'s own `stepCrew`, real `generate(seed)` starfarers on the card.
-**Known gaps Mac flagged on first look, not yet fixed:** figure scale should be FOUR discrete
-values rather than a continuous slider; figures must use the game's pixelation (`pix = 2`, as
-every `drawCrewFigure` call in `shipPanel.js` does — the prototype passed `1`); and figures
-must walk animated in ANY direction (`stepCrew` only sets heading on horizontal movement,
-which suits ship corridors and not a free-roam floor, so the host has to derive an
-omnidirectional heading itself).
+The plan below was written for a WALKABLE FLOOR. Mac tried it, then asked for a
+panel menu instead, and that is what shipped. The floor prototype is kept
+deployed rather than deleted -- it is the reference for what a station could
+become if it ever earns a place you stand in.
 
-Original scope: Per the house convention (`cockpit-hud.html`,
-`cargo-panel.html`, `atmos-entry-lab.html`, `cavern-builder.html`): the look is tuned
-standalone WITH Mac before anything is slotted in. Floor treatment on the cell grid, scale,
-the captain at walking distance, building silhouettes along the top, how a starfarer reads
-as approachable. This is the piece that decides whether a station feels like a place.
+**Piece 0 -- `prototypes/station-lab.html`** [`3d9bdce3`, `6d62a0a0`]. The
+walkable version. Real captain (`figure.js`), real crew records driven by
+`vesselCrew`'s own `stepCrew`, real `generate(seed)` starfarers. **It proved the
+sim seam:** `stepCrew` follows `k.path` and does not care where the path came
+from, so a station supplies paths from its floor exactly as a ship supplies them
+from its module graph. It also disproved half the "third host" framing -- a
+station hosts vesselCrew's SIM unchanged but NOT its renderer, because
+`drawCrewFigure`'s cache key collapses heading to `heading < 0 ? 'L' : 'R'`.
+Fine for side-on ship corridors, useless for free roam. Omnidirectional needs
+`blitFigure`.
 
-**Piece 1 — the panel shell.** Docking swaps the schematic for the station, reusing
-descendPanel's expand mechanic and the controller's progress easing. Landing flow unchanged.
+**Piece 0b -- `prototypes/station-menu.html`** [`719f1900` onward]. The panel
+menu, and the direction Mac chose. Bays across the top, field in the middle,
+portrait strip at the foot. Rebuilt against the real primitives once the shape
+settled [`9fb51f2d`]: the 5x7 bitmap font (`pixelText.js`, NOT canvas
+`fillText`), descendPanel's frame recipe exactly, `cockpitHud`'s PALETTE.
+Portraits are the 69 baked amber PNGs already in `prototypes/portrait-amber/`.
+The mechanic bay drives the REAL mothership (`src/vessel/vessel.js`), not the
+`src/sprite/ship/` sprite system -- a distinction that cost a full rebuild to
+learn.
 
-**Piece 2 — floor + captain.** Host `figure.js` on the cell grid with free-roam input. The
-genuinely new part is that the panel becomes a PLACE with input and walkable extents rather
-than a readout.
+**S1 -- docking is a HUD context** [`08408432`]. `cockpitHud`'s
+`CENTER_BY_CONTEXT` gains `orbit_station -> DOCK`, and
+`vesselScene._dockableBodyId()` is the station counterpart to
+`_landableBodyId()`. A station is DOCKABLE, not landable: no descent, no biome,
+no surface. Stations had been orbitable since 2026-05-29 with nothing consuming
+them; 110 of 200 seeded systems have one.
 
-**Piece 3 — buildings as interaction points.** Approach, prompt, function fires. Mechanic
-first (ship visual + colour language) since it is the only defined behaviour. Shop and the
-rest are stubs with real affordances, not dead art.
+**S2 -- the panel module** [`8bba77a6`]. `src/ui/stationPanel.js`, sibling of
+descendPanel, same frame recipe. **It owns the frame, not the contents:**
+`drawField` and `drawStrip` are passed in, so it has no roster, wage or vessel
+concerns and cannot grow them. `layoutStationPanel()` RETURNS its geometry
+because that is what the controller hit-tests -- one source for where things are,
+not a renderer and a hit-tester that drift. 11 assertions.
 
-**Piece 4 — the crew floor.** Host `vesselCrew` as the third surface. Approach opens the
-card: face, grade, stats, wage.
+**S3 -- the controller** [`f90b013b`]. `src/ui/stationPanelController.js`, state
+and input, interface mirroring `ShipPanelController` so `cockpitHudController`
+drives it the way it already drives SHIP. Uses the shipped ops: `recruit()`,
+`glintPerSystem()`, `generate()`. 14 assertions, proven red against two break
+classes.
 
-**Piece 5 — the station's crew economy.** Per-station pool, hiring, persistence.
+**S4 -- live wiring** [`6737f1ee`]. DOCK opens the panel in the running game.
+**Open/close is SCENE state, not HUD state:** `vesselScene` holds `_station` and
+publishes it on `hudState()`, so flying away drops the dock without the HUD being
+told. `hudAction('bay:menu')` gains a dock branch that deliberately does NOT call
+`requestTransition` -- there is nowhere to go.
 
----
+## Original build plan (for reference)
+
+Kept because Pieces 3-5 still describe work that has not happened, and because
+the floor is a live option rather than a rejected one.
 
 ## Decided (Mac, 2026-07-19)
 
@@ -165,20 +188,52 @@ condition as death. Starving them out ends the run exactly as watching them die 
 
 ## Still open
 
+0. **Provisionally answered by S3, not closed.** The pool is REGENERATED from the
+   station's id (`buildPool`), giving 7-12 people who are the same every visit for
+   free. That is the version that costs nothing. Question 1 below is whether it
+   should persist instead.
 1. **Is a station's crew pool PERSISTED or REGENERATED?** Deterministic from the station seed
    means it reconstitutes identically for free and needs no save work. Persisting it means
    hiring, wages and departures leave a mark — but needs the save shape that is still SPEC
    DRAFT. This single answer is the difference between Piece 5 being an afternoon and being
    its own arc.
 2. **The station's own term** (see the collision above) — still unresolved, and every grep
-   for "station" stays ambiguous until it is.
+   for "station" stays ambiguous until it is. This got worse with S1-S4, not
+   better: `_station` on vesselScene is the docked SPACE station, `_stationMul`
+   two hundred lines above it is the space station's ORBIT tuner, and "station"
+   in [[Vessel Management]] is a crew CONSOLE. Three meanings in one file.
+3. **Hiring is free.** Nothing is spent to take someone on, so `wageGlint` is the
+   only pressure and there is nothing for the two wage factors to trade against.
+   A glint hire fee is the obvious lever.
+4. **SHOP is a stub**, and the only bay besides MECHANIC that Mac has named.
+5. **The panel does not persist anything.** Hires, dismissals and mechanic
+   choices are lost on reload -- the roster slice lives on the controller, not in
+   `gameState.crew`, because the save shape is still SPEC DRAFT.
 
 ---
 
 ## Correction record
 
-An earlier pass at this plan claimed "there is no face renderer" and scoped portrait work
-into the arc. That was wrong and Mac caught it: the grep was run, four files came back, and
-none were opened. `figure.js`, `vesselCrew.js` and `shipPanel.js`'s portrait strip were all
-already there. **The arc shrank by two pieces once they were actually read.** Recorded
-because the failure was not the missing knowledge, it was answering from a file list.
+Kept in full because the same failure recurred all session and the pattern is more
+useful than any one instance: **answering from a partial look instead of the
+source.**
+
+1. **"There is no face renderer."** The grep was run, four files came back, none
+   were opened. `figure.js`, `vesselCrew.js` and `shipPanel.js`'s portrait strip
+   were all already there. The arc shrank by two pieces once they were read.
+2. **"There is no currency called bits."** True as stated, but the search was
+   filtered against bitwise noise and scanned only `src/`. The currency is Glint,
+   and Mac had to say so.
+3. **"There are no baked portraits."** `prototypes/portrait-amber/` holds 69 of
+   them, and `prototypes/ship-panel.html` had been loading them all along. The
+   claim came from trusting a code COMMENT ("portraits aren't authored yet")
+   instead of the directory.
+4. **The mechanic bay was built against the wrong ship system entirely.**
+   `src/sprite/ship/` matched the name; `src/vessel/vessel.js` is what the game
+   flies. Mac: "those aren't the ships." Rebuilt.
+5. **The prototype was never registered in `vite.config.js`**, whose own header
+   states the rule, so it existed in the repo and nowhere Mac could open it.
+
+The through-line: `NEW-PROJECT-INSTRUCTIONS.md` names GREP FIRST as the #1
+repeated failure across sessions, and every item above is a variant of it --
+trusting a file list, a filtered grep, a comment, or a filename over the code.

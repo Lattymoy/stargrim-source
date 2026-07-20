@@ -4,10 +4,10 @@
 (`src/vessel/vessel.js`, extracted from the vessel editor) is **the player
 object inside a solar system**, replacing the pixel-sprite free-flight layer.
 This is the system tier of Pillar 2 made flesh: _locked traversal, never
-free-form_. **FLEET (2026-06-20):** the mothership is now **three selectable
-hulls** (freighter / destroyer / compact), picked at random per save, with a
-fixed authored hull coat but seed-random booster trails and per-hull boosters --
-see _The fleet_ below.
+free-form_. **FLEET (2026-06-20, extended 2026-07-19):** the mothership is now **four
+selectable hulls** (freighter / destroyer / compact / dreadnought), picked at
+random per save, with a fixed authored hull coat but seed-random booster trails
+and per-hull boosters -- see _The fleet_ below.
 
 > **PIVOT (2026-06-14): take 3 → back to top-down.** The forward-perspective
 > FlightScene (take 3, "the vision") could not be made to read right: bodies
@@ -256,21 +256,40 @@ new hull needs only its geometry pushed; the others stay untouched):
   VLS missile rack, a stepped command tower (sensor mast + dish), a dorsal fin,
   a four-nozzle drive + corner maneuvering thrusters. Authored in
   `prototypes/combat-vessel-editor.html`.
-- **Compact Trek cruiser (#3)** -- `buildCompact()`, ~666 faces. A
-  Star-Trek-style cruiser: an elliptical saucer (amber rim windows, a bridge
-  dome, a ventral sensor dome; geometric cross-product face normals so the
-  shallow dome shades smooth instead of faceted), a small engineering hull with
-  a glowing deflector dish, and two warp nacelles on swept pylons (orange
-  bussard collectors + blue warp grilles via the new `NGLOW` ramp). New local
-  helpers `saucer()` + `pylon()`. **Authored compact (~104 long) then enlarged
-  uniformly 2.2x** (a single `COMPACT_SCALE`, applied to the geometry's vertices
-  + the `COMPACT_EXHAUST` table) so it sits at fleet size (~229 long / 118 wide /
-  67 high, comparable to the destroyer 247 / freighter 305) with the Trek
-  proportions preserved -- Mac-locked at 2.2x. Authored in
-  `prototypes/compact-vessel-editor.html`.
+- **Compact courier (#3)** -- `buildCompact()`, 496 faces, 92 half-length.
+  **REBUILT 2026-07-19 (`52ff5908`) as an original design.** Mac asked whether it
+  invited infringement; it did. The previous version was a Constitution-class
+  starship and the source said so in Star Trek's own vocabulary -- saucer primary
+  hull with a rim window ring, bridge dome, neck, separate engineering hull,
+  deflector housing, twin warp nacelles on swept pylons with bussard collectors
+  and a warp grille. That is a trademark exposure as much as a copyright one (the
+  saucer / neck / nacelle silhouette functions as a source identifier), and it sat
+  as one of the player's selectable hulls in a commercial game.
+
+  The replacement is structural, not a repaint: ONE continuous stepped wedge (no
+  saucer, no neck, no secondary hull), no deflector, drive pods faired LOW along
+  the flanks rather than raised on pylons, a flat dorsal spine instead of a domed
+  bridge, and a ventral cargo pannier that gives the silhouette its own reason.
+  The `saucer()` and `pylon()` helpers were **deleted outright** rather than
+  lint-silenced, so the tooling to rebuild that shape is gone.
+
+  Pod placement lives in `COMPACT_POD_X / _Z / _AFT_Y / _R`, read by BOTH the
+  geometry and `COMPACT_EXHAUST`. Previously only `COMPACT_SCALE` was shared and
+  the positions were two hand-written lists, so moving the pods left the flames
+  at the old coordinates. Still enlarged uniformly 2.2x from authored units.
+- **Dreadnought (#4)** -- `buildDreadnought()`, 1262 faces, 166 half-length,
+  **114 half-span**. NEW 2026-07-19 (`d2a8e94d`). The capital hull, and the wings
+  are the design: six swept spanwise panels per side, each stepping outboard while
+  raking aft and thinning toward the tip, with a dark leading-edge cap. That span
+  against the freighter's 32 makes the silhouette read WIDE rather than long,
+  which is what distinguishes it from three hulls that are all essentially
+  fuselages. Heavy armoured keel, command tower with a forward bridge band and an
+  upper observation deck, four inboard mains in a 2x2 bank plus two wing-root trim
+  engines (six emitters), hardpoint pods under the mid wing, ventral hangar mouth,
+  spinal battery. Authored at full scale like the destroyer, so no scale pass.
 
 **The dispatch.** `selectDesign(id)` (`DESIGNS = ['freighter', 'combat',
-'compact']`) swaps the shared `faces` + the active exhaust to any hull.
+'compact', 'dreadnought']`) swaps the shared `faces` + the active exhaust to any hull.
 `buildCombat()` / `buildCompact()` clear `faces` then build; **`buildFreighter()`
 restores the authored freighter from a load-time snapshot** (`FREIGHTER_FACES =
 faces.slice()`, taken right after the freighter geometry) so the dispatcher can

@@ -17,7 +17,9 @@ TitleScene
 SpaceScene (flight)  ---- Pace ship sprite, procedural system, live orbits
    |   orbit a body
    |-- land on planet  -> PlanetScene  -> ground combat (combat-prototype systems + crew rig)
-   |-- dock at station -> ShipInteriorScene (later arc)
+   |-- dock at station -> SUPERSEDED. A station is a PANEL, not a scene: see
+   |   [[Station Arc]], shipped 2026-07-19. ShipInteriorScene.js was never written
+   |   and must not be.
 ```
 
 The space layer is where the **ship sprite system** lives; the planet layer is where the **crew rig + combat prototype** live. Flight stitches them together. `SpaceScene._landOnPlanet()` is the literal handoff point from space to ground.
@@ -63,7 +65,9 @@ The space layer is where the **ship sprite system** lives; the planet layer is w
 **Explicitly not porting:**
 
 - `ShipSpriteBuilder.js` + `assets/ships/*` (Pace ship sprite plugs in).
-- `ShipInteriorScene.js` (station docking - later arc).
+- ~~`ShipInteriorScene.js` (station docking - later arc)~~ **CANCELLED.** Docking
+  expands the top panel in place -- no transition, no loading seam, no camera
+  handoff, no second renderer. See [[Station Arc]].
 - `vestigeFont` (Pace has its own in-canvas pixel font, `src/ui/pixelText.js`; flight UI uses it instead).
 
 ---

@@ -414,7 +414,7 @@ personal ship is still OPEN.
 > not `applyPaint` -- a **fixed authored hull** (no per-system livery) with a
 > seed-random booster **trail**. The livery-semantic OPEN question just above is
 > resolved as "a fixed personal ship, with random trails". The mothership is also
-> now one of **three selectable hulls** (picked per save). See [[Vessel Integration Arc]] § The fleet.
+> now one of **four selectable hulls** (picked per save). See [[Vessel Integration Arc]] § The fleet.
 
 **Post-port audit -- 2 fixes (`f7f0ecc`).** A comprehensive audit of the port traced
 the warp sequence and found two issues, both fixed. (1) **Livery bug:** the apply-once
