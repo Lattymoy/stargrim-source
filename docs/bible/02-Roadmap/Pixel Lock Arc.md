@@ -404,3 +404,32 @@ moves.
 **Measure the instrument against something known-good before believing what it
 says about the subject.** The dungeon walk view earned its keep here not as a
 feature but as a control.
+
+---
+
+## Deep audit at close (2026-07-19)
+
+Driven and measured, not reasoned about. **No faults found.**
+
+| checked | how | result |
+| --- | --- | --- |
+| **The default surface path is untouched** | `npm run test:parity` — the golden, sensitive enough to catch one RGB channel of one palette constant moving by 1 | **PARITY HELD, 16/16 scenarios** |
+| Cost of the new display-camera call in the hot path | 453 `project()` calls per frame, timed against a 20 ms render | **0.026 ms/frame — 0.13 %.** Measured rather than "optimised": there is nothing here to fix |
+| **The terrain WORKER path** (two flags interacting) | `?worker=1` vs `?worker=1&pixellock=1` | crawls at 425 changed px unlocked, **0 locked** — and the frame reads **100 % lit**, so that zero is a real render and not a blank frame giving a false pass |
+| Both terrain paths share the display camera | read | sync raster and worker `ctxData` both take `cam: camD`, so the worker receives an already-snapped camera as DATA and never needs the flag |
+| All four views, final sweep | the ruler | **LOCKED**, noise floor 0 on every one |
+| Gates | lint / format / typecheck / build / suites | green, **39/39** |
+
+**On the new measurement surface.** `surfaceCameraProbe()` (with `spriteX()`) is
+exported from a production module and called only by
+`prototypes/pixel-lock-surface.html`. That is deliberate and it follows the
+house's own precedent — `flightDebug()` is exported the same way and consumed
+only by `prototypes/surface-flight.js`. It holds no references and the game never
+calls it. **It stays, because the alternative is a view that cannot be measured
+again**, and this arc spent most of its time proving that an unmeasurable view is
+where the bugs hide.
+
+**One thing deliberately NOT done.** `_displayPan()` allocates a two-element
+array per call, 453 times a frame. At 0.13 % of the frame that is not worth
+touching, and changing it would mean editing a hot path for a number nobody can
+perceive. Recorded so the next reader knows it was seen and priced, not missed.
