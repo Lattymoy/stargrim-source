@@ -367,9 +367,19 @@ code: every wave rolls from the dive seed at BAKE and is fixed in play.
   surface baseline; Phase C kinds are the spice); every spawn on a
   NAV-WALKABLE cell inside its own component, 24u wave-internal spacing, 36u
   door standoff. `opts.excludeAt` makes the entrance room safe (the donor's
-  spawn-room law). Gates: `gateRects` returns thin world rects across each
-  door opening; `pointInGates` is the one movement clause hosts add while
-  sealed. `DungeonZoneRuntime`: the surface ZoneRuntime law (one fight at a
+  spawn-room law). **THE SEAL IS AN ARENA (superseded 2026-07-19, Mac: "reuse
+  the same system as the surface. Visuals and everything").** It was door
+  gates -- `gateRects` returning thin rects across each door opening, with
+  `pointInGates` as the movement clause -- and that failed twice over: gates
+  built from the door list missed openings the list never knew about (32 of 52
+  zones escapable, under a suite that stayed green because it asserted gate
+  WIDTH rather than containment), and gates built from the component's own rim
+  were airtight but drew as a staircase of fields at odd angles. A zone now
+  carries an `arena` {x, y, radius} and the player is confined by
+  `confineToArena` from `src/space/encounterZones.js` -- the SAME module the
+  surface uses, so a dungeon fight is the same size and shape as a surface one
+  and the two cannot drift. The gate code is deleted (04ec49f9); its history is
+  here and in git. `DungeonZoneRuntime`: the surface ZoneRuntime law (one fight at a
   time, enter-to-seal, cleared never re-arms) + the donor's wave ladder
   (spawn latch fires exactly once per step; the next wave needs living AND
   fading both zero; the seal lifts only off the final faded wave).
@@ -726,8 +736,9 @@ knob (2 subtler, 4 chunkier).
   + the navmesh port + the adapter + prototype NAV/PATH proof + the 25-assert
   suite. The precompute pattern is live: BAKE bakes, the walk view hydrates.
 - **Phase B SHIPPED 2026-07-12** (see "Phase B as built"): the seeded
-  encounter roll, door gates, the seal/wave/release lifecycle, and the walk
-  view fight proof.
+  encounter roll, the seal/wave/release lifecycle, and the walk view fight
+  proof. The seal shipped as door gates and was **replaced by the surface's
+  arena on 2026-07-19** -- see "Phase B as built" for why.
 - **Phase C slices 1-4 LOCKED by Mac 2026-07-12**: HUSK, RAVAGER
   (single-lane planted turret, final), IDOL, FLICKER -- all at the shipped
   numbers in their tuning tables. **The CURRENT wave mix** (chances shifted

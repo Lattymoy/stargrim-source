@@ -279,9 +279,11 @@ export function createCavernSurface(deps) {
     // as flat clusters rather than a smooth wash
     if (_tintAmt > 0 && _tintCol)
       mix3(col, _tintCol, Math.round(_tintAmt * TEX.tintSteps) / TEX.tintSteps);
-    // (the post-treat per-channel QCH snap retires here: it existed to break up the smooth
+    // (the post-treat per-channel snap retired here: it existed to break up the smooth
     // mottle this pipeline no longer produces, and snapping channels INDEPENDENTLY was
-    // itself a hue-jitter source. QCH stays declared for the tuner's reference.)
+    // itself a hue-jitter source. Its constant QCH outlived it in the prototype with no
+    // reader, and the 2026-07-20 audit removed it -- a justification comment in one file
+    // for a constant in another is how a dead thing survives a sweep.)
     if (deps.showZones && z < -2 && deps.combatAt(wx, wy)) {
       col[0] = Math.min(255, col[0] + 20);
       col[1] *= 0.84;
