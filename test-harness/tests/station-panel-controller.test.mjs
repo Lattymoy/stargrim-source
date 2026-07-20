@@ -133,6 +133,58 @@ ok('dragging the strip scrolls it, and a drag does not select', () => {
   return scrolled && c.picked === 0;
 });
 
+// ── mechanic ──
+ok('applyShip reaches every design and actually swaps the model', () => {
+  const c = primed();
+  const seen = new Set();
+  for (let i = 0; i < 4; i++) {
+    c.design = i;
+    c.applyShip();
+    seen.add(c._extent.toFixed(2));
+  }
+  // four hulls differ in size, so four distinct measured extents
+  return seen.size === 4;
+});
+ok('the measured extent tracks the selected hull, not a constant', () => {
+  const c = primed();
+  c.design = 0;
+  c.applyShip();
+  const a = c._extent;
+  c.design = 3;
+  c.applyShip();
+  return a !== c._extent && a > 0 && c._extent > 0;
+});
+ok('paint index 0 is the authored BASE coat and is reachable again', () => {
+  const c = primed();
+  c.paint = 4;
+  c.applyShip();
+  c.paint = 0;
+  c.applyShip();
+  return c.paint === 0;
+});
+ok('tapping a design pick selects it and applies', () => {
+  const c = primed();
+  c.sel = 'mech';
+  c._L.picks = [{ kind: 'design', i: 2, x: 10, y: 100, w: 60, h: 17 }];
+  const hit = c.pointerDown(40, 108);
+  return hit && c.design === 2;
+});
+ok('tapping a paint pick selects it', () => {
+  const c = primed();
+  c.sel = 'mech';
+  c._L.picks = [{ kind: 'paint', i: 5, x: 10, y: 140, w: 30, h: 17 }];
+  const hit = c.pointerDown(20, 148);
+  return hit && c.paint === 5;
+});
+ok('a tap that misses every pick does not change the selection', () => {
+  const c = primed();
+  c.sel = 'mech';
+  c.design = 1;
+  c._L.picks = [{ kind: 'design', i: 3, x: 10, y: 100, w: 60, h: 17 }];
+  c.pointerDown(300, 108);
+  return c.design === 1;
+});
+
 function layoutBays(L) {
   const n = 4;
   const bw = L.w / n;

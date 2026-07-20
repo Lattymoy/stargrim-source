@@ -22,8 +22,20 @@ import { generate } from '../starfarer/generator.js';
 import { recruit } from '../starfarer/roster.js';
 import { glintPerSystem } from '../starfarer/wages.js';
 import { STAT_KEYS } from '../starfarer/data.js';
+import {
+  faces,
+  DESIGNS,
+  selectDesign,
+  applyPaint,
+  paintInfo,
+  renderVesselInto,
+} from '../vessel/vessel.js';
 
 const amber = (a) => `rgba(247,179,77,${a})`;
+
+// The mechanic's paint schemes. Seed 0 restores the AUTHORED BASE coat exactly;
+// the rest roll a coherent scheme and paintInfo reports what came out.
+const PAINT_SEEDS = [0, 7, 23, 41, 88, 137, 219, 404, 777];
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 export class StationPanelController {
@@ -44,6 +56,36 @@ export class StationPanelController {
     // Who is aboard. In-panel only for now; the runtime's roster slice takes over
     // when the save shape leaves SPEC DRAFT.
     this.roster = { starfarers: [], activeId: null };
+    // mechanic state. Indices into DESIGNS / PAINT_SEEDS.
+    this.design = 0;
+    this.paint = 0;
+    this._spin = 0;
+    this._extent = 1;
+    this._vbuf = null;
+  }
+
+  /**
+   * Apply the mechanic's current selection to the ship.
+   *
+   * NOTE: this mutates the SHARED vessel model (`faces`) -- there is one
+   * mothership and this is it, so the change is immediately live behind the
+   * panel rather than a preview of a change. That is what a mechanic does. It
+   * also means there is no cancel: browsing designs IS changing your ship.
+   * And because vesselScene repaints in _buildSystem(), the choice survives the
+   * session but is lost on warp, which is the same not-persisted gap the whole
+   * panel has (see [[Station Arc]] open questions).
+   */
+  applyShip() {
+    selectDesign(DESIGNS[this.design]);
+    applyPaint(PAINT_SEEDS[this.paint]);
+    let m = 0;
+    for (const f of faces)
+      for (const v of f.p)
+        for (const c of v) {
+          const a = c < 0 ? -c : c;
+          if (a > m) m = a;
+        }
+    this._extent = m || 1;
   }
 
   get active() {
@@ -78,6 +120,7 @@ export class StationPanelController {
       this._L = null;
       return;
     }
+    if (this.sel === 'mech') this._spin += dt * 0.35;
     this._L = layoutStationPanel(W, H, this._progress);
     renderStationPanel(ctx, W, H, cfg, {
       progress: this._progress,
@@ -99,6 +142,7 @@ export class StationPanelController {
       w = L.w - 20,
       h = L.fieldH - 6;
     L.action = null;
+    L.picks = [];
     if (this.sel === 'hire' || this.sel === 'crew') {
       let hh = h;
       if (this.sel === 'crew') {
@@ -233,6 +277,119 @@ export class StationPanelController {
     });
   }
 
+  // ── mechanic ─────────────────────────────────────────────────────────────
+  // Two controls because the generator treats them as two things: DESIGNS is the
+  // silhouette (a build fn that repopulates `faces`), applyPaint is the colour
+  // language. Every option is shown rather than cycled behind arrows.
+  _mechanic(ctx, L, P, x, y, w, h) {
+    L.picks = [];
+    const bh = GLYPH_H + 10;
+
+    const row = (items, activeIdx, kind, ry, labelFor) => {
+      const iw = Math.floor((w - (items.length - 1) * 4) / items.length);
+      for (let i = 0; i < items.length; i++) {
+        const bx = x + i * (iw + 4);
+        const on = i === activeIdx;
+        ctx.fillStyle = on ? 'rgba(60,42,12,0.5)' : 'rgba(20,14,5,0.85)';
+        ctx.fillRect(bx, ry, iw, bh);
+        ctx.strokeStyle = on ? P.edge : P.edgeDim;
+        ctx.lineWidth = on ? 1.5 : 1;
+        ctx.strokeRect(bx + 0.5, ry + 0.5, iw - 1, bh - 1);
+        drawText(ctx, labelFor(i), bx + iw / 2, ry + 5, {
+          scale: 1,
+          color: on ? P.labelActive : P.label,
+          align: 'center',
+          baseline: 'top',
+          tracking: 1,
+        });
+        L.picks.push({ kind, i, x: bx, y: ry, w: iw, h: bh });
+      }
+    };
+
+    row(DESIGNS, this.design, 'design', y, (i) => DESIGNS[i].toUpperCase().slice(0, 9));
+
+    // the vessel, in its own colours: this bay's whole subject is colour, so the
+    // amber-monochrome rule that governs the console does not govern the subject
+    const pvY = y + bh + 8;
+    const pvH = Math.round(h * 0.44);
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.fillRect(x, pvY, w, pvH);
+    this._drawVessel(ctx, x, pvY, w, pvH);
+    ctx.strokeStyle = P.edgeDim;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, pvY + 0.5, w - 1, pvH - 1);
+
+    const py = pvY + pvH + 10;
+    row(PAINT_SEEDS, this.paint, 'paint', py, (i) => (i === 0 ? 'B' : String(i)));
+    drawText(ctx, 'PAINT', x, py + bh + 4, {
+      scale: 1,
+      color: P.label,
+      baseline: 'top',
+      tracking: 1,
+    });
+
+    const iy = py + bh + GLYPH_H + 8;
+    let ix = x;
+    for (const [k, v] of [
+      ['HULL', paintInfo.cls],
+      ['LAYOUT', paintInfo.layout],
+      ['FLAME', paintInfo.flame],
+    ]) {
+      drawText(ctx, k, ix, iy, {
+        scale: 1,
+        color: 'rgba(150,108,58,0.8)',
+        baseline: 'top',
+        tracking: 1,
+      });
+      drawText(ctx, String(v), ix, iy + GLYPH_H + 3, {
+        scale: 1,
+        color: P.accentBright,
+        baseline: 'top',
+        tracking: 1,
+      });
+      ix += Math.floor(w / 3);
+    }
+  }
+
+  /**
+   * Preview through the vessel's own rasterizer, into the target shape
+   * warpTransition builds. Scale is DERIVED from the measured model extent, not
+   * a constant: the hulls differ by nearly 2x in their own units (compact 92,
+   * dreadnought 166), so a fixed number frames one and overflows another.
+   */
+  _drawVessel(ctx, x, y, w, h) {
+    const BW = Math.max(8, Math.floor(w)),
+      BH = Math.max(8, Math.floor(h));
+    if (!this._vbuf || this._vbuf.c.width !== BW || this._vbuf.c.height !== BH) {
+      const c = document.createElement('canvas');
+      c.width = BW;
+      c.height = BH;
+      const b = c.getContext('2d');
+      b.imageSmoothingEnabled = false;
+      this._vbuf = { c, b, id: b.createImageData(BW, BH), z: new Float32Array(BW * BH) };
+    }
+    const V = this._vbuf;
+    V.id.data.fill(0);
+    V.z.fill(0);
+    V.b.clearRect(0, 0, BW, BH);
+    renderVesselInto(
+      { bctx: V.b, id: V.id, zbuf: V.z, BW, BH },
+      {
+        yawRad: 0,
+        headingRad: this._spin,
+        pitchRad: 0.55, // higher than flight's 0.26: a flat wing at 15 degrees reads as nothing
+        scale: (Math.min(BW, BH) * 0.4) / this._extent,
+        sunAngleDeg: 50,
+        cx: BW / 2,
+        cy: BH / 2,
+      },
+      this._spin,
+      0.35,
+    );
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(V.c, Math.round(x), Math.round(y));
+  }
+
   // ── strip ────────────────────────────────────────────────────────────────
   _strip(ctx, L, P) {
     const x = L.x0 + 2,
@@ -296,6 +453,14 @@ export class StationPanelController {
     if (L.strip && by >= L.strip.y) {
       this._drag = { x: bx, s: this.scroll, moved: 0 };
       return true;
+    }
+    for (const b of L.picks || []) {
+      if (bx >= b.x && bx <= b.x + b.w && by >= b.y && by <= b.y + b.h) {
+        if (b.kind === 'design') this.design = b.i;
+        else this.paint = b.i;
+        this.applyShip();
+        return true;
+      }
     }
     const a = L.action;
     if (a && bx >= a.x && bx <= a.x + a.w && by >= a.y && by <= a.y + a.h) {
