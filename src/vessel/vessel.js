@@ -460,6 +460,16 @@ export const NOZ = [
 // emit at its bell mouths (y -152.2); the destroyer's at its four aft bells;
 // the compact's at its two nacelle mouths. selectDesign() swaps curExhaust.
 const FREIGHTER_EXHAUST = NOZ.map(([nx, nz, nr]) => [nx, -152.2, nz, nr]);
+// the dreadnought's engine bank: four heavy mains inboard, two trim units out on
+// the wing roots. Authored in final coordinates like the combat hull.
+const DREADNOUGHT_EXHAUST = [
+  [-30, -154, 8, 8],
+  [30, -154, 8, 8],
+  [-30, -154, -8, 8],
+  [30, -154, -8, 8],
+  [-72, -134, 0, 5],
+  [72, -134, 0, 5],
+];
 const COMBAT_EXHAUST = [
   [-10, -118, 8, 4.6],
   [10, -118, 8, 4.6],
@@ -1270,11 +1280,136 @@ export function buildCompact() {
 }
 
 // ════════════════════════════════════════════════════════════════════════
+// DREADNOUGHT -- the capital hull. Big, slow-looking, and defined by its WINGS:
+// a pair of swept delta planes carried at the midline that make the silhouette
+// read wide rather than long. Everything else hangs off a heavy armoured keel.
+// Authored at full scale (like the combat hull), so no scale pass at the end.
+// ════════════════════════════════════════════════════════════════════════
+export function buildDreadnought() {
+  faces.length = 0;
+
+  // ── KEEL ────────────────────────────────────────────────────────────────
+  pbox(-24, -150, -14, 24, 54, 18, STEEL, 301, 5, 4); // engineering body
+  pbox(-18, 54, -10, 18, 116, 14, STEEL, 311, 4, 4); // midships
+  pbox(-11, 116, -6, 11, 152, 9, STEEL, 321, 4, 3); // forward hull
+  box(-6, 152, -3, 6, 166, 6, DARK); // prow ram
+  box(-24.4, -96, -14, 24.4, -84, 18, RUST); // weathering band
+  box(-18.4, 70, -10, 18.4, 78, 14, RUST);
+
+  // ── WINGS ───────────────────────────────────────────────────────────────
+  // Six spanwise panels per side, each stepping outboard while sweeping AFT and
+  // thinning toward the tip. Built from the root outward so the leading edge is
+  // one continuous rake rather than a stack of blocks.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 6; i++) {
+      const x0 = side * (24 + i * 15);
+      const x1 = side * (24 + (i + 1) * 15);
+      const lead = 34 - i * 21; // leading edge sweeps back
+      const trail = -78 - i * 6; // trailing edge rakes out
+      const th = 7 - i * 0.9; // thins outboard
+      box(Math.min(x0, x1), trail, -th, Math.max(x0, x1), lead, th, STEEL);
+    }
+    // leading-edge cap, dark so the rake reads against the hull
+    for (let i = 0; i < 6; i++) {
+      const x0 = side * (24 + i * 15);
+      const x1 = side * (24 + (i + 1) * 15);
+      const lead = 34 - i * 21;
+      box(
+        Math.min(x0, x1),
+        lead - 3,
+        -(6.4 - i * 0.9),
+        Math.max(x0, x1),
+        lead,
+        6.4 - i * 0.9,
+        DARK,
+      );
+    }
+    // wing-root trim engine
+    const rx = side * 72;
+    prismY(rx, 0, 6, -132, -104, 8, STEEL);
+    prismY(rx, 0, 4.6, -134, -132, 8, DARK);
+    for (let s = 0; s < 8; s++) {
+      const a0 = (s / 8) * Math.PI * 2,
+        a1 = ((s + 1) / 8) * Math.PI * 2;
+      F(
+        [
+          [rx, -130, 0],
+          [rx + Math.cos(a0) * 5, -134, Math.sin(a0) * 5],
+          [rx + Math.cos(a1) * 5, -134, Math.sin(a1) * 5],
+        ],
+        [0, -1, 0],
+        EGLOW,
+        1,
+      );
+    }
+    // hardpoint pods slung under the mid wing
+    for (let i = 0; i < 3; i++) {
+      const hx = side * (48 + i * 26);
+      box(hx - 5, -46 - i * 12, -12, hx + 5, -10 - i * 12, -6, DARK);
+      box(hx - 2.5, -10 - i * 12, -11, hx + 2.5, 2 - i * 12, -7, NGLOW, 1);
+    }
+  }
+
+  // ── COMMAND TOWER ───────────────────────────────────────────────────────
+  pbox(-13, -6, 18, 13, 34, 40, STEEL, 331, 3, 4);
+  pbox(-9, 2, 40, 9, 26, 52, STEEL, 341, 3, 3);
+  box(-9.5, 30, 22, 9.5, 33, 38, WINDOW, 1); // bridge band, forward
+  box(-9.5, 4, 42, 9.5, 24, 50, WINDOW, 1); // upper observation
+  box(-2, -6, 52, 2, 10, 62, DARK); // mast
+  box(-4, 8, 62, 4, 12, 65, STEEL); // sensor head
+
+  // ── ENGINE BANK ─────────────────────────────────────────────────────────
+  for (const side of [-1, 1]) {
+    for (const zc of [8, -8]) {
+      const ex = side * 30;
+      prismY(ex, zc, 9, -154, -118, 10, STEEL); // housing
+      prismY(ex, zc, 7, -156, -154, 10, DARK); // aft cap
+      for (let s = 0; s < 10; s++) {
+        const a0 = (s / 10) * Math.PI * 2,
+          a1 = ((s + 1) / 10) * Math.PI * 2;
+        F(
+          [
+            [ex, -150, zc],
+            [ex + Math.cos(a0) * 8, -154, zc + Math.sin(a0) * 8],
+            [ex + Math.cos(a1) * 8, -154, zc + Math.sin(a1) * 8],
+          ],
+          [0, -1, 0],
+          EGLOW,
+          1,
+        );
+      }
+    }
+  }
+
+  // ── HANGAR + GLASS ──────────────────────────────────────────────────────
+  box(-14, -150, -13, 14, -140, -5, BAYDK); // ventral hangar mouth
+  box(-13, -149, -12.6, 13, -141, -12.2, NGLOW, 1); // approach lighting
+  for (let i = 0; i < 9; i++) {
+    const y0 = -74 + i * 16;
+    box(-24.4, y0, 2, -23.6, y0 + 7, 8, WINDOW, 1); // port row
+    box(23.6, y0, 2, 24.4, y0 + 7, 8, WINDOW, 1); // starboard row
+  }
+  for (let i = 0; i < 5; i++) {
+    const y0 = 92 + i * 11;
+    box(-18.4, y0, 0, -17.6, y0 + 5, 5, WINDOW, 1);
+    box(17.6, y0, 0, 18.4, y0 + 5, 5, WINDOW, 1);
+  }
+
+  // ── SPINAL BATTERY ──────────────────────────────────────────────────────
+  box(-7, 96, 14, 7, 140, 20, DARK);
+  box(-3.5, 140, 15.5, 3.5, 158, 18.5, STEEL);
+  box(-2, 158, 16.2, 2, 162, 17.8, NGLOW, 1);
+
+  curExhaust = DREADNOUGHT_EXHAUST;
+  applyPaint(0);
+}
+
+// ════════════════════════════════════════════════════════════════════════
 // DESIGN DISPATCH -- the player hull is one of three. buildFreighter() rebuilds
 // the authored freighter (design #1) from its snapshot; selectDesign(id) swaps
 // the shared `faces` + curExhaust to any hull. The game picks one at startup.
 // ════════════════════════════════════════════════════════════════════════
-export const DESIGNS = ['freighter', 'combat', 'compact'];
+export const DESIGNS = ['freighter', 'combat', 'compact', 'dreadnought'];
 export function buildFreighter() {
   faces.length = 0;
   for (const f of FREIGHTER_FACES) {
@@ -1286,5 +1421,6 @@ export function buildFreighter() {
 export function selectDesign(id) {
   if (id === 'combat') buildCombat();
   else if (id === 'compact') buildCompact();
+  else if (id === 'dreadnought') buildDreadnought();
   else buildFreighter();
 }
