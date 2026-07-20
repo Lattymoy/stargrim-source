@@ -28,6 +28,7 @@ import {
   ROVER,
 } from '../morph/rover.js';
 import { WALKER_DRIVE } from '../morph/drive.js';
+import { MATERIAL_BY_TYPE, DEPOSIT_BAND } from '../inventory/materials.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
 import { GAS_RAMPS } from './celestial/palette.js';
 import {
@@ -339,7 +340,22 @@ let camKickX = 0, // directional strike punch ALONG the cut (springs back); ride
   camKickY = 0;
 const SEED = 1; // zone-placement seed (surfaceWorld's terrain is deterministic; fixed for now)
 const ZONE_CELL = 320; // world units per zone cell (proto 484)
+// biome -> celestial type, the inverse of CELESTIAL_TO_BIOME, so the surface can
+// ask what material it is standing on without a new argument through its callers.
+const BIOME_TO_CELESTIAL = {
+  BARREN: 'barren',
+  LUNAR: 'moon',
+  ICE: 'ice',
+  SCORCHED: 'scorched',
+  VERDANT: 'temperate',
+  GAS: 'gas_giant',
+};
+
 const zoneRt = new ZoneRuntime(); // tracks zones idle/sealed/cleared — one fight sealed at a time
+// The body's deposit node, or null where the type carries no material. Seeded per
+// body from the same seed the terrain uses, so the seam sits in the same place
+// every visit without any save state. Set in the surface init alongside the zones.
+let depositNode = null;
 const zoneWalkCache = new Map(); // zone key -> fightable-terrain verdict; terrain is static within a surface, cleared on surface change
 const enemies = []; // the live wave { x,y,vx,vy,z,vz,heading,walkPh,hp,hitT,dead,deadT,kind,... }
 const ENEMY_HP = 60; // proto 488
@@ -2207,6 +2223,83 @@ function renderMorph() {
       gctx.restore();
     }
   }
+  // ── DEPOSIT NODES: the amber counterpart to the cyan encounter landmarks above.
+  //    CYAN IS WHAT THE WORLD DOES TO YOU, AMBER IS WHAT YOU DO TO THE WORLD -- an
+  //    encounter ring is solid and breathing because something took an interest in
+  //    you; a deposit ring is DASHED and slowly TURNING because you may cross it
+  //    freely and it is not holding you. See [[Extraction Visual Design]].
+  //
+  //    Drawn as a POLYLINE OF PROJECTED WORLD POINTS, not an ellipse: the ring has
+  //    to ride the terrain the way the ground does, or it floats over relief and
+  //    reads as an overlay instead of a place. Same reason the grade ticks and the
+  //    stake each sample elevAt at their own footing.
+  if (lmGround && !gasGiantMode && depositNode) {
+    const D = depositNode; // { x, y, radius, units, spent }
+    const dx0 = D.x - cam.x,
+      dy0 = D.y - cam.y;
+    if (Math.hypot(dx0, dy0) < 1400) {
+      const breathe = 0.5 + 0.5 * Math.sin(nowT / 900); // slower than the encounter's /600
+      gctx.save();
+
+      // the ring, riding the ground
+      const SEGS = 48;
+      gctx.strokeStyle = `rgba(247,179,77,${(0.3 + 0.18 * breathe).toFixed(2)})`;
+      gctx.lineWidth = 1.5;
+      gctx.setLineDash([9, 7]);
+      // turns faster as the player closes: the site grows alert without a word
+      const near = Math.max(0, 1 - Math.hypot(buggy.x - D.x, buggy.y - D.y) / D.radius);
+      gctx.lineDashOffset = -(nowT / (26 - 20 * near)) * 0.5;
+      gctx.beginPath();
+      for (let i = 0; i <= SEGS; i++) {
+        const a = (i / SEGS) * 6.283;
+        const wxp = D.x + Math.cos(a) * D.radius;
+        const wyp = D.y + Math.sin(a) * D.radius;
+        const [sx, sy] = w2sG(wxp, wyp);
+        if (i === 0) gctx.moveTo(sx, sy);
+        else gctx.lineTo(sx, sy);
+      }
+      gctx.stroke();
+      gctx.setLineDash([]);
+
+      // GRADE FIELD: one tick per unit left, golden-angle scattered so it never
+      // bands, each standing on its own patch of ground. It EMPTIES as the seam
+      // is worked, which is the only readout of richness the player needs.
+      const ticks = Math.min(24, D.units | 0);
+      gctx.strokeStyle = `rgba(247,179,77,${(0.34 + 0.12 * breathe).toFixed(2)})`;
+      gctx.lineWidth = 1.5;
+      for (let i = 0; i < ticks; i++) {
+        const a = i * 2.399;
+        const rad = Math.sqrt((i + 0.5) / 24) * D.radius * 0.82;
+        const wxp = D.x + Math.cos(a) * rad;
+        const wyp = D.y + Math.sin(a) * rad;
+        const [sx, sy] = w2sG(wxp, wyp);
+        gctx.beginPath();
+        gctx.moveTo(sx, sy);
+        gctx.lineTo(sx, sy - 5 * T_HS * ZV);
+        gctx.stroke();
+      }
+
+      // SURVEY STAKE: a physical object, no glow, standing on the terrain. It
+      // PERSISTS after the seam is spent -- bare ground with a stake in it is the
+      // surface's cheapest and best "I have been here" landmark.
+      const [stx, sty] = w2sG(D.x, D.y);
+      const sh = 11 * T_HS * ZV;
+      gctx.strokeStyle = '#696c72';
+      gctx.lineWidth = 2;
+      gctx.beginPath();
+      gctx.moveTo(stx, sty);
+      gctx.lineTo(stx, sty - sh);
+      gctx.stroke();
+      gctx.strokeStyle = 'rgba(247,179,77,0.7)';
+      gctx.lineWidth = 1.5;
+      gctx.beginPath();
+      gctx.moveTo(stx - 4 * ZV, sty - sh * 0.78);
+      gctx.lineTo(stx + 4 * ZV, sty - sh * 0.78);
+      gctx.stroke();
+      gctx.restore();
+    }
+  }
+
   const sgx = projX(buggy.x);
   const relY = buggy.y - cam.y;
   // ── morph render: render priority MIRRORS the editor — ship axis > bot axis > rover. Each
@@ -5610,6 +5703,32 @@ export function createSurface(biome, variant, arrival = true) {
   if (!gas && variant) {
     applyVariant(variant);
     surf = surfaceProfile(feature, variant);
+  }
+  // ── seed this body's DEPOSIT NODE ──
+  // createSurface receives the BIOME, not the planetType, so the material map is
+  // reversed here rather than plumbing a new argument through every caller.
+  // Position and size come off the same biome+variant hash the clouds use, so the
+  // seam sits in the same place every visit with no save state.
+  {
+    const key = BIOME_TO_CELESTIAL[String(biome)];
+    const mat = key ? MATERIAL_BY_TYPE[key] : null;
+    if (!mat || gas) {
+      depositNode = null;
+    } else {
+      let h = Math.imul(cloudSeed ^ 0x9e3779b9, 2246822519) >>> 0;
+      const nx = () => (h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0) / 4294967296;
+      const band = DEPOSIT_BAND[mat] || [4, 12];
+      const ang = nx() * 6.283;
+      const dist = 260 + nx() * 340; // a walk from the landing point, not on top of it
+      depositNode = {
+        x: Math.cos(ang) * dist,
+        y: Math.sin(ang) * dist,
+        radius: 150,
+        units: band[0] + Math.floor(nx() * (band[1] - band[0] + 1)),
+        material: mat,
+        spent: false,
+      };
+    }
   }
   resetMorphState(); // seed the rover at the landing point (boot state) for this surface
   if (gas) {
