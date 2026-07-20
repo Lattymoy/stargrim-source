@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — every room opens on all four edges</title>
+    <style>
+      body { background:#0a0805; color:#f7b34d; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; line-height:1.6; padding:1em; }
+      img { max-width:100%; image-rendering:pixelated; border:1px solid #3a2a12; display:block; margin:.4em 0 1.2em; }
+      .pair img { max-width:48%; display:inline-block; margin:0 .5% 1em; }
+      h2 { color:#ffd08a; } code { color:#ffd08a; }
+    </style>
+  </head>
+  <body>
+    <h1>Every room opens on all four edges (Mac 2026-07-20)</h1>
+    <p>
+      Only <code>hub</code> carried L and R ports; cave, warren, chamber, hall and rift were
+      T/B. A chain built without a hub therefore had exactly TWO free ports &mdash; the first
+      room's top and the last room's bottom &mdash; and the bottom one faces away from a camera
+      whose yaw is fixed. A quarter of every cavern's mouths were unusable by construction, and
+      no amount of ranking could conjure a third port.
+    </p>
+    <p>
+      <strong>It is not only a port list.</strong> <code>carveSpines</code> cuts a spine to each
+      edge it is given, so a room that opens L/R gains a lateral spine through its middle.
+      Rooms are CROSSED now rather than columned. That is a real change to how a room reads,
+      which is why it was Mac's call.
+    </p>
+    <h2>Measured</h2>
+    <ul>
+      <li>chosen mouths across ten layouts: <strong>10 square / 10 oblique / 0 facing away</strong>,
+        from 10 square / 0 oblique / 10 away before the facing rank, and 10 / 6 / 4 after it</li>
+      <li>every opening in every layout is now painted &mdash; <strong>20 of 20</strong></li>
+      <li>floor cells per room, all six kinds: 1309&ndash;2158 (the spine adds area)</li>
+    </ul>
+    <h2>The layout</h2>
+    <img src="layout.png" alt="the generated layout, rooms crossed rather than columned" />
+    <h2>Both mouths, from inside</h2>
+    <p>Entrance square to the camera, exit oblique &mdash; the pair that used to be one seen and one invisible.</p>
+    <div class="pair">
+      <img src="mouth-entrance.png" alt="the entrance" />
+      <img src="mouth-exit.png" alt="the exit, now reachable and visible" />
+    </div>
+  </body>
+</html>

@@ -12,6 +12,16 @@ export const FLOOR = -13; // painted floor depth
 export const PORT_CELLS = 16; // generated spine / port width in cells (~the locked corridor width)
 
 export const MODULES = ['cave', 'warren', 'chamber', 'hall', 'rift', 'hub'];
+// EVERY ROOM OPENS ON ALL FOUR EDGES (Mac 2026-07-20: "do it"). Only `hub` used to carry L
+// and R; the rest were T/B, so a chain built without a hub had exactly two free ports -- the
+// first room's top and the last room's bottom -- and the bottom one faces away from a camera
+// whose yaw is fixed. No amount of ranking could conjure a third, so a quarter of every
+// cavern's mouths were unusable by construction.
+// This is not only a port list: carveSpines cuts a spine to each edge it is given, so a room
+// that opens L/R gains a lateral spine through its middle. Rooms are crossed now rather than
+// columned, which is a real change to how they read -- and the reason this was Mac's call and
+// not mine.
+const ALL_EDGES = ['T', 'B', 'L', 'R'];
 
 // carve a floor spine of port width through the grid on the active edges, so the
 // top-center / bottom-center (and L/R) ports always connect to the room body.
@@ -156,7 +166,7 @@ function riftRoom(gw, gh, rough, type, rnd) {
       base + amp * (0.5 + 0.5 * (0.5 * Math.sin(t * 9 + ph) + 0.5 * Math.sin(t * 17 + ph2)));
     for (let x = 0; x < gw; x++) if (Math.abs(x - cx) <= half) g[y * gw + x] = 1;
   }
-  return pack(g, gw, gh, ['T', 'B'], type);
+  return pack(g, gw, gh, ALL_EDGES, type);
 }
 
 function hubRoom(size, type, rnd) {
@@ -184,15 +194,15 @@ export function genModuleRoom(kind, size, rough, typeOverride, seed = 1) {
   // one stream per room, from its own seed: the same seed yields the same room, every time
   // and in every caller -- which is what makes a cavern a place rather than a roll
   const rnd = mulberry32(seed >>> 0 || 1);
-  if (kind === 'cave') return caRoom(size, size, 0.4, 4 + Math.round(rough * 2), ['T', 'B'], t, rnd);
+  if (kind === 'cave') return caRoom(size, size, 0.4, 4 + Math.round(rough * 2), ALL_EDGES, t, rnd);
   if (kind === 'warren')
-    return caRoom(size, size, 0.48, 2 + Math.round(rough * 2), ['T', 'B'], t, rnd);
+    return caRoom(size, size, 0.48, 2 + Math.round(rough * 2), ALL_EDGES, t, rnd);
   if (kind === 'chamber')
     return blobRoom(
       Math.round(size * 1.4),
       Math.round(size * 1.3),
       0.22 + rough * 0.2,
-      ['T', 'B'],
+      ALL_EDGES,
       t,
       rnd,
     );
@@ -201,7 +211,7 @@ export function genModuleRoom(kind, size, rough, typeOverride, seed = 1) {
       Math.round(size * 1.7),
       Math.round(size * 0.9),
       0.16 + rough * 0.16,
-      ['T', 'B'],
+      ALL_EDGES,
       t,
       rnd,
     );
