@@ -168,9 +168,17 @@ yield, and between waves the wall drops and leaving is free again.
    pulse, charge gauge) so a wave arriving reads as the same machine as a warp
    departing.
 5. **The zone seals while a wave is live**, and only then.
-6. **Between waves the wall drops** and RECALL is offered. During a wave the
-   button IS the weapon, so leaving is not refused with a message -- it is simply
-   not on offer. The decision exists only in the gap.
+6. **Between waves the wall drops** and RECALL becomes possible. During a wave
+   the button IS the weapon, so leaving is not refused with a message -- it is
+   simply not on offer. The decision exists only in the gap.
+
+   **RECALL IS A DRAG, NOT A TAP** (Mac, 2026-07-20). In the downtime the button
+   still reads NEXT WAVE and a tap still takes it; recall is hold-and-drag off
+   the button, with a ring filling as the finger travels and a RELEASE label when
+   it arms. Both choices share one control and only one of them should be
+   possible by accident -- pushing on is the cheap gesture, leaving is the
+   deliberate one. A drag attempted mid-wave is refused outright rather than
+   queued.
 7. **Recall LAUNCHES the extractor back to orbit**, a mirror of the descent. The
    arrival read as taking on a commitment, so the departure has to read as
    putting one down.

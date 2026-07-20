@@ -162,6 +162,20 @@
         idle: 'EXIT SUIT',
       };
 
+      // Recall is legal only in the downtime. During a wave the wall is up and the
+      // button is the weapon, so the gesture is refused rather than queued.
+      function canRecall() {
+        return !!(ex && ex.state === 'between');
+      }
+      function doRecall() {
+        // LAUNCHES rather than vanishing: the descent read as taking on a
+        // commitment, so the departure has to read as putting one down.
+        ex.state = 'launching';
+        ex.t = 0;
+        say(`RECALLED — ${ex.mined} BANKED`);
+        enemies = [];
+      }
+
       function onAction() {
         const m = buttonMode();
         if (m === 'extract') {
@@ -182,13 +196,7 @@
           };
           say('EXTRACTOR INBOUND');
         } else if (m === 'recall') {
-          // only reachable BETWEEN waves -- buttonMode() refuses during one.
-          // It LAUNCHES rather than vanishing: the descent read as a commitment,
-          // so the departure has to read as the release of one.
-          ex.state = 'launching';
-          ex.t = 0;
-          say(`RECALLED — ${ex.mined} BANKED`);
-          enemies = [];
+          doRecall();
         } else if (m === 'continue') {
           ex.state = 'countdown';
           ex.cd = 0;
@@ -628,13 +636,40 @@
         ctx.beginPath();
         ctx.arc(bx, by, R, 0, 6.283);
         ctx.stroke();
-        drawText(ctx, BTN_LABEL[mode], bx, by - GLYPH_H * DPR * 0.5, {
+        const pull = btnDrag ? btnDrag.pull : 0;
+        const armed = pull >= 1;
+        // the pull ring: fills as the finger travels, snaps lit when it arms
+        if (pull > 0.02 && canRecall()) {
+          ctx.strokeStyle = armed ? AMBER(1) : AMBER(0.45);
+          ctx.lineWidth = armed ? 5 : 3;
+          ctx.beginPath();
+          ctx.arc(bx, by, R * 1.42, -1.57, -1.57 + 6.283 * pull);
+          ctx.stroke();
+          if (armed) {
+            ctx.globalAlpha = 0.2;
+            ctx.lineWidth = 14;
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          }
+        }
+        const label = armed && canRecall() ? 'RELEASE' : BTN_LABEL[mode];
+        drawText(ctx, label, bx, by - GLYPH_H * DPR * 0.5, {
           scale: DPR,
           color: AMBER(0.95),
           align: 'center',
           baseline: 'top',
           tracking: 1,
         });
+        // the affordance has to be stated or nobody finds it
+        if (canRecall() && pull < 0.02) {
+          drawText(ctx, 'DRAG TO RECALL', bx, by + R + 8, {
+            scale: DPR,
+            color: AMBER(0.5),
+            align: 'center',
+            baseline: 'top',
+            tracking: 1,
+          });
+        }
         btnHit = { x: bx - R * 1.3, y: by - R * 1.3, w: R * 2.6, h: R * 2.6 };
 
         // joystick
@@ -653,6 +688,12 @@
 
       // ── input ────────────────────────────────────────────────────
       let btnHit = null;
+      // RECALL IS A DRAG, not a tap. In the downtime the button still reads
+      // NEXT WAVE and a tap still takes it -- the exit has to be a deliberate
+      // gesture, because the two choices share one control and only one of them
+      // should be possible by accident.
+      const DRAG_ARM = 0.055; // fraction of the min screen edge to count as intent
+      let btnDrag = null; // { id, x0, y0, pull } while a finger is down on the button
       const P = (e) => {
         const r = c.getBoundingClientRect();
         return { x: (e.clientX - r.left) * DPR, y: (e.clientY - r.top) * DPR };
@@ -660,7 +701,9 @@
       c.addEventListener('pointerdown', (e) => {
         const p = P(e);
         if (btnHit && p.x >= btnHit.x && p.x <= btnHit.x + btnHit.w && p.y >= btnHit.y && p.y <= btnHit.y + btnHit.h) {
-          onAction();
+          // hold the press open: a drag off the button recalls, a release in
+          // place is an ordinary tap
+          btnDrag = { id: e.pointerId, x0: p.x, y0: p.y, pull: 0 };
           return;
         }
         joy.on = true;
@@ -671,6 +714,11 @@
         joy.y = 0;
       });
       c.addEventListener('pointermove', (e) => {
+        if (btnDrag && e.pointerId === btnDrag.id) {
+          const p = P(e);
+          btnDrag.pull = Math.min(1, Math.hypot(p.x - btnDrag.x0, p.y - btnDrag.y0) / px(DRAG_ARM));
+          return;
+        }
         if (!joy.on || e.pointerId !== joy.id) return;
         const p = P(e);
         let dx = (p.x - joy.ox) / px(0.055),
@@ -684,6 +732,17 @@
         joy.y = dy;
       });
       const up = (e) => {
+        if (btnDrag && e.pointerId === btnDrag.id) {
+          const armed = btnDrag.pull >= 1;
+          btnDrag = null;
+          if (armed) {
+            if (canRecall()) doRecall();
+            else say('CANNOT RECALL MID-WAVE');
+          } else {
+            onAction();
+          }
+          return;
+        }
         if (e.pointerId !== joy.id) return;
         joy.on = false;
         joy.x = 0;
