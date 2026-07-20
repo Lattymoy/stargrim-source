@@ -1368,7 +1368,11 @@ export function buildDreadnought() {
     for (const zc of [8, -8]) {
       const ex = side * 30;
       prismY(ex, zc, 9, -154, -118, 10, STEEL); // housing
-      prismY(ex, zc, 7, -156, -154, 10, DARK); // aft cap
+      // A COLLAR at the mouth, not a cap behind it. A cap aft of the bell rim puts
+      // solid geometry between the emitter and the viewer, so the mains fire from
+      // inside their own housings. This sits flush with the rim instead, leaving
+      // the rim plane as the aft-most surface and the emitter unobstructed.
+      prismY(ex, zc, 9.6, -154, -150, 10, DARK); // mouth collar
       for (let s = 0; s < 10; s++) {
         const a0 = (s / 10) * Math.PI * 2,
           a1 = ((s + 1) / 10) * Math.PI * 2;
