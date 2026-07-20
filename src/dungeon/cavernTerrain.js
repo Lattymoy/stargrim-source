@@ -32,6 +32,14 @@ export const BW = RWL + 1,
 const FALLOFF_STEPS = 4; // the slab's vertical falloff snaps to quarter steps
 const COURSE_H = 3.2, // wall stone course height, world units
   BRICK_W = 7; // course brick width
+// pixel-art piece 4: LEDGE INK. The rim keeps a WHISPER of the material beneath (INK_KEEP)
+// over a flat floor (INK_FLOOR), so the line reads as drawn rather than as a hole -- and the
+// blue floor is a touch higher so the ink sits cold against warm stone. These were bare
+// literals inside inkRow while a constant named INK sat unread in the prototype describing an
+// older design; the 2026-07-20 audit removed that one and named these (no value changed).
+const INK_KEEP = 0.14,
+  INK_FLOOR = 6,
+  INK_FLOOR_B = 8;
 
 export function createCavernTerrain({ field, surface }) {
   const loCanvas = document.createElement('canvas');
@@ -92,9 +100,9 @@ export function createCavernTerrain({ field, surface }) {
         // piece 4: LEDGE INK -- the rim row goes to a FLAT near-dark (keeps a whisper of
         // the material hue), consistent regardless of the band beneath: a drawn line
         const idx = (yy * BW + sx) * 4;
-        fb[idx] = fb[idx] * 0.14 + 6;
-        fb[idx + 1] = fb[idx + 1] * 0.14 + 6;
-        fb[idx + 2] = fb[idx + 2] * 0.14 + 8;
+        fb[idx] = fb[idx] * INK_KEEP + INK_FLOOR;
+        fb[idx + 1] = fb[idx + 1] * INK_KEEP + INK_FLOOR;
+        fb[idx + 2] = fb[idx + 2] * INK_KEEP + INK_FLOOR_B;
       };
       const marchCols = (cx0, cx1) => {
         const t0 = performance.now();

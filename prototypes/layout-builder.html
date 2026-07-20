@@ -349,7 +349,8 @@
         [3, 11, 1, 9],
         [15, 7, 13, 5],
       ]; // ordered dither at band transitions (indexed by WORLD coords, so it never swims)
-      const INK = 0.2; // pixel-art piece 4: LEDGE INK -- kept for the tuner's reference
+      // (INK went with the audit: it described an older ledge-ink design and nothing read it.
+      // The live ink's constants are named in cavernTerrain.js, where the ink is.)
       // the backdrop table, built once and handed to the terrain (which owns the buffer it
       // is copied into). It is world-independent -- a banded gradient down the frame -- so it
       // is built here and set once rather than living in the march.

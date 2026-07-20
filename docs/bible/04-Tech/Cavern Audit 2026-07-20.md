@@ -95,6 +95,35 @@ live one is the twin that gets picked up by mistake.
 
 ---
 
+## Second pass — after slice 5 (the march)
+
+**Health unchanged.** Gates green, **38/38 suites**, and the frame oracle still
+at **0 bytes** with the march itself now living in `src/dungeon/cavernTerrain.js`.
+Five extraction slices, none of which moved a pixel.
+
+**C4 — a dead constant, and a comment I wrote to excuse it. Fixed.** `INK = 0.2`
+described an older ledge-ink design and nothing read it — not the prototype, not
+the terrain module, whose `inkRow` carries bare literals. Worse, when slice 5
+moved past it I labelled it "kept for the tuner's reference", which was not true
+of any tuner. **This is C2 again, one slice later, written by the same hand that
+had just recorded C2.** The fix is the honest one: `INK` is gone, and the ink's
+real numbers are named where the ink is (`INK_KEEP`, `INK_FLOOR`, `INK_FLOOR_B`
+in `cavernTerrain.js`) with no value changed.
+
+The pattern is worth naming because it is cheap to repeat: when a slice moves
+code past a constant it does not use, the constant looks *deliberate* — it
+survived a refactor — and the easiest thing to write is a comment explaining why
+it stayed. That comment is what makes it permanent. A constant with no reader
+should be deleted or made real in the same commit that notices it.
+
+**C5 — `SHADE_BANDS` and `BAND_SCALE` export with no reader. Judged, documented.**
+The walk view stopped needing them when the pipeline moved. They stay exported as
+the pipeline's import surface, now with a line in the code saying so: the band
+count is the first dial a scene or a tuner reaches for and should not be
+re-derived. Unlike C4, the reason is real.
+
+---
+
 ## The lesson worth keeping
 
 Three separate defects this session were **invisible to their own tests while the

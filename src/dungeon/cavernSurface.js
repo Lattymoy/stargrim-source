@@ -24,6 +24,9 @@ const LIGHT = norm3(0.16, 0.2, 0.97);
 const AMB = 0.32,
   DIR = 0.78;
 // pixel-art piece 2: the ramp lookup snaps to this many bands.
+// exported as the pipeline's IMPORT SURFACE: nothing outside reads them today (the walk view
+// stopped needing them when the pipeline moved), but the band count is the first dial a scene
+// or a tuner reaches for, and it should not be re-derived when one does.
 export const SHADE_BANDS = 9;
 export const BAND_SCALE = (SHADE_BANDS - 1) / 4; // TEX deltas were tuned against a 5-band ramp
 const FAR_FACE = 1.15; // bands of tonal spread on the mass beyond the map
