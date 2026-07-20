@@ -42,6 +42,11 @@
       import { addStack, countStack } from '../src/inventory/stacks.js';
 
       const AMBER = (a) => `rgba(247,179,77,${a})`;
+      // vessel.js material ramps — the extractor is built by the same hands as the
+      // mothership, so amber is a LIGHTING colour on it, never paint.
+      const STEEL = ['#18181c', '#2c2d32', '#46484e', '#696c72', '#96999e'];
+      const DARK = ['#0c0c0f', '#141519', '#212228', '#32343c', '#484b54'];
+      const RUST = '#602a16';
       const BLUE = (a) => `rgba(110,168,232,${a})`;
       const RED = (a) => `rgba(224,90,90,${a})`;
 
@@ -117,6 +122,8 @@
       let msg = '';
       let msgT = 0;
       let blueSealed = false;
+      let dust = 0;
+      let kick = 0;
       let wallHit = 0;
       let wallAng = 0;
       let ringPulse = -1; // seconds since the last countdown tick, <0 = none
@@ -227,6 +234,8 @@
         if (msgT > 0) msgT -= dt;
         if (ringPulse >= 0) ringPulse += dt;
         if (wallHit > 0) wallHit -= dt;
+        if (dust > 0) dust -= dt;
+        if (kick > 0) kick = Math.max(0, kick - dt * 16);
 
         // movement — the AMBER zone never confines; the BLUE one does
         if (!blueSealed || true) {
@@ -264,6 +273,10 @@
             ex.t += dt;
             const k = Math.min(1, ex.t / 1.6);
             ex.z = 1 - k * k * (3 - 2 * k); // eases as it slows onto the deposit
+            if (k >= 1 && ex.z > 0) {
+              dust = 0.35; // contact ring
+              kick = 4; // a downward kick, not a shake -- shake says explosion, kick says mass
+            }
             if (k >= 1) {
               ex.z = 0;
               ex.state = 'countdown';
@@ -278,6 +291,7 @@
             if (cdDigit(ex.cd) !== was) ringPulse = 0;
             if (ex.cd >= CD_TOTAL) {
               ex.state = 'fighting';
+              ex.wallT = 0;
               enemies = [];
               const n = 2 + Math.floor(ex.wave * 1.4 + dangerLevel(game) * 3);
               for (let i = 0; i < n; i++) spawn(amber());
@@ -290,6 +304,7 @@
             ex.z = k * k;
             if (k >= 1) ex = null;
           } else if (ex.state === 'fighting') {
+            ex.wallT = (ex.wallT || 0) + dt;
             if (!enemies.length) {
               // SURVIVING the wave is what pays. The seam gives up its yield in
               // whole waves, not by the second, so time spent is not the price --
@@ -336,6 +351,8 @@
 
       // ── draw ─────────────────────────────────────────────────────
       function draw() {
+        ctx.save();
+        if (kick > 0) ctx.translate(0, kick);
         ctx.fillStyle = '#07070c';
         ctx.fillRect(0, 0, W, H);
 
@@ -356,52 +373,113 @@
           ctx.stroke();
         }
 
-        // zones
+        // ── ZONES ────────────────────────────────────────────────
+        // CYAN is what the world does to you; AMBER is what you do to it. The
+        // encounter ring is solid and breathing; the deposit ring is DASHED and
+        // slowly TURNING, because dashed reads permeable -- you may cross it
+        // freely and it is not holding you.
         for (const n of nodes) {
-          const col = n.kind === 'amber' ? AMBER : BLUE;
-          const sealed =
-            n.kind === 'blue' ? blueSealed : !!(ex && ex.state === 'fighting');
+          const isAmber = n.kind === 'amber';
+          const col = isAmber ? AMBER : BLUE;
+          const sealed = isAmber ? !!(ex && ex.state === 'fighting') : blueSealed;
           const rr = px(n.r);
-          ctx.strokeStyle = col(sealed ? 0.85 : 0.4);
-          ctx.lineWidth = sealed ? 4 : 2;
-          ctx.setLineDash(n.kind === 'amber' ? [10, 8] : []);
-          ctx.beginPath();
-          ctx.arc(wx(n.x), wy(n.y), rr, 0, 6.283);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillStyle = col(0.05);
-          ctx.fill();
-          // a sealed wall is drawn solid and lit; an open boundary stays dashed
+          const cxp = wx(n.x),
+            cyp = wy(n.y);
+          const ry = rr * 0.42; // the tilt squashes y, as T_CT does on the surface
+          const pulse = 0.6 + 0.4 * Math.sin(performance.now() / (isAmber ? 180 : 120));
+
           if (sealed) {
-            ctx.strokeStyle = col(0.9);
-            ctx.lineWidth = 5;
+            // THE WALL. Amber RISES over 0.6s; cyan SNAPS over 0.4s. Same
+            // construction, different arrival: you were not ambushed, you raised it.
+            const t = isAmber ? Math.min(1, (ex.wallT || 0) / 0.6) : 1;
+            const k = isAmber ? t * t * (3 - 2 * t) : 1;
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = col(0.5 * pulse * k);
+            ctx.lineWidth = 3;
             ctx.beginPath();
-            ctx.arc(wx(n.x), wy(n.y), rr, 0, 6.283);
+            ctx.ellipse(cxp, cyp, rr * k, ry * k, 0, 0, 6.283);
             ctx.stroke();
-            ctx.globalAlpha = 0.18;
-            ctx.lineWidth = 14;
+            ctx.strokeStyle = isAmber ? `rgba(255,214,150,${0.3 * pulse * k})` : `rgba(180,250,255,${0.3 * pulse * k})`;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.ellipse(cxp, cyp, rr * 0.97 * k, ry * 0.97 * k, 0, 0, 6.283);
             ctx.stroke();
-            ctx.globalAlpha = 1;
-            // the strike flash, where the player hit it
+            ctx.globalAlpha = 0.06 * pulse * k;
+            ctx.fillStyle = isAmber ? '#f7b34d' : '#7de8f3';
+            ctx.beginPath();
+            ctx.ellipse(cxp, cyp, rr * k, ry * k, 0, 0, 6.283);
+            ctx.fill();
+            ctx.restore();
             if (wallHit > 0) {
               ctx.globalAlpha = (wallHit / 0.35) * 0.9;
               ctx.strokeStyle = col(1);
               ctx.lineWidth = 7;
               ctx.beginPath();
-              ctx.arc(wx(n.x), wy(n.y), rr, wallAng - 0.35, wallAng + 0.35);
+              ctx.ellipse(cxp, cyp, rr, ry, 0, wallAng - 0.35, wallAng + 0.35);
               ctx.stroke();
               ctx.globalAlpha = 1;
             }
+          } else {
+            ctx.strokeStyle = col(0.3 + 0.18 * (0.5 + 0.5 * Math.sin(performance.now() / 600)));
+            ctx.lineWidth = 1.5;
+            if (isAmber) {
+              // dashes turn faster as the player closes -- the site grows alert
+              const d = Math.hypot((player.x - n.x) * (W / S()), (player.y - n.y) * (H / S()));
+              const near = Math.max(0, 1 - d / n.r);
+              ctx.setLineDash([14, 10]);
+              ctx.lineDashOffset = -(performance.now() / (40 - 32 * near)) * 0.06;
+            }
+            ctx.beginPath();
+            ctx.ellipse(cxp, cyp, rr, ry, 0, 0, 6.283);
+            ctx.stroke();
+            ctx.setLineDash([]);
           }
-          const lab =
-            n.kind === 'amber'
-              ? sealed
-                ? `SEALED — WAVE ${ex.wave} / ${ex.waves}`
-                : `DEPOSIT — ${labLeft} LEFT`
-              : sealed
-                ? 'ARENA — SEALED'
-                : 'ARENA';
-          drawText(ctx, lab, wx(n.x), wy(n.y) - rr - GLYPH_H - 6, {
+
+          if (isAmber) {
+            // GRADE FIELD — one tick per unit left, denser toward the centre. The
+            // only readout of how rich the seam is, and it visibly EMPTIES as you
+            // work it.
+            const ticks = Math.min(24, labLeft);
+            for (let i = 0; i < ticks; i++) {
+              const a = i * 2.399; // golden angle, so it never bands
+              const rad = Math.sqrt((i + 0.5) / 24) * rr * 0.82;
+              const tx = cxp + Math.cos(a) * rad;
+              const ty = cyp + Math.sin(a) * rad * 0.42;
+              ctx.strokeStyle = AMBER(sealed ? 0.75 : 0.42);
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(tx, ty);
+              ctx.lineTo(tx, ty - px(0.008));
+              ctx.stroke();
+            }
+            // SURVEY STAKE — a physical object, no glow. It PERSISTS after the
+            // seam is spent: bare ground with a stake in it means "I have been here".
+            const sh = px(0.026);
+            ctx.strokeStyle = STEEL[3];
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(cxp, cyp);
+            ctx.lineTo(cxp, cyp - sh);
+            ctx.stroke();
+            ctx.strokeStyle = AMBER(0.7);
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cxp - px(0.009), cyp - sh * 0.78);
+            ctx.lineTo(cxp + px(0.009), cyp - sh * 0.78);
+            ctx.stroke();
+          }
+
+          const lab = isAmber
+            ? sealed
+              ? `SEALED — WAVE ${ex.wave} / ${ex.waves}`
+              : labLeft > 0
+                ? `DEPOSIT — ${labLeft} LEFT`
+                : 'SEAM SPENT'
+            : sealed
+              ? 'ARENA — SEALED'
+              : 'ARENA';
+          drawText(ctx, lab, cxp, cyp - ry - GLYPH_H * DPR - 8, {
             scale: DPR,
             color: col(0.85),
             align: 'center',
@@ -410,51 +488,183 @@
           });
         }
 
-        // extractor
+        // ── THE EXTRACTOR ────────────────────────────────────────
+        // Three legs (landed, not furniture), a low hex body whose waist band IS
+        // the health bar, an offset mast, and a head that tracks the nearest
+        // enemy and hangs when the machine is dying.
         if (ex) {
           const bx = wx(ex.x),
             by = wy(ex.y);
-          const lift = px(0.42) * ex.z;
-          const s = px(0.035);
+          const lift = px(0.44) * ex.z;
+          const U = px(0.013); // one machine unit
+          const ey = by - lift;
+          const hp = Math.max(0, ex.hp / 100);
+          const dying = hp < 0.2;
+
+          // ground shadow — this is what sells altitude
+          ctx.fillStyle = `rgba(0,0,0,${0.45 * (1 - ex.z * 0.55)})`;
+          ctx.beginPath();
+          ctx.ellipse(bx, by, U * 3.4 * (1 - ex.z * 0.5), U * 1.3 * (1 - ex.z * 0.5), 0, 0, 6.283);
+          ctx.fill();
+
+          // landing light — the machine looking at where it is about to be
           if (ex.z > 0.01) {
-            // descent/ascent beam + shadow
-            ctx.strokeStyle = AMBER(0.18);
-            ctx.lineWidth = s * 1.4;
+            const g = ctx.createLinearGradient(bx, ey, bx, by);
+            g.addColorStop(0, `rgba(247,179,77,${0.22 * (1 - ex.z)})`);
+            g.addColorStop(1, 'rgba(247,179,77,0)');
+            ctx.fillStyle = g;
             ctx.beginPath();
-            ctx.moveTo(bx, by - lift);
-            ctx.lineTo(bx, by);
-            ctx.stroke();
-            ctx.fillStyle = 'rgba(0,0,0,0.4)';
-            ctx.beginPath();
-            ctx.ellipse(bx, by, s * (1 - ex.z * 0.5), s * 0.4 * (1 - ex.z * 0.5), 0, 0, 6.283);
+            ctx.moveTo(bx - U * 0.7, ey);
+            ctx.lineTo(bx + U * 0.7, ey);
+            ctx.lineTo(bx + U * 3.2, by);
+            ctx.lineTo(bx - U * 3.2, by);
+            ctx.closePath();
             ctx.fill();
           }
-          const ey = by - lift;
-          ctx.fillStyle = ex.state === 'latched' ? '#2a2016' : '#1a1a22';
-          ctx.strokeStyle = AMBER(0.9);
-          ctx.lineWidth = 2;
+
+          // retro burn: the fall visibly breaks at 0.55 of the descent
+          if (ex.state === 'falling' && ex.t > 0.55) {
+            const bk = Math.min(1, (ex.t - 0.55) / 0.4);
+            ctx.globalAlpha = 0.5 * (1 - bk * 0.4);
+            const bg = ctx.createRadialGradient(bx, ey + U * 1.2, 0, bx, ey + U * 1.2, U * 3.2);
+            bg.addColorStop(0, 'rgba(255,214,150,0.9)');
+            bg.addColorStop(1, 'rgba(247,179,77,0)');
+            ctx.fillStyle = bg;
+            ctx.beginPath();
+            ctx.arc(bx, ey + U * 1.2, U * 3.2, 0, 6.283);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+
+          // settle compression on contact / crouch before launch
+          let sq = 1;
+          if (ex.state === 'countdown' && ex.cd < 0.12) sq = 1 - 0.06 * (1 - ex.cd / 0.12);
+          if (ex.state === 'launching' && ex.t < 0.15) sq = 1 - 0.1 * (1 - ex.t / 0.15);
+
+          // LEGS — folded in flight, reaching on approach, splayed once down
+          const reach = ex.z > 0.01 ? Math.max(0, 1 - ex.z / 0.35) : 1;
+          ctx.strokeStyle = STEEL[2];
+          ctx.lineWidth = Math.max(2, U * 0.34);
+          ctx.lineCap = 'round';
+          for (const a of [-2.36, -0.79, 1.57]) {
+            const fx = bx + Math.cos(a) * U * 2.6 * reach;
+            const fy = ey + U * 1.5 * sq + Math.sin(a) * U * 1.0 * reach;
+            ctx.beginPath();
+            ctx.moveTo(bx + Math.cos(a) * U * 0.8, ey + U * 0.9 * sq);
+            ctx.lineTo(fx, fy);
+            ctx.stroke();
+            if (reach > 0.9) {
+              ctx.fillStyle = RUST;
+              ctx.beginPath();
+              ctx.ellipse(fx, fy, U * 0.42, U * 0.22, 0, 0, 6.283);
+              ctx.fill();
+            }
+          }
+
+          // BODY — a low hexagon, wider than tall
+          const hw = U * 2.05,
+            hh = U * 0.95 * sq;
           ctx.beginPath();
-          ctx.moveTo(bx, ey - s);
-          ctx.lineTo(bx + s, ey);
-          ctx.lineTo(bx, ey + s * 0.8);
-          ctx.lineTo(bx - s, ey);
+          ctx.moveTo(bx - hw, ey);
+          ctx.lineTo(bx - hw * 0.55, ey - hh);
+          ctx.lineTo(bx + hw * 0.55, ey - hh);
+          ctx.lineTo(bx + hw, ey);
+          ctx.lineTo(bx + hw * 0.55, ey + hh);
+          ctx.lineTo(bx - hw * 0.55, ey + hh);
+          ctx.closePath();
+          ctx.fillStyle = STEEL[1];
+          ctx.fill();
+          ctx.strokeStyle = DARK[0];
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          // lit top facet
+          ctx.beginPath();
+          ctx.moveTo(bx - hw * 0.55, ey - hh);
+          ctx.lineTo(bx + hw * 0.55, ey - hh);
+          ctx.lineTo(bx + hw, ey);
+          ctx.lineTo(bx - hw, ey);
+          ctx.closePath();
+          ctx.fillStyle = STEEL[3];
+          ctx.fill();
+
+          // WAIST BAND = the health bar, in four hard steps (steps read at distance)
+          if (ex.state !== 'falling') {
+            const step = Math.ceil(hp * 4);
+            const bandCol = ['#e05a5a', '#e08a4a', '#e0b44a', '#f7b34d'][Math.max(0, step - 1)];
+            const gutter = hp < 0.4 && Math.sin(performance.now() / 70) > 0.2 ? 0.35 : 1;
+            ctx.globalAlpha = gutter;
+            ctx.fillStyle = bandCol;
+            ctx.fillRect(bx - hw * 0.92, ey - U * 0.12, hw * 1.84 * hp, U * 0.26);
+            ctx.globalAlpha = 0.25;
+            ctx.fillStyle = DARK[0];
+            ctx.fillRect(bx - hw * 0.92 + hw * 1.84 * hp, ey - U * 0.12, hw * 1.84 * (1 - hp), U * 0.26);
+            ctx.globalAlpha = 1;
+          }
+
+          // MAST — offset from centre so it reads engineered, with a working piston
+          const mx = bx + U * 0.5;
+          const piston = ex.state === 'fighting' || ex.state === 'between' ? Math.sin(performance.now() / 175) * U * 0.16 : 0;
+          ctx.strokeStyle = STEEL[2];
+          ctx.lineWidth = Math.max(2, U * 0.3);
+          ctx.beginPath();
+          ctx.moveTo(mx, ey - hh);
+          ctx.lineTo(mx, ey - hh - U * 1.5 + piston);
+          ctx.stroke();
+
+          // HEAD — tracks the nearest enemy; hangs when dying
+          const hy = ey - hh - U * 1.6 + piston;
+          let ha = -0.35;
+          if (dying) ha = 1.2;
+          else if (enemies.length) {
+            let best = null,
+              bd = 1e9;
+            for (const e of enemies) {
+              const d = Math.hypot(e.x - ex.x, e.y - ex.y);
+              if (d < bd) {
+                bd = d;
+                best = e;
+              }
+            }
+            if (best) ha = Math.atan2((best.y - ex.y) * (H / W), best.x - ex.x);
+          }
+          ctx.save();
+          ctx.translate(mx, hy);
+          ctx.rotate(ha);
+          ctx.fillStyle = STEEL[3];
+          ctx.beginPath();
+          ctx.moveTo(U * 1.05, 0);
+          ctx.lineTo(-U * 0.35, -U * 0.42);
+          ctx.lineTo(-U * 0.35, U * 0.42);
           ctx.closePath();
           ctx.fill();
-          ctx.stroke();
-          if (ex.state === 'latched') {
-            // hp ring
-            ctx.strokeStyle = ex.hp > 40 ? AMBER(0.8) : RED(0.9);
-            ctx.lineWidth = 3;
+          ctx.fillStyle = dying ? '#7a4a2a' : AMBER(0.95);
+          ctx.beginPath();
+          ctx.arc(U * 0.7, 0, U * 0.17, 0, 6.283);
+          ctx.fill();
+          ctx.restore();
+
+          // sparks from the mast joint below 20%
+          if (dying && ex.state !== 'falling' && Math.random() > 0.6) {
+            ctx.fillStyle = AMBER(0.8);
+            ctx.fillRect(mx + (Math.random() - 0.5) * U, ey - hh + Math.random() * U * 1.2, 1.5, 1.5);
+          }
+        }
+
+        // contact dust — radial streaks, lit on the inner edge
+        if (dust > 0 && ex) {
+          const k = 1 - dust / 0.35;
+          const bx = wx(ex.x),
+            by = wy(ex.y);
+          for (let i = 0; i < 14; i++) {
+            const a = (i / 14) * 6.283 + 0.3;
+            const r0 = px(0.02) + px(0.07) * k;
+            const r1 = r0 + px(0.018) * (1 - k);
+            ctx.strokeStyle = AMBER(0.5 * (1 - k));
+            ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.arc(bx, ey, s * 1.7, -1.57, -1.57 + 6.283 * (ex.hp / 100));
+            ctx.moveTo(bx + Math.cos(a) * r0, by + Math.sin(a) * r0 * 0.42);
+            ctx.lineTo(bx + Math.cos(a) * r1, by + Math.sin(a) * r1 * 0.42);
             ctx.stroke();
-            drawText(ctx, String(ex.mined), bx, ey + s * 2.1, {
-              scale: DPR,
-              color: AMBER(0.9),
-              align: 'center',
-              baseline: 'top',
-              tracking: 1,
-            });
           }
         }
 
@@ -473,6 +683,7 @@
         ctx.fill();
 
         if (ex && ex.state === 'countdown') drawWaveCountdown();
+        ctx.restore();
         drawHud();
       }
 
@@ -526,8 +737,12 @@
           ctx.globalAlpha = (1 - rk) * 0.5;
           ctx.strokeStyle = AMBER(1);
           ctx.lineWidth = 3;
+          // each tick's ring reaches further; the THIRD one arrives at the
+          // boundary exactly as the wall goes up
+          const reach = px(amber().r) * (0.45 + 0.28 * (3 - cdDigit(ex.cd)));
+          const rad = px(0.04) + reach * rk;
           ctx.beginPath();
-          ctx.arc(wx(ex.x), wy(ex.y), px(0.05) + px(0.22) * rk, 0, 6.283);
+          ctx.ellipse(wx(ex.x), wy(ex.y), rad, rad * 0.42, 0, 0, 6.283);
           ctx.stroke();
           ctx.globalAlpha = 1;
         }
