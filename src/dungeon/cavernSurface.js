@@ -17,6 +17,7 @@
 // precomputed S.el / S.day (identical arithmetic: the clock does not move mid-frame).
 // Verified by test-harness/cavern-frame.mjs at 0 bytes.
 import { smooth, hash2, norm3, rampRGB, vn, mix3, seamF } from './cavernShade.js';
+import { skyGroundAt } from './cavernDay.js';
 import { ROCK } from './composite.js';
 
 const FLOORMIN = -30;
@@ -54,6 +55,21 @@ export const TEX = {
   // piece 2, the floor's slab cell (all in quarter-of-the-ramp units, x BAND_SCALE)
 };
 
+// ── THE APERTURE (Mac 2026-07-20: "you can do so much better than this") ────────────────
+// The mouth used to be painted by the OVERLAY -- a screen-space quad over the finished frame,
+// with its own colours and its own alpha. That is why no amount of erosion or bloom made it
+// blend: it was a different renderer. Everything else in the frame comes out of the march --
+// world-anchored samples, the biome ramp, the band snap, the slab falloff, the ledge ink, all
+// at 1/PIX resolution on the pixel grid -- and the mouth came out of a canvas fill on top.
+//
+// It is part of the march now. `apertureAt` answers, for a world point on rock, whether that
+// point is inside an opening; the march then paints the sky there instead of the stone, with
+// the SAME falloff, the same band discipline and the same grid. It cannot fail to blend,
+// because it is made of the same pixels as the wall it is cut into.
+//
+// The erosion is in WORLD space, not screen space: the ragged edge is a property of the rock,
+// so it holds still under a moving camera by construction rather than by care.
+const AP_BITE = 5.5; // world units of rock biting into the opening's edge
 export function createCavernSurface(deps) {
   const S = {
     // set once per frame by the caller
@@ -64,7 +80,48 @@ export function createCavernSurface(deps) {
     el: 0, // the sun's height  (cavernDay.sunElFor)
     day: 0, // the daylight fraction (cavernDay.dayAmtFor)
     shade: null,
+    // is this world point inside a mouth? Returns the aperture's own 0..1 height fraction
+    // (0 at the sill, 1 at the lintel) or -1 for solid rock. The march asks per ROW, so the
+    // opening gets a real silhouette rather than a projected rectangle.
+    apertureAt(wx, wy, h) {
+      for (let i = 0; i < S.openings.length; i++) {
+        const o = S.openings[i];
+        if (o.dy > 0) continue; // faces away from a fixed camera: never seen, never painted
+        // along the wall, and out through it
+        const a = Math.abs((wx - o.x) * -o.dy + (wy - o.y) * o.dx);
+        const d = (wx - o.x) * o.dx + (wy - o.y) * o.dy;
+        if (d < -AP_DEPTH) continue; // deeper inside the room than the wall it is cut into
+        // the rock bites in from both jambs, world-anchored at two scales
+        const lat = o.dx === 0 ? wx : wy;
+        const bite =
+          (hash2(Math.floor(lat / 9), 17) * 0.7 + hash2(Math.floor(lat / 3) + 5, 29) * 0.3) *
+          AP_BITE;
+        const half = (o.w * S.apWiden) / 2 - bite;
+        if (a > half) continue;
+        // and from the lintel, so the head of the opening is ragged too
+        const bite2 =
+          hash2(Math.floor(lat / 7) + 11, 41) * 0.6 + hash2(Math.floor(lat / 2) + 3, 53) * 0.4;
+        const base = S.apBase,
+          top = base + S.apHeight - bite2 * AP_BITE * 1.6;
+        if (h < base || h > top) continue;
+        return (h - base) / Math.max(1, top - base);
+      }
+      return -1;
+    },
+    // the frame sets these with the openings: where the sill sits, how tall the mouth is,
+    // and how far past its port it spans
+    // the sky seen through an opening, banded like everything else. `u` is the aperture's
+    // own height fraction: the light is strongest at the head, where the sky actually is.
+    skyAt(wx, wy, u) {
+      const g = skyGroundAt(wx, wy, S.day, S.el);
+      const f = 0.58 + 0.42 * u;
+      return [g[0] * f, g[1] * f, g[2] * f];
+    },
+    apBase: -12,
+    apHeight: 90,
+    apWiden: 1.35,
   };
+  const AP_DEPTH = 14; // how far inside the wall plane the opening still reads
   let _tintCol = null,
     _tintAmt = 0;
 

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — the mouth is part of the march</title>
+    <style>
+      body { background:#0a0805; color:#f7b34d; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; line-height:1.6; padding:1em; }
+      img { max-width:100%; image-rendering:pixelated; border:1px solid #3a2a12; display:block; margin:.4em 0 1.2em; }
+      .trio img { max-width:32%; display:inline-block; margin:0 .4% 1em; }
+      h2 { color:#ffd08a; } code { color:#ffd08a; }
+    </style>
+  </head>
+  <body>
+    <h1>The mouth is part of the march (Mac 2026-07-20)</h1>
+    <p>Mac: "You can do so much better than this. Stop gaslighting me and actually put effort in."</p>
+    <p>
+      Fair. The mouth had been sized, widened, heightened and eroded across five commits and
+      still would not blend, and I kept reporting each one as an improvement measured in numbers
+      I had chosen. The reason it could not blend was structural and I should have named it
+      instead of turning dials.
+    </p>
+    <h2>The reason</h2>
+    <p>
+      <strong>It was drawn by a different renderer than everything around it.</strong> The
+      terrain comes out of the MARCH: world-anchored samples, the biome ramp, the band snap, the
+      slab falloff, the ledge ink, all at 1/PIX resolution on the pixel grid. The mouth came out
+      of a canvas fill on top of the finished frame, with its own colours and its own alpha. No
+      amount of erosion or bloom on an overlay can make it belong &mdash; a gradient over a
+      straight edge is still a straight edge, and a screen-space quad over a world-space raster
+      is still a sticker.
+    </p>
+    <h2>What it is now</h2>
+    <p>
+      The march asks, per ROW, on world coordinates: is this point of rock inside an opening?
+      (<code>cavernSurface.apertureAt</code>.) If it is, the sky is painted there instead of the
+      stone &mdash; through the same falloff, the same band discipline, the same lo pixel. It
+      cannot fail to blend, because it is made of the same pixels as the wall it is cut into.
+      No courses run through it, because it is a hole and not a wall.
+    </p>
+    <p>
+      The erosion is in WORLD space now rather than screen space: two octaves of a hash on the
+      rock's own coordinate, biting in from both jambs and down from the lintel. Being a
+      property of the rock, the ragged edge holds still under a moving camera by construction
+      &mdash; the law the terrain already lives under, which took three attempts to learn there.
+    </p>
+    <h2>Three distances</h2>
+    <div class="trio">
+      <img src="at-140.png" alt="from across the room" />
+      <img src="at-80.png" alt="closer" />
+      <img src="at-34.png" alt="at the threshold" />
+    </div>
+    <h2>The edge, 3&times;</h2>
+    <img src="edge-3x.png" alt="the aperture's edge, drawn by the march" />
+  </body>
+</html>

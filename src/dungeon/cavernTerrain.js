@@ -155,6 +155,21 @@ export function createCavernTerrain({ field, surface }) {
                 // drawing the lattice straight down the stone. The falloff stands alone.
                 const h = camZs + (A - yy) / (T_HS * ZVL);
                 let f = 1 - 0.4 * t * t;
+                // ── THE MOUTH IS PART OF THE MARCH ────────────────────────────────────
+                // Asked per ROW, on world coordinates, so the opening has a real silhouette
+                // in the rock rather than a rectangle projected over it. The sky it shows
+                // takes the SAME falloff as the stone around it and lands on the same lo
+                // pixel -- which is the whole reason it blends where an overlay could not.
+                const ap = surface.apertureAt(wx, wy, h);
+                if (ap >= 0) {
+                  const sky = surface.skyAt(wx, wy, ap);
+                  const fa = Math.max(0.25, Math.round(f * FALLOFF_STEPS) / FALLOFF_STEPS);
+                  const idx = (yy * BW + sx) * 4;
+                  fb[idx] = sky[0] * fa;
+                  fb[idx + 1] = sky[1] * fa;
+                  fb[idx + 2] = sky[2] * fa;
+                  continue; // no courses, no mortar: it is a hole, not a wall
+                }
                 if (wall) {
                   // piece 3: stone COURSES on the wall face -- mortar lines every COURSE_H of
                   // world height, brick joints staggered per course, flat one-step darkenings

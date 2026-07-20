@@ -314,7 +314,7 @@
       // is 127 screen px wide by 14 tall: a letterbox slot with a hard edge, which is what a
       // sticker looks like. A door is TALLER than it is wide, so the painting takes its own
       // width and the wall's full height.
-      // (DOOR_W / DOOR_H / DOOR_STEPS moved with the painting -- cavernOverlay.js)
+      const MOUTH_H = 4.6; // the opening's height, in multiples of the wall's own span
       // THE DAY: the clock itself lives in src/dungeon/cavernDay.js now (Cavern Integration
       // Arc, Phase 0, slice 2). The PINS stay here because they are URL surface -- prototype
       // only, and the scene will take them as options if it takes them at all.
@@ -610,6 +610,13 @@
         surface.t = tNow;
         surface.el = sunEl();
         surface.day = dayAmt();
+        // the aperture's geometry: one floor reference at the mouth (so both jambs rise
+        // equally), how tall it stands, and how far past its port it spans
+        if (openings.length) {
+          const o0 = openings[0];
+          surface.apBase = hfAt(o0.x - o0.dx * 5, o0.y - o0.dy * 5);
+          surface.apHeight = (ROCK - surface.apBase) * MOUTH_H;
+        }
         // the overlays' own frame: the TRUE camera, the world features, and the seal
         overlay.camX = camX;
         overlay.camY = camY;
@@ -663,7 +670,6 @@
           vctx.fillStyle = probe.done ? 'rgba(255, 220, 120, 1)' : 'rgba(120, 235, 180, 1)';
           vctx.fillRect(px - 2, py - 4, 4, 4);
         }
-        overlay.drawOpenings(vctx);
         overlay.drawArena(vctx);
         bodies.draw(vctx);
         // harness HP bar + hit flash
