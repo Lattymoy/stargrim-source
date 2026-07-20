@@ -58,19 +58,11 @@ export function drawGalaxyBackdrop(ctx, N, opts) {
   // Resting position of a sky-unit point (ux,uy) under a parallax layer.
   // panFactor < 1 -> drifts slower than the foreground; zoomFactor < 1 ->
   // barely grows when you zoom in. Both sell "this is far behind".
-  // PARALLAX FIGHTS PIXEL LOCK, and this is where it shows. Each layer moves at
-  // a FRACTION of the pan, so even a camera snapped to whole pixels hands this
-  // function a fractional layer offset — and the stars then flip pixels at their
-  // own thresholds rather than the frame's. Measured: 348 pixels still moving
-  // under a tenth-pixel pan after the camera itself was snapped.
-  // Rounding the layer offset (not just the final position) is what fixes it:
-  // the parallax is preserved, it simply steps like everything else.
   const place = (ux, uy, panFactor, zoomFactor) => {
     const z = 1 + (zoom - 1) * zoomFactor;
-    const k = half * zoom * panFactor * parallax;
-    const offX = Math.round(panX * k);
-    const offY = Math.round(panY * k);
-    return [cxp + ux * half - offX, cyp + uy * half - offY, z];
+    const sx = cxp + ux * half - panX * half * zoom * panFactor * parallax;
+    const sy = cyp + uy * half - panY * half * zoom * panFactor * parallax;
+    return [sx, sy, z];
   };
 
   // ── Base deep-space fill + faint intergalactic glow (BG_HALO, skippable) ──

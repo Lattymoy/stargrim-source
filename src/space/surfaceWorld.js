@@ -251,110 +251,6 @@ function applyVariant(v) {
 
 // ── camera / view state (static establishing view; values match the prototype) ──
 const cam = { x: 0, y: 0 };
-// ── PIXEL LOCK (arc phase 4b) — THE DISPLAY CAMERA ───────────────────────
-// `cam` stays the smooth follow and remains the truth the sim eases toward.
-// `camD` is that camera snapped to the terrain's own quantum, and it is what
-// EVERYTHING draws through. Two reasons it is derived rather than snapped in
-// place: snapping the source would stall the ease outright once a frame's delta
-// fell below one quantum, and the dungeon proved that the crawl is not one bad
-// camera but two cameras sliding against each other — so the terrain and the
-// overlays have to share exactly one.
-//
-// OFF BY DEFAULT. Snapping the camera also quantises DRIVING, which is a feel
-// decision for Mac and not a bug to fix silently: invisible at speed, possibly
-// notchy at slow manoeuvre. `?pixellock=1` turns it on so it can be driven and
-// measured before anything is locked in.
-const camD = { x: 0, y: 0 };
-const PIXEL_LOCK =
-  typeof window !== 'undefined' &&
-  window.location &&
-  new URLSearchParams(window.location.search).get('pixellock') === '1';
-
-/**
- * Where a world-anchored SPRITE lands. Sprites already rounded to the nearest
- * screen pixel, which was right until the ground stopped moving in screen
- * pixels: the terrain renders at 1/RS and upscales, so it steps in RS-pixel
- * blocks while a sprite stepped in 1. A morph can therefore move a pixel while
- * the ground under it has not moved at all — the actors sliding against the
- * ground, which is the same relative-motion fault as two cameras, one level
- * down. Under pixel lock they share the terrain's grid.
- */
-// ── RESOLUTION COHERENCE (arc phase 2) ───────────────────────────────────
-// A sprite blitted at full canvas resolution has FINER pixels than the world it
-// stands on: the terrain rasters at 1/RS and upscales, so a world pixel is RS
-// screen pixels, while a sprite's own pixels land at ~1. Measured on a shipped
-// frame — terrain boundaries 100% aligned to a 2px grid, the morph's only 92%,
-// with 1-pixel detail throughout. That is the "high-res sprite pasted on a
-// pixel-art background" read, and position-snapping does not touch it.
-//
-// The fix is to give the sprite WORLD pixels: downsample it to the resolution
-// the world is rastered at, then integer-upscale by RS. Two blits instead of
-// one, and the result is a sprite whose pixel IS a world pixel.
-//
-// Its own flag, separate from ?pixellock: this changes how a sprite LOOKS
-// (half the detail at RS 2) rather than how it moves, so Mac judges it on its
-// own. `?respix=1`.
-const RES_PIX =
-  typeof window !== 'undefined' &&
-  window.location &&
-  new URLSearchParams(window.location.search).get('respix') === '1';
-
-let _rezBuf = null;
-let _rezCtx = null;
-
-/**
- * Blit `buf` so its pixels are WORLD pixels: down to the raster grid, then back
- * up by exactly RS. Falls through to a plain draw when the flag is off, so the
- * default path is byte-identical.
- */
-// measurement only: the last destination a world-res sprite was drawn at, so a
-// probe can read its PARITY instead of reasoning about it
-let _lastRez = null;
-function drawAtWorldRes(dst, buf, dx, dy, dW, dH) {
-  _lastRez = { dx, dy, dW, dH, RS };
-  if (!RES_PIX || RS <= 1) {
-    dst.drawImage(buf, 0, 0, buf.width, buf.height, dx, dy, dW, dH);
-    return;
-  }
-  const lw = Math.max(1, Math.round(dW / RS));
-  const lh = Math.max(1, Math.round(dH / RS));
-  if (!_rezBuf) {
-    _rezBuf = document.createElement('canvas');
-    _rezCtx = _rezBuf.getContext('2d');
-  }
-  if (_rezBuf.width < lw || _rezBuf.height < lh) {
-    _rezBuf.width = Math.max(_rezBuf.width, lw);
-    _rezBuf.height = Math.max(_rezBuf.height, lh);
-    _rezCtx = _rezBuf.getContext('2d');
-  }
-  _rezCtx.imageSmoothingEnabled = false;
-  _rezCtx.clearRect(0, 0, lw, lh);
-  _rezCtx.drawImage(buf, 0, 0, buf.width, buf.height, 0, 0, lw, lh);
-  const was = dst.imageSmoothingEnabled;
-  dst.imageSmoothingEnabled = false;
-  // the destination size is an exact multiple of RS, so every source pixel
-  // becomes an RS x RS block — the same block the terrain is made of
-  dst.drawImage(_rezBuf, 0, 0, lw, lh, dx, dy, lw * RS, lh * RS);
-  dst.imageSmoothingEnabled = was;
-}
-
-function snapDraw(v) {
-  return PIXEL_LOCK ? Math.round(v / RS) * RS : Math.round(v);
-}
-
-/** Recompute the display camera. Called once per frame, before anything draws. */
-function syncDisplayCam() {
-  if (!PIXEL_LOCK || !ZV) {
-    camD.x = cam.x;
-    camD.y = cam.y;
-    return;
-  }
-  // one terrain block is RS screen px; convert that to world on each axis
-  const qx = RS / ZV;
-  const qy = RS / (T_CT * ZV || 1);
-  camD.x = Math.round(cam.x / qx) * qx;
-  camD.y = Math.round(cam.y / qy) * qy;
-}
 let camZ = 0; // eased to the rover's ground height by updateMorph
 let camVert = 0; // camera vertical: landing bob + speed rumble, set by updateMorph
 let arrivalT = null; // ship-arrival descent timer (s); null when not arriving (spawn-from-orbit)
@@ -764,7 +660,7 @@ function renderTerrain() {
     return;
   }
   rasterTerrain({
-    cam: camD,
+    cam,
     camZ,
     camVert,
     camShX,
@@ -799,7 +695,7 @@ function renderTerrainWorker() {
   const w = terBuf.width,
     h = terBuf.height;
   const ctxData = {
-    cam: camD,
+    cam,
     camZ,
     camVert,
     camShX,
@@ -1169,16 +1065,6 @@ function renderGasSky(ctx, w, h) {
 function renderSurface(ctx, w, h, opts) {
   if (BW !== w || BH !== h || !terBuf) sizeBuffers(w, h);
   nowT = (opts && opts.time) || 0;
-  // MEASUREMENT AFFORDANCE, the same kind `opts.time` already is: render the
-  // world without its actors, so a probe can diff the two frames and get the
-  // exact pixels a sprite OWNS. Scoring a box around a sprite instead blends it
-  // with the terrain showing through, which is how this arc's opening number
-  // ended up describing the sky.
-  const skipActors = !!(opts && opts.skipActors);
-  // ONCE per frame, before anything draws: the terrain and every overlay must
-  // read the SAME display camera, or they slide against each other and the
-  // relative motion reads as the ground moving under you.
-  syncDisplayCam();
 
   // adaptive render-scale controller (ported from the prototype's loop tail):
   // smooth the wall-clock frame interval + the render cost, then coarsen/refine RS.
@@ -1197,7 +1083,7 @@ function renderSurface(ctx, w, h, opts) {
     renderGasSky(ctx, w, h); // gas-gradient sky + core glow backdrop (no terrain)
     renderArrivalAtmo(ctx, w, h); // the reused cloud deck IS the atmosphere -- all decks, no fade
     gctx = ctx;
-    if (!skipActors) renderMorph();
+    renderMorph();
     const _gms = (window.performance ? window.performance.now() : Date.now()) - _t0;
     renderEMA += (_gms - renderEMA) * 0.1;
     return;
@@ -1216,7 +1102,7 @@ function renderSurface(ctx, w, h, opts) {
   renderArrivalAtmo(ctx, w, h); // cloud deck (under the ship so the ship reads through it)
   const _ptAtmo = _pp ? _now() : 0;
   renderWreckSites(tod); // world props before the player's machine
-  if (!skipActors) renderMorph();
+  renderMorph();
   const _ptMorph = _pp ? _now() : 0;
 
   // measure render cost (EMA), then step RS under the prototype's thresholds.
@@ -1308,10 +1194,10 @@ function renderSurface(ctx, w, h, opts) {
 
 // project a world point to frame space (re-added — the rover placement needs it)
 function projX(wx) {
-  return BW / 2 + (wx - camD.x - camShX) * ZV;
+  return BW / 2 + (wx - cam.x - camShX) * ZV;
 }
 function projY(wy, wz) {
-  return HORIZON + (wy - camD.y) * T_CT * ZV - (wz - camZ - camVert) * T_HS * ZV;
+  return HORIZON + (wy - cam.y) * T_CT * ZV - (wz - camZ - camVert) * T_HS * ZV;
 }
 function w2sG(wx, wy) {
   return [projX(wx), projY(wy, elevAt(wx, wy))]; // world ground point -> screen
@@ -1325,7 +1211,7 @@ function depthClipDraw(buf, destX, destY, dW, dH, relY, baseH, clipY) {
     // gas giant: no terrain, so no crest occlusion. The depth/height buffers aren't refreshed on this
     // path (renderTerrain is skipped), and clipping the sprite against their stale contents is exactly
     // what made the ship flicker as it banked through a turn. Draw it whole.
-    drawAtWorldRes(gctx, buf, destX, destY, dW, dH);
+    gctx.drawImage(buf, 0, 0, buf.width, buf.height, destX, destY, dW, dH);
     return;
   }
   const bw = buf.width,
@@ -1385,9 +1271,7 @@ function depthClipDraw(buf, destX, destY, dW, dH, relY, baseH, clipY) {
       if (lc < bh) bctx.clearRect(rx, lc, 1, bh - lc);
     }
   }
-  // the depth-clipped composite: the sprite is drawn at WORLD resolution under
-  // ?respix, so its pixels are the same size as the ground it stands on
-  drawAtWorldRes(gctx, buf, destX, destY, dW, dH);
+  gctx.drawImage(buf, 0, 0, bw, bh, destX, destY, dW, dH);
 }
 
 // ── rover render state + buffers (lazy; browser-only) ──
@@ -1690,7 +1574,16 @@ function renderFigure() {
   fc.globalCompositeOperation = 'source-over';
   gctx.imageSmoothingEnabled = false;
   const relY = buggy.y - cam.y;
-  depthClipDraw(figureBuf, snapDraw(sx - N / 2), snapDraw(sy - N * 0.92), N, N, relY, e, undefined);
+  depthClipDraw(
+    figureBuf,
+    Math.round(sx - N / 2),
+    Math.round(sy - N * 0.92),
+    N,
+    N,
+    relY,
+    e,
+    undefined,
+  );
 }
 
 // ── on-foot: the morph stays parked + visible where you stepped out. Re-blit the
@@ -1717,8 +1610,8 @@ function renderParkedMorph() {
     gctx.globalAlpha = shA;
     depthClipDraw(
       shadowBuf,
-      snapDraw(sgx - sox),
-      snapDraw(groundSY + 1 - soy),
+      Math.round(sgx - sox),
+      Math.round(groundSY + 1 - soy),
       sbw,
       sbh,
       relY,
@@ -1730,8 +1623,8 @@ function renderParkedMorph() {
   const baseW = roverBuf.width;
   depthClipDraw(
     roverBuf,
-    snapDraw(sgx - (baseW * ZV) / 2),
-    snapDraw(groundSY - ROVER_ANCHOR * ZV),
+    Math.round(sgx - (baseW * ZV) / 2),
+    Math.round(groundSY - ROVER_ANCHOR * ZV),
     Math.round(baseW * ZV),
     Math.round(roverBuf.height * ZV),
     relY,
@@ -1937,8 +1830,8 @@ function renderWreckSites(t) {
     gctx.imageSmoothingEnabled = false;
     depthClipDraw(
       rec.buf,
-      snapDraw(sx - N / 2),
-      snapDraw(sy - N * 0.72),
+      Math.round(sx - N / 2),
+      Math.round(sy - N * 0.72),
       N,
       N,
       w.y - cam.y,
@@ -2365,8 +2258,8 @@ function renderMorph() {
     gctx.globalAlpha = shA;
     depthClipDraw(
       shadowBuf,
-      snapDraw(sgx - sox + offx),
-      snapDraw(shGY + 1 - soy + offy),
+      Math.round(sgx - sox + offx),
+      Math.round(shGY + 1 - soy + offy),
       sbw,
       sbh,
       relY,
@@ -2428,7 +2321,7 @@ function renderMorph() {
     flCtx.restore();
     gctx.save();
     gctx.globalCompositeOperation = 'lighter';
-    depthClipDraw(flameBuf, snapDraw(sgx - fox), snapDraw(baseY - foy), fW, fH, relY, buggy.z);
+    depthClipDraw(flameBuf, Math.round(sgx - fox), Math.round(baseY - foy), fW, fH, relY, buggy.z);
     gctx.restore();
   }
   // ── ship jet ribbon: the solid luminous streak hanging in the sky where it was burned, drawn
@@ -2655,13 +2548,8 @@ function renderMorph() {
     h2 = blitBuf.height * sy2;
   // anchor from the ORIGINAL sprite dims; the pads are margins scaled the same way, so the hull
   // holds an identical screen position whether the tilt buffer is in use or not
-  // THE LIVE MORPH BLIT. This is the one that was left on Math.round while every
-  // other sprite moved to snapDraw — so the biggest, most-watched sprite on
-  // screen landed on an ODD pixel and sat a pixel off the world grid. The mask
-  // measured it as 13.1% aligned: not noise, but ANTI-aligned, which is what a
-  // consistent one-pixel offset looks like from the outside.
-  const destX = snapDraw(sgx - (baseW * sx2) / 2 - padX * sx2);
-  const destY = snapDraw(groundSY - ROVER_ANCHOR * sy2 - padY * sy2 - atkLiftPx);
+  const destX = Math.round(sgx - (baseW * sx2) / 2 - padX * sx2);
+  const destY = Math.round(groundSY - ROVER_ANCHOR * sy2 - padY * sy2 - atkLiftPx);
   // occlude against the ground footprint (gzr); over a liquid occlude against the surface and
   // hard-clip at it so the submerged part is hidden — the bobbing sea line over water, the lava
   // surface line (gzr) when sunk into lava (proto 4337-4344)
@@ -3537,7 +3425,7 @@ function drawEnemyActor(e) {
     color: '#04060c',
   });
   gctx.globalAlpha = (e.dead ? Math.max(0, 1 - (e.fadeT || 0) / 0.4) : 1) * 0.4 * hk;
-  gctx.drawImage(enemyShadowBuf, snapDraw(esx - esbw * 0.5), snapDraw(esy - esbh * 0.62));
+  gctx.drawImage(enemyShadowBuf, Math.round(esx - esbw * 0.5), Math.round(esy - esbh * 0.62));
   gctx.globalAlpha = 1;
   // body (lifted by height; tele attacker rears back while winding, recoils on a hit)
   renderRoverSprite(enemyBuf, eFaces, ENEMY_PAL, {
@@ -5362,50 +5250,6 @@ function isArriving() {
 // read-only flight diagnostics for the surface-flight test harness (prototypes/surface-flight).
 // no behaviour change; just surfaces the state that drives the cloud deck so the harness can
 // trace sporadic motion frame-by-frame.
-// ── PIXEL LOCK: the measurement hook ────────────────────────────────────
-// The surface could not be measured at all until this existed. Its camera is
-// module-local and moves only by ticking the sim — which also advances dust,
-// flicker and particles, so a camera reading would have been swamped by
-// animation. This lets a probe displace the view by an exact number of screen
-// pixels and nothing else.
-//
-// It is a MEASUREMENT surface, not a gameplay one: the game never calls it, and
-// it deliberately reports the two grids this view actually has — overlays land
-// on the canvas grid (ZV world units per pixel) while the terrain renders into a
-// buffer 1/RS the size and upscales, so the terrain's quantum is RS pixels. Two
-// grids is precisely the split that made the dungeon crawl.
-function surfaceCameraProbe() {
-  return {
-    get x() {
-      return cam.x;
-    },
-    get y() {
-      return cam.y;
-    },
-    /** world units per SCREEN pixel, on the overlay grid */
-    unit: () => 1 / ZV,
-    /** the terrain's own quantum, in screen pixels */
-    terrainQuantumPx: () => RS,
-    /**
-     * Where the morph's sprite ACTUALLY lands, after snapping. The camera sweep
-     * structurally cannot see actor motion — it holds the world still and moves
-     * the view — so this is what proves a sprite shares the ground's grid rather
-     * than sliding a pixel against it.
-     */
-    spriteX: () => snapDraw(projX(buggy.x)),
-    /** the last world-res sprite destination — its parity is the whole question */
-    lastRez: () => _lastRez,
-    /** the morph's ground row on screen — needed to put a measurement region ON
-     *  the sprite rather than near it. Guessing the region is how a measurement
-     *  ends up describing the sky. */
-    spriteY: () => snapDraw(projY(buggy.y, elevAt(buggy.x, buggy.y))),
-    set(x, y) {
-      cam.x = x;
-      if (y != null) cam.y = y;
-    },
-  };
-}
-
 function flightDebug() {
   return {
     x: buggy.x,
@@ -5792,7 +5636,6 @@ export {
   isOnFoot,
   isArriving,
   flightDebug,
-  surfaceCameraProbe,
   isExiting,
   canTakeOff,
   startSurfaceExit,

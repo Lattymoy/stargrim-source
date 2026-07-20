@@ -1,4 +1,4 @@
-# Resolution Coherence Arc
+# Resolution Coherence Arc — REVERTED (never completed)
 
 Opened 2026-07-19. Mac, on the close of the [[Pixel Lock Arc]]: *"this entire arc
 was meant to treat sprites as 3d projections into a 2d pixel art style. Did we
@@ -277,3 +277,22 @@ its own lines above the call, so it did not match, and the patch reported
 **6/6 replacements made** — a green count for an incomplete job. **A
 replace-count is not a coverage check.** The instrument caught what the grep
 missed, which is the entire argument for building it.
+
+---
+
+## REVERTED (2026-07-19)
+
+Reverted with [[Pixel Lock Arc]] at Mac's call. The `respix` blit, the sprite
+mask tooling and the probes are all out of the tree.
+
+The measurements stand as record and are worth keeping for whoever revisits this:
+the terrain sits on a strict 2px grid at **100 %** boundary alignment while a
+sprite sat at **chance**; the world-res blit was proven exact in isolation
+(**100 %**); and integrating it exposed a genuine one-pixel offset — the live
+morph blit had been left on `Math.round` while every other sprite moved to
+`snapDraw`, which read as **13.1 %** alignment, anti-aligned rather than noisy.
+Fixing it took the sprite to **84 %**.
+
+So the arc's premise was correct and its mechanism worked. It was not kept
+because Mac judged the result not worth having, which is a different thing from
+it not working.

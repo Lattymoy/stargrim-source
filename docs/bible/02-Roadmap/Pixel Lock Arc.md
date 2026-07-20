@@ -1,4 +1,9 @@
-# Pixel Lock Arc
+# Pixel Lock Arc — REVERTED
+
+**STATUS: REVERTED 2026-07-19 at Mac's call — "we dont need this. I say we
+revert and stick to what we had."** Every rendering change is out of the tree;
+the document stays as the record of what was tried, what it measured, and why it
+was not kept. Nothing here is live.
 
 Opened 2026-07-19. Mac's directive: **eliminate pixel movement everywhere — all
 sprites, all surface textures.** Nothing should crawl, shimmer or slide under
@@ -510,3 +515,33 @@ canvas and their before/after deltas are real. What was hollow was the control.
 The lesson this arc already recorded — *measure the instrument against something
 known-good before believing what it says* — turns out to apply to the known-good
 subject too.
+
+---
+
+## REVERTED (2026-07-19)
+
+Mac drove it and called it: *"we dont need this."* Removed surgically rather
+than by `git revert`, because concurrent sessions had touched the same files and
+a blanket revert would have taken their work with it.
+
+**Out:** the galaxy map's display camera and rounded projection, the backdrop's
+parallax snapping, the in-system view's display camera, the surface's `camD` /
+`syncDisplayCam` / `snapDraw` / `drawAtWorldRes` and both flags, the
+`surfaceCameraProbe` measurement surface, `opts.skipActors`, the probe page and
+its vite entry, and the ruler.
+
+**Verified back to what we had:** `PARITY HELD 16/16` — the golden that catches
+one RGB channel of one palette constant moving by 1 — plus 41/41 suites and all
+four gates. Net −676 lines.
+
+**Kept:** the `?start` / `?cores` / `?atcore` debug flags, which came from the
+black-hole work and are inert unless used.
+
+**What it cost and what it bought.** Four phases, one full arc, and the
+measurements were real: every view did crawl and the ruler could prove it. What
+it never got was Mac's eye until the end, and the answer then was that the
+problem was not worth the fix. **That is the finding to carry — a measurable
+defect is not automatically a defect worth correcting**, and the cheapest moment
+to learn it was before the flags went in, not after.
+
+The full history is in git if any of it is ever wanted back.

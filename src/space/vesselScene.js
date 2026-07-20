@@ -503,30 +503,13 @@ export class VesselScene extends Scene {
 
   // world→screen with the orbital camera: translate by camera centre, scale by
   // zoom, squash Y by the view pitch (top-down, no plane rotation).
-  /**
-   * THE DISPLAY CAMERA (Pixel Lock, phase 3): the camera centre snapped to whole
-   * SCREEN pixels. Everything world-anchored projects through this and nothing
-   * through the raw centre — the dungeon's crawl was never one bad camera, it
-   * was two cameras sliding against each other, and one is the only safe number.
-   */
-  _displayCam() {
-    const cam = this._cam;
-    const zx = cam.zoom || 1;
-    const zy = (cam.zoom || 1) * CAM.PITCH || 1;
-    return [Math.round(cam.x * zx) / zx, Math.round(cam.y * zy) / zy];
-  }
-
   _project(wx, wy) {
     const cam = this._cam;
-    const [cx, cy] = this._displayCam();
     // top-down: pan by camera, scale by zoom, squash Y by the view pitch. (View
     // rotation was removed — the framing is fixed, so no plane spin here.)
-    // Snapped on the way in AND rounded on the way out: the snap stops the
-    // camera sliding under everything, the round stops each body landing on a
-    // fraction of its own, and either alone still leaves motion in the frame.
-    const dx = (wx - cx) * cam.zoom;
-    const dy = (wy - cy) * cam.zoom * CAM.PITCH;
-    return [Math.round(this.W / 2 + dx), Math.round(this.H / 2 + dy)];
+    const dx = (wx - cam.x) * cam.zoom;
+    const dy = (wy - cam.y) * cam.zoom * CAM.PITCH;
+    return [this.W / 2 + dx, this.H / 2 + dy];
   }
 
   // The system's anchor in the shared master field (the reflect, inner half): the galaxy's

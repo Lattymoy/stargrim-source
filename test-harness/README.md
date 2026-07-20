@@ -9,7 +9,6 @@ look like one pile of fifty scripts.
 | **Gates** | `tests/` | Is the code self-consistent right now? | `npm run test:fast` — every push |
 | **Goldens** | `surface-parity.mjs` | Did a change alter the rendered output? | `npm run test:parity` — around a refactor |
 | **Captures** | `capture/` | What does it look like? | By hand, per feature |
-| **Rulers** | `capture/pixel-lock-ruler.mjs` | Does a view have a MEASURABLE property? | By hand, per phase |
 
 ---
 
@@ -126,37 +125,6 @@ fails. Run the one you need:
 ```
 node test-harness/capture/figure-capture.mjs
 ```
-
----
-
-## Rulers — measurements, not pictures
-
-`capture/pixel-lock-ruler.mjs` lives in `capture/` but is not a capture: it
-writes no PNG and it reaches a VERDICT. It exists for the [[Pixel Lock Arc]] and
-answers "does this view crawl under the camera, or step".
-
-```
-node test-harness/capture/pixel-lock-ruler.mjs
-node test-harness/capture/pixel-lock-ruler.mjs --view=galaxy
-```
-
-Three things about it are worth copying into any future ruler, because each was
-learned by getting a wrong answer first:
-
-- **It calibrates against a known-good subject every run.** The dungeon walk view
-  already has the property, so it is measured first: if the ruler cannot tell it
-  from a crawling view, the ruler measures nothing.
-- **It samples atomically.** Nudge, render and read happen in ONE page call.
-  Splitting them lets the game's own `requestAnimationFrame` repaint in between,
-  which read as ~450 phantom changed pixels.
-- **It judges the SHAPE of a curve, not a threshold.** A locked view answers in
-  plateaus; a crawling one gives a different number every nudge. The first
-  version asked "is it zero below one pixel" and called a locked view broken,
-  twice — a rounded camera steps at the HALF pixel, and any view can take one
-  legitimate step early if it does not start on a quantum boundary.
-
-It also measures its own **noise floor** (identical camera, back-to-back renders)
-before trusting a reading.
 
 ---
 
