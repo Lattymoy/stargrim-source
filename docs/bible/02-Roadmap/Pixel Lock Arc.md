@@ -263,3 +263,62 @@ Two further repairs came with it:
 The sprite rule Mac asked for turns out to be **subsumed by the projection**:
 every view fixed so far had its sprites land correctly the moment its one
 projection rounded. There is no separate pass to do for these three.
+
+---
+
+## Phase 4 — THE SURFACE (shipped 2026-07-19, behind a flag)
+
+**Result: LOCKED — and it was the worst view in the game.**
+
+| | 0.10px | 0.50px | 0.90px | 1.00px | shape |
+| --- | --- | --- | --- | --- | --- |
+| **before** | 784 | 4025 | 7221 | 7972 | 7 distinct, **0 repeats** — textbook crawl |
+| **after** | **0** | **0** | **0** | 14753 | 2 distinct, 5 repeats — a staircase |
+
+### First it had to become measurable
+
+`surfaceWorld` exported no camera, so its view could only be displaced by ticking
+the sim — which also advances dust, flicker and particles and would have swamped
+any camera reading. `surfaceCameraProbe()` is a measurement surface (the game
+never calls it) that displaces the view by an exact number of screen pixels and
+reports the two grids this view actually has. `prototypes/pixel-lock-surface.html`
+renders a STILL frame the way `surface-parity` does — fresh `createSurface`, time
+injected, one `renderSurface` per shot — so only the camera moves between frames.
+
+### The fix, and why it is shaped this way
+
+`cam` stays the smooth follow and remains what the sim eases toward. **`camD` is
+that camera snapped to the terrain's own quantum, and everything draws through
+it** — `projX`, `projY`, AND the terrain raster, which takes its camera as a
+parameter and so came along cleanly.
+
+Two reasons it is derived rather than snapped in place, both learned elsewhere:
+snapping the source would **stall the ease** the moment a frame's delta fell
+below one quantum, and the dungeon proved the crawl is not one bad camera but
+**two cameras sliding against each other** — so terrain and overlays must share
+exactly one.
+
+Note the quantum here is the TERRAIN's, not the screen's: the terrain renders
+into a buffer 1/RS the size and upscales, so its block is RS screen pixels. The
+overlays were already on a finer grid, which is exactly the split that produces
+relative slide.
+
+### OFF BY DEFAULT — this is Mac's call, not a silent fix
+
+`?pixellock=1`. Verified: default play is untouched (1669 pixels move under a
+0.2px nudge, exactly as before), the flag locks it (0). **Snapping the camera
+also quantises DRIVING** — invisible at speed, possibly notchy at slow
+manoeuvre — and that is a feel decision, so it ships drivable rather than
+decided. **This is the open question the arc was scoped with, now answerable by
+feel instead of argument.**
+
+### Where the arc stands
+
+| view | verdict | noise floor |
+| --- | --- | --- |
+| Dungeon walk (calibration) | LOCKED | 0 |
+| Surface (`?pixellock=1`) | **LOCKED** | 0 |
+| Galaxy map | LOCKED | 0 |
+| In-system / flight | LOCKED | 0 |
+
+Every view the game has is now measurable, and every one reads locked.

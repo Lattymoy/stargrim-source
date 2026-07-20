@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Pixel Lock — surface probe</title>
+    <style>
+      body { margin: 0; background: #05060a; }
+      canvas { display: block; image-rendering: pixelated; }
+    </style>
+  </head>
+  <body>
+    <canvas id="c" width="430" height="640"></canvas>
+    <script type="module">
+      // A STILL surface frame, for measurement only. This mirrors how
+      // surface-parity captures: fresh createSurface, time injected, one
+      // renderSurface per shot — so nothing but the camera changes between
+      // frames. A live frame animates dust, flicker and particles, which would
+      // swamp a sub-pixel camera reading entirely.
+      import {
+        createSurface,
+        renderSurface,
+        surfaceCameraProbe,
+      } from '../src/space/surfaceWorld.js';
+      import { BIOME_VARIANTS } from '../src/space/biomePalettes.js';
+
+      const c = document.getElementById('c');
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      const BIOME = 'VERDANT';
+      const variant = (BIOME_VARIANTS[BIOME] || [])[0] || null;
+      createSurface(BIOME, variant, false);
+      const TIME = 12.5; // pinned: the lava/foam clock must not advance
+      const draw = () => renderSurface(ctx, c.width, c.height, { time: TIME });
+      draw();
+      window.__SURF = { c, ctx, draw, probe: surfaceCameraProbe() };
+    </script>
+  </body>
+</html>

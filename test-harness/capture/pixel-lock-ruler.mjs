@@ -50,6 +50,7 @@ const VIEWS = {
     url: `${BASE}prototypes/layout-builder.html`,
     quantumPx: 3,
     boots: false,
+    readyHook: '__lb',
     settle: 140, // the walk harness owns its loop; a frame must land per nudge
     install: () => {
       window.__RULER = {
@@ -60,6 +61,32 @@ const VIEWS = {
           const cs = [...document.querySelectorAll('canvas')];
           const c = cs.reduce((a, b) => (a.width * a.height >= b.width * b.height ? a : b));
           return c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        },
+      };
+    },
+  },
+
+  // THE SURFACE. Driven the way surface-parity drives it — a frame that is NOT
+  // running (fresh createSurface, time injected, one renderSurface) — because a
+  // live frame's dust, flicker and particles would swamp a camera reading. Only
+  // the camera moves between shots.
+  surface: {
+    url: `${BASE}prototypes/pixel-lock-surface.html?pixellock=1`,
+    quantumPx: 2, // the terrain renders at 1/RS and upscales; RS_BASE is 2
+    boots: false,
+    readyHook: '__SURF',
+    install: () => {
+      const M = window.__SURF;
+      window.__RULER = {
+        unit: () => M.probe.unit(),
+        alignBase() {
+          const u = M.probe.unit();
+          return Math.round(M.probe.x / u) * u;
+        },
+        shot(base, px) {
+          M.probe.set(base + px * M.probe.unit());
+          M.draw();
+          return M.ctx.getImageData(0, 0, M.c.width, M.c.height).data;
         },
       };
     },
@@ -186,7 +213,10 @@ async function sweep(pg, nudges, settle) {
         window.__RULER_SCENE = (rt.scenes ? rt.scenes.get(key) : null) || rt._active || rt.active;
       }, view.scene);
     } else {
-      await pg.waitForFunction(() => !!window.__lb, null, { timeout: 30000 });
+      // each prototype names its own readiness hook; assuming one view's is the
+      // fastest way to make a new view look broken
+      const hook = view.readyHook;
+      await pg.waitForFunction((h) => !!window[h], hook, { timeout: 30000 });
     }
     await pg.evaluate(view.install);
     await pg.waitForTimeout(300);

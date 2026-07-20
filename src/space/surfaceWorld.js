@@ -248,6 +248,38 @@ function applyVariant(v) {
 
 // ── camera / view state (static establishing view; values match the prototype) ──
 const cam = { x: 0, y: 0 };
+// ── PIXEL LOCK (arc phase 4b) — THE DISPLAY CAMERA ───────────────────────
+// `cam` stays the smooth follow and remains the truth the sim eases toward.
+// `camD` is that camera snapped to the terrain's own quantum, and it is what
+// EVERYTHING draws through. Two reasons it is derived rather than snapped in
+// place: snapping the source would stall the ease outright once a frame's delta
+// fell below one quantum, and the dungeon proved that the crawl is not one bad
+// camera but two cameras sliding against each other — so the terrain and the
+// overlays have to share exactly one.
+//
+// OFF BY DEFAULT. Snapping the camera also quantises DRIVING, which is a feel
+// decision for Mac and not a bug to fix silently: invisible at speed, possibly
+// notchy at slow manoeuvre. `?pixellock=1` turns it on so it can be driven and
+// measured before anything is locked in.
+const camD = { x: 0, y: 0 };
+const PIXEL_LOCK =
+  typeof window !== 'undefined' &&
+  window.location &&
+  new URLSearchParams(window.location.search).get('pixellock') === '1';
+
+/** Recompute the display camera. Called once per frame, before anything draws. */
+function syncDisplayCam() {
+  if (!PIXEL_LOCK || !ZV) {
+    camD.x = cam.x;
+    camD.y = cam.y;
+    return;
+  }
+  // one terrain block is RS screen px; convert that to world on each axis
+  const qx = RS / ZV;
+  const qy = RS / (T_CT * ZV || 1);
+  camD.x = Math.round(cam.x / qx) * qx;
+  camD.y = Math.round(cam.y / qy) * qy;
+}
 let camZ = 0; // eased to the rover's ground height by updateMorph
 let camVert = 0; // camera vertical: landing bob + speed rumble, set by updateMorph
 let arrivalT = null; // ship-arrival descent timer (s); null when not arriving (spawn-from-orbit)
@@ -657,7 +689,7 @@ function renderTerrain() {
     return;
   }
   rasterTerrain({
-    cam,
+    cam: camD,
     camZ,
     camVert,
     camShX,
@@ -692,7 +724,7 @@ function renderTerrainWorker() {
   const w = terBuf.width,
     h = terBuf.height;
   const ctxData = {
-    cam,
+    cam: camD,
     camZ,
     camVert,
     camShX,
@@ -1062,6 +1094,10 @@ function renderGasSky(ctx, w, h) {
 function renderSurface(ctx, w, h, opts) {
   if (BW !== w || BH !== h || !terBuf) sizeBuffers(w, h);
   nowT = (opts && opts.time) || 0;
+  // ONCE per frame, before anything draws: the terrain and every overlay must
+  // read the SAME display camera, or they slide against each other and the
+  // relative motion reads as the ground moving under you.
+  syncDisplayCam();
 
   // adaptive render-scale controller (ported from the prototype's loop tail):
   // smooth the wall-clock frame interval + the render cost, then coarsen/refine RS.
@@ -1190,10 +1226,10 @@ function renderSurface(ctx, w, h, opts) {
 
 // project a world point to frame space (re-added — the rover placement needs it)
 function projX(wx) {
-  return BW / 2 + (wx - cam.x - camShX) * ZV;
+  return BW / 2 + (wx - camD.x - camShX) * ZV;
 }
 function projY(wy, wz) {
-  return HORIZON + (wy - cam.y) * T_CT * ZV - (wz - camZ - camVert) * T_HS * ZV;
+  return HORIZON + (wy - camD.y) * T_CT * ZV - (wz - camZ - camVert) * T_HS * ZV;
 }
 function w2sG(wx, wy) {
   return [projX(wx), projY(wy, elevAt(wx, wy))]; // world ground point -> screen
@@ -5090,6 +5126,37 @@ function isArriving() {
 // read-only flight diagnostics for the surface-flight test harness (prototypes/surface-flight).
 // no behaviour change; just surfaces the state that drives the cloud deck so the harness can
 // trace sporadic motion frame-by-frame.
+// ── PIXEL LOCK: the measurement hook ────────────────────────────────────
+// The surface could not be measured at all until this existed. Its camera is
+// module-local and moves only by ticking the sim — which also advances dust,
+// flicker and particles, so a camera reading would have been swamped by
+// animation. This lets a probe displace the view by an exact number of screen
+// pixels and nothing else.
+//
+// It is a MEASUREMENT surface, not a gameplay one: the game never calls it, and
+// it deliberately reports the two grids this view actually has — overlays land
+// on the canvas grid (ZV world units per pixel) while the terrain renders into a
+// buffer 1/RS the size and upscales, so the terrain's quantum is RS pixels. Two
+// grids is precisely the split that made the dungeon crawl.
+function surfaceCameraProbe() {
+  return {
+    get x() {
+      return cam.x;
+    },
+    get y() {
+      return cam.y;
+    },
+    /** world units per SCREEN pixel, on the overlay grid */
+    unit: () => 1 / ZV,
+    /** the terrain's own quantum, in screen pixels */
+    terrainQuantumPx: () => RS,
+    set(x, y) {
+      cam.x = x;
+      if (y != null) cam.y = y;
+    },
+  };
+}
+
 function flightDebug() {
   return {
     x: buggy.x,
@@ -5476,6 +5543,7 @@ export {
   isOnFoot,
   isArriving,
   flightDebug,
+  surfaceCameraProbe,
   isExiting,
   canTakeOff,
   startSurfaceExit,

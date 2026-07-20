@@ -56,6 +56,7 @@ export default defineConfig({
         dungeonAssembler: resolve(__dirname, 'prototypes/dungeon-assembler.html'),
         blockBuilder: resolve(__dirname, 'prototypes/block-builder.html'),
         layoutBuilder: resolve(__dirname, 'prototypes/layout-builder.html'),
+        pixelLockSurface: resolve(__dirname, 'prototypes/pixel-lock-surface.html'),
         nebulaField: resolve(__dirname, 'prototypes/nebula-field.html'),
         nebulaFlow: resolve(__dirname, 'prototypes/nebula-flow.html'),
         nebulaReflect: resolve(__dirname, 'prototypes/nebula-reflect.html'),
