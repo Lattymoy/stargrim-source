@@ -87,9 +87,7 @@
       import {
         faces,
         DESIGNS,
-        buildFreighter,
-        buildCombat,
-        buildCompact,
+        selectDesign,
         applyPaint,
         paintInfo,
         renderVesselInto,
@@ -193,7 +191,6 @@
       //             other seed rolls a coherent scheme, and paintInfo reports what
       //             came out as { cls, layout, flame } -- hull class, panel layout,
       //             and engine flame.
-      const BUILDERS = { freighter: buildFreighter, combat: buildCombat, compact: buildCompact };
       const PAINT_SEEDS = [0, 7, 23, 41, 88, 137, 219, 404, 777];
       const ship = { design: 0, paint: 0, spin: 0 };
 
@@ -213,7 +210,7 @@
         shipExtent = m || 1;
       }
       function applyShip() {
-        BUILDERS[DESIGNS[ship.design]]();
+        selectDesign(DESIGNS[ship.design]);
         applyPaint(PAINT_SEEDS[ship.paint]);
         measureExtent();
       }
@@ -245,7 +242,9 @@
           {
             yawRad: 0,
             headingRad: ship.spin,
-            pitchRad: 0.26,
+            // higher than the flight view's 0.26: a winged hull viewed at 15 degrees
+            // is nearly edge-on and its planform reads as nothing
+            pitchRad: 0.55,
             scale: (Math.min(BW, BH) * 0.4) / shipExtent,
             sunAngleDeg: 50,
             cx: BW / 2,
