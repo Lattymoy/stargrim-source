@@ -992,9 +992,16 @@ const isRGB = (c) =>
     JSON.stringify(buildShip(C, pose, undefined, { wingPlan: 'LOCKED' })) === bare,
     'wing plans: a LOCKED roll is the authored ship byte-for-byte',
   );
+  // Pins the wing VOCABULARY, not the distribution -- a plan that stops rolling, or an
+  // option added to the pool without meaning to, both fail here. SWEPT joined 2026-07-19.
+  const PLANS = ['LOCKED', 'SWEPT', 'CANARD', 'TRIFIN', 'LIFTBODY'];
   const seen = new Set();
   for (let s = 1; s < 300; s++) seen.add(generateMorphSpec(s).body.ship.topo.wingPlan);
-  assert(seen.size === 4, 'wing plans: all four plans roll', [...seen].join(','));
+  assert(
+    seen.size === PLANS.length && PLANS.every((p) => seen.has(p)),
+    `wing plans: all ${PLANS.length} plans roll`,
+    [...seen].join(','),
+  );
   for (const w of ['CANARD', 'TRIFIN', 'LIFTBODY']) {
     const f = JSON.stringify(buildShip(C, pose, undefined, { wingPlan: w }));
     assert(f !== bare, `wing plans: ${w} builds distinct`);

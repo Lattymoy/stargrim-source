@@ -784,8 +784,14 @@ export function generateMorphSpec(seed, opts = {}) {
     pauldronAsym: chance(r2, 0.18) ? (chance(r2, 0.5) ? 1 : -1) : 0,
   };
   body.ship.topo = {
+    // SWEPT (2026-07-19) is the straight-edged plan: both wing edges on one line
+    // root to tip, one continuous section instead of four terraced boxes. Weighted
+    // level with LOCKED rather than below it -- it is the same planform done
+    // properly, not an exotic. Adding an option here re-distributes THIS draw only;
+    // it shifts no draw order, so the append-only fork contract is untouched.
     wingPlan: wpick(r2, [
       ['LOCKED', 4],
+      ['SWEPT', 4],
       ['CANARD', 2],
       ['TRIFIN', 1.5],
       ['LIFTBODY', 1.5],
