@@ -85,6 +85,7 @@
       import { recruit } from '../src/starfarer/roster.js';
       import { glintPerSystem } from '../src/starfarer/wages.js';
       import {
+        faces,
         DESIGNS,
         buildFreighter,
         buildCombat,
@@ -196,9 +197,25 @@
       const PAINT_SEEDS = [0, 7, 23, 41, 88, 137, 219, 404, 777];
       const ship = { design: 0, paint: 0, spin: 0 };
 
+      // The model is authored in its own units and every design is a different size
+      // (max |coord| runs 123 to 153 across freighter / combat / compact), so the
+      // preview scale is DERIVED from the model rather than picked. renderVesselInto's
+      // `scale` multiplies model units into pixels; real callers pass 2 to 3.
+      let shipExtent = 1;
+      function measureExtent() {
+        let m = 0;
+        for (const f of faces)
+          for (const v of f.p)
+            for (const c of v) {
+              const a = c < 0 ? -c : c;
+              if (a > m) m = a;
+            }
+        shipExtent = m || 1;
+      }
       function applyShip() {
         BUILDERS[DESIGNS[ship.design]]();
         applyPaint(PAINT_SEEDS[ship.paint]);
+        measureExtent();
       }
       applyShip();
 
@@ -229,7 +246,7 @@
             yawRad: 0,
             headingRad: ship.spin,
             pitchRad: 0.26,
-            scale: Math.min(BW, BH) * 0.055,
+            scale: (Math.min(BW, BH) * 0.4) / shipExtent,
             sunAngleDeg: 50,
             cx: BW / 2,
             cy: BH / 2,
