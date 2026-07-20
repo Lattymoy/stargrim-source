@@ -113,3 +113,38 @@ WebGL it took the render to a **4.5 SECOND frame**. Hoisting the upload to the
 start of the sequence took p95 from **4531 ms to 9.7 ms**, median 0.3 ms. Static
 work never runs per frame; this is precisely the case that law exists for, and I
 walked straight into it.
+
+### Detail pass + audit (2026-07-19, same day)
+
+**AUDIT — one real robustness hole, and it was mine to introduce.** The lens had
+**no WebGL context-loss handling**. On mobile that is not hypothetical:
+backgrounding the app or memory pressure takes the context, and `_gl` would stay
+non-null, `lensReady()` would keep answering true, and every frame for the rest
+of the session would draw nothing. Now `isContextLost()` gates readiness (so a
+lost context falls back to the 2D path *that frame*), the `webglcontextlost`
+default is prevented so restoration is allowed, and `ensure()` rebuilds from
+scratch. The last uploaded frame is kept so a rebuilt context re-uploads
+silently — a loss mid-jump costs a frame, not the rest of the sequence.
+
+**THE FALLBACK WAS VERIFIED, not assumed.** Demoting the ring path made it the
+code least likely to be exercised and most likely to rot. Driven with WebGL
+genuinely disabled (`--disable-webgl`): the jump runs, the rings draw (58.7 % of
+the frame lit), it completes, the HUD returns, no errors.
+
+**DETAIL — two additions, both measured in the output rather than admired in the
+source.**
+
+- **Chromatic aberration.** Gravity does not bend every wavelength equally, and
+  the split is what makes a warp read as *lensing* rather than as a smeared
+  image. Each channel solves the lens at its own strength, separating hardest
+  where the gradient is steepest and converging to nothing at the frame edge.
+  Measured `|R−B|` near the hole against the far field: **1.07× on the
+  undistorted map, rising to 2.17× as the collapse deepens.** Dial: `ABER`.
+- **The photon ring.** Light grazing the horizon at the right angle orbits
+  before escaping, so a thin very bright ring sits just outside the shadow — the
+  single most recognisable feature a black hole has, for one exponential.
+  Measured as a local peak in the angle-averaged radial profile with darkness
+  inside it: **contrast 1.00× on the flat map, 1.66–2.39× during the
+  collapse.**
+
+Both are in the tuner (`ABER` beside `ZOOM`), so the split is Mac's to set.

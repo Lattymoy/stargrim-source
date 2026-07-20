@@ -42,6 +42,7 @@ export const COLLAPSE_TUNING = {
   PULL: 0.5, // how far the rings are dragged in before the point takes over
   TWIST: 6, // radians of swirl at the outer edge
   ZOOM: 4, // camera push INTO the hole across the drag (1 = no push)
+  ABER: 0.5, // chromatic separation at the singularity (0 = none)
   EASE: 6, // drag acceleration (higher = later, harder collapse)
   HOT: '#ffe6c4', // the scanline / dot phosphor
   GLOW: 2, // bloom strength on the dot
@@ -573,6 +574,7 @@ function drawDrag(ctx, W, H, cx, cy, u, T) {
       zoom: 1 + (T.ZOOM - 1) * k,
       horizon: 0.012 + 0.16 * k,
       hot: rgb,
+      aber: T.ABER * k, // the split opens as the gradient steepens
     });
     if (out) {
       ctx.drawImage(out, 0, 0, W, H);
