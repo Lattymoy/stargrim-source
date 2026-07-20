@@ -56,7 +56,7 @@ translation at ~100 % match. Ship it as a harness, capture a **baseline for
 every view**. Without this the arc is opinion, and "looks better" is exactly the
 claim that has burned us before. No visual change in this phase.
 
-**Phase 2 — THE GALAXY MAP.** Lowest risk, pure 2D, and the screen Mac looks at
+**Phase 2 — THE GALAXY MAP. SHIPPED 2026-07-19.** Lowest risk, pure 2D, and the screen Mac looks at
 most. Snap `cam.panX/panY` to whole pixels at the current scale and floor every
 node/label/vessel draw. **The wrinkle is zoom**: at a fractional scale a
 whole-pixel pan still resamples sprites, so this phase likely needs a
@@ -146,3 +146,47 @@ flicker and particles and would swamp the reading. **Giving it a test-only
 camera hook is the first task of Phase 4**, and it is a finding rather than a
 gap: a view whose camera cannot be moved by a known amount cannot be measured,
 and that had to be discovered before the phase that needs it.
+
+---
+
+## Phase 2 — THE GALAXY MAP (shipped 2026-07-19)
+
+**Result: LOCKED.** Sub-quantum pan changes **0 pixels**; the frame then steps
+in exact plateaus (4661 repeated four times, then 5652) where it used to climb
+continuously (357 → 1320 → 2451 → 2766 → 2893 → 2973 → 3612).
+
+Two changes, both following the dungeon's law rather than inventing one:
+
+- **ONE display camera.** `_displayPan()` is the smooth pan snapped to whole
+  screen pixels, and `project` / `unproject` / the backdrop all go through it —
+  nothing reads the raw camera any more. `project` also rounds on the way out:
+  the snap stops the camera sliding under everything, the round stops each thing
+  landing on a fraction of its own, and **either alone still leaves motion**.
+- **Parallax layers snap too.** Each backdrop layer moves at a FRACTION of the
+  pan, so a camera snapped to whole pixels still handed them fractional offsets
+  and their stars flipped pixels at their own thresholds — 348 pixels still
+  moving after the camera was fixed. Rounding the LAYER offset (not just the
+  final position) preserves the parallax and makes it step with everything else.
+
+### Three faults in the RULER, all found here, all worth keeping
+
+Phase 1 built the ruler; Phase 2 is where it got honest. Every one of these made
+a locked view read as crawling:
+
+1. **It sampled non-atomically.** Nudging in one page call and reading in
+   another leaves a window for the game's own `requestAnimationFrame` to repaint
+   with the live camera. That showed as ~450 phantom changed pixels and sent me
+   hunting a crawl that did not exist. Nudge, render and read now happen in one
+   evaluate.
+2. **It did not start on a quantum boundary.** A base sitting a hair below a
+   rounding threshold means the first sub-pixel nudge tips it — one honest step,
+   indistinguishable from crawl in the numbers.
+3. **Its verdict tested the wrong property.** "Is it zero below one pixel" is
+   wrong twice over: a rounded camera steps at the HALF pixel, and any view can
+   take a legitimate step early. The verdict now reads the SHAPE — a locked view
+   answers in plateaus (identical readings repeated), a crawling one gives a
+   different number every time.
+
+**The noise floor was measured before any of it**: three back-to-back renders
+with the camera untouched differ by 0 pixels, so the map renders
+deterministically and every reading above is real signal.

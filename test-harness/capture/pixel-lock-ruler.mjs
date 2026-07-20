@@ -97,14 +97,14 @@ const VIEWS = {
     async unit() {
       return 1 / 1.32;
     },
-    async nudge(pg, worldDx) {
+    // the walk harness owns its own loop, so the nudge must land and a frame
+    // must be produced before the read; the settle is the atomicity here
+    async sample(pg, worldDx) {
       await pg.evaluate((d) => {
         const b = window.__base;
         window.__lb.set(b.x + d, b.y);
       }, worldDx);
-      await new Promise((r) => setTimeout(r, 120));
-    },
-    async draw(pg) {
+      await new Promise((r) => setTimeout(r, 140));
       return pg.evaluate(() => {
         const cs = [...document.querySelectorAll('canvas')];
         const c = cs.reduce((a, b) => (a.width * a.height >= b.width * b.height ? a : b));
@@ -134,19 +134,38 @@ const VIEWS = {
     async nudge(pg, worldDx) {
       await pg.evaluate((d) => {
         const m = window.__v.map;
-        if (window.__base == null) window.__base = m.cam.panX;
+        if (window.__base == null) {
+          // START ON A QUANTUM BOUNDARY. Without this the base can sit a hair
+          // below a rounding threshold, so the very first sub-pixel nudge tips
+          // it and a LOCKED view reads as if it moved — one legitimate step,
+          // indistinguishable from crawl in the numbers. Measured exactly that:
+          // a flat 341-pixel plateau that was one honest quantum step, not
+          // motion. Aligning first is what makes "sub-quantum" mean it.
+          const sc = m._viewScale() || 1;
+          window.__base = Math.round(m.cam.panX * sc) / sc;
+        }
         m.cam.panX = window.__base + d;
       }, worldDx);
     },
-    async draw(pg) {
-      return pg.evaluate(() => {
+    // ATOMIC. Nudging in one page call and reading in another leaves a window
+    // for the game's OWN requestAnimationFrame to repaint the canvas with the
+    // live camera in between — which read as 450 phantom changed pixels and
+    // sent me hunting a crawl that was not there. Nudge, render and read in a
+    // single evaluate.
+    async sample(pg, worldDx) {
+      return pg.evaluate((d) => {
         const s = window.__v;
+        const m = s.map;
+        if (window.__base == null) {
+          const sc = m._viewScale() || 1;
+          window.__base = Math.round(m.cam.panX * sc) / sc;
+        }
+        m.cam.panX = window.__base + d;
         const c = document.querySelector('canvas');
         const ctx = c.getContext('2d');
         s.render(ctx, c.width, c.height, window.__game);
-        const d = ctx.getImageData(0, 0, c.width, c.height).data;
-        return Array.from(d);
-      });
+        return Array.from(ctx.getImageData(0, 0, c.width, c.height).data);
+      }, worldDx);
     },
   },
 };
@@ -155,13 +174,11 @@ async function measure(pg, view) {
   await view.enter(pg);
   await pg.waitForTimeout(400);
   const unit = await view.unit(pg);
-  await view.nudge(pg, 0);
-  const base = Uint8ClampedArray.from(await view.draw(pg));
+  const base = Uint8ClampedArray.from(await view.sample(pg, 0));
 
   const rows = [];
   for (const px of NUDGES) {
-    await view.nudge(pg, unit * px);
-    const shot = Uint8ClampedArray.from(await view.draw(pg));
+    const shot = Uint8ClampedArray.from(await view.sample(pg, unit * px));
     const d = diff(base, shot);
     const npx = base.length / 4;
     const row = { px, changed: d.changed, worst: d.worst, pct: (d.changed / npx) * 100 };
@@ -204,11 +221,23 @@ async function measure(pg, view) {
         `  ${r.px.toFixed(2)}px  ${String(r.changed).padStart(8)}  ${r.pct.toFixed(2).padStart(6)}%  ${String(r.worst).padStart(7)}`
       );
     }
-    const q = view.quantumPx || 1;
-    const sub = rows.filter((r) => r.px < q);
-    const locked = sub.length > 0 && sub.every((r) => r.changed === 0);
+    // THE VERDICT IS THE SHAPE OF THE CURVE, not a threshold. A locked view
+    // answers in PLATEAUS — identical readings repeated, because motion inside a
+    // quantum changes nothing and only a crossing does anything. A crawling view
+    // answers with a different number every time.
+    //
+    // An earlier version asked "is it zero below one pixel", which is wrong twice
+    // over: a rounded camera steps at the HALF pixel, and a view whose base sits
+    // near a threshold takes one honest step immediately. Both read as crawl.
+    const counts = rows.map((r) => r.changed);
+    const distinct = new Set(counts).size;
+    const repeats = counts.length - distinct;
+    const locked = counts[0] === 0 && repeats >= 3;
     console.log(
-      `  VERDICT: ${locked ? 'LOCKED — sub-pixel motion changes nothing' : 'CRAWLS — sub-pixel motion resamples the frame'}`
+      `  shape: ${distinct} distinct readings across ${counts.length} nudges (${repeats} exact repeats)`
+    );
+    console.log(
+      `  VERDICT: ${locked ? 'LOCKED — the frame steps in plateaus' : 'CRAWLS — every nudge resamples differently'}`
     );
     if (errs.length) console.log('  page errors:', errs.join(' | '));
     await pg.close();

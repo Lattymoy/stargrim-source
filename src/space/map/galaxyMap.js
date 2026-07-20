@@ -255,13 +255,33 @@ export class GalaxyMap {
   _viewScale() {
     return (this._H / 2) * this.cam.zoom;
   }
+  // ── THE DISPLAY CAMERA (Pixel Lock, phase 2) ───────────────────────────
+  // The smooth pan, snapped to whole SCREEN pixels. Everything that draws a
+  // world-anchored thing projects through this and nothing through the raw pan,
+  // because the dungeon's crawl turned out not to be either camera on its own —
+  // it was a terrain camera and an overlay camera sliding AGAINST each other.
+  // Two individually well-behaved cameras still shimmer. There is one here.
+  _displayPan() {
+    const s = this._viewScale() || 1;
+    return [Math.round(this.cam.panX * s) / s, Math.round(this.cam.panY * s) / s];
+  }
+  /**
+   * World -> screen, on the pixel grid. Rounded on the way out as well as
+   * snapped on the way in: the snap stops the camera sliding under everything,
+   * and the round stops each thing landing on a fraction of its own. Both are
+   * needed — either alone still leaves sub-pixel motion in the frame.
+   */
   project(gx, gy) {
     const s = this._viewScale();
-    return [this._W / 2 + (gx - this.cam.panX) * s, this._H / 2 + (gy - this.cam.panY) * s];
+    const [pX, pY] = this._displayPan();
+    return [Math.round(this._W / 2 + (gx - pX) * s), Math.round(this._H / 2 + (gy - pY) * s)];
   }
+  /** Screen -> world. Uses the SAME display pan, so a tap lands where the eye
+   *  says it does rather than where the un-snapped camera thinks it is. */
   unproject(px, py) {
     const s = this._viewScale();
-    return [(px - this._W / 2) / s + this.cam.panX, (py - this._H / 2) / s + this.cam.panY];
+    const [pX, pY] = this._displayPan();
+    return [(px - this._W / 2) / s + pX, (py - this._H / 2) / s + pY];
   }
 
   _emitSelect() {
@@ -437,8 +457,11 @@ export class GalaxyMap {
     ctx.drawImage(this._galaxyTex, 0, 0, W, H);
     drawGalaxyBackdrop(ctx, H, {
       seed: this.seed >>> 0,
-      panX: this.cam.panX,
-      panY: this.cam.panY,
+      // the backdrop rides the DISPLAY pan too: give it the raw one and it
+      // slides against every node on top of it, which is precisely the
+      // two-camera fault this phase exists to remove
+      panX: this._displayPan()[0],
+      panY: this._displayPan()[1],
       zoom: this.cam.zoom,
       rot: 0,
       w: W,
