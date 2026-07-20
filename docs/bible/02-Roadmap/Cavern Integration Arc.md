@@ -103,6 +103,30 @@ back so there is one copy, and is checked against the oracle before it ships.
 | --- | --- | --- |
 | 1 | `cavernShade.js` — the pipeline's pure half: `smooth`, `hash2`, `ihash`, `norm3`, `rampRGB`, `vn`, `mix3`, `seamF` | 0 bytes |
 | 2 | `cavernDay.js` — the day clock: `todFor`, `sunElFor`, `dayAmtFor`, `skyGroundAt` | 0 bytes |
+| 3 | `cavernSurface.js` — the world-facing half: `treatBand`, `shadeRGB`, `doorDetail`, the `TEX` dials and the shading constants | 0 bytes |
+
+Slice 3 is the first that could not simply be lifted: `shadeRGB` reads the
+composite, the biome, the openings and the doors. Its world is **handed** to it
+now — `createCavernSurface(deps)` takes the things that do not change across a
+run (the samplers over the bake, its bounds, the zone flag), and six FRAME fields
+are set once per frame (`biome`, `openings`, `doors`, `t`, `el`, `day`). That
+split is the scene's constructor, stated early: everything a cavern needs to
+shade itself is either a sampler over its own bake or one of six values.
+
+The move was made by mechanical substitution on the extracted text rather than by
+retyping — `activeBiome → S.biome`, `openings → S.openings`, `doors → S.doors`,
+`tNow → S.t`, the samplers and bounds to `deps`, and `sunEl()/dayAmt()` to the
+frame's precomputed values (identical arithmetic; the clock does not move
+mid-frame). **Lint caught three faults the eye would not have:** `projX`/`projY`
+came along as dead code and went back (they belong to a later slice), `SHAFT_LIP`
+did not come along and had to, and one `sunEl()/dayAmt()` pair had been reflowed
+by the formatter past the substitution and escaped it. `src/` is linted and the
+prototype is not, which is the second time this arc that moving code into `src/`
+has surfaced something the prototype was hiding.
+
+The `TEX` dials are exported as one object so the prototype's URL switch can keep
+mutating them in place for on-device tuning. That switch reads `location` and
+stays in the prototype: a module has no business knowing about a query string.
 
 The day's functions take their inputs rather than reading globals, which is what
 lets the scene own a clock without the prototype's URL pins coming with it. The
