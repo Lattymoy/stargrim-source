@@ -36,6 +36,36 @@ ok(
   'types without a material hold nothing',
   () => depositFor(1, 'b', 'ice') === null && depositFor(1, 'b', 'temperate') === null,
 );
+ok('moons hold Tung-4', () => MATERIAL_BY_TYPE.moon === 'tung4');
+ok('Tung-4 is a real registered item', () => {
+  const it = getItem('tung4');
+  return !!it && it.stack > 1;
+});
+ok('the two materials do not cross bodies', () => {
+  return depositFor(1, 'b', 'barren').id === 'tit3' && depositFor(1, 'b', 'moon').id === 'tung4';
+});
+ok('Tung-4 deposits stay inside their OWN band', () => {
+  const [lo, hi] = DEPOSIT_BAND.tung4;
+  for (let i = 0; i < 500; i++) {
+    const t = depositFor(i, 'moon_0', 'moon').total;
+    if (t < lo || t > hi) return false;
+  }
+  return true;
+});
+ok('the abundant material is thinner per body than the scarce one', () => {
+  return DEPOSIT_BAND.tung4[1] < DEPOSIT_BAND.tit3[1];
+});
+// A body is a moon OR a planet, never both, so the ledger is keyed by
+// systemSeed|bodyId without the type. The invariant that MATTERS is that two
+// different bodies in the same system are independent.
+ok("stripping a moon leaves the system's barren world untouched", () => {
+  const g = {};
+  for (let i = 0; i < 40; i++) extract(g, 5, 'moon_0', 'moon', 5);
+  return (
+    remaining(g, 5, 'moon_0', 'moon') === 0 &&
+    remaining(g, 5, 'planet_0', 'barren') === depositFor(5, 'planet_0', 'barren').total
+  );
+});
 ok(
   'gas giants hold nothing — they have no surface to mine',
   () => depositFor(1, 'b', 'gas_giant') === null,

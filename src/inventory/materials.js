@@ -29,11 +29,18 @@ import { bodyRenderSeed } from '../space/biomePalettes.js';
  */
 export const MATERIAL_BY_TYPE = {
   barren: 'tit3',
+  moon: 'tung4',
 };
 
 /** Deposit size band per material: [min, max] units on a body that has it. */
 export const DEPOSIT_BAND = {
+  // Tit-3 is the SCARCE one. Measured across 200 systems: barren bodies appear
+  // 0.8 per system, so a rich deposit compensates for how rarely you find one.
   tit3: [8, 26],
+  // Tung-4 is the ABUNDANT one. Moons run 2.2 per system and 190 of 200 systems
+  // have at least one, so the per-body yield is lower -- volume comes from
+  // frequency, not from any single moon being worth stripping.
+  tung4: [4, 14],
 };
 
 /**

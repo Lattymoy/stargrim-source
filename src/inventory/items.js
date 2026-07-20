@@ -80,6 +80,15 @@ const LIST = [
     stack: 9999,
     value: 0,
   },
+  {
+    id: 'tung4',
+    name: 'Tung-4',
+    kind: 'material',
+    w: 1,
+    h: 1,
+    stack: 9999,
+    value: 0,
+  },
 
   // ── consumables ──
   {
