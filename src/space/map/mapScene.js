@@ -206,11 +206,15 @@ export class MapScene extends Scene {
   // the galaxy while the screen is dead, then run the same sequence BACKWARDS
   // to reveal where you landed. The HUD dies with the picture (`hud = false`),
   // because a cockpit bar floating over a dead screen breaks the whole idea.
-  _descendThroughCore(game) {
+  // THE JUMP, shared. A black-hole descent and a neutron-gate warp are the same
+  // move — the screen is eaten, the world is swapped while it is dead, and the
+  // sequence runs backwards to reveal where you landed. Only the singularity's
+  // position and what happens on the dead frame differ, so both are arguments.
+  // (Mac 2026-07-19: "the neutron star should use the same warp.")
+  _jumpThrough(game, hole, rebind) {
     if (this._collapse) return; // already falling
     preloadCollapseAudio();
     this._shot = this._capture();
-    const hole = this._corePoint();
     this.hud = false;
     startCollapse({
       fromFrame: this._shot,
@@ -218,8 +222,8 @@ export class MapScene extends Scene {
       holeY: hole.y,
       mode: 'in',
       onComplete: () => {
-        // the screen is dead: this is the only moment the swap is invisible
-        this._rebindDeeper(game);
+        // the screen is dead: the only moment the swap is invisible
+        rebind();
         this._shot = this._capture();
         startCollapse({
           fromFrame: this._shot,
@@ -237,6 +241,10 @@ export class MapScene extends Scene {
     this._collapse = { stage: 'in', game };
   }
 
+  _descendThroughCore(game) {
+    this._jumpThrough(game, this._corePoint(), () => this._rebindDeeper(game));
+  }
+
   /** Drop any in-flight jump and put the scene back the way it was. */
   _abandonJump() {
     if (this._collapse) abortCollapse();
@@ -245,18 +253,23 @@ export class MapScene extends Scene {
     this.hud = true;
   }
 
-  /** Where the core sits on screen, 0..1 — so the picture collapses INTO the
-   *  black hole you are orbiting rather than into the middle of the frame. */
-  _corePoint() {
+  /** Where a galaxy node sits on screen, 0..1 — so the picture is eaten by the
+   *  object you are actually orbiting, whichever kind it is. */
+  _nodePoint(idx) {
     const ns = this.map && this.map.galaxy ? this.map.galaxy.nodes : null;
-    const W = this.map._W || 0;
-    const H = this.map._H || 0;
-    if (!ns || !ns.length || !W || !H) return { x: 0.5, y: 0.5 };
-    const [px, py] = this.map.project(ns[0].x, ns[0].y);
+    const W = this.map ? this.map._W || 0 : 0;
+    const H = this.map ? this.map._H || 0 : 0;
+    if (!ns || !ns[idx] || !W || !H) return { x: 0.5, y: 0.5 };
+    const [px, py] = this.map.project(ns[idx].x, ns[idx].y);
     return {
       x: Math.max(0.08, Math.min(0.92, px / W)),
       y: Math.max(0.08, Math.min(0.92, py / H)),
     };
+  }
+
+  /** The core is node 0 of every galaxy, so its point is just the node point. */
+  _corePoint() {
+    return this._nodePoint(0);
   }
 
   /** Render the live map into an offscreen buffer at viewport size. */
@@ -318,7 +331,16 @@ export class MapScene extends Scene {
     const gates = game && game.gates;
     const trip = resolveGateWarp(gates, this._selectedGate, here);
     if (!trip || !this.map) return;
-    if (trip.bookmark) gates.lastWarp = { ...trip.bookmark };
+    // the gate you are orbiting is the singularity the picture falls into
+    const at = this._vessel ? this._vessel.bodyId : this._currentSystemIdx(game);
+    this._jumpThrough(game, this._nodePoint(at), () => this._applyGateWarp(game, trip));
+  }
+
+  /** Land the gate trip. Runs on the DEAD frame, so the galaxy can change
+   *  without anyone seeing it happen. */
+  _applyGateWarp(game, trip) {
+    const gates = game && game.gates;
+    if (trip.bookmark && gates) gates.lastWarp = { ...trip.bookmark };
     const dest = trip.to;
     if (dest.galaxySeed != null && this.map.seed >>> 0 !== dest.galaxySeed >>> 0) {
       // a different galaxy: bind it (the overlay re-applies, so its gates hold)

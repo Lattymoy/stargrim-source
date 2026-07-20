@@ -429,3 +429,28 @@ second influencer class, not a bug.
 
 **Tunables:** `FIELD_GATE_CHANCE` 0.18, `FIELD_GATE_MIN_R` 0.25.
 **Suite:** `test-harness/tests/neutron-gates.test.mjs` (76 asserts).
+
+### The gate warp plays the jump (2026-07-19)
+
+Mac: *"the neutron star should use the same warp."* It does now — entering a
+gate runs the same collapse-and-reveal the black-hole descent runs, with the
+picture falling into **the gate you are actually orbiting** rather than the
+middle of the frame.
+
+The two are genuinely one move, so they are one code path: `_jumpThrough(game,
+hole, rebind)` owns the sequence — capture, collapse, swap on the DEAD frame,
+reverse to reveal — and takes only the singularity's screen position and what
+happens while the screen is dead. The core descent passes its rebind; the gate
+passes `_applyGateWarp`. `_corePoint()` collapsed into `_nodePoint(0)`, since
+the core is just node 0.
+
+**Verified by driving both ends in the live runtime**: standing at a field gate
+the medallion reads RETURN, pressing it plays the jump and lands you at your
+origin with the gate bookmarked; standing at home it reads RESUME, and the jump
+puts you back at exactly the gate you left. HUD dies and returns both times, no
+state left stuck.
+
+One test-harness lesson worth recording: rebuilding the galaxy mid-session to
+plant a gate leaves the scene's selection stale, and the warp then silently does
+nothing. Seed the gate into RUN STATE and let the map bind with it present —
+which is what traversal actually does anyway.
