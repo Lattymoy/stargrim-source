@@ -51,15 +51,32 @@ const VIEWS = {
     quantumPx: 3,
     boots: false,
     readyHook: '__lb',
+    // THE WALK VIEW MUST BE ENTERED. The harness opens in LAYOUT mode with
+    // #view unrendered (CSS width 0), so a probe that just grabs a canvas finds
+    // either the editor or an empty buffer. Generate a layout, then WALK.
+    async prepare(pg) {
+      await pg.click('#genLayout').catch(() => {});
+      await pg.waitForTimeout(900);
+      await pg.click('#toWalk').catch(() => {});
+      await pg.waitForTimeout(1600);
+    },
+    // the walk view: ground vs the figure standing on it
+    regions: { ground: [0.05, 0.95, 0.72, 0.95], actor: [0.38, 0.62, 0.42, 0.62] },
     settle: 140, // the walk harness owns its loop; a frame must land per nudge
     install: () => {
       window.__RULER = {
+        // #view IS THE WALK VIEW. The page also holds #layout, the builder's
+        // top-down editor, which is LARGER — and a "largest canvas" heuristic
+        // therefore picked the editor, a canvas that does not move when the
+        // player does and so reported a perfect 0 for free. The control was
+        // measuring nothing, which is the exact failure this harness's README
+        // warns about. Name the canvas.
+        canvas: () => document.getElementById('view'),
         unit: () => 1 / 1.32, // ZV view px per world unit (layout-builder)
         alignBase: () => ({ x: window.__lb.player.x, y: window.__lb.player.y }),
         shot(base, px) {
           window.__lb.set(base.x + px * this.unit(), base.y);
-          const cs = [...document.querySelectorAll('canvas')];
-          const c = cs.reduce((a, b) => (a.width * a.height >= b.width * b.height ? a : b));
+          const c = this.canvas();
           return c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
         },
       };
@@ -75,9 +92,11 @@ const VIEWS = {
     quantumPx: 2, // the terrain renders at 1/RS and upscales; RS_BASE is 2
     boots: false,
     readyHook: '__SURF',
+    regions: { ground: [0.05, 0.95, 0.78, 0.96], actor: [0.38, 0.62, 0.42, 0.60] },
     install: () => {
       const M = window.__SURF;
       window.__RULER = {
+        canvas: () => M.c,
         unit: () => M.probe.unit(),
         alignBase() {
           const u = M.probe.unit();
@@ -101,6 +120,7 @@ const VIEWS = {
       const s = window.__RULER_SCENE;
       s.update = () => {}; // freeze the vessel follow
       window.__RULER = {
+        canvas: () => document.querySelector('canvas'),
         unit: () => 1 / (s.map._viewScale() || 1),
         alignBase() {
           const sc = s.map._viewScale() || 1;
@@ -126,6 +146,7 @@ const VIEWS = {
       const s = window.__RULER_SCENE;
       s.update = () => {}; // freeze the orbits + the ship
       window.__RULER = {
+        canvas: () => document.querySelector('canvas'),
         unit: () => 1 / (s._cam.zoom || 1),
         alignBase() {
           const z = s._cam.zoom || 1;
@@ -142,6 +163,61 @@ const VIEWS = {
     },
   },
 };
+
+// ── THE RESOLUTION RULER ─────────────────────────────────────────────────
+// [[Resolution Coherence Arc]], phase 1. The motion ruler above asks "does the
+// frame STEP". This asks a different question: "does the frame have ONE PIXEL
+// SIZE" — because a sprite can be perfectly locked to the grid and still be a
+// higher-resolution object pasted onto a lower-resolution world, which is what
+// Mac was actually asking for and what Pixel Lock did not deliver.
+//
+// THE METRIC IS BOUNDARY ALIGNMENT. On a true N-pixel grid every horizontal
+// colour change lands on a multiple of N. So: collect every boundary in a
+// region, and for each candidate N score the fraction that align. The N with
+// the best score IS that region's pixel size, and the score says how cleanly it
+// holds. Chance for N=2 is ~50%, for N=3 ~33% — a real grid reads near 100%.
+//
+// Run-length histograms were the first attempt and are weaker: perspective and
+// flat fills produce long runs that look like a coarse grid without being one.
+// Alignment cannot be faked that way.
+async function resolution(pg, regions) {
+  return pg.evaluate((regs) => {
+    const v = window.__RULER;
+    v.shot(v.alignBase(), 0); // one settled frame
+    const c = v.canvas();
+    const W = c.width;
+    const H = c.height;
+    const d = c.getContext('2d').getImageData(0, 0, W, H).data;
+    const at = (x, y) => {
+      const i = (y * W + x) * 4;
+      return (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+    };
+    const out = {};
+    for (const [name, r] of Object.entries(regs)) {
+      const x0 = Math.max(1, Math.floor(W * r[0]));
+      const x1 = Math.min(W, Math.floor(W * r[1]));
+      const y0 = Math.max(0, Math.floor(H * r[2]));
+      const y1 = Math.min(H, Math.floor(H * r[3]));
+      const edges = [];
+      for (let y = y0; y < y1; y++)
+        for (let x = x0; x < x1; x++) if (at(x, y) !== at(x - 1, y)) edges.push(x);
+      const scores = {};
+      for (const N of [1, 2, 3, 4]) {
+        if (N === 1) {
+          scores[1] = 1;
+          continue;
+        }
+        scores[N] = edges.length ? edges.filter((x) => x % N === 0).length / edges.length : 0;
+      }
+      // the winner is the LARGEST N that still holds convincingly: a 2px grid
+      // also scores 1.0 on N=1, so picking the max score would always say 1.
+      let best = 1;
+      for (const N of [4, 3, 2]) if (scores[N] >= 0.92) { best = N; break; }
+      out[name] = { edges: edges.length, pixelSize: best, scores };
+    }
+    return out;
+  }, regions);
+}
 
 async function sweep(pg, nudges, settle) {
   // THE DIFFING HAPPENS IN-PAGE. Returning ten full RGBA frames as JSON arrays
@@ -218,6 +294,7 @@ async function sweep(pg, nudges, settle) {
       const hook = view.readyHook;
       await pg.waitForFunction((h) => !!window[h], hook, { timeout: 30000 });
     }
+    if (view.prepare) await view.prepare(pg);
     await pg.evaluate(view.install);
     await pg.waitForTimeout(300);
 
@@ -230,6 +307,20 @@ async function sweep(pg, nudges, settle) {
     for (const r of rows) {
       console.log(
         `  ${r.px.toFixed(2)}px  ${String(r.changed).padStart(8)}  ${r.pct.toFixed(2).padStart(6)}%  ${String(r.worst).padStart(7)}`
+      );
+    }
+    if (view.regions) {
+      const res = await resolution(pg, view.regions);
+      console.log('  RESOLUTION — one pixel size for the whole frame?');
+      for (const [name, r] of Object.entries(res)) {
+        const sc = Object.entries(r.scores)
+          .map(([n, v]) => `${n}:${(v * 100).toFixed(0)}%`)
+          .join(' ');
+        console.log(`    ${name.padEnd(7)} pixel size ${r.pixelSize}px   (${sc})   ${r.edges} edges`);
+      }
+      const sizes = [...new Set(Object.values(res).map((r) => r.pixelSize))];
+      console.log(
+        `    VERDICT: ${sizes.length === 1 ? `COHERENT — every region on a ${sizes[0]}px grid` : `SPLIT — regions disagree (${sizes.join(' vs ')}px)`}`
       );
     }
     const counts = rows.map((r) => r.changed);

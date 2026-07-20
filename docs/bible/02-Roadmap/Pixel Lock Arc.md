@@ -489,3 +489,24 @@ original ask. Phases 1-4 are a prerequisite for it, not a substitute: a
 resolution-coherent frame that still crawled would look worse, not better.
 
 **Scoped honestly rather than claimed as done.**
+
+---
+
+## CORRECTION (2026-07-19): the dungeon control was measuring the wrong canvas
+
+Found while building the [[Resolution Coherence Arc]]'s ruler. The
+layout-builder page holds TWO canvases — `#layout`, the builder's top-down
+editor, and `#view`, the walk view — and the ruler selected *the largest*, which
+is the editor. An editor canvas does not move when the player moves, so it
+reported **0 changed pixels for free**.
+
+The dungeon was this arc's CONTROL: the subject whose whole job was to prove the
+ruler could tell a locked view from a crawling one. **It was never measuring the
+walk view.** Driven properly it reports a noise floor of 19069 (it animates), so
+it cannot serve as a motion control without freezing first.
+
+**The galaxy, flight and surface results stand** — each addressed its own single
+canvas and their before/after deltas are real. What was hollow was the control.
+The lesson this arc already recorded — *measure the instrument against something
+known-good before believing what it says* — turns out to apply to the known-good
+subject too.

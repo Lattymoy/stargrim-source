@@ -59,7 +59,7 @@ bigger than anything in Pixel Lock, and it interacts with:
 
 ## Phases (1-by-1, Mac locks each)
 
-1. **THE RULER, again.** Extend the pixel-lock ruler with a *resolution*
+1. **THE RULER, again. SHIPPED 2026-07-19.** Extend the pixel-lock ruler with a *resolution*
    verdict: run-length uniformity per region, so "one pixel size" is measurable
    before anything moves. Baseline every view.
 2. **One sprite, end to end.** Take the morph alone into the raster buffer and
@@ -89,3 +89,61 @@ is this arc's subject, not a depth-specific effect.
 
 That is the useful shape of the answer: the thing that looked like the cause was
 correctly built, and the real cause is the one this arc exists for.
+
+---
+
+## Phase 1 — THE RESOLUTION RULER (shipped 2026-07-19)
+
+Added to `test-harness/capture/pixel-lock-ruler.mjs`: the motion ruler asks *does
+the frame STEP*; this asks *does the frame have ONE PIXEL SIZE*.
+
+**The metric is BOUNDARY ALIGNMENT.** On a true N-pixel grid every horizontal
+colour change lands on a multiple of N, so for each candidate N the ruler scores
+the fraction of boundaries that align. Chance for N=2 is ~50 %, for N=3 ~33 % — a
+real grid reads near 100 %. Run-length histograms were the first attempt and are
+weaker: perspective and flat fills produce long runs that look like a coarse grid
+without being one. Alignment cannot be faked that way.
+
+### Calibration — and it works
+
+| view / region | pixel size | alignment scores |
+| --- | --- | --- |
+| **dungeon ground** | **3px** | 2:52 % **3:99 %** 4:27 % |
+| dungeon actor | 1px | 2:54 % 3:84 % 4:23 % |
+| **surface ground** | **2px** | **2:100 %** 3:33 % 4:49 % |
+| surface actor | 1px | 2:92 % 3:36 % 4:45 % |
+
+The dungeon's terrain is designed at PIX=3 and reads **99 %** on N=3; the
+surface's is RS=2 and reads **100 %** on N=2. The instrument recovers both
+designed grids from pixels alone, without being told.
+
+### The baseline: BOTH views are SPLIT
+
+Ground and actor disagree in each. **This is the arc, stated in numbers** — and
+note the dungeon is split too (84 % is not 99 %), so this is not a
+surface-only fault, merely worst there.
+
+## A CORRECTION TO THE PIXEL LOCK ARC
+
+**Its dungeon "control" was measuring the wrong canvas.** The layout-builder page
+holds two: `#layout`, the builder's top-down editor (760×760), and `#view`, the
+actual walk view (270×480, and CSS width 0 until WALK is entered). The ruler
+picked *the largest canvas*, which is the editor — a canvas that does not move
+when the player does, and therefore reported a perfect **0 changed pixels** for
+free.
+
+So the subject that was supposed to prove the instrument could tell locked from
+crawling **was never measuring the walk view at all.** Driven properly (GEN
+LAYOUT → WALK), the real view reports a noise floor of **19069** — it animates,
+the figure's walk cycle and the glow flicker — which the noise gate correctly
+refuses to draw a motion verdict from.
+
+**What this does and does not invalidate.** The galaxy, flight and surface
+measurements each addressed their own single canvas and stand as taken. What was
+hollow was the CONTROL. The arc's own stated lesson — *measure the instrument
+against something known-good before believing it* — was right, and the control
+itself had gone unmeasured. Recorded in [[Pixel Lock Arc]] as well.
+
+**Freezing the walk view's animation so it can serve as a motion control again is
+a task for whoever next needs it**; this arc only needs its RESOLUTION, which is
+static and measured cleanly above.
