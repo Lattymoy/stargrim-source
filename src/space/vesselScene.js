@@ -1353,6 +1353,7 @@ export class VesselScene extends Scene {
     let context = 'other';
     if (tr && tr.mode === 'orbit') {
       if (tr.bodyId === starId) context = 'orbit_star';
+      else if (this._dockableBodyId() != null) context = 'orbit_station';
       else if (this._landableBodyId() != null) context = 'orbit_planet';
     }
     // destination popup shows the body being navigated to while in transit
@@ -1416,6 +1417,17 @@ export class VesselScene extends Scene {
   // mid-transit) AND the body resolves to a surface biome (the same map
   // SurfaceScene uses — planet types + moon; never the star/station/asteroid).
   // Returns the body id, or null if landing isn't available.
+  // A station is DOCKABLE, not landable: no surface, no descent, no biome. It has
+  // no planetType, so _landableBodyId() correctly returns null for it and the
+  // context fell through to MENU. Docking opens the station as a PANEL in place
+  // (see [[Station Arc]]) rather than transitioning to a scene.
+  _dockableBodyId() {
+    const tr = this._transit;
+    if (!tr || tr.mode !== 'orbit' || tr.bodyId == null) return null;
+    const o = (this._objs || []).find((b) => b.id === tr.bodyId);
+    return o && o.type === 'station' ? tr.bodyId : null;
+  }
+
   _landableBodyId() {
     const tr = this._transit;
     if (!tr || tr.mode !== 'orbit' || tr.bodyId == null) return null;

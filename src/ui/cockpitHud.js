@@ -93,6 +93,7 @@ export const LAYOUT = { left: ['MAP', 'CARGO'], center: 'MENU', right: ['SHIP', 
 // Center button = context action. Falls back to MENU ("stubbed for other").
 export const CENTER_BY_CONTEXT = {
   orbit_planet: { label: 'EMBARK', icon: 'land' },
+  orbit_station: { label: 'DOCK', icon: 'land' }, // orbiting a station: open it as a PANEL, not a scene
   orbit_star: { label: 'WARP', icon: 'warp' },
   view_system: { label: 'EMBARK', icon: 'land' },
   plan: { label: 'PLAN', icon: 'warp' },
@@ -433,7 +434,7 @@ function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow, gp) {
 /**
  * Draw the cockpit HUD anchored to the bottom of a WxH viewport.
  * @param {object} cfg  one device profile from DEFAULT_CFG (or a tuned clone)
- * @param {object} state  { active: <label>, context: 'orbit_planet'|'orbit_star'|'other' }
+ * @param {object} state  { active: <label>, context: 'orbit_planet'|'orbit_station'|'orbit_star'|'other' }
  */
 export function renderCockpitHud(ctx, W, H, cfg, state) {
   const P = PALETTE;
