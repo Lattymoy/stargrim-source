@@ -32,7 +32,8 @@
       const variant = (BIOME_VARIANTS[BIOME] || [])[0] || null;
       createSurface(BIOME, variant, false);
       const TIME = 12.5; // pinned: the lava/foam clock must not advance
-      const draw = () => renderSurface(ctx, c.width, c.height, { time: TIME });
+      const draw = (opts) =>
+        renderSurface(ctx, c.width, c.height, { time: TIME, ...(opts || {}) });
       draw();
       // The page is the driver: a probe cannot import src through the preview
       // (which serves built assets), so everything a measurement needs is handed
@@ -48,6 +49,8 @@
           for (let i = 0; i < n; i++) updateMorph(1 / 60, joy || { x: 1, y: 0 });
         },
         actor: flightDebug,
+        // the two frames a mask needs: with the actors, and without
+        drawBare: () => draw({ skipActors: true }),
       };
     </script>
   </body>

@@ -193,3 +193,44 @@ now exist on the probe so a region can be placed ON the sprite rather than near
 it.
 
 **Guessing a region is how a measurement ends up describing the sky.**
+
+---
+
+## The sprite mask — and what it proved (2026-07-19)
+
+Phase 2 left the in-game result unverified. It is verified now, and **the
+integration does not work.**
+
+`renderSurface` gained `opts.skipActors` — the same kind of measurement
+affordance `opts.time` already is — so a probe can render the world with and
+without its actors and diff them. What differs is exactly the pixels a sprite
+OWNS, with no terrain blended in.
+
+**The mask needs eroding.** A sprite's silhouette is alpha-blended against the
+terrain behind it and cannot be grid-aligned by construction, and it is where
+most of the edges are. Scoring it measures the outline, not the grid. Eroded
+twice, only the interior counts.
+
+### The result
+
+| | interior edges | alignment to the RS grid |
+| --- | --- | --- |
+| terrain (reference) | — | **100 %** |
+| sprite, `respix` OFF | 195 | 50.8 % — chance |
+| sprite, `respix` ON | 153 | **13.1 %** |
+
+**13.1 % is far WORSE than chance**, and that is the diagnosis rather than a
+disappointment: at RS 2, chance is 50 %, so 13 % means the edges are landing
+predominantly on ODD x. The blocks are the right SIZE and are offset from the
+world grid by one pixel. A random bug would sit near 50 %.
+
+**So `drawAtWorldRes` is correct — proven at 100 % in isolation — and something
+between it and the screen is shifting its destination by one.** The next step is
+to instrument the destination's parity at the call site rather than reason about
+it; `snapDraw` should make it a multiple of RS under `?pixellock=1`, and the
+measurement says it is not.
+
+**Recorded as broken, not as shipped.** The flag stays off, parity holds 16/16,
+and the default path is untouched. What this session actually produced is the
+INSTRUMENT that can tell the difference — which is the thing the previous three
+measurement mistakes were missing.

@@ -1165,6 +1165,12 @@ function renderGasSky(ctx, w, h) {
 function renderSurface(ctx, w, h, opts) {
   if (BW !== w || BH !== h || !terBuf) sizeBuffers(w, h);
   nowT = (opts && opts.time) || 0;
+  // MEASUREMENT AFFORDANCE, the same kind `opts.time` already is: render the
+  // world without its actors, so a probe can diff the two frames and get the
+  // exact pixels a sprite OWNS. Scoring a box around a sprite instead blends it
+  // with the terrain showing through, which is how this arc's opening number
+  // ended up describing the sky.
+  const skipActors = !!(opts && opts.skipActors);
   // ONCE per frame, before anything draws: the terrain and every overlay must
   // read the SAME display camera, or they slide against each other and the
   // relative motion reads as the ground moving under you.
@@ -1187,7 +1193,7 @@ function renderSurface(ctx, w, h, opts) {
     renderGasSky(ctx, w, h); // gas-gradient sky + core glow backdrop (no terrain)
     renderArrivalAtmo(ctx, w, h); // the reused cloud deck IS the atmosphere -- all decks, no fade
     gctx = ctx;
-    renderMorph();
+    if (!skipActors) renderMorph();
     const _gms = (window.performance ? window.performance.now() : Date.now()) - _t0;
     renderEMA += (_gms - renderEMA) * 0.1;
     return;
@@ -1206,7 +1212,7 @@ function renderSurface(ctx, w, h, opts) {
   renderArrivalAtmo(ctx, w, h); // cloud deck (under the ship so the ship reads through it)
   const _ptAtmo = _pp ? _now() : 0;
   renderWreckSites(tod); // world props before the player's machine
-  renderMorph();
+  if (!skipActors) renderMorph();
   const _ptMorph = _pp ? _now() : 0;
 
   // measure render cost (EMA), then step RS under the prototype's thresholds.
