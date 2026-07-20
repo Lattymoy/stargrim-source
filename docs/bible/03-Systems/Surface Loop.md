@@ -396,8 +396,7 @@ is a different machine. [[Morph Design]] Q6 then closes the loop: a functional f
 be entered and piloted, and becomes yours if you extract with it. The genome reaches the
 player's hands without anyone redesigning the hero buggy.
 
-Measured over 57,600 cells: 8,071 sites at 14.0%, mean spacing about 1,230 world units
-(arena cells are 320). Across 300 rolled sites, **19 distinct families appear — all
+Rate and spacing are given under *Spawn rate* below. Across 300 rolled sites, **19 distinct families appear — all
 nine buggy, five bot and five ship**, so the whole vocabulary reaches the map.
 
 | roll | shares | why |
@@ -473,6 +472,30 @@ scene passes `time: this._t * 1000`, so nowT is in milliseconds, and passing it 
 would have run the bucket at **8,000 steps a second** (every burning wreck repainting
 every frame) with the flame cycling 350 times a second. The lava/foam clock in the same
 file already reads `nowT / 1000`; this now matches it.
+
+### Spawn rate (cut hard, 2026-07-19 — Mac)
+
+Tuned against **how long you drive between finds**, not against a density figure, because
+the density figure hid the problem.
+
+| | chance | cell | mean spacing | units driven per find | seconds at rover top speed |
+| --- | --- | --- | --- | --- | --- |
+| first pass | 0.14 | 460 | 1,228 | — | never on screen |
+| second | 0.14 | 260 | 695 | 1,257 | **8** |
+| now | 0.05 | 520 | 2,326 | 14,083 | **94** |
+
+The 260 correction fixed one fault and created another. At 460 a wreck could never be on
+screen at all; at 260 one crossed the view every eight seconds of driving, which reads as
+terrain dressing rather than a find. 520 with a 0.05 gate puts mean spacing at four times
+an arena's (~533), so coming across one is an event.
+
+**Rarity applies to stumbling over one, not to seeing one.** `wrecksNear` runs `reach = 2`,
+so a CRITICAL site's plume draws from up to two cells out. Smoke on the horizon is still a
+lead you can choose to follow — the cut makes that choice matter rather than removing it.
+
+Both golden combat scenarios still contain a visible wreck at the new rate (checked by
+disabling wreck rendering and confirming the hashes fall back to their pre-wreck values),
+so the scenario coverage survives the cut.
 
 **Still to come:** S3, the proximity interaction and the loot/enter split per state.
 

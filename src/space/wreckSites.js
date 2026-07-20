@@ -140,7 +140,15 @@ export function isBurning(site) {
 }
 
 // ── tunables (exported so the scene + harness share one source of truth) ──
-export const WRECK_CHANCE = 0.14; // fraction of cells holding a wreck -- rarer than an arena
+// Mac, 2026-07-19: cut hard. At 0.14 / cell 260 the mean spacing was 695 units and a
+// wreck crossed the view every ~1,257 units driven -- about EIGHT SECONDS at the rover's
+// top speed of 150. That is scenery, not a find. At 0.05 / cell 520 it is ~14,000 units,
+// or a minute and a half of driving, and the spacing is 2,326.
+//
+// A burning one still announces itself from much further out: wrecksNear runs reach = 2,
+// so a CRITICAL site's plume draws from up to two cells away. Rarity applies to stumbling
+// over one, not to spotting smoke on the horizon and choosing to go and look.
+export const WRECK_CHANCE = 0.05; // fraction of cells holding a wreck
 // Named WRECK_JITTER, not CELL_JITTER. encounterZones already exports CELL_JITTER at
 // 0.3, and two modules exporting one name at two values makes every reference to it in
 // the bible ambiguous -- there is no way to write "CELL_JITTER is 0.3" and have it stay
@@ -150,9 +158,10 @@ export const WRECK_JITTER = 0.55; // wander inside the cell; wrecks may sit clos
 // by ZV (1.25), so a 480-wide render sees about 384 world units across. The first
 // value here was 460, which put mean spacing at 1,228 units -- a wreck could never
 // be on screen, and the golden proved it by holding 16/16 when the renderer landed.
-// At 260 the spacing is ~694: slightly rarer than an arena (~533), so a wreck stays
-// a find rather than scenery, while still turning up while driving.
-export const WRECK_CELL = 260;
+// 260 was the first correction, but it only moved the problem: a wreck every eight
+// seconds of driving still reads as terrain dressing. 520 with a 0.05 gate puts mean
+// spacing at 2,326 -- four times an arena's ~533 -- so finding one is an event.
+export const WRECK_CELL = 520;
 
 // state shares, summing to 1. Husks carry the distribution; a functional find is
 // the tail, because it is effectively a free morph.
