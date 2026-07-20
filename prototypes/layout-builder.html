@@ -202,6 +202,23 @@
       import { buildWalker, renderRoverSprite, makePalette } from '../src/morph/rover.js';
       // the walker's drive, shared with the surface so the machine handles the same in both
       import { driveWalker, WALKER_DRIVE } from '../src/morph/drive.js';
+      // COMBAT IS THE SURFACE'S, from the surface's own module (Mac 2026-07-19: "combat,
+      // movement, etc should be 1 to 1 from the surface"). The greatsword string, the strike
+      // cone, the reach, the hitstop -- all of it read from src/space/combatCore.js rather
+      // than reimplemented, so a swing down here is the same swing as up there.
+      import {
+        GREATSWORD_COMBO,
+        comboAnim,
+        comboReach,
+        strikesInWindow,
+        inStrikeCone,
+        holdsString,
+        turnToward,
+        stepInAdvance,
+        hitstopFor,
+        STOP_SPEED,
+        ENEMY_R,
+      } from '../src/space/combatCore.js';
       import { FLOOR, PORT_CELLS, MODULES, genModuleRoom } from './dungeonModules.js';
       // the composite bake + navmesh (Dungeon Combat Arc, Phase A): the bake math this file
       // used to own now lives in src/dungeon/composite.js (one source of truth for the
@@ -853,6 +870,15 @@
         }
       }
       const player = { x: 0, y: 0, vx: 0, vy: 0, heading: 0 }; // the drive's own state
+      // the greatsword string, run exactly as the surface runs it: it advances ONLY while the
+      // machine is stopped with a mark in reach, and resets the instant you move
+      const PLAYER_COMBO = GREATSWORD_COMBO;
+      let comboActive = false,
+        comboT = 0,
+        comboPrevT = 0,
+        comboGraceT = 0,
+        combatFace = 0,
+        hitstopT = 0;
       const SPEED = 1.0; // legacy: the PATH probe's pace, still expressed per frame at 60fps
       // the player's gait, driven by movement and read by the morph below. The NPC figure
       // (src/ui/figure.js) drew the player until now; the morph replaced it, so its buffer,
@@ -959,6 +985,80 @@
         updateFight();
         // morph-bot animation: mov 0..1 smooths, gait phase advances with movement,
         // heading tracks the travel direction
+        // ── THE GREATSWORD STRING, run as the surface runs it ───────────────────────────
+        // Stop with a mark in reach and the string swings itself -- there is no attack button
+        // on the surface and there is none here. It advances only while stopped and in reach,
+        // holds through a brief target gap so a finisher still lands, and resets the moment
+        // you move. Every number is combatCore's: the reach, the cone, the step-in, the
+        // hitstop, the turn rate the body tracks its mark at.
+        {
+          const commanding = mx !== 0 || my !== 0;
+          const stopped = speedNow < STOP_SPEED && !commanding;
+          let nearestE = null,
+            nearD = 1e9;
+          for (const f of foes) {
+            if (f.dead || f.phased) continue;
+            const dd = (f.x - player.x) ** 2 + (f.y - player.y) ** 2;
+            if (dd < nearD) {
+              nearD = dd;
+              nearestE = f;
+            }
+          }
+          const inReach = !!nearestE && Math.sqrt(nearD) < comboReach(PLAYER_COMBO);
+          const holdString = holdsString({
+            stopped,
+            blocked: false,
+            inReach,
+            active: comboActive,
+            graceT: comboGraceT,
+            grace: PLAYER_COMBO.grace,
+          });
+          if (holdString) {
+            if (!comboActive) {
+              comboActive = true;
+              comboT = 0;
+              comboPrevT = 0;
+              comboGraceT = 0;
+            }
+            comboGraceT = inReach ? 0 : comboGraceT + dt;
+            comboPrevT = comboT;
+            comboT += dt;
+            const animNow = comboAnim(PLAYER_COMBO, comboT);
+            if (nearestE) {
+              combatFace = Math.atan2(nearestE.y - player.y, nearestE.x - player.x);
+              // the sword's weightier body turn (the surface's 12; the cannon's 30 is not here)
+              player.heading = turnToward(player.heading, combatFace, 12, dt);
+              // STEP-IN: a real stride through the wind-up, as a position nudge rather than
+              // velocity, so the stop check stays true and the arena clamp still contains it
+              if (!animNow.idle) {
+                const adv = stepInAdvance(animNow.step, animNow.at, Math.sqrt(nearD), dt);
+                if (adv > 0) {
+                  const lnx = player.x + Math.cos(combatFace) * adv,
+                    lny = player.y + Math.sin(combatFace) * adv;
+                  if (walkable(lnx, player.y)) player.x = lnx;
+                  if (walkable(player.x, lny)) player.y = lny;
+                }
+              }
+            }
+            // strikes whose contact instant crossed this frame
+            for (const w of strikesInWindow(PLAYER_COMBO, comboPrevT, comboT)) {
+              for (const f of foes) {
+                if (f.dead || f.phased) continue;
+                const ex = f.x - player.x,
+                  ey = f.y - player.y;
+                // reach is the blade tip PLUS the body radius, so an enemy inside the ring is
+                // never slashed-at and missed (the surface's own dead-shell fix)
+                if (!inStrikeCone(ex, ey, w.range + ENEMY_R, combatFace, w.arc)) continue;
+                const dd = Math.hypot(ex, ey) || 1;
+                hitFoe(f, w.dmg, ex / dd, ey / dd, w.knock);
+                hitstopT = hitstopFor(w);
+              }
+            }
+          } else {
+            comboActive = false;
+            comboT = comboPrevT = 0;
+          }
+        }
         // the gait reads the machine's own SPEED now, not the stick -- the surface feeds
         // `mov` the same way, so a walker that is still accelerating still walks like one
         const speed = Math.min(1, speedNow / WALKER_DRIVE.MAX);
@@ -1084,12 +1184,17 @@
         // that dial rides the rover-to-walker morph, and here there is nothing to morph FROM,
         // so it is held at the top of its range rather than animated. No susp (that is the
         // rover's suspension), no pitch or roll (that is flight), no ship faces at all.
+        // the machine carries its weapon whenever it is up -- the surface's carry stance --
+        // and the live combo step layers the swing on top of it
+        const animNow = comboActive ? comboAnim(PLAYER_COMBO, comboT) : null;
         const faces = buildWalker(BC, {
           phase: figPhase,
           mov: figMov,
           m: 1,
           t: tNow,
           run: Math.max(0, Math.min(1, (figMov - 0.55) / 0.45)),
+          weapon: 'greatsword',
+          ...(animNow && !animNow.idle ? { atk: animNow } : {}),
         });
         const bc = botBuf.getContext('2d');
         bc.clearRect(0, 0, botBuf.width, botBuf.height);
@@ -2168,8 +2273,14 @@
         }
         const _now = performance.now();
         // clamp guards a tab-sleep or a stall from teleporting the world on the first frame back
-        const dt = Math.min(0.05, (_now - (loop.last ?? _now - 16.7)) / 1000);
+        let dt = Math.min(0.05, (_now - (loop.last ?? _now - 16.7)) / 1000);
         loop.last = _now;
+        // HITSTOP: a landed blade stops the world for a beat, exactly as it does on the
+        // surface -- the bite is what makes a hit feel like contact rather than a number
+        if (hitstopT > 0) {
+          hitstopT -= dt;
+          dt = 0;
+        }
         tNow = _now / 1000;
         update(dt);
         // PATH probe: walk the funnel at ~1.4x player speed, segment by segment.

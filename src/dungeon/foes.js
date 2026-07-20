@@ -90,6 +90,7 @@ export const FLICKER = {
   HP: 2, // only touchable while SOLID
 };
 
+const CORPSE_DRAG = 6.5; // the corpse slide settles at this rate (per second)
 export const CORPSE_FADE_S = 0.4; // the surface fade law (mirrors encounters.CORPSE_FADE)
 export const FLINCH_S = 0.18; // hitT flinch length (the surface pattern)
 
@@ -147,6 +148,18 @@ export function updateFoe(f, ctx) {
   const dt = ctx.dt;
   if (f.dead) {
     f.fade -= dt / CORPSE_FADE_S;
+    // the corpse carries the blow it died to (hitFoe stored it), sliding out and settling.
+    // Walls still stop it -- a body does not pass through rock on its way down.
+    if (f.kx || f.ky) {
+      const nx2 = f.x + f.kx * dt,
+        ny2 = f.y + f.ky * dt;
+      if (!ctx.walkable || ctx.walkable(nx2, f.y)) f.x = nx2;
+      if (!ctx.walkable || ctx.walkable(f.x, ny2)) f.y = ny2;
+      const d = Math.max(0, 1 - CORPSE_DRAG * dt);
+      f.kx *= d;
+      f.ky *= d;
+      if (Math.abs(f.kx) + Math.abs(f.ky) < 0.5) f.kx = f.ky = 0;
+    }
     return;
   }
   if (f.hitT > 0) f.hitT -= dt;
@@ -517,12 +530,18 @@ function updateFlicker(f, ctx) {
 
 // damage a foe (the harness contact-hit today; the player weapon later). Returns true
 // on the killing blow. Flinch on every hit; the corpse starts its fade.
-export function hitFoe(f, dmg = 1) {
+// KNOCKBACK ON THE KILL ONLY, which is this file's own law (see the header) and the surface's
+// too -- the greatsword passes knockOnlyOnKill through applyHit. A corpse carries the blow it
+// died to: nx/ny is the strike direction, knock its force, and updateFoe flies the body out
+// over its fade. A living foe is only flinched.
+export function hitFoe(f, dmg = 1, nx = 0, ny = 0, knock = 0) {
   if (f.dead) return false;
   if (f.phased) return false; // out of the world: nothing to hit (the flicker law)
   f.hp -= dmg;
   f.hitT = FLINCH_S;
   if (f.hp <= 0) {
+    f.kx = nx * knock;
+    f.ky = ny * knock;
     f.dead = true;
     // a mid-flight kill drops the locked telegraph with the body
     f.tele = null;
