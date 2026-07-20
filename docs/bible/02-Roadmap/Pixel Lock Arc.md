@@ -49,7 +49,7 @@ for itself in the performance law, not only in the pixels.**
 
 ## Phases (1-by-1, Mac locks each)
 
-**Phase 1 — THE RULER.** Before changing anything, generalise the dungeon's
+**Phase 1 — THE RULER. SHIPPED 2026-07-19.** Before changing anything, generalise the dungeon's
 proof into a probe any view can be measured with: drive a sub-quantum camera
 step, count changed pixels; drive a quantum crossing, assert a whole-frame
 translation at ~100 % match. Ship it as a harness, capture a **baseline for
@@ -95,3 +95,54 @@ committing — the same way every visual piece in this project gets locked.
   worse. Terrain gets the world-lock + snap treatment, not billboarding.
 - **Changing the art.** This arc moves nothing and recolours nothing; it only
   decides WHERE things land on the pixel grid.
+
+---
+
+## Phase 1 — THE RULER (shipped 2026-07-19)
+
+`test-harness/capture/pixel-lock-ruler.mjs`. Run it against the preview:
+
+```
+node test-harness/capture/pixel-lock-ruler.mjs
+node test-harness/capture/pixel-lock-ruler.mjs --view=galaxy
+```
+
+**It does not take one reading.** A locked view answers camera motion as a
+STAIRCASE — nothing at all below its quantum, a whole-frame step across it. A
+crawling view answers CONTINUOUSLY. So the ruler sweeps sub-pixel nudges and
+reports the response curve, because the shape of that curve *is* the property.
+A single number cannot tell "locked" from "moved a little".
+
+**It is calibrated against a known-good view.** The dungeon walk view is the one
+place the law already ships, so it is measured first every run: if the ruler
+cannot tell it from a crawling view, the ruler is worthless — the harness
+README's own warning that *a probe that measures nothing passes forever*.
+
+### The baseline
+
+| view | 0.10px | 0.50px | 1.00px | verdict |
+| --- | --- | --- | --- | --- |
+| **Dungeon walk** (quantum 3px) | **0** | **0** | **0** | **LOCKED** — worst channel delta 0 across the whole sweep |
+| **Galaxy map** (quantum 1px) | 357 | 2451 | 2973 | **CRAWLS** — a tenth of a pixel resamples 357 pixels |
+
+That is the ruler working: the same probe, the same sweep, two unmistakable
+answers.
+
+### One thing the ruler taught immediately
+
+**Translation-match is a misleading metric on a sparse view and was dropped.**
+The galaxy map scored **99.3 %** on "did the frame translate by one pixel" while
+simultaneously crawling — because most of the frame is empty space, and empty
+space matches itself at any offset. The changed-pixel curve is the honest
+signal. Kept here because the discarded metric is the one that would have been
+reached for first.
+
+### What Phase 1 also found
+
+**The surface cannot be measured yet.** `surfaceWorld.js` exports no camera and
+no `buggy`, so there is no way to displace its view by a known number of pixels
+— the camera can only be moved by ticking the sim, which also advances dust,
+flicker and particles and would swamp the reading. **Giving it a test-only
+camera hook is the first task of Phase 4**, and it is a finding rather than a
+gap: a view whose camera cannot be moved by a known amount cannot be measured,
+and that had to be discovered before the phase that needs it.
