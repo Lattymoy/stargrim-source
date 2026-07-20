@@ -27,6 +27,7 @@ import {
   roverRotate,
   ROVER,
 } from '../morph/rover.js';
+import { WALKER_DRIVE } from '../morph/drive.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
 import { GAS_RAMPS } from './celestial/palette.js';
 import {
@@ -3539,9 +3540,11 @@ function updateMorph(dt, joy) {
   // quick stop out, low top speed. The ship FLIES once its axis locks (morphS > 0.5).
   const walker = buggy.morph > 0.5 && buggy.morphS <= 0.5;
   const shipLock = buggy.morphS > 0.5;
-  const ACCEL = shipLock ? 430 : walker ? 460 : 280,
-    MAX = shipLock ? 235 : walker ? 54 : 150,
-    FRIC = shipLock ? 1.4 : walker ? 7.0 : 2.6;
+  // the WALKER's three come from src/morph/drive.js now -- the dungeon drives on the same
+  // module, so the same machine cannot handle differently depending on the scene it stands in
+  const ACCEL = shipLock ? 430 : walker ? WALKER_DRIVE.ACCEL : 280,
+    MAX = shipLock ? 235 : walker ? WALKER_DRIVE.MAX : 150,
+    FRIC = shipLock ? 1.4 : walker ? WALKER_DRIVE.FRIC : 2.6;
   // liquid contact: lava (grounded only) + deep water drag the rover and cut its grip
   //    (proto 2175-2201). lavaUnder samples the molten field + river-lava at the rover;
   //    grounded-only so an airborne rover crossing a bed is unaffected.
@@ -3599,7 +3602,7 @@ function updateMorph(dt, joy) {
     let dh = want - buggy.heading;
     while (dh > Math.PI) dh -= 2 * Math.PI;
     while (dh < -Math.PI) dh += 2 * Math.PI;
-    const TURN = shipLock ? 6 : walker ? 18 : 9; // ship widest, walker sharpest (proto 2226)
+    const TURN = shipLock ? 6 : walker ? WALKER_DRIVE.TURN : 9; // ship widest, walker sharpest
     buggy.heading += dh * Math.min(1, dt * TURN);
   } else if (speed > 8) {
     buggy.heading = Math.atan2(buggy.vy, buggy.vx);

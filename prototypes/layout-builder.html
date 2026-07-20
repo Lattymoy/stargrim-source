@@ -200,6 +200,8 @@
       // dungeon's player IS the surface's player rather than a lookalike. buildRover and
       // buildShip are deliberately not imported: the other two forms are not in this scene.
       import { buildWalker, renderRoverSprite, makePalette } from '../src/morph/rover.js';
+      // the walker's drive, shared with the surface so the machine handles the same in both
+      import { driveWalker, WALKER_DRIVE } from '../src/morph/drive.js';
       import { FLOOR, PORT_CELLS, MODULES, genModuleRoom } from './dungeonModules.js';
       // the composite bake + navmesh (Dungeon Combat Arc, Phase A): the bake math this file
       // used to own now lives in src/dungeon/composite.js (one source of truth for the
@@ -850,8 +852,8 @@
           }
         }
       }
-      const player = { x: 0, y: 0 };
-      const SPEED = 1.0;
+      const player = { x: 0, y: 0, vx: 0, vy: 0, heading: 0 }; // the drive's own state
+      const SPEED = 1.0; // legacy: the PATH probe's pace, still expressed per frame at 60fps
       // the player's gait, driven by movement and read by the morph below. The NPC figure
       // (src/ui/figure.js) drew the player until now; the morph replaced it, so its buffer,
       // palette and scale go with it -- the gait itself stays, because the walker eats the
@@ -936,12 +938,16 @@
           mx /= m;
           my /= m;
         }
-        const nx = player.x + mx * SPEED_PS * dt,
-          ny = player.y + my * SPEED_PS * dt;
-        // Phase B: while a zone is sealed its door gates are walls (the seal law)
-        const free = (x, y) => walkable(x, y);
-        if (free(nx, player.y)) player.x = nx;
-        if (free(player.x, ny)) player.y = ny;
+        // ── THE DRIVE IS THE SURFACE'S (Mac 2026-07-19: "combat, movement, etc should be
+        // 1 to 1 from the surface") ──────────────────────────────────────────────────────
+        // This moved the player at a flat SPEED_PS with no velocity at all: full speed on the
+        // first frame of input and a dead stop on the last, and a heading that snapped to the
+        // stick instantly. The surface's walker has acceleration, a magnitude-capped top
+        // speed, friction that lightens while a direction is held, and a heading that EASES at
+        // its own turn rate -- so the same machine handled like a different machine depending
+        // on which scene it stood in. driveWalker is that drive, from src/morph/drive.js, and
+        // the surface imports its numbers from the same module now.
+        const speedNow = driveWalker(player, mx, my, dt, (x, y) => walkable(x, y));
         // THE ARENA CONFINES, exactly as it does on the surface: a hard clamp to the seal's
         // radius, applied after the move. No gates, no doors, nothing to leak through.
         if (activeEnc && activeEnc.arena) {
@@ -953,11 +959,13 @@
         updateFight();
         // morph-bot animation: mov 0..1 smooths, gait phase advances with movement,
         // heading tracks the travel direction
-        const speed = Math.min(1, Math.hypot(mx, my));
+        // the gait reads the machine's own SPEED now, not the stick -- the surface feeds
+        // `mov` the same way, so a walker that is still accelerating still walks like one
+        const speed = Math.min(1, speedNow / WALKER_DRIVE.MAX);
         const g = 1 - Math.exp(-dt / 0.047); // the gait's own ease, in time (was 0.3/frame)
         figMov += (speed - figMov) * g;
         if (figMov > 0.02) figPhase += (0.18 + 0.55 * figMov) * 60 * dt;
-        if (speed > 0.05) figHeading = Math.atan2(my, mx);
+        figHeading = player.heading; // eased by the drive, not snapped to the stick
         // THE GATE BAND FADES (Mac 2026-07-19: "they should fade in and out"). One eased
         // scalar in time: it rises when a component seals and falls when it releases, and the
         // doors are held through the fade-out so the band can leave rather than vanish.
