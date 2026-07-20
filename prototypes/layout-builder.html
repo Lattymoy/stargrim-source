@@ -242,6 +242,7 @@
       } from '../src/dungeon/cavernBodies.js';
       import { createPlayerRender } from '../src/dungeon/cavernPlayer.js';
       import { createCavernSim, CAM_BACK } from '../src/dungeon/cavernSim.js';
+      import { layoutFromSeed } from '../src/dungeon/cavernLayout.js';
       import { buildWalker, renderRoverSprite, makePalette } from '../src/morph/rover.js';
       // the walker's drive, shared with the surface so the machine handles the same in both
       import { driveWalker, WALKER_DRIVE } from '../src/morph/drive.js';
@@ -998,81 +999,26 @@
           by2 = inst.y + halfW(inst.block, 'y');
         return ax1 < bx2 && ax2 > bx1 && ay1 < by2 && ay2 > by1;
       }
+      // THE LAYOUT COMES FROM src/dungeon/cavernLayout.js (Phase A). The generator moved
+      // there so the GAME can build a cavern from a seed alone; this wrapper is what the
+      // EDITOR still needs on top of it -- the footprint thumbnails it draws rooms with, the
+      // biome the roll picks, and its own view state.
       function generateLayout(count, seed) {
         invalidateNav();
-        const rnd = mulberry32(seed >>> 0 || 1);
-        let pool = Object.values(loadLib());
-        if (!pool.length) {
-          genSet(LIB_SEED);
-          pool = Object.values(loadLib());
-        }
+        const out = layoutFromSeed(seed, { count, pool: Object.values(loadLib()) });
         instances.length = 0;
         connectors.length = 0;
         sel = null;
         cascade = 0;
-        const isHub = (b) => b.ports.some((p) => p.edge === 'L' || p.edge === 'R');
-        const hubBlock = pool.find(isHub);
-        const nonHub = pool.filter((b) => !isHub(b));
-        const midPool = nonHub.length ? nonHub : pool;
-        const pickMid = () => midPool[Math.floor(rnd() * midPool.length)];
-        // boss = the largest-area room in the library, saved for the final slot
-        const boss = pool.reduce((a, b) => (b.gw * b.gh > a.gw * a.gh ? b : a), pool[0]);
-        // designate middle slots as hubs (branch points), if the library has a hub module
-        const nHubs = hubBlock ? (count >= 8 ? 2 : count >= 5 ? 1 : 0) : 0;
-        const hubSlots = new Set();
-        for (let h = 0; h < nHubs; h++)
-          hubSlots.add(
-            Math.max(1, Math.min(count - 2, Math.round((count * (h + 1)) / (nHubs + 1)))),
-          );
-        // main spine: jinking vertical chain, B -> T linked
-        let yc = 0;
-        for (let i = 0; i < count; i++) {
-          const b = i === count - 1 ? boss : hubSlots.has(i) ? hubBlock : pickMid();
-          const x = snap(JINK_PATTERN[i % JINK_PATTERN.length] * JINK),
-            y = snap(yc + (b.gh * CELL) / 2);
-          instances.push({ block: b, x, y, fp: makeFootprint(b), hub: hubSlots.has(i) });
-          if (i > 0)
-            connectors.push({
-              ai: i - 1,
-              ap: portIdx(instances[i - 1].block, 'B'),
-              bi: i,
-              bp: portIdx(b, 'T'),
-            });
-          yc = y + (b.gh * CELL) / 2 + GAP;
-        }
-        // branches off each hub's free L/R ports, pushed clear of everything already placed
-        instances
-          .filter((x) => x.hub)
-          .forEach((h) => {
-            const hi = instances.indexOf(h);
-            for (const edge of ['L', 'R']) {
-              const branch = pickMid(),
-                dir = edge === 'L' ? -1 : 1;
-              let bx = h.x + dir * (halfW(h.block, 'x') + GAP + halfW(branch, 'x')),
-                by = h.y,
-                tries = 0;
-              while (instances.some((b) => overlapInst(bx, by, branch, b, GAP / 2)) && tries < 10) {
-                bx += dir * 60;
-                tries++;
-              }
-              if (instances.some((b) => overlapInst(bx, by, branch, b, GAP / 2))) continue;
-              const bi = instances.length;
-              instances.push({
-                block: branch,
-                x: snap(bx),
-                y: snap(by),
-                fp: makeFootprint(branch),
-                hub: false,
-              });
-              connectors.push({ ai: hi, ap: portIdx(h.block, edge), bi, bp: portIdx(branch, 'T') });
-            }
-          });
-        // roll this dungeon's planet (biome) from the same seed: type, then a variant of it
-        // (stations are man-made, not a planet roll; pick them manually)
+        for (const inst of out.instances)
+          instances.push({ ...inst, fp: makeFootprint(inst.block) });
+        for (const c of out.connectors) connectors.push(c);
+        // the biome the seed rolled: a planet type, then a variant of it (stations are
+        // man-made, not a planet roll -- they are picked by hand)
         const types = [...new Set(BIOMES.map((b) => b.type))].filter((t) => t !== 'STATION');
-        const ptype = types[Math.floor(rnd() * types.length)];
+        const ptype = types[Math.floor(out.biomeRoll * types.length)];
         const ofType = BIOMES.filter((b) => b.type === ptype);
-        activeBiome = ofType[Math.floor(rnd() * ofType.length)];
+        activeBiome = ofType[Math.floor(out.variantRoll * ofType.length)];
         biomeEl.value = BIOMES.indexOf(activeBiome);
         drawLayout();
       }
