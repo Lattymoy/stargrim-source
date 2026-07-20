@@ -1,6 +1,10 @@
 # Extraction & Materials
 
-**Status:** PARTLY BUILT. The material substrate is in code (`src/inventory/materials.js`,
+**Status:** PARTLY BUILT. The DANGER METER shipped 2026-07-20 (`src/game/danger.js`,
+`9f384106`): extraction ratchets it, nothing lowers it, and only a galaxy crossing
+clears it -- so the galaxy, not the system, is the unit of a run. It opposes the
+travel clock rather than duplicating it (wages charge you for MOVING, danger
+charges you for STAYING). The material substrate is in code (`src/inventory/materials.js`,
 gated, 21 assertions). The extraction *loop* — placing a device and defending it — is not.
 
 > **History.** An earlier version of this document proposed a seven-material set with
@@ -70,9 +74,11 @@ cannot be mined the way the others are and would need its own extraction method 
 
 ---
 
-## The loop (NOT BUILT — proposal)
+## The loop (proposal — SUPERSEDED in part)
 
-Everything below this line is a proposal, not a decision.
+Written before Mac specified the flow. Kept because its two arguments still hold
+and are the reasoning behind the decided version below; where the two differ, the
+decided section wins.
 
 **Prospect → place the extractor → defend while it mines → haul.**
 
@@ -92,6 +98,56 @@ starts.
 **It gives `confineToArena` a diegetic reason.** Today a hard energy wall boxes the player
 in. An extractor is a reason to hold ground that is not a wall — you *can* run, you just
 lose the yield.
+
+---
+
+## The extraction flow (MAC, 2026-07-20 — DECIDED)
+
+Supersedes the proposal above where they differ. The shape is confirmed:
+prospect -> place -> defend -> haul.
+
+**Zones carry a colour, and the colour is the contract.**
+
+| | BLUE | AMBER |
+| --- | --- | --- |
+| what it is | a general combat encounter | a deposit node |
+| how it starts | seals when the player blunders in | the player chooses to arm it |
+| is the player locked in | YES, `confineToArena` | **NO** |
+| why you hold ground | you cannot leave | leaving costs you the yield |
+
+The asymmetry is the whole point, and the doc already argued for it: an extractor
+is *"a reason to hold ground that is not a wall -- you CAN run, you just lose the
+yield."* Blue traps you because something ambushed you. Amber holds you because
+you want what is in the ground. Same defend-a-position gameplay, opposite reason,
+and the player should feel which one they are in without being told.
+
+**The sequence:**
+
+1. **Enter the amber node.** Nothing seals. The player can walk in, look, and walk
+   out again at no cost.
+2. **Tap the interact icon.** The same control used to exit the vehicle; inside an
+   amber zone its glyph changes to ACTIVATE EXTRACTION. One button, contextual,
+   so the surface does not grow a second affordance for a second verb.
+3. **The extractor arrives from orbit.** It falls, slows on descent, lands, and
+   latches to the deposit. The descent is the commitment beat -- the window
+   between choosing and being committed, and the natural cue for the first wave.
+
+Extraction then runs, [[the danger meter]] ratchets per unit, and waves come.
+
+> **UNVERIFIED:** the interact/exit-vehicle control could not be located in
+> `surfaceWorld.js` or `surfaceScene.js` under any of the obvious names
+> (`isExiting()` is scene ASCENT, not dismounting). Either it is named something
+> else or it is not built. Confirm before wiring step 2 to it.
+
+**Still undecided (extractor numbers):**
+
+- extraction RATE, and whether it is constant or ramps
+- extractor HP, and what damages it (contact? ranged? both?)
+- whether yield banks PROGRESSIVELY (each unit is yours as it comes up) or ALL AT
+  THE END (destroyed extractor = nothing). Progressive makes a partial defence
+  worth attempting; all-at-end makes every placement a full commitment.
+- whether a destroyed extractor is LOST as an item or recoverable
+- whether one extractor exists per run or per node
 
 ---
 
