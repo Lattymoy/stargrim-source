@@ -1,6 +1,6 @@
 # Station Arc
 
-**Status:** SHIPPED 2026-07-19 (S1-S4). Docking opens the station panel in the running game. Remaining work is content, not structure -- see _Still open_.
+**Status:** SHIPPED 2026-07-19 (S1-S7). Docking opens the station panel in the running game; the mechanic works, hiring costs glint, and each station keeps its own books. Remaining work is content and one naming decision -- see _Still open_.
 its piece because Mac specified it directly.
 
 Docking at a space station. The headline decision, and the reason this arc is small
@@ -144,6 +144,25 @@ publishes it on `hudState()`, so flying away drops the dock without the HUD bein
 told. `hudAction('bay:menu')` gains a dock branch that deliberately does NOT call
 `requestTransition` -- there is nowhere to go.
 
+**S5 -- the MECHANIC bay** [`2f2e66c3`]. The one bay with defined behaviour, live
+in the game. DESIGNS as the silhouette, applyPaint as the colour language, every
+option shown rather than cycled. **It mutates the real ship** -- `faces` is the
+one mothership -- so there is no cancel and no preview. Preview scale is derived
+from the measured model extent, since the hulls differ nearly 2x in their own
+units and any constant frames one while overflowing another.
+
+**S6 -- persistence** [`b3fed69f`]. `game.crew` backs the roster, `game.ship`
+gains `design` + `paintSeed`. **Two places were silently undoing the player's
+choice**: startRuntime picked the hull off the root seed unconditionally, and
+`_buildSystem()` repainted to base on every system build, so the first warp would
+have reverted a mechanic visit. Both now defer to a recorded choice.
+
+**S7 -- the hire fee and per-station books** [`525a1add`]. `hireFee()` from the
+same two wage factors, measured min 25 / median 130 / max 600; `game.stations[id]` holds `taken` + `left` as a delta.
+Also extracted `src/inventory/stacks.js` (addStack/countStack/spendStack +
+STACK_CAP) from surfaceScene, where addStack was private and would otherwise have
+been copied.
+
 ## Original build plan (for reference)
 
 Kept because Pieces 3-5 still describe work that has not happened, and because
@@ -188,27 +207,45 @@ condition as death. Starving them out ends the run exactly as watching them die 
 
 ## Still open
 
-0. **Provisionally answered by S3, not closed.** The pool is REGENERATED from the
-   station's id (`buildPool`), giving 7-12 people who are the same every visit for
-   free. That is the version that costs nothing. Question 1 below is whether it
-   should persist instead.
-1. **Is a station's crew pool PERSISTED or REGENERATED?** Deterministic from the station seed
-   means it reconstitutes identically for free and needs no save work. Persisting it means
-   hiring, wages and departures leave a mark — but needs the save shape that is still SPEC
-   DRAFT. This single answer is the difference between Piece 5 being an afternoon and being
-   its own arc.
-2. **The station's own term** (see the collision above) — still unresolved, and every grep
-   for "station" stays ambiguous until it is. This got worse with S1-S4, not
+1. **The station's own term.** Unresolved, and it got WORSE with S1-S7 rather than
    better: `_station` on vesselScene is the docked SPACE station, `_stationMul`
-   two hundred lines above it is the space station's ORBIT tuner, and "station"
-   in [[Vessel Management]] is a crew CONSOLE. Three meanings in one file.
-3. **Hiring is free.** Nothing is spent to take someone on, so `wageGlint` is the
-   only pressure and there is nothing for the two wage factors to trade against.
-   A glint hire fee is the obvious lever.
-4. **SHOP is a stub**, and the only bay besides MECHANIC that Mac has named.
-5. **The panel does not persist anything.** Hires, dismissals and mechanic
-   choices are lost on reload -- the roster slice lives on the controller, not in
-   `gameState.crew`, because the save shape is still SPEC DRAFT.
+   two hundred lines above it is that station's ORBIT tuner, `game.stations` is
+   the per-station ledger, and "station" in [[Vessel Management]] is a crew
+   CONSOLE. Four meanings, one word. Every grep stays ambiguous until this is
+   settled, and the cost compounds with each slice.
+2. **SHOP is a stub** -- the only bay besides MECHANIC that Mac has named, and the
+   natural home for the glint the hire fee now drains.
+3. **No disk persistence exists anywhere in the project.** Not a station problem:
+   there is no localStorage, no saveGame/loadGame in the tree at all, so
+   "persistent" means _surviving scene transitions on the `game` object_ and
+   nothing survives a browser reload. The station panel now persists everything
+   it can, up to that ceiling.
+4. **The mechanic has no CANCEL.** Browsing designs IS changing your ship, because
+   `faces` is the one shared mothership model. Deliberate for now (a mechanic
+   changes your ship) but worth a confirm step if it ever costs glint.
+5. **Wages are computed but never CHARGED.** `wages.js` has settlePayroll and
+   applySettlement, gated and proven, and nothing calls them -- there is no
+   systems-visited counter driving the clock. Crew cost nothing to keep until
+   something advances that count and settles the payroll.
+
+---
+
+## Resolved since the first draft
+
+- **Wage schema** -- `wageGlint` 15..100 by grade + `payEvery` 1..4 systems, both
+  on the seeded record (S0, `207388d6`).
+- **Crew pool persisted or regenerated** -- BOTH. The pool regenerates from the
+  station's id, and `game.stations[id]` stores only the DELTA (`taken` ids,
+  `left` records). A station you have never visited costs nothing to remember;
+  one you have keeps exactly your footprint (S7, `525a1add`).
+- **Hiring is free** -- no longer. `hireFee()` prices off the same two factors as
+  the wage, six systems of upkeep (measured min 25 / median 130 / max 600), taken
+  from the HOLD
+  (S7).
+- **The panel does not persist** -- it does now, to the project's ceiling. Hires
+  and dismissals live on `game.crew`; mechanic choices on `game.ship.design` /
+  `paintSeed`, which outrank both the seeded hull pick in startRuntime and the
+  per-system repaint in `_buildSystem` (S6, `b3fed69f`).
 
 ---
 

@@ -76,11 +76,39 @@ sandbox knockout, not a run-end") banks nothing. Standard roguelite.
 
 ---
 
-## Spend (where Glint goes) -- OPEN
+## Spend (where Glint goes) -- PARTLY BUILT
 
-Vendors and upgrades are not built. Glint accrues now; the sinks (weapon refinement,
-stat / vocation upgrades, vendor purchases -- the DQ S/G model) land later. Glint is
-plumbed and shown so the sink work has a live balance to draw on.
+**CREW is the first real sink, and it arrived 2026-07-19** ([[Station Arc]]). Two
+of them, priced off the same pair of numbers:
+
+- **Hire fee** -- `hireFee(sf)` in `src/ui/stationPanelController.js`. Six systems of the recruit's
+  upkeep, rounded to 5. Measured over 582 recruits across 60 stations: **min 25,
+  p25 90, median 130, p75 210, max 600** -- an S-grade wanting paying every
+  system costs 24x what the cheapest hand does, which is the spread the two wage
+  dials were for. Taken from
+  the **HOLD** (`game.ship.cargo`) at the moment of hiring, all-or-nothing via
+  `spendStack`, and an unaffordable hire is not offered as a tap target at all.
+- **Wages** -- `wageGlint` (15..100 by grade) every `payEvery` (1..4) **SYSTEMS
+  VISITED**, both on the seeded starfarer record. Miss a payment and the crew
+  LEAVE. `src/starfarer/wages.js` is written and gated (16 assertions), payment is
+  cheapest-first so a short purse keeps the most hands.
+
+  > **NOT YET CHARGED.** Nothing calls `settlePayroll` and no systems-visited
+  > counter exists, so crew are currently free to keep once hired. That counter is
+  > the missing piece, not the wage logic.
+
+Wages bill against the **on-person stash**, which is DROPPED when you go down, so
+a bad run can cost the crew as well as the loot. Mac, asked directly: _"That's the
+idea, since permadeath is a thing."_ The hire fee deliberately comes from the hold
+instead -- a signing fee should not be losable.
+
+Vendors and upgrades are still not built. The remaining sinks (weapon refinement,
+stat / vocation upgrades, vendor purchases -- the DQ S/G model) land later.
+
+**Stack arithmetic** lives in `src/inventory/stacks.js` (`addStack` / `countStack`
+/ `spendStack` / `STACK_CAP`), extracted 2026-07-19 from surfaceScene where
+`addStack` was private. Anything with a price uses it, so the cap cannot be
+enforced in one place and forgotten in another.
 
 ---
 
