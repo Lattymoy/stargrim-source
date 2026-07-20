@@ -218,6 +218,7 @@
         DungeonZoneRuntime,
         GATE_T,
         GATE_PAD,
+        confineToArena,
       } from '../src/dungeon/encounters.js';
       import { makeFoe, updateFoe, hitFoe, updateShot, HUSK, IDOL } from '../src/dungeon/foes.js';
       // ---------------- constants (lifted from cavern-builder / block-builder) ----------------
@@ -965,8 +966,7 @@
       // dependent, 58 u/s unthrottled against 77 throttled, doubling outright at 120Hz. The
       // foes have been dt-driven since Phase C (30/120fps timelines pinned); the player and the
       // camera never were.
-      let gateFade = 0, // 0..1, eased; the band's presence
-        gateShow = null; // the doors last sealed, held through the fade-out
+      let gateFade = 0; // 0..1, eased: the arena ring's presence, in and out
       const SPEED_PS = SPEED * 60; // the per-frame constant was tuned at 60fps
       const CAM_TAU = 0.11; // seconds; matches the old 0.14-per-frame retention at 60fps
       function update(dt) {
@@ -988,9 +988,17 @@
         const nx = player.x + mx * SPEED_PS * dt,
           ny = player.y + my * SPEED_PS * dt;
         // Phase B: while a zone is sealed its door gates are walls (the seal law)
-        const free = (x, y) => walkable(x, y) && !(activeGates && pointInGates(activeGates, x, y));
+        const free = (x, y) => walkable(x, y);
         if (free(nx, player.y)) player.x = nx;
         if (free(player.x, ny)) player.y = ny;
+        // THE ARENA CONFINES, exactly as it does on the surface: a hard clamp to the seal's
+        // radius, applied after the move. No gates, no doors, nothing to leak through.
+        if (activeEnc && activeEnc.arena) {
+          const a = activeEnc.arena;
+          const c2 = confineToArena(player.x, player.y, a.x, a.y, a.radius);
+          player.x = c2.x;
+          player.y = c2.y;
+        }
         updateFight();
         // morph-bot animation: mov 0..1 smooths, gait phase advances with movement,
         // heading tracks the travel direction
@@ -1002,7 +1010,6 @@
         // THE GATE BAND FADES (Mac 2026-07-19: "they should fade in and out"). One eased
         // scalar in time: it rises when a component seals and falls when it releases, and the
         // doors are held through the fade-out so the band can leave rather than vanish.
-        if (activeEnc) gateShow = gateRects(activeEnc); // the seal's own rects, not the doors
         gateFade += ((activeEnc ? 1 : 0) - gateFade) * (1 - Math.exp(-dt / 0.22));
         const k = 1 - Math.exp(-dt / CAM_TAU);
         camX += (player.x - camX) * k;
@@ -1018,7 +1025,7 @@
         hp -= dmg;
         hpFlash = 1;
         // knock along the hit normal, wall + gate aware (the slammer's player-knock pattern)
-        const free = (x, y) => walkable(x, y) && !(activeGates && pointInGates(activeGates, x, y));
+        const free = (x, y) => walkable(x, y);
         const kx = player.x + nx * knock * 0.08,
           ky = player.y + ny * knock * 0.08;
         if (free(kx, player.y)) player.x = kx;
@@ -1411,117 +1418,40 @@
           vctx.stroke();
         }
 
-        // ── THE GATE STANDS UP (Mac 2026-07-19: the gate visuals were half-arsed) ────────
-        // It was a translucent quad lying FLAT on the floor with a one-pixel rim: a decal, not
-        // a barrier. A seal is a thing you cannot walk through, so it is built as a thing that
-        // stands in the doorway -- a field rising from the floor to the wall's own height,
-        // anchored at the jambs, with structure inside it rather than a wash of colour.
-        //
-        // Four parts, drawn back to front:
-        //   THE SILL   the gate's footprint on the ground, so the field is planted rather than
-        //              floating, and the floor under it takes the light.
-        //   THE FIELD  the standing quad, its alpha stepped in bands so it belongs to a
-        //              posterised world instead of being a smooth gradient over it.
-        //   THE SCAN   horizontal lines travelling UP the field on their own clock; the field
-        //              is quiet between them, which is what makes them read as scan.
-        //   THE JAMBS  bright verticals where the field meets rock, so it is fixed to the
-        //              architecture at both ends and does not float in the gap.
-        if (gateShow && gateShow.length && gateFade > 0.01) {
-          const breathe = 0.78 + 0.22 * Math.sin(tNow * 2.1);
-          const A = gateFade * breathe;
-          // THE FIELD STANDS ON THE SEAL'S OWN RECT. The gate used to be built per DOOR, from
-          // the door list -- which is exactly how zones ended up with one gate or none while
-          // their floor ran out into the next room. The seal is the component's perimeter now
-          // (encounters.js sealRects), a list of world rects, and every one of them gets a
-          // field: what you see is the whole of what blocks, wall to wall.
-          for (const g of gateShow) {
-            const spanX = g.x1 - g.x0 >= g.y1 - g.y0; // the run's long axis
-            const ax = spanX ? g.x0 : (g.x0 + g.x1) / 2,
-              ay = spanX ? (g.y0 + g.y1) / 2 : g.y0;
-            const bx = spanX ? g.x1 : (g.x0 + g.x1) / 2,
-              by = spanX ? (g.y0 + g.y1) / 2 : g.y1;
-            const sill = [
-              [g.x0, g.y0],
-              [g.x1, g.y0],
-              [g.x1, g.y1],
-              [g.x0, g.y1],
-            ];
-            // THE SILL
-            vctx.beginPath();
-            for (let i = 0; i < 4; i++) {
-              const sx = projX(sill[i][0]),
-                sy = projY(sill[i][1], hfAt(sill[i][0], sill[i][1]));
-              i ? vctx.lineTo(sx, sy) : vctx.moveTo(sx, sy);
-            }
-            vctx.closePath();
-            vctx.fillStyle = 'rgba(60, 150, 235,' + A * 0.42 + ')';
-            vctx.fill();
-
-            // the field's screen quad: the two jamb feet on the floor, the same two at the
-            // wall's height. GATE_H is a fraction of the floor-to-rock span, so a gate is as
-            // tall as the opening it fills rather than a fixed number of pixels.
-            const fa = hfAt(ax, ay),
-              fb = hfAt(bx, by);
-            const topA = fa + (ROCK - fa) * GATE_H,
-              topB = fb + (ROCK - fb) * GATE_H;
-            const x0 = projX(ax),
-              y0 = projY(ay, fa),
-              x1 = projX(bx),
-              y1 = projY(by, fb);
-            const x0t = projX(ax),
-              y0t = projY(ay, topA),
-              x1t = projX(bx),
-              y1t = projY(by, topB);
-
-            // THE FIELD, in stepped bands from the sill upward
-            for (let k = 0; k < GATE_STEPS; k++) {
-              const t0 = k / GATE_STEPS,
-                t1 = (k + 1) / GATE_STEPS;
-              // dimmer toward the top: the field thins where it meets the lintel
-              const f = (1 - t0 * 0.55) * A;
-              vctx.fillStyle = 'rgba(70, 170, 255,' + f * 0.34 + ')';
-              vctx.beginPath();
-              vctx.moveTo(x0, y0 + (y0t - y0) * t0);
-              vctx.lineTo(x1, y1 + (y1t - y1) * t0);
-              vctx.lineTo(x1, y1 + (y1t - y1) * t1);
-              vctx.lineTo(x0, y0 + (y0t - y0) * t1);
-              vctx.closePath();
-              vctx.fill();
-            }
-
-            // THE SCAN: two lines climbing the field on their own phase
-            for (let n = 0; n < 2; n++) {
-              const ph = ((tNow * 0.42 + n * 0.5) % 1);
-              const t = 1 - ph; // travelling up
-              const yA = y0 + (y0t - y0) * t,
-                yB = y1 + (y1t - y1) * t;
-              const fade = Math.sin(ph * Math.PI); // born at the sill, gone at the lintel
-              vctx.strokeStyle = 'rgba(190, 232, 255,' + A * fade * 0.75 + ')';
-              vctx.lineWidth = 2;
-              vctx.beginPath();
-              vctx.moveTo(x0, yA);
-              vctx.lineTo(x1, yB);
-              vctx.stroke();
-            }
-
-            // THE JAMBS: the field is fixed to the rock at both ends
-            vctx.lineWidth = 2;
-            vctx.strokeStyle = 'rgba(205, 240, 255,' + A * 0.85 + ')';
-            vctx.beginPath();
-            vctx.moveTo(x0, y0);
-            vctx.lineTo(x0t, y0t);
-            vctx.moveTo(x1, y1);
-            vctx.lineTo(x1t, y1t);
-            vctx.stroke();
-            // and the lintel line closing the top
-            vctx.strokeStyle = 'rgba(150, 215, 255,' + A * 0.5 + ')';
-            vctx.lineWidth = 1;
-            vctx.beginPath();
-            vctx.moveTo(x0t, y0t);
-            vctx.lineTo(x1t, y1t);
-            vctx.stroke();
-          }
-          vctx.lineWidth = 1;
+        // ── THE ARENA RING, AS ON THE SURFACE (Mac 2026-07-19) ──────────────────────────
+        // "Reuse the same system as the surface. Visuals and everything." So this is the
+        // surface's own arena wall, term for term (surfaceWorld ~3112): a world-anchored
+        // ellipse -- the projection squashes y by T_CT -- with a pulsing double line and a
+        // faint containment fill, snapping in over 0.4s on the seal. It replaces every version
+        // of the door gate: the standing field, the perimeter staircase, all of it. A ring is
+        // symmetric by construction, has nothing to miss and nothing to leak through, and it
+        // is the same shape a player already knows from a surface fight.
+        if (activeEnc && activeEnc.arena && gateFade > 0.01) {
+          const a = activeEnc.arena;
+          const pulse = 0.6 + 0.4 * Math.sin(tNow * 8.3);
+          const seal = Math.min(1, gateFade); // the snap-in rides the same eased scalar
+          const rx = a.radius * ZV * seal,
+            ry = a.radius * ZV * T_CT * seal;
+          const cxp = projX(a.x),
+            cyp = projY(a.y, hfAt(a.x, a.y));
+          vctx.save();
+          vctx.globalCompositeOperation = 'lighter';
+          vctx.strokeStyle = 'rgba(120,232,243,' + (0.5 * pulse).toFixed(2) + ')';
+          vctx.lineWidth = 3;
+          vctx.beginPath();
+          vctx.ellipse(cxp, cyp, rx, ry, 0, 0, 6.283);
+          vctx.stroke();
+          vctx.strokeStyle = 'rgba(180,250,255,' + (0.3 * pulse).toFixed(2) + ')';
+          vctx.lineWidth = 1.5;
+          vctx.beginPath();
+          vctx.ellipse(cxp, cyp, rx * 0.97, ry * 0.97, 0, 0, 6.283);
+          vctx.stroke();
+          vctx.globalAlpha = 0.06 * pulse;
+          vctx.fillStyle = '#7de8f3';
+          vctx.beginPath();
+          vctx.ellipse(cxp, cyp, rx, ry, 0, 0, 6.283);
+          vctx.fill();
+          vctx.restore();
         }
         // the locked telegraphs: a fixed shape + a growing fill racing to meet it
         for (const f of foes) {

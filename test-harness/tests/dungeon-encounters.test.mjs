@@ -28,6 +28,9 @@ import {
   gateRects,
   pointInGates,
   componentAt,
+  confineToArena,
+  ZONE_R_MIN,
+  ZONE_R_MAX,
   DungeonZoneRuntime,
   mulberry32,
   SPAWN_SPACING,
@@ -180,48 +183,43 @@ const chf = buildDungeonNav(comp, { x: 0, y: 0 });
     'doors: junction-side doors map to no encounter',
     `${comp.doors.length} total, ${mapped} mapped`,
   );
-  const { encounters, componentGrid: cg7 } = rollEncounters(comp, chf, 7);
+  const { encounters } = rollEncounters(comp, chf, 7);
   for (const e of encounters) {
-    const gates = gateRects(e);
-    // THE SEAL IS EXHAUSTIVE, and that is the only property worth asserting. The old test
-    // checked each gate rect spanned its DOOR's width -- which a seal built from the door
-    // list always satisfies, INCLUDING when the door list misses an opening entirely. It did:
-    // flooding the walkable space from inside each seal with the gates as walls escaped in 32
-    // of 52 zones, and the leaking ones were mostly those reporting zero or one door. So:
-    // flood, and assert the flood never reaches another component.
-    const seen = new Set([Math.round(e.anchor.x / CELL) + ',' + Math.round(e.anchor.y / CELL)]);
-    const q = [[e.anchor.x, e.anchor.y]];
-    let escaped = null,
-      guard = 0;
-    while (q.length && guard++ < 60000 && !escaped) {
-      const cur = q.pop();
-      for (const step of [
-        [CELL, 0],
-        [-CELL, 0],
-        [0, CELL],
-        [0, -CELL],
-      ]) {
-        const nx = cur[0] + step[0],
-          ny = cur[1] + step[1];
-        const k = Math.round(nx / CELL) + ',' + Math.round(ny / CELL);
-        if (seen.has(k)) continue;
-        if (!dungeonNavWalkable(chf, nx, ny)) continue;
-        if (pointInGates(gates, nx, ny)) continue; // the seal is a wall
-        seen.add(k);
-        const cid = componentAt(cg7, comp, nx, ny);
-        if (cid !== e.id && cid !== 0) {
-          escaped = [nx, ny, cid];
-          break;
-        }
-        q.push([nx, ny]);
-      }
+    // THE SEAL IS AN ARENA NOW, as on the surface (Mac 2026-07-19), so the property to assert
+    // changed with it. There is nothing to flood: confinement is a radius, not a set of walls
+    // with gaps to find, and it holds by construction rather than by coverage. What is worth
+    // pinning is that every zone HAS one, that it is centred on the zone, and that its size
+    // sits in the surface's own band -- a dungeon fight being the same size as a surface one
+    // is the point of sharing the system.
+    assert(e.arena && e.arena.radius > 0, `arena: every sealed zone has one (enc ${e.id})`);
+    assert(
+      e.arena.x === e.anchor.x && e.arena.y === e.anchor.y,
+      `arena: centred on the zone (enc ${e.id})`
+    );
+    assert(
+      e.arena.radius >= ZONE_R_MIN && e.arena.radius <= ZONE_R_MAX,
+      `arena: sized in the surface's own band (enc ${e.id})`,
+      String(e.arena.radius)
+    );
+    // and the confinement itself: 4000 random 2u steps can never leave the radius
+    let px = e.arena.x,
+      py = e.arena.y,
+      worst = 0;
+    for (let k = 0; k < 4000; k++) {
+      const ang = (k * 2.399963) % 6.283185;
+      px += Math.cos(ang) * 2;
+      py += Math.sin(ang) * 2;
+      const c2 = confineToArena(px, py, e.arena.x, e.arena.y, e.arena.radius);
+      px = c2.x;
+      py = c2.y;
+      const d = Math.hypot(px - e.arena.x, py - e.arena.y);
+      if (d > worst) worst = d;
     }
     assert(
-      !escaped,
-      `gates: the seal holds -- no walkable route out of the zone (enc ${e.id})`,
-      escaped ? `reached component ${escaped[2]} at ${escaped[0]},${escaped[1]}` : ''
+      worst <= e.arena.radius,
+      `arena: the confinement holds against a random walk (enc ${e.id})`,
+      `${worst.toFixed(1)} vs ${e.arena.radius}`
     );
-    assert(gates.length > 0, `gates: a sealed zone has at least one gate (enc ${e.id})`);
   }
 }
 

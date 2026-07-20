@@ -20,6 +20,10 @@
 // tick (Phase B probes today, the Phase C roster tomorrow -- the lifecycle never changes).
 
 import { CELL, makeHfSampler } from './composite.js';
+// the dungeon seals the way the surface does -- one radius, one ring -- from the SAME module,
+// so the two can never drift and a dungeon fight is the same size as a surface one.
+import { confineToArena, ZONE_R_MIN, ZONE_R_MAX } from '../space/encounterZones.js';
+export { confineToArena, ZONE_R_MIN, ZONE_R_MAX };
 import { combatComponents, dungeonNavWalkable, WALK_T } from './dungeonNav.js';
 
 // ── tuning (the locked surface bands, restated for rooms) ─────────────────────────────
@@ -128,17 +132,29 @@ export function rollEncounters(comp, chf, seed, opts = {}) {
       // fields at odd angles. So build the door gates, FLOOD the walkable space with them as
       // walls, and only fall back to the perimeter for a zone whose doors genuinely fail to
       // close it. Every zone is airtight either way, and most of them look right.
-      const enc = {
+      // ── THE SEAL IS AN ARENA, AS ON THE SURFACE (Mac 2026-07-19: "reuse the same system
+      // as the surface. Visuals and everything") ────────────────────────────────────────
+      // Everything before this sealed a zone by blocking its WAYS OUT, and every version of
+      // that failed in its own way: gates built from a door list missed openings the list
+      // never knew about (32 of 52 zones escapable), and gates built from the component's own
+      // rim were airtight but drew as a staircase of fields at odd angles. The surface never
+      // had either problem, because it does not seal exits at all -- it confines the player to
+      // a RADIUS (confineToArena) and draws one ring. Symmetric by construction, nothing to
+      // miss, one clean visual. The dungeon takes the same model, from the same module so the
+      // two cannot drift: the arena is centred on the component, sized to it, and clamped into
+      // the surface's own ZONE_R band so a dungeon fight is the same size as a surface one.
+      const half = Math.max(
+        (c.bbox.x1 - c.bbox.x0 + 1) * CELL * 0.5,
+        (c.bbox.y1 - c.bbox.y0 + 1) * CELL * 0.5,
+      );
+      const radius = Math.max(ZONE_R_MIN, Math.min(ZONE_R_MAX, half));
+      encounters.push({
         id: c.id,
         anchor: c.anchor,
         doors: c.doors,
-        seals: sealRects(comp, grid, c.id, c.members),
-        usePerimeter: false,
+        arena: { x: c.anchor.x, y: c.anchor.y, radius },
         waves,
-      };
-      if (!c.doors.length || sealLeaks(comp, chf, grid, enc, gateRects(enc)))
-        enc.usePerimeter = true;
-      encounters.push(enc);
+      });
     }
   }
   return { encounters, componentGrid: grid };
