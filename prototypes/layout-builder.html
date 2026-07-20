@@ -240,6 +240,7 @@
         SPRITES,
         FOE_HEIGHT_U,
       } from '../src/dungeon/cavernBodies.js';
+      import { createPlayerRender } from '../src/dungeon/cavernPlayer.js';
       import { buildWalker, renderRoverSprite, makePalette } from '../src/morph/rover.js';
       // the walker's drive, shared with the surface so the machine handles the same in both
       import { driveWalker, WALKER_DRIVE } from '../src/morph/drive.js';
@@ -483,6 +484,12 @@
       const overlay = createCavernOverlay({ field });
       // the roster's rendering: telegraphs, bodies, volleys
       const bodies = createFoeRender({ field, view: overlay });
+      // the machine itself: the surface's morph, on the pixel grid
+      // GREATSWORD_COMBO rather than PLAYER_COMBO: the alias is declared further down and this
+      // construction runs at module level, so naming it here is a TDZ error (the page died on
+      // exactly that once). Same object either way.
+      const playerRender = createPlayerRender({ field, view: overlay, combo: GREATSWORD_COMBO });
+      const drawPlayer = () => playerRender.draw(vctx);
       const player = { x: 0, y: 0, vx: 0, vy: 0, heading: 0 }; // the drive's own state
       // the greatsword string, run exactly as the surface runs it: it advances ONLY while the
       // machine is stopped with a mark in reach, and resets the instant you move
@@ -502,12 +509,7 @@
       let figPhase = 0,
         figMov = 0,
         figHeading = 0;
-      // the morph's buffer and coat, on the surface's own numbers (surfaceWorld
-      // sizeMorphBuffers): a 96x84 sprite whose contact row sits at 27/42 of its height.
-      let botBuf = null,
-        BC = null,
-        BOT_ANCHOR = 0;
-      const BOT_SCALE = 1.15; // ROVER_SCALE, the surface's slight zoom on the machine
+      // (the morph's buffer, coat and scale moved with it -- src/dungeon/cavernPlayer.js)
         // THE OVERLAYS RIDE THE TRUE CAMERA. They used to share the snapped one so that they
         // stepped in lockstep with the terrain (the frame-coherence fix). With the sub-pixel
         // blit the terrain no longer sits ON the quantum -- it is drawn where the true camera
@@ -788,73 +790,6 @@
           }
         }
       }
-      function drawPlayer() {
-        if (!botBuf) {
-          botBuf = document.createElement('canvas');
-          botBuf.width = 96;
-          botBuf.height = 84;
-          BOT_ANCHOR = Math.round(botBuf.height * (27 / 42));
-          BC = makePalette('ALLIANCE');
-        }
-        const z = hfAt(player.x, player.y);
-        const fx = projX(player.x) | 0,
-          fy = projY(player.y, z) | 0;
-        // THE BOT, and only the bot. `m: 1` pins the walker fully deployed -- on the surface
-        // that dial rides the rover-to-walker morph, and here there is nothing to morph FROM,
-        // so it is held at the top of its range rather than animated. No susp (that is the
-        // rover's suspension), no pitch or roll (that is flight), no ship faces at all.
-        // the machine carries its weapon whenever it is up -- the surface's carry stance --
-        // and the live combo step layers the swing on top of it
-        const animNow = comboActive ? comboAnim(PLAYER_COMBO, comboT) : null;
-        const faces = buildWalker(BC, {
-          phase: figPhase,
-          mov: figMov,
-          m: 1,
-          t: tNow,
-          run: Math.max(0, Math.min(1, (figMov - 0.55) / 0.45)),
-          weapon: 'greatsword',
-          ...(animNow && !animNow.idle ? { atk: animNow } : {}),
-        });
-        const bc = botBuf.getContext('2d');
-        bc.clearRect(0, 0, botBuf.width, botBuf.height);
-        renderRoverSprite(botBuf, faces, BC, {
-          heading: figHeading,
-          scale: BOT_SCALE,
-          sun: 55,
-          bands: 4,
-          anchorY: BOT_ANCHOR,
-        });
-        // the contact shadow the machine stands on, grid-floored like every other sprite
-        vctx.fillStyle = 'rgba(0,0,0,0.4)';
-        vctx.beginPath();
-        vctx.ellipse(
-          Math.floor(fx / PIX) * PIX,
-          Math.floor(fy / PIX) * PIX,
-          11 * PIX * 0.5,
-          4.1 * PIX * 0.5,
-          0,
-          0,
-          Math.PI * 2,
-        );
-        vctx.fill();
-        // ── THE MORPH IS DRAWN ON THE PIXEL GRID (Mac 2026-07-19: "should be 1 to 1 as it is
-        // on the surface") ──────────────────────────────────────────────────────────────
-        // Same scale number, a third of the size, and the reason was never the number. The
-        // SURFACE renders its whole scene -- terrain, morph, everything -- into a 1/PS buffer
-        // and upscales it; the dungeon renders TERRAIN at 1/PIX and then draws sprites at full
-        // view resolution on top, so the machine was the one thing in the frame that never got
-        // the magnification. Blitting it at PIX makes it the surface's size AND puts its pixels
-        // on the same grid as the ground it stands on, which is what the surface gets for free
-        // by rendering everything through one buffer.
-        vctx.imageSmoothingEnabled = false;
-        vctx.drawImage(
-          botBuf,
-          Math.floor((fx - (botBuf.width * PIX) / 2) / PIX) * PIX,
-          Math.floor((fy - BOT_ANCHOR * PIX) / PIX) * PIX,
-          botBuf.width * PIX,
-          botBuf.height * PIX,
-        );
-      }
       function drawStick() {
         const r = view.getBoundingClientRect();
         const bx = ((stick.sx - r.left) / r.width) * RW,
@@ -891,6 +826,13 @@
         bodies.foes = foes;
         bodies.shots = shots;
         bodies.t = tNow;
+        playerRender.player = player;
+        playerRender.figPhase = figPhase;
+        playerRender.figMov = figMov;
+        playerRender.figHeading = figHeading;
+        playerRender.comboActive = comboActive;
+        playerRender.comboT = comboT;
+        playerRender.t = tNow;
         // THE TERRAIN draws itself and hands back the DISPLAY camera -- the snap happens in
         // there, and every overlay below must project through the same quanta or it slides
         // against the ground it stands on.
@@ -1706,7 +1648,7 @@
           frozen = !!on;
         },
         get botSprite() {
-          return botBuf ? botBuf.toDataURL() : null; // the morph's own buffer, for a clean look
+          return playerRender.sprite; // the morph's own buffer, for a clean look at the machine
         },
         get openings() {
           return openings; // the entrance / exit ports, for probes that need to stand at one

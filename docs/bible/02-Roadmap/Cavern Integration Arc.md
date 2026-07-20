@@ -108,6 +108,7 @@ back so there is one copy, and is checked against the oracle before it ships.
 | 5 | `cavernTerrain.js` — the march: the snapped camera, the column raymarch with its courses and ledge ink, the scroll cache, the sub-pixel blit, and the view's geometry | 0 bytes |
 | 6 | `cavernOverlay.js` — the projection, the opening painted on wall, and the arena ring | 0 bytes |
 | 7 | `cavernBodies.js` — the roster's rendering: the locked telegraphs, the billboard bodies with their slab fallback, the volleys, and the sprite atlas | 0 bytes / 1960 px |
+| 8 | `cavernPlayer.js` — the morph: its buffer and coat, the walker build, the swing, the pixel-grid blit | 0 bytes |
 
 Slice 3 is the first that could not simply be lifted: `shadeRGB` reads the
 composite, the biome, the openings and the doors. Its world is **handed** to it
@@ -208,7 +209,11 @@ That is the discriminating test the arena ring never got, and the difference is
 the control. Without one, a detector cannot tell a thing from its absence — every
 colour test tried on the ring fired about as often on ring-free terrain.
 
-**The prototype is 1,749 lines, from 2,605 when the arc opened.** Seven slices.
+**The prototype is 1,691 lines, from 2,605 when the arc opened.** Eight slices.
+
+`renderView` is 74 lines: the frame plumbing, the terrain call, the PATH probe
+(a prototype debug tool that stays), the harness HP bar, and two calls out. What
+remains for Phase 0 is the `CavernScene` wrapper itself.
 
 **Still to move:** the projection (`projX`/`projY`), the overlays still inside
 `renderView` (the painted opening, the arena ring, the sprites, the HUD),
