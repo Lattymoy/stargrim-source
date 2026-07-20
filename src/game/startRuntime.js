@@ -28,6 +28,7 @@ import { SurfaceScene } from '../space/surfaceScene.js';
 import { CavernScene } from '../dungeon/cavernScene.js';
 import { queryUniverse } from '../space/map/universeGen.js';
 import { createGateState, pickHomeGate } from '../space/neutronGates.js';
+import { getSystem } from '../space/systemRegistry.js';
 import { generateGalaxy } from '../space/map/galaxyGen.js';
 import {
   universeLocation,
@@ -85,11 +86,16 @@ export function startRuntime(canvas, opts = {}) {
   applyDebugFlags(game);
   // ?atcore=1 boots straight to the map, already orbiting the core, so the jump
   // is one tap away rather than a traversal you have to pay for
-  const atCore =
-    typeof window !== 'undefined' &&
-    window.location &&
-    new URLSearchParams(window.location.search).get('atcore') === '1';
-  runtime.goto(opts.start || (atCore ? 'map' : 'flight'));
+  const q =
+    typeof window !== 'undefined' && window.location
+      ? new URLSearchParams(window.location.search)
+      : null;
+  const atCore = q && q.get('atcore') === '1';
+  const startAt = q && q.get('start');
+  const KNOWN = ['map', 'flight', 'surface'];
+  runtime.goto(
+    opts.start || (startAt && KNOWN.includes(startAt) ? startAt : atCore ? 'map' : 'flight'),
+  );
   runtime.start();
 
   // expose for probes/debugging
@@ -103,6 +109,8 @@ export function startRuntime(canvas, opts = {}) {
 // Query-string only, and only ever ADD reach — nothing here changes a normal
 // boot. Following the house convention (surfaceWorld's ?worker / ?fieldcache).
 //
+//   ?start=KEY set the boot scene (map / flight / surface) — feeling a SURFACE
+//              flag otherwise means flying somewhere and landing first
 //   ?cores=N   set the Warp Core stash (lateral travel costs one a hop)
 //   ?atcore=1  boot ORBITING this galaxy's core black hole, so the jump is one
 //              tap on the centre button — otherwise reaching a core means
@@ -118,6 +126,16 @@ function applyDebugFlags(game) {
     const slot = game.ship.cargo.find((c) => c && c.id === 'warpcore');
     if (slot) slot.qty = cores;
     else if (cores > 0) game.ship.cargo.push({ id: 'warpcore', qty: cores });
+  }
+
+  // ?start=surface needs somewhere to STAND. A cold boot has no bodyId, so
+  // _resolveBody finds nothing and the surface renders black — which it did.
+  // Seed the first planet of the current system so the flag lands you on ground
+  // rather than in the void.
+  if (q.get('start') === 'surface' && game.location && game.location.systemSeed != null) {
+    const sys = getSystem(game.location.systemSeed >>> 0);
+    const planet = sys && sys.planets && sys.planets.length ? sys.planets[0] : null;
+    if (planet) game.location = { ...game.location, bodyId: planet.id };
   }
 
   if (q.get('atcore') === '1' && game.location && game.location.galaxySeed != null) {

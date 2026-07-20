@@ -443,6 +443,7 @@ one:
 | --- | --- |
 | `?cores=N` | set the Warp Core stash |
 | `?atcore=1` | boot into the MAP already orbiting this galaxy's core, so the jump is one tap |
+| `?start=KEY` | boot straight into `map` / `flight` / `surface`. `surface` also seeds a landing body — a cold boot has no `bodyId`, so `_resolveBody` finds nothing and the surface renders BLACK, which it did until this seeded the system's first planet |
 
 `?atcore=1&cores=99` puts you on the button.
 
