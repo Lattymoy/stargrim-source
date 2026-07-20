@@ -307,7 +307,11 @@ let _rezCtx = null;
  * up by exactly RS. Falls through to a plain draw when the flag is off, so the
  * default path is byte-identical.
  */
+// measurement only: the last destination a world-res sprite was drawn at, so a
+// probe can read its PARITY instead of reasoning about it
+let _lastRez = null;
 function drawAtWorldRes(dst, buf, dx, dy, dW, dH) {
+  _lastRez = { dx, dy, dW, dH, RS };
   if (!RES_PIX || RS <= 1) {
     dst.drawImage(buf, 0, 0, buf.width, buf.height, dx, dy, dW, dH);
     return;
@@ -2651,8 +2655,13 @@ function renderMorph() {
     h2 = blitBuf.height * sy2;
   // anchor from the ORIGINAL sprite dims; the pads are margins scaled the same way, so the hull
   // holds an identical screen position whether the tilt buffer is in use or not
-  const destX = Math.round(sgx - (baseW * sx2) / 2 - padX * sx2);
-  const destY = Math.round(groundSY - ROVER_ANCHOR * sy2 - padY * sy2 - atkLiftPx);
+  // THE LIVE MORPH BLIT. This is the one that was left on Math.round while every
+  // other sprite moved to snapDraw — so the biggest, most-watched sprite on
+  // screen landed on an ODD pixel and sat a pixel off the world grid. The mask
+  // measured it as 13.1% aligned: not noise, but ANTI-aligned, which is what a
+  // consistent one-pixel offset looks like from the outside.
+  const destX = snapDraw(sgx - (baseW * sx2) / 2 - padX * sx2);
+  const destY = snapDraw(groundSY - ROVER_ANCHOR * sy2 - padY * sy2 - atkLiftPx);
   // occlude against the ground footprint (gzr); over a liquid occlude against the surface and
   // hard-clip at it so the submerged part is hidden — the bobbing sea line over water, the lava
   // surface line (gzr) when sunk into lava (proto 4337-4344)
@@ -5384,6 +5393,8 @@ function surfaceCameraProbe() {
      * than sliding a pixel against it.
      */
     spriteX: () => snapDraw(projX(buggy.x)),
+    /** the last world-res sprite destination — its parity is the whole question */
+    lastRez: () => _lastRez,
     /** the morph's ground row on screen — needed to put a measurement region ON
      *  the sprite rather than near it. Guessing the region is how a measurement
      *  ends up describing the sky. */

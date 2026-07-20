@@ -234,3 +234,46 @@ measurement says it is not.
 and the default path is untouched. What this session actually produced is the
 INSTRUMENT that can tell the difference — which is the thing the previous three
 measurement mistakes were missing.
+
+---
+
+## The one-pixel offset, found and fixed (2026-07-19)
+
+The mask said 13.1 % — anti-aligned, not noisy — so the instrument was pointed at
+the destination instead of reasoned about. `lastRez()` on the probe reports the
+destination a world-res sprite was actually drawn at:
+
+```
+dx: 155   ODD          (spriteX() reported 214, correctly even)
+```
+
+**One `depthClipDraw` caller had been left on `Math.round` when every other
+sprite moved to `snapDraw`** — and it was the live morph blit, the biggest and
+most-watched sprite on screen. It landed on an odd pixel and sat exactly one
+pixel off the world grid, which is precisely what 13 % against a 50 % chance
+looks like from the outside.
+
+### After
+
+| | destination | interior alignment to the RS grid |
+| --- | --- | --- |
+| terrain (reference) | — | 100 % |
+| sprite, `respix` OFF | 154 (even) | 47.2 % — chance |
+| sprite, `respix` ON | 154 (even) | **84.0 %** |
+
+**13.1 % → 84 %.** Not 100 %: the eroded mask still admits some alpha-blended
+interior pixels, and the mask covers the shadow and flame as well as the body.
+But 84 % against a 47 % chance floor is a real grid where there was an
+anti-aligned one.
+
+**PARITY HELD 16/16** with the flag off — the snap only moves the destination
+under `?pixellock=1`, so the default frame is byte-identical.
+
+### Why this one hid
+
+`snapDraw` was applied by grepping the `depthClipDraw` call sites and patching
+the ones whose arguments matched a known shape. This caller computes `destX` on
+its own lines above the call, so it did not match, and the patch reported
+**6/6 replacements made** — a green count for an incomplete job. **A
+replace-count is not a coverage check.** The instrument caught what the grep
+missed, which is the entire argument for building it.
