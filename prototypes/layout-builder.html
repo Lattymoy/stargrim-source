@@ -241,6 +241,7 @@
         FOE_HEIGHT_U,
       } from '../src/dungeon/cavernBodies.js';
       import { createPlayerRender } from '../src/dungeon/cavernPlayer.js';
+      import { createCavernSim, CAM_BACK } from '../src/dungeon/cavernSim.js';
       import { buildWalker, renderRoverSprite, makePalette } from '../src/morph/rover.js';
       // the walker's drive, shared with the surface so the machine handles the same in both
       import { driveWalker, WALKER_DRIVE } from '../src/morph/drive.js';
@@ -341,7 +342,7 @@
       let tNow = 0; // seconds, for derelict-light flicker
       let doors = []; // { x, y, dx, dy, w } per connected port, for entrance/door detail
       let openings = []; // { x, y, dx, dy, w, kind } -- the carved mouths to the outside
-      const CAM_BACK = 120; // the follow distance behind the player (the scene's, not the march's)
+      // (CAM_BACK moved with the sim, which is what follows the player -- cavernSim.js)
       // ── THE PIXEL GRID (dungeon pixel-art piece 1): the terrain renders into a buffer
       // 1/PIX the view size and upscales nearest -- one sample per PIX x PIX block, so the
       // per-pixel grain becomes a chunky mosaic. Sprites / telegraphs / UI stay at view res
@@ -490,25 +491,25 @@
       // exactly that once). Same object either way.
       const playerRender = createPlayerRender({ field, view: overlay, combo: GREATSWORD_COMBO });
       const drawPlayer = () => playerRender.draw(vctx);
-      const player = { x: 0, y: 0, vx: 0, vy: 0, heading: 0 }; // the drive's own state
+      // THE SIM owns the world's state now (Phase 0, slice 9). The prototype keeps the old
+      // names as live reads through it, so every draw call, probe and dev hook is unchanged.
+      const sim = createCavernSim({
+        field,
+        combo: GREATSWORD_COMBO,
+        onHint: (t) => {
+          hint.textContent = t;
+        },
+      });
+      const player = sim.player;
       // the greatsword string, run exactly as the surface runs it: it advances ONLY while the
       // machine is stopped with a mark in reach, and resets the instant you move
       const PLAYER_COMBO = GREATSWORD_COMBO;
       let frozen = false; // __lb.freeze(): stop the sim, keep drawing (the oracle's need)
-      let comboActive = false,
-        comboT = 0,
-        comboPrevT = 0,
-        comboGraceT = 0,
-        combatFace = 0,
-        hitstopT = 0;
       const SPEED = 1.0; // legacy: the PATH probe's pace, still expressed per frame at 60fps
       // the player's gait, driven by movement and read by the morph below. The NPC figure
       // (src/ui/figure.js) drew the player until now; the morph replaced it, so its buffer,
       // palette and scale go with it -- the gait itself stays, because the walker eats the
       // same three numbers.
-      let figPhase = 0,
-        figMov = 0,
-        figHeading = 0;
       // (the morph's buffer, coat and scale moved with it -- src/dungeon/cavernPlayer.js)
         // THE OVERLAYS RIDE THE TRUE CAMERA. They used to share the snapped one so that they
         // stepped in lockstep with the terrain (the frame-coherence fix). With the sub-pixel
@@ -569,6 +570,9 @@
       let gateFade = 0; // 0..1, eased: the arena ring's presence, in and out
       const SPEED_PS = SPEED * 60; // the per-frame constant was tuned at 60fps
       const CAM_TAU = 0.11; // seconds; matches the old 0.14-per-frame retention at 60fps
+      // THE SIM steps the world: the drive, the arena confinement, the greatsword string, the
+      // gait, the seal lifecycle and the camera follow (Phase 0, slice 9). Input is read here
+      // -- keys and the stick are this page's surface -- and handed over as a vector.
       function update(dt) {
         let mx = 0,
           my = 0;
@@ -580,215 +584,8 @@
           mx += stick.dx;
           my += stick.dy;
         }
-        const m = Math.hypot(mx, my);
-        if (m > 1) {
-          mx /= m;
-          my /= m;
-        }
-        // ── THE DRIVE IS THE SURFACE'S (Mac 2026-07-19: "combat, movement, etc should be
-        // 1 to 1 from the surface") ──────────────────────────────────────────────────────
-        // This moved the player at a flat SPEED_PS with no velocity at all: full speed on the
-        // first frame of input and a dead stop on the last, and a heading that snapped to the
-        // stick instantly. The surface's walker has acceleration, a magnitude-capped top
-        // speed, friction that lightens while a direction is held, and a heading that EASES at
-        // its own turn rate -- so the same machine handled like a different machine depending
-        // on which scene it stood in. driveWalker is that drive, from src/morph/drive.js, and
-        // the surface imports its numbers from the same module now.
-        const speedNow = driveWalker(player, mx, my, dt, (x, y) => walkable(x, y));
-        // THE ARENA CONFINES, exactly as it does on the surface: a hard clamp to the seal's
-        // radius, applied after the move. No gates, no doors, nothing to leak through.
-        if (activeEnc && activeEnc.arena) {
-          const a = activeEnc.arena;
-          const c2 = confineToArena(player.x, player.y, a.x, a.y, a.radius);
-          player.x = c2.x;
-          player.y = c2.y;
-        }
-        updateFight();
-        // morph-bot animation: mov 0..1 smooths, gait phase advances with movement,
-        // heading tracks the travel direction
-        // ── THE GREATSWORD STRING, run as the surface runs it ───────────────────────────
-        // Stop with a mark in reach and the string swings itself -- there is no attack button
-        // on the surface and there is none here. It advances only while stopped and in reach,
-        // holds through a brief target gap so a finisher still lands, and resets the moment
-        // you move. Every number is combatCore's: the reach, the cone, the step-in, the
-        // hitstop, the turn rate the body tracks its mark at.
-        {
-          const commanding = mx !== 0 || my !== 0;
-          const stopped = speedNow < STOP_SPEED && !commanding;
-          let nearestE = null,
-            nearD = 1e9;
-          for (const f of foes) {
-            if (f.dead || f.phased) continue;
-            const dd = (f.x - player.x) ** 2 + (f.y - player.y) ** 2;
-            if (dd < nearD) {
-              nearD = dd;
-              nearestE = f;
-            }
-          }
-          const inReach = !!nearestE && Math.sqrt(nearD) < comboReach(PLAYER_COMBO);
-          const holdString = holdsString({
-            stopped,
-            blocked: false,
-            inReach,
-            active: comboActive,
-            graceT: comboGraceT,
-            grace: PLAYER_COMBO.grace,
-          });
-          if (holdString) {
-            if (!comboActive) {
-              comboActive = true;
-              comboT = 0;
-              comboPrevT = 0;
-              comboGraceT = 0;
-            }
-            comboGraceT = inReach ? 0 : comboGraceT + dt;
-            comboPrevT = comboT;
-            comboT += dt;
-            const animNow = comboAnim(PLAYER_COMBO, comboT);
-            if (nearestE) {
-              combatFace = Math.atan2(nearestE.y - player.y, nearestE.x - player.x);
-              // the sword's weightier body turn (the surface's 12; the cannon's 30 is not here)
-              player.heading = turnToward(player.heading, combatFace, 12, dt);
-              // STEP-IN: a real stride through the wind-up, as a position nudge rather than
-              // velocity, so the stop check stays true and the arena clamp still contains it
-              if (!animNow.idle) {
-                const adv = stepInAdvance(animNow.step, animNow.at, Math.sqrt(nearD), dt);
-                if (adv > 0) {
-                  const lnx = player.x + Math.cos(combatFace) * adv,
-                    lny = player.y + Math.sin(combatFace) * adv;
-                  if (walkable(lnx, player.y)) player.x = lnx;
-                  if (walkable(player.x, lny)) player.y = lny;
-                }
-              }
-            }
-            // strikes whose contact instant crossed this frame
-            for (const w of strikesInWindow(PLAYER_COMBO, comboPrevT, comboT)) {
-              for (const f of foes) {
-                if (f.dead || f.phased) continue;
-                const ex = f.x - player.x,
-                  ey = f.y - player.y;
-                // reach is the blade tip PLUS the body radius, so an enemy inside the ring is
-                // never slashed-at and missed (the surface's own dead-shell fix)
-                if (!inStrikeCone(ex, ey, w.range + ENEMY_R, combatFace, w.arc)) continue;
-                const dd = Math.hypot(ex, ey) || 1;
-                hitFoe(f, w.dmg, ex / dd, ey / dd, w.knock);
-                hitstopT = hitstopFor(w);
-              }
-            }
-          } else {
-            comboActive = false;
-            comboT = comboPrevT = 0;
-          }
-        }
-        // the gait reads the machine's own SPEED now, not the stick -- the surface feeds
-        // `mov` the same way, so a walker that is still accelerating still walks like one
-        const speed = Math.min(1, speedNow / WALKER_DRIVE.MAX);
-        const g = 1 - Math.exp(-dt / 0.047); // the gait's own ease, in time (was 0.3/frame)
-        figMov += (speed - figMov) * g;
-        if (figMov > 0.02) figPhase += (0.18 + 0.55 * figMov) * 60 * dt;
-        figHeading = player.heading; // eased by the drive, not snapped to the stick
-        // THE GATE BAND FADES (Mac 2026-07-19: "they should fade in and out"). One eased
-        // scalar in time: it rises when a component seals and falls when it releases, and the
-        // doors are held through the fade-out so the band can leave rather than vanish.
-        gateFade += ((activeEnc ? 1 : 0) - gateFade) * (1 - Math.exp(-dt / 0.22));
-        const k = 1 - Math.exp(-dt / CAM_TAU);
-        camX += (player.x - camX) * k;
-        camY += (player.y + CAM_BACK - camY) * k;
-      }
-      // ── the fight sim (Phase C: foes.js framework owns every kind; the harness only
-      // spawns, feeds context, applies player damage, and reports to the zone ladder).
-      // Contact still "hits" foes (the player weapon is a later slice); husks take 3.
-      function spawnWave(s) {
-        for (const sp of s.wave.spawns) foes.push(makeFoe(sp.x, sp.y, sp.kind, s.waveI));
-      }
-      function onPlayerHit(dmg, knock, nx, ny) {
-        hp -= dmg;
-        hpFlash = 1;
-        // knock along the hit normal, wall + gate aware (the slammer's player-knock pattern)
-        const free = (x, y) => walkable(x, y);
-        const kx = player.x + nx * knock * 0.08,
-          ky = player.y + ny * knock * 0.08;
-        if (free(kx, player.y)) player.x = kx;
-        if (free(player.x, ky)) player.y = ky;
-        if (hp <= 0) {
-          downs++;
-          hp = 100; // harness convenience: refill in place, count the down
-        }
-      }
-      function updateFight() {
-        const dt = Math.min(0.05, Math.max(0.001, tNow - lastT));
-        lastT = tNow;
-        if (hpFlash > 0) hpFlash -= dt * 3;
-        if (!zone || !encRoll) return;
-        if (!activeEnc) {
-          const cid = componentAt(encRoll.componentGrid, compBaked, player.x, player.y);
-          const enc = zone.tryEnter(cid);
-          if (enc) {
-            activeEnc = enc;
-            const s = zone.takeSpawn();
-            if (s) spawnWave(s);
-            hint.textContent = 'SEALED -- wave 1/' + enc.waves.length;
-          }
-        }
-        const shotBlocked = (x, y) => hfAt(x, y) >= WALK_T; // the wall truth: lanes are honest
-        const ctx = {
-          player: { x: player.x, y: player.y },
-          dt,
-          findPath: (a, b) => findDungeonPath(chfNav, a, b),
-          repathS: 0.5,
-          // the enemies obey the same confinement the player does: the arena, not gates
-          walkable: (x, y) =>
-            walkable(x, y) &&
-            (!activeEnc ||
-              !activeEnc.arena ||
-              Math.hypot(x - activeEnc.arena.x, y - activeEnc.arena.y) <= activeEnc.arena.radius),
-          navWalkable: (x, y) => dungeonNavWalkable(chfNav, x, y),
-          shotBlocked,
-          spawnShot: (s) => shots.push(s),
-          onPlayerHit,
-        };
-        let living = 0,
-          fading = 0;
-        for (const f of foes) {
-          updateFoe(f, ctx);
-          if (f.dead) {
-            if (f.fade > 0 && (!zone.active || f.waveI === zone.waveI)) fading++;
-            continue;
-          }
-          if (zone.active && f.waveI === zone.waveI) living++;
-          // contact hit (the harness kill until the player weapon slice): ONE hit per
-          // touch event -- you must separate past 12u before the next touch counts.
-          const dx = player.x - f.x,
-            dy = player.y - f.y,
-            d2 = dx * dx + dy * dy;
-          if (d2 < 49 && f.z < 6 && !f.phased) {
-            if (!f._touched) {
-              f._touched = true;
-              hitFoe(f, 1);
-            }
-          } else if (d2 > 144) f._touched = false;
-        }
-        for (const f of foes) {
-          if (f._lastAtk !== f.atk) {
-            f._lastAtk = f.atk;
-            f._atkT0 = tNow;
-          }
-        }
-        foes = foes.filter((f) => !f.dead || f.fade > 0);
-        // fly the volleys: walls stop rounds, the player wears them
-        const sctx = { dt, player: { x: player.x, y: player.y }, shotBlocked, onPlayerHit };
-        shots = shots.filter((s) => updateShot(s, sctx));
-        if (zone.active) {
-          const r = zone.tick(living, fading);
-          if (r === 'wave') {
-            const s = zone.takeSpawn();
-            if (s) spawnWave(s);
-            hint.textContent = 'SEALED -- wave ' + (zone.waveI + 1) + '/' + activeEnc.waves.length;
-          } else if (r === 'cleared') {
-            activeEnc = null;
-            hint.textContent = 'CLEARED -- the seal lifts.';
-          }
-        }
+        sim.t = tNow;
+        sim.step(dt, mx, my);
       }
       function drawStick() {
         const r = view.getBoundingClientRect();
@@ -818,20 +615,20 @@
         overlay.camY = camY;
         overlay.openings = openings;
         overlay.doors = doors;
-        overlay.enc = activeEnc;
-        overlay.fade = gateFade;
+        overlay.enc = sim.enc;
+        overlay.fade = sim.gateFade;
         overlay.t = tNow;
         overlay.el = surface.el;
         overlay.day = surface.day;
-        bodies.foes = foes;
-        bodies.shots = shots;
+        bodies.foes = sim.foes;
+        bodies.shots = sim.shots;
         bodies.t = tNow;
-        playerRender.player = player;
-        playerRender.figPhase = figPhase;
-        playerRender.figMov = figMov;
-        playerRender.figHeading = figHeading;
-        playerRender.comboActive = comboActive;
-        playerRender.comboT = comboT;
+        playerRender.player = sim.player;
+        playerRender.figPhase = sim.figPhase;
+        playerRender.figMov = sim.figMov;
+        playerRender.figHeading = sim.figHeading;
+        playerRender.comboActive = sim.comboActive;
+        playerRender.comboT = sim.comboT;
         playerRender.t = tNow;
         // THE TERRAIN draws itself and hands back the DISPLAY camera -- the snap happens in
         // there, and every overlay below must project through the same quanta or it slides
@@ -870,17 +667,17 @@
         overlay.drawArena(vctx);
         bodies.draw(vctx);
         // harness HP bar + hit flash
-        if (hpFlash > 0) {
-          vctx.fillStyle = 'rgba(255, 40, 30, ' + hpFlash * 0.35 + ')';
+        if (sim.hpFlash > 0) {
+          vctx.fillStyle = 'rgba(255, 40, 30, ' + sim.hpFlash * 0.35 + ')';
           vctx.fillRect(0, 0, RW, RH);
         }
         vctx.fillStyle = 'rgba(10, 12, 18, 0.8)';
         vctx.fillRect(6, 6, 64, 7);
-        vctx.fillStyle = hp > 30 ? 'rgba(120, 235, 160, 1)' : 'rgba(255, 120, 90, 1)';
-        vctx.fillRect(7, 7, (62 * hp) / 100, 5);
-        if (downs > 0) {
+        vctx.fillStyle = sim.hp > 30 ? 'rgba(120, 235, 160, 1)' : 'rgba(255, 120, 90, 1)';
+        vctx.fillRect(7, 7, (62 * sim.hp) / 100, 5);
+        if (sim.downs > 0) {
           vctx.fillStyle = 'rgba(255, 200, 120, 0.9)';
-          vctx.fillText('downs ' + downs, 74, 12);
+          vctx.fillText('downs ' + sim.downs, 74, 12);
         }
         drawPlayer();
         if (stick) drawStick();
@@ -1286,10 +1083,11 @@
       // ANY layout mutation (place / drag / connect / delete / gen / clear / biome) lands here:
       // the baked composite + nav + any probe walking the old world are all stale together.
       // The overlay silently vanishes (it only draws when chfNav exists); NAV re-bakes on demand.
-      // Phase B: the seeded encounter roll + the live fight state (walk view)
-      let encRoll = null, zone = null, foes = [], activeEnc = null;
-      let hp = 100, hpFlash = 0, downs = 0, lastT = 0; // harness player health + real dt
-      let shots = []; // live projectiles (ravager volleys)
+      // Phase B: the seeded encounter roll. The live fight state -- foes, shots, the sealed
+      // encounter -- belongs to the sim now; these two are the WORLD it is handed.
+      let encRoll = null,
+        zone = null;
+
       // ── the foe billboards: voxlight bodies baked for this camera (Phase D slice 1) ──
       // the foe atlas + the bodies' rendering live in src/dungeon/cavernBodies.js now
       // (Phase 0, slice 7). The search paths stay here, because they are where THIS page is.
@@ -1301,9 +1099,7 @@
         probe = null;
         encRoll = null;
         zone = null;
-        foes = [];
-        shots = [];
-        activeEnc = null;
+        sim.setWorld({ comp: null, nav: null, encRoll: null, zone: null }); // clears the fight
       }
       function bake() {
         probe = null; // a probe's path belongs to the previous bake, never the next
@@ -1326,8 +1122,7 @@
           excludeAt: { x: instances[0].x, y: instances[0].y },
         });
         zone = new DungeonZoneRuntime(encRoll.encounters);
-        foes = [];
-        activeEnc = null;
+        sim.setWorld({ comp, nav: chfNav, encRoll, zone }); // the fight starts from this bake
         console.log('[enc] rolled ' + encRoll.encounters.length + ' encounters (seed ' + (+seedEl.value || 1) + ')');
       }
 
@@ -1349,8 +1144,8 @@
         if (frozen) dt = 0;
         // HITSTOP: a landed blade stops the world for a beat, exactly as it does on the
         // surface -- the bite is what makes a hit feel like contact rather than a number
-        if (hitstopT > 0) {
-          hitstopT -= dt;
+        if (sim.hitstopT > 0) {
+          sim.hitstopT -= dt;
           dt = 0;
         }
         // ?t= pins the world clock, which the extraction ORACLE needs: a frame that carries
@@ -1516,7 +1311,7 @@
           const x = player.x + Math.cos(th) * 80,
             y = player.y + Math.sin(th) * 80;
           if (walkable(x, y)) {
-            foes.push(makeFoe(x, y, 'husk', zone && zone.active ? zone.waveI : -1));
+            sim.foes.push(makeFoe(x, y, 'husk', zone && zone.active ? zone.waveI : -1));
             hint.textContent = 'HUSK spawned -- it skirmishes, then pounces the locked circle.';
             return;
           }
@@ -1535,7 +1330,7 @@
           const x = player.x + Math.cos(th) * 110,
             y = player.y + Math.sin(th) * 110;
           if (walkable(x, y)) {
-            foes.push(makeFoe(x, y, 'ravager', zone && zone.active ? zone.waveI : -1));
+            sim.foes.push(makeFoe(x, y, 'ravager', zone && zone.active ? zone.waveI : -1));
             hint.textContent = 'RAVAGER spawned -- planted: locked lane, volley, sidestep to dodge.';
             return;
           }
@@ -1554,7 +1349,7 @@
           const x = player.x + Math.cos(th) * 150,
             y = player.y + Math.sin(th) * 150;
           if (walkable(x, y)) {
-            foes.push(makeFoe(x, y, 'idol', zone && zone.active ? zone.waveI : -1));
+            sim.foes.push(makeFoe(x, y, 'idol', zone && zone.active ? zone.waveI : -1));
             hint.textContent = 'IDOL spawned -- the long lane fills, then the beam is INSTANT. Clear it early.';
             return;
           }
@@ -1573,7 +1368,7 @@
           const x = player.x + Math.cos(th) * 90,
             y = player.y + Math.sin(th) * 90;
           if (walkable(x, y)) {
-            foes.push(makeFoe(x, y, 'flicker', zone && zone.active ? zone.waveI : -1));
+            sim.foes.push(makeFoe(x, y, 'flicker', zone && zone.active ? zone.waveI : -1));
             hint.textContent = 'FLICKER spawned -- it vanishes; the circle IS the telegraph. Punish it while solid.';
             return;
           }
@@ -1671,14 +1466,14 @@
           return {
             baked: !!chfNav,
             encounters: encRoll ? encRoll.encounters.map((e) => ({ id: e.id, anchor: e.anchor, waves: e.waves.length, doors: e.doors.length })) : [],
-            sealed: activeEnc ? activeEnc.id : 0,
-            foes: foes.map((f) => ({ x: f.x, y: f.y, kind: f.kind, dead: f.dead, atk: f.atk, z: f.z, hp: f.hp, phased: !!f.phased, touched: !!f._touched })),
-            tele: foes.filter((f) => f.tele).map((f) => ({ kind: f.tele.kind, x: f.tele.x, y: f.tele.y, r: f.tele.r, w: f.tele.w, dx: f.tele.dx, dy: f.tele.dy, len: f.tele.len, fill: 1 - f.tele.t / f.tele.total })),
-            shots: shots.length,
-            beams: foes.filter((f) => f.beam).length,
+            sealed: sim.enc ? sim.enc.id : 0,
+            foes: sim.foes.map((f) => ({ x: f.x, y: f.y, kind: f.kind, dead: f.dead, atk: f.atk, z: f.z, hp: f.hp, phased: !!f.phased, touched: !!f._touched })),
+            tele: sim.foes.filter((f) => f.tele).map((f) => ({ kind: f.tele.kind, x: f.tele.x, y: f.tele.y, r: f.tele.r, w: f.tele.w, dx: f.tele.dx, dy: f.tele.dy, len: f.tele.len, fill: 1 - f.tele.t / f.tele.total })),
+            shots: sim.shots.length,
+            beams: sim.foes.filter((f) => f.beam).length,
             perf: terrain.perf,
-            hp: hp,
-            downs: downs,
+            hp: sim.hp,
+            downs: sim.downs,
             hint: hint.textContent,
           };
         },

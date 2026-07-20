@@ -109,6 +109,7 @@ back so there is one copy, and is checked against the oracle before it ships.
 | 6 | `cavernOverlay.js` — the projection, the opening painted on wall, and the arena ring | 0 bytes |
 | 7 | `cavernBodies.js` — the roster's rendering: the locked telegraphs, the billboard bodies with their slab fallback, the volleys, and the sprite atlas | 0 bytes / 1960 px |
 | 8 | `cavernPlayer.js` — the morph: its buffer and coat, the walker build, the swing, the pixel-grid blit | 0 bytes |
+| 9 | `cavernSim.js` — the world's step: the drive, the arena confinement, the greatsword string, the gait, the seal lifecycle, the wave ladder, the camera follow | behavioural |
 
 Slice 3 is the first that could not simply be lifted: `shadeRGB` reads the
 composite, the biome, the openings and the doors. Its world is **handed** to it
@@ -209,11 +210,29 @@ That is the discriminating test the arena ring never got, and the difference is
 the control. Without one, a detector cannot tell a thing from its absence — every
 colour test tried on the ring fired about as often on ring-free terrain.
 
-**The prototype is 1,691 lines, from 2,605 when the arc opened.** Eight slices.
+**Slice 9 needed two things the eight before it did not.**
 
-`renderView` is 74 lines: the frame plumbing, the terrain call, the PATH probe
-(a prototype debug tool that stays), the harness HP bar, and two calls out. What
-remains for Phase 0 is the `CavernScene` wrapper itself.
+*A different move.* The regex pass that carried the others renames symbols across
+the extracted text — harmless where those words were rare in prose, ruinous here,
+where the sim's comments are all "player" and "foes" and "the zone ladder". The
+first attempt produced `S.foes.js` and "the S.player weapon", and double-applied
+to method declarations it had already rewritten. It was reverted whole. The
+second pass substitutes on CODE ONLY, skips object-literal keys, and leaves the
+functions as plain declarations so no brace surgery is needed.
+
+*A different proof.* The frame oracle pins a static camera, so a broken drive or
+a dead combo would photograph identically — it cannot cover a sim.
+`test-harness/sim-behaviour.mjs` covers it instead, with the two facts that
+matter: the speed curve ramps in ~200ms, caps at 51.5 against
+`WALKER_DRIVE.MAX` 54, and halves every 100ms on release (`FRIC` 7.0); and a
+husk standing in reach dies to a string that swings itself, with no input at all.
+
+Input arrives as a vector. Keys and the touch stick are the caller's surface — a
+scene reads them from the runtime, the prototype from its own listeners — and the
+sim only ever wanted the direction they add up to.
+
+**The prototype is 1,486 lines, from 2,605 when the arc opened.** Nine slices.
+What remains for Phase 0 is the `CavernScene` wrapper itself.
 
 **Still to move:** the projection (`projX`/`projY`), the overlays still inside
 `renderView` (the painted opening, the arena ring, the sprites, the HUD),
