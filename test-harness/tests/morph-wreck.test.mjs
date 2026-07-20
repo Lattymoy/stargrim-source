@@ -51,8 +51,16 @@ const FORMS = {
 };
 
 const lum = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
-const litCount = (f) => f.filter((x) => lum(x.b) > 150).length;
-const charFrac = (f) => f.filter((x) => lum(x.b) < 40).length / (f.length || 1);
+// Structural assertions count HULL only. Fire faces are added to the output, so
+// measuring total face count conflates "the hull is breached" with "the wreck is
+// burning" -- once flame landed, a heavily breached critical wreck read as barely
+// breached because 40 tongues had padded the total back up.
+const hull = (f) => f.filter((x) => !x.fire);
+const litCount = (f) => hull(f).filter((x) => lum(x.b) > 150).length;
+const charFrac = (f) => {
+  const h = hull(f);
+  return h.filter((x) => lum(x.b) < 40).length / (h.length || 1);
+};
 
 // ── the three states must be distinguishable, on every form ─────────────────
 for (const [form, base] of Object.entries(FORMS)) {
@@ -62,9 +70,9 @@ for (const [form, base] of Object.entries(FORMS)) {
 
   // BREACHES: the silhouette survives a functional find and does not survive the
   // others. This is the single strongest read at distance.
-  ok(`${form}: FUNCTIONAL keeps its silhouette whole`, () => fn.length === base.length);
-  ok(`${form}: CRITICAL is breached`, () => cr.length < base.length * 0.95);
-  ok(`${form}: HUSK is breached harder than CRITICAL`, () => hk.length < cr.length);
+  ok(`${form}: FUNCTIONAL keeps its silhouette whole`, () => hull(fn).length === base.length);
+  ok(`${form}: CRITICAL is breached`, () => hull(cr).length < base.length * 0.95);
+  ok(`${form}: HUSK is breached harder than CRITICAL`, () => hull(hk).length < hull(cr).length);
 
   // POWERED vs DEAD-DARK: the derelict row's own axis.
   ok(`${form}: FUNCTIONAL still has lights`, () => litCount(fn) > 0);
@@ -82,7 +90,7 @@ for (const [form, base] of Object.entries(FORMS)) {
 
   // The wreck must stay a MACHINE, not confetti. A husk that has lost most of its
   // faces reads as debris and no longer says which morph it was.
-  ok(`${form}: HUSK is still recognisably a machine`, () => hk.length > base.length * 0.35);
+  ok(`${form}: HUSK is still recognisably a machine`, () => hull(hk).length > base.length * 0.35);
 
   // It must sit ON the ground, not hover over it or sink through it.
   const groundOf = (f) => Math.min(...f.flatMap((x) => x.p.map((p) => p[2])));
@@ -153,6 +161,100 @@ ok('handles an arbitrary face list', () => {
   ];
   const r = wreckMorph(toy, { state: WRECK_STATE.CRITICAL, seed: 5 });
   return Array.isArray(r);
+});
+
+// ── FIRE: the freshness clock ───────────────────────────────────────────────
+// Fire carries information the silhouette cannot: a breached hull looks the same
+// an hour after it died and a week after. So flame peaks on CRITICAL, the machine
+// that just went down, and is absent from a FUNCTIONAL find (whose tell is the
+// powered flicker) and from a HUSK (burnt out, and the bible wants it dead-dark).
+const fireOf = (f) => f.filter((x) => x.fire).length;
+
+for (const [form, base] of Object.entries(FORMS)) {
+  ok(`${form}: a CRITICAL wreck burns`, () => {
+    let peak = 0;
+    for (let i = 0; i < 6; i++)
+      peak = Math.max(
+        peak,
+        fireOf(wreckMorph(base, { state: WRECK_STATE.CRITICAL, seed: 7, phase: i / 6 })),
+      );
+    return peak > 0;
+  });
+  ok(`${form}: a FUNCTIONAL find does not burn`, () => {
+    for (let i = 0; i < 6; i++)
+      if (fireOf(wreckMorph(base, { state: WRECK_STATE.FUNCTIONAL, seed: 7, phase: i / 6 })))
+        return false;
+    return true;
+  });
+  ok(`${form}: a HUSK is burnt out`, () => {
+    for (let i = 0; i < 6; i++)
+      if (fireOf(wreckMorph(base, { state: WRECK_STATE.HUSK, seed: 7, phase: i / 6 })))
+        return false;
+    return true;
+  });
+
+  // PROPORTION. This is what separates flame from orange blobs, and it regressed
+  // twice: first by scaling tongue width off the breach radius (breaches run 5-8
+  // units on a 44-unit ship, so a big hole grew a 3.5-unit-wide slab), then by a
+  // `0.72 + 0.28 * sin` gutter that treats a -1..1 sine as 0..1 and halved every
+  // height. Both passed every other assertion in this file.
+  ok(`${form}: flame tongues are taller than they are wide`, () => {
+    const fire = wreckMorph(base, {
+      state: WRECK_STATE.CRITICAL,
+      seed: 7,
+      phase: 0.3,
+    }).filter((x) => x.fire);
+    if (!fire.length) return false;
+    for (let i = 0; i + 3 < fire.length; i += 4) {
+      const seg = fire.slice(i, i + 4);
+      const zs = seg.flatMap((f) => f.p.map((p) => p[2]));
+      const ys = seg.flatMap((f) => f.p.map((p) => p[1]));
+      const xs = seg.flatMap((f) => f.p.map((p) => p[0]));
+      const h = Math.max(...zs) - Math.min(...zs);
+      const wd = Math.max(Math.max(...ys) - Math.min(...ys), Math.max(...xs) - Math.min(...xs));
+      if (h <= wd * 1.2) return false;
+    }
+    return true;
+  });
+
+  // Flame rises vertically however the machine came to rest. Emitted before the
+  // settle it rotated with the hull, so a wreck canted 25 degrees burned sideways.
+  ok(`${form}: flame rises vertically even on a canted wreck`, () => {
+    const fire = wreckMorph(base, {
+      state: WRECK_STATE.CRITICAL,
+      seed: 4,
+      phase: 0.3,
+      grounded: true,
+    }).filter((x) => x.fire);
+    if (!fire.length) return false;
+    for (let i = 0; i + 3 < fire.length; i += 4) {
+      const seg = fire.slice(i, i + 4);
+      const zs = seg.flatMap((f) => f.p.map((p) => p[2]));
+      const ys = seg.flatMap((f) => f.p.map((p) => p[1]));
+      if (Math.max(...zs) - Math.min(...zs) <= Math.max(...ys) - Math.min(...ys)) return false;
+    }
+    return true;
+  });
+}
+
+ok('fire uses the genome flame ramp, hot at the base and smoking out at the tip', () => {
+  const fire = wreckMorph(FORMS.ship, {
+    state: WRECK_STATE.CRITICAL,
+    seed: 7,
+    phase: 0.3,
+  }).filter((x) => x.fire);
+  if (fire.length < 4) return false;
+  const l = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+  return l(fire[0].b) > l(fire[3].b) * 1.5; // base markedly brighter than tip
+});
+
+ok('fire guts over phase rather than sitting static', () => {
+  const seen = new Set();
+  for (let i = 0; i < 10; i++)
+    seen.add(
+      fireOf(wreckMorph(FORMS.ship, { state: WRECK_STATE.CRITICAL, seed: 7, phase: i / 10 })),
+    );
+  return seen.size > 2;
 });
 
 console.log(`morph-wreck: ${pass} passed, ${fail} failed`);

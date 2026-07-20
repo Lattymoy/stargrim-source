@@ -363,7 +363,7 @@ export function starterSpec() {
 
 // ── flame ramps — 4 stops, core -> tail (MIRROR the editor plume layout).
 // 'classic' stop 0 reproduces the locked warm-white core family. ────────────
-function flameRamp(kind, r, hueSeed) {
+export function flameRamp(kind, r, hueSeed) {
   const ramp4 = (h, s) => [
     hsl(h + 8, s * 0.45, 0.88),
     hsl(h, s, 0.62),

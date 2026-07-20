@@ -271,8 +271,40 @@ Notes on the implementation worth keeping:
 - **Deterministic in `seed`:** the wreck at a location is the same wreck every time it
   is looked at. `phase` drives flicker only.
 
-Gated by `test-harness/tests/morph-wreck.test.mjs` (44 assertions), which asserts
-separation between the states on every form rather than any particular look.
+**Fire (added 2026-07-19).** Flame carries what the silhouette cannot: a breached hull
+looks identical an hour after it died and a week after. So fire is a **freshness
+clock** — it peaks on CRITICAL, the machine that just went down, and is absent from a
+FUNCTIONAL find (whose tell is the powered flicker; open flame there would read as
+critical and undo the separation) and from a HUSK, which is burnt out and dead-dark.
+
+Tongues rise from the breach rims, four segments each, coloured through
+`flameRamp('smoky')` — the genome's own ramp, exported for this, so a burning wreck and
+a running engine light from one palette. The `smoky` kind runs bright through orange
+onto smoke-grey: a fire going out rather than one being fed. They gutter on `phase`,
+with individual tongues dying and returning on their own cycles.
+
+Three things had to be got right, and two of them were wrong first:
+
+- **Fire is emitted AFTER the settle.** Before it, flames rotated with the hull, so a
+  wreck canted 25 degrees burned sideways. Fire rises vertically however the machine
+  came to rest; the breach centres are pushed through the settle transform so the
+  flames stay in their holes.
+- **Flame is scaled to the machine, not to the hole.** Scaling tongue width off the
+  breach radius looked reasonable and produced slabs — breaches run 5–8 units on a
+  44-unit ship, so a big hole grew a 3.5-unit-wide flame. Measured, one tongue in five
+  was taller than it was wide.
+- **`0.72 + 0.28 * sin(x)` is not a floor of 0.72.** Sine runs −1 to 1, so the real
+  floor was 0.44 and every flame came out half height. Likewise the intensity curve
+  divided by 0.42, putting its zero crossing at dmg 0.67 — *inside* the CRITICAL band
+  — so the worst critical wrecks barely burned (0.21 where 0.79 was intended).
+
+After both fixes: 60 of 60 tongues taller than wide, mean 3.2:1, peak fire faces 24 →
+56.
+
+Gated by `test-harness/tests/morph-wreck.test.mjs` (61 assertions), which asserts
+separation between the states on every form rather than any particular look, plus flame
+proportion and verticality — the two properties that regressed silently while every
+other assertion stayed green.
 
 ### Permanent destruction (Q7 — core SETTLED, degradation parked)
 The destruction sequence (morph Integrity → critical):
