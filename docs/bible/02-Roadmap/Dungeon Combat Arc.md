@@ -758,8 +758,8 @@ knob (2 subtler, 4 chunkier).
   (2253 -> 536 colors), DELIBERATE TEXTURE (world-locked at 97%, 536 ->
   223), LEDGE INK (61 rims / 53 columns traced).
 - The warden remains the last roster kind when Phase C slices resume.
-- Pre-existing test failures on main, NOT this arc's (verified on clean HEAD,
-  untouched by Phase A): surface-world (2: VERDANT/SCORCHED), class-editor-audit
-  (10 across 18 bodies), inventory-items (2). Flagged to Mac 2026-07-12; they
-  halt the `test:fast` && chain at surface-world, so everything downstream was
-  run individually to verify green.
+- ~~Pre-existing test failures on main~~ **RESOLVED 2026-07-19** (`71655367`,
+  "repair three gates"): surface-world, class-editor-audit and inventory-items
+  all pass, and the runner is un-chained so one red no longer hides the rest.
+  `test:fast` is fully green (33/33 suites). The note above described the state
+  on 2026-07-12 and is kept only as history — do not plan around it.
