@@ -194,7 +194,12 @@
     </div>
     <script type="module">
       import { BIOME_VARIANTS } from '../src/space/biomePalettes.js';
-      import { figurePalette, renderFigure } from '../src/ui/figure.js';
+      // THE PLAYER IS THE MORPH (Mac 2026-07-19: "implement the player morph, but only the
+      // bot. No buggy or ship flight"). The same three calls the surface makes -- buildWalker
+      // for the body, renderRoverSprite for the sprite, makePalette for the coat -- so the
+      // dungeon's player IS the surface's player rather than a lookalike. buildRover and
+      // buildShip are deliberately not imported: the other two forms are not in this scene.
+      import { buildWalker, renderRoverSprite, makePalette } from '../src/morph/rover.js';
       import { FLOOR, PORT_CELLS, MODULES, genModuleRoom } from './dungeonModules.js';
       // the composite bake + navmesh (Dungeon Combat Arc, Phase A): the bake math this file
       // used to own now lives in src/dungeon/composite.js (one source of truth for the
@@ -847,13 +852,19 @@
       }
       const player = { x: 0, y: 0 };
       const SPEED = 1.0;
-      // real morph-bot figure (from src/ui/figure.js), animated by gait phase + heading
-      let figBuf = null,
-        FIG_PAL = null,
-        figPhase = 0,
+      // the player's gait, driven by movement and read by the morph below. The NPC figure
+      // (src/ui/figure.js) drew the player until now; the morph replaced it, so its buffer,
+      // palette and scale go with it -- the gait itself stays, because the walker eats the
+      // same three numbers.
+      let figPhase = 0,
         figMov = 0,
         figHeading = 0;
-      const FIG_SCALE = 2.1;
+      // the morph's buffer and coat, on the surface's own numbers (surfaceWorld
+      // sizeMorphBuffers): a 96x84 sprite whose contact row sits at 27/42 of its height.
+      let botBuf = null,
+        BC = null,
+        BOT_ANCHOR = 0;
+      const BOT_SCALE = 1.15; // ROVER_SCALE, the surface's slight zoom on the machine
       function walkable(x, y) {
         if (x < WXMIN + 8 || x > WXMAX - 8 || y < WYMIN + 8 || y > WYMAX - 8) return false;
         return hfAt(x, y) < -2;
@@ -1051,35 +1062,55 @@
         }
       }
       function drawPlayer() {
-        if (!figBuf) {
-          figBuf = document.createElement('canvas');
-          figBuf.width = 64;
-          figBuf.height = 64;
-          FIG_PAL = figurePalette();
+        if (!botBuf) {
+          botBuf = document.createElement('canvas');
+          botBuf.width = 96;
+          botBuf.height = 84;
+          BOT_ANCHOR = Math.round(botBuf.height * (27 / 42));
+          BC = makePalette('ALLIANCE');
         }
         const z = hfAt(player.x, player.y);
         const fx = projX(player.x) | 0,
           fy = projY(player.y, z) | 0;
-        const N = 64;
-        const fc = figBuf.getContext('2d');
-        fc.clearRect(0, 0, N, N);
-        renderFigure(figBuf, FIG_PAL, {
+        // THE BOT, and only the bot. `m: 1` pins the walker fully deployed -- on the surface
+        // that dial rides the rover-to-walker morph, and here there is nothing to morph FROM,
+        // so it is held at the top of its range rather than animated. No susp (that is the
+        // rover's suspension), no pitch or roll (that is flight), no ship faces at all.
+        const faces = buildWalker(BC, {
           phase: figPhase,
           mov: figMov,
+          m: 1,
           t: tNow,
-          heading: figHeading - Math.PI / 2, // align model facing to travel
-          scale: FIG_SCALE,
+          run: Math.max(0, Math.min(1, (figMov - 0.55) / 0.45)),
+        });
+        const bc = botBuf.getContext('2d');
+        bc.clearRect(0, 0, botBuf.width, botBuf.height);
+        renderRoverSprite(botBuf, faces, BC, {
+          heading: figHeading,
+          scale: BOT_SCALE,
           sun: 55,
           bands: 4,
-          anchorY: N * 0.92,
+          anchorY: BOT_ANCHOR,
         });
-        // soft contact shadow under the feet
+        // the contact shadow the machine stands on, grid-floored like every other sprite
         vctx.fillStyle = 'rgba(0,0,0,0.4)';
         vctx.beginPath();
-        vctx.ellipse(Math.floor(fx / PIX) * PIX, Math.floor(fy / PIX) * PIX, 9, 3.4, 0, 0, Math.PI * 2);
+        vctx.ellipse(
+          Math.floor(fx / PIX) * PIX,
+          Math.floor(fy / PIX) * PIX,
+          11,
+          4.1,
+          0,
+          0,
+          Math.PI * 2,
+        );
         vctx.fill();
         vctx.imageSmoothingEnabled = false;
-        vctx.drawImage(figBuf, Math.floor((fx - N / 2) / PIX) * PIX, Math.floor((fy - N * 0.92) / PIX) * PIX);
+        vctx.drawImage(
+          botBuf,
+          Math.floor((fx - botBuf.width / 2) / PIX) * PIX,
+          Math.floor((fy - BOT_ANCHOR) / PIX) * PIX,
+        );
       }
       function drawStick() {
         const r = view.getBoundingClientRect();
@@ -2404,6 +2435,9 @@
       window.__lb = {
         get player() {
           return { x: player.x, y: player.y };
+        },
+        get botSprite() {
+          return botBuf ? botBuf.toDataURL() : null; // the morph's own buffer, for a clean look
         },
         get openings() {
           return openings; // the entrance / exit ports, for probes that need to stand at one
