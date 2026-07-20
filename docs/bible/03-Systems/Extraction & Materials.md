@@ -1,223 +1,129 @@
 # Extraction & Materials
 
-**Status:** DESIGN. Not built. Mac's direction, 2026-07-19. This doc plans the loop and
-fixes the material set; nothing here is code yet.
+**Status:** PARTLY BUILT. The material substrate is in code (`src/inventory/materials.js`,
+gated, 21 assertions). The extraction *loop* — placing a device and defending it — is not.
+
+> **History.** An earlier version of this document proposed a seven-material set with
+> invented names, values and biome mappings, written in the voice of settled design. It
+> was none of those things, and it contradicted the implementation almost entirely. It
+> has been replaced by what the code actually does. Where this doc still records a
+> proposal rather than a decision, it says so.
 
 ---
 
-## What this fills
+## The depth ratchet
 
-Not a new system bolted on. [[Surface Loop]] already lists the hole:
+The design is in `materials.js`, and the reasoning is the load-bearing part:
 
-> **NOT built:** mining, material/loot-as-objective (vs combat drop)
+> Every body holds a **finite** deposit of one material, fixed by its type and quantified
+> from its seed. Finite is the whole design: you cannot farm one planet to cap a weapon,
+> so **how far you can UPGRADE is a function of how far you can TRAVEL**. That makes "how
+> deep can you get" the actual progression curve rather than flavour on top of one.
 
-and, two lines above, about the pickup radius:
+This is what makes materials a *ratchet* rather than a grind. A single body cannot carry
+you, so progress is bounded by reach, and reach is bounded by Warp Cores. The economy and
+the travel system end up load-bearing on each other.
 
-> the seed of loot/material collection — extend it from combat-drops to placed surface
-> salvage + **mined materials**.
+### Seeded, not stored
 
-[[Economy & Loot]] shows why it matters: glint is *"earned from combat"*, and Warp Cores
-are *"sourced in part from this same combat loot"*. **Every material in the game
-currently comes from killing something.** The tuning notes even admit the strain — the
-drop rates are kept "forgiving" precisely because combat is the only source, so a dry
-streak can strand the player.
+The apparent problem with a finite per-body deposit is that it needs mutable state, which
+every placement system here avoids — `encounterZones` and `wreckSites` are both pure
+functions of `(cell, seed)` with nothing stored.
 
-[[Warp & Travel]] already wants the fix: **Crafted** and **Bought** are specced as
-*"dependable fallbacks: when finds dry up"*, both unbuilt. Mining is what makes crafted
-cores possible, which lets the drop rates stop carrying the whole economy.
+The implementation splits it:
 
----
+- **The total is derived** from `bodyRenderSeed` — the same seed the body's appearance
+  comes from — so a planet holds the same amount on every visit for free.
+- **Only what has been taken is stored**, as `game.mined['<systemSeed>|<bodyId>']`. That
+  is one integer per body actually visited, which is the same bounded shape as
+  `ZoneRuntime`'s set of cleared arenas.
 
-## The loop
-
-**Prospect → place → defend → haul.**
-
-1. **Prospect.** Deposits sit out in the world. Finding one is driving and reading the
-   ground, helped by a planet-level readout (below) that says whether this world is
-   worth landing on at all.
-2. **Place.** Put the extractor down on the deposit. The spot has to be *suitable* —
-   see below — so this is a decision, not a button.
-3. **Defend.** Extraction draws attention. Waves come, and the extractor can be
-   attacked, so you hold a point rather than a clock.
-4. **Haul.** Yield accrues while it runs. Leaving early keeps what it already pulled.
-
-### Why this is worth building
-
-**It inverts agency on combat.** Arenas currently seal when the player blunders into
-one — the fight happens *to* them. Placing an extractor means choosing when and where
-it starts. That is a better loop from the same parts.
-
-**It gives `confineToArena` a diegetic reason.** Today a hard energy wall boxes the
-player in, which is arbitrary. An extractor is a reason to hold ground that is not a
-wall — you *can* run, you just lose the yield.
-
-**It gives terrain a job.** Right now terrain is scenery plus a walkable predicate.
-Once placement quality matters, the ground becomes a decision space.
+Deposit size takes a second hash pass off the render seed so that how rich a body is does
+not correlate with what colour it came out.
 
 ---
 
-## Placement: deposits, not a planetary meter
+## The materials
 
-Mac's first shape was a per-planet meter of how much material is available and how much
-is left. The loop is right; the meter is the part to change, for two reasons.
+**Two, deliberately.** From the module: *"one material, tuned, beats six untuned."*
 
-**Architectural.** Every placement system here — arenas in `encounterZones`, wrecks in
-`wreckSites` — is a pure function of `(cell, seed)` with *nothing stored*. A depleting
-planet-wide total needs persistent mutable state per world, which is the one thing this
-design has deliberately avoided everywhere else.
-
-**Design.** The surface is an infinite chunked plane. A finite total over infinite
-terrain is a category mismatch — "how much is left" has no answer. It also makes worlds
-disposable: mine it out, never return.
-
-**So: deposits are sites on a hash-gated cell grid**, exactly like wrecks. Each carries
-its own material and richness. A worked-out deposit is a cleared key, the way
-`ZoneRuntime` already tracks cleared arenas — bounded state that grows with what the
-player actually touched, not a per-world ledger.
-
-This also makes "find a suitable location" literal. You are prospecting for a site, not
-draining a number.
-
-### What makes a spot suitable
-
-Three gates, in rising order of interest:
-
-- **On the deposit.** Within the site's radius.
-- **Walkable.** The same injected predicate arenas already use — no water, no cliff.
-- **Defensible.** The interesting one. Flat enough to anchor, and the surrounding
-  terrain shapes the fight: a bowl is easy to hold and easy to get cornered in, a ridge
-  is exposed but gives sightlines. This is where terrain stops being scenery.
-
----
-
-## The planet readout
-
-Mac's meter, kept as the useful half. **Richness is a property of the seed, not a
-depleting total** — a scouting stat that says whether to bother landing.
-
-The slot already exists: the surface HUD's top bar shows **body NAME / TYPE / HAZARD**.
-Richness belongs beside hazard, and the two together are the whole pitch for a world:
-*how good is this, and what will it cost me.*
-
----
-
-## Materials
-
-Two families, kept separate on purpose.
-
-**Salvage** — what already exists, from combat and wrecks. Unchanged.
-
-**Raw** — new, pulled from the ground. These are what the extractor produces.
-
-### The currency is SLOTS, not value
-
-[[Inventory]] settled this: *"Every item is one slot. No footprints, no rotation, no
-Tetris packing, no weight. Capacity is a slot count."* So the number that matters is
-**value per slot at full stack**, and the existing catalog spreads across a band:
-
-```
-scrap        20 × 1  =  20 per slot
-data_chip     1 × 25 =  25
-power_cell    5 × 9  =  45
-alloy        10 × 5  =  50
-```
-
-Raw materials are pitched to start at the low end and climb past it, so that holding
-ground on a dangerous world beats picking over a safe one — while a slot of bulk from a
-starter world is still worth carrying.
-
-| id | name | value | stack | **per slot** | what it is for |
+| id | name | body type | band | rarity of the body | intent |
 | --- | --- | --- | --- | --- | --- |
-| `regolith` | Regolith | 2 | 12 | 24 | bulk sell — the "always something" floor |
-| `biomass` | Biomass | 3 | 10 | 30 | consumables, life support |
-| `ferrite` | Ferrite | 4 | 9 | 36 | repairs, low-tier weapon refinement |
-| `volatiles` | Volatiles | 7 | 7 | 49 | fuel, coolant, warp-core input |
-| `rare_earth` | Rare Earth | 12 | 5 | 60 | stat / vocation upgrades |
-| `iridium` | Iridium | 22 | 3 | 66 | high-tier weapon refinement |
-| `core_dust` | Core Dust | 48 | 2 | 96 | warp-core crafting |
+| `tit3` | Tit-3 | `barren` | 8–26 | 0.8 per system | **scarce** — a rich deposit compensates for how rarely you find one |
+| `tung4` | Tung-4 | `moon` | 4–14 | 2.2 per system, in 190 of 200 | **abundant** — volume comes from frequency, not from stripping any one moon |
 
-Every one has a sink, and the sinks are the ones [[Economy & Loot]] already names as
-unbuilt: *weapon refinement, stat / vocation upgrades, vendor purchases*. A material
-with no purpose is just a number, so none are proposed without one.
+Both bands were verified against 3,000 seeded bodies and hold exactly, with means of 17.0
+and 9.1.
 
-Schema is the universal block only — `{ id, name, kind: 'material', stack, value }`.
-The inventory gate forbids materials carrying any kind-specific field, so nothing else
-is available and nothing else is needed.
+The two are balanced against **how often the body itself appears**, not against each
+other in isolation — which is why the abundant material is the thinner one per body. The
+gate asserts that relationship directly rather than the literal numbers, so retuning does
+not silently invert the design.
 
-> **Do not add `w` / `h`.** The existing four materials carry them, but they are
-> vestigial: `src/inventory/grid.js` is the only code that reads them and it has **no
-> live consumer** — its importers are one prototype and two gates. The spatial grid is
-> the retired pre-pivot design ([[Inventory]]), and the gate's `RETIRED_FIELDS` list
-> already forbids `gridW` / `gridH` while missing `w` / `h`. Recorded here so the new
-> materials do not inherit a dead field.
+Both are registered items with `stack: 9999, value: 0`. **Materials are upgrade feedstock,
+not something you sell** — that is why they carry no value, and it is the sharpest
+difference from salvage (`scrap`, `alloy`, `power_cell`, `data_chip`), which does.
 
-### Biome mapping
-
-Each landable biome has a **primary** it always yields and a **secondary** that only
-richer sites carry. Risk and reward ride the hazard ladder `BIOME_HAZARD` **already
-defines**, so this needs no new difficulty concept:
-
-| biome | hazard | primary | secondary |
-| --- | --- | --- | --- |
-| VERDANT | 0 | `biomass` | `ferrite` |
-| LUNAR | 1 | `regolith` | `rare_earth` |
-| BARREN | 1 | `ferrite` | `rare_earth` |
-| ICE | 2 | `volatiles` | `rare_earth` |
-| SCORCHED | 3 | `iridium` | `core_dust` |
-
-The ladder reads cleanly: the safest world pays in bulk organics, the deadliest is the
-only place `core_dust` comes out of the ground. That puts the warp-core supply at the
-far end of the risk curve, which is the right place for the resource that lets you
-leave.
-
-**GAS is not minable.** You never disembark — a ship-locked dive at hazard 3, where
-`canFight` can never be satisfied. Left as an open question below.
+**Body types absent from `MATERIAL_BY_TYPE` hold nothing yet**, and that is deliberate
+rather than unfinished. `gas_giant` is excluded on principle: it has no surface, so it
+cannot be mined the way the others are and would need its own extraction method first.
 
 ---
 
-## The haul, and the one prerequisite
+## The loop (NOT BUILT — proposal)
 
-Step 4 of the loop is already designed, in [[Morph Design]] at Q6:
+Everything below this line is a proposal, not a decision.
+
+**Prospect → place the extractor → defend while it mines → haul.**
+
+[[Surface Loop]] lists the gap: *"NOT built: mining, material/loot-as-objective (vs combat
+drop)"*, and notes the pickup radius is *"the seed of loot/material collection — extend it
+from combat-drops to placed surface salvage + mined materials."*
+
+The substrate above answers *what* is extracted and *how much is left*. What is missing is
+the act of extracting.
+
+Two arguments for the defend-while-mining shape:
+
+**It inverts agency on combat.** Arenas currently seal when the player blunders into one,
+so the fight happens *to* them. Placing an extractor means choosing when and where it
+starts.
+
+**It gives `confineToArena` a diegetic reason.** Today a hard energy wall boxes the player
+in. An extractor is a reason to hold ground that is not a wall — you *can* run, you just
+lose the yield.
+
+---
+
+## The haul, and its prerequisite
+
+The haul step is already designed, in [[Morph Design]] Q6:
 
 > **Storage** — inventory capacity the morph carries. Morphs carry inventory, and
 > **extracting a loaded morph is how a haul comes home**.
 
-So extraction does not need a new haul mechanic. It ends where the wreck loop ends —
-you drive the loaded machine out, and losing it loses the cargo. That also gives the
-CRITICAL wreck state its meaning: *"you only recover the Storage spill."*
+So extraction needs no new haul mechanic — it ends where the wreck loop ends, and losing
+the machine loses the cargo. That is also what gives the CRITICAL wreck state its meaning:
+*"you only recover the Storage spill."*
 
-**But Storage is not implemented.** `generateMorphSpec` rolls no stats at all — the spec
-is `seed, name, archetype, tier, theme, palette, fx, shape, details, body`. There is no
-`stats` block, so there is no capacity for anything to be limited by.
+**But Storage is not implemented.** `generateMorphSpec` rolls no stats at all — the spec is
+`seed, name, archetype, tier, theme, palette, fx, shape, details, body`. There is no
+`stats` block, so there is no capacity for anything to be limited by. **This is the
+prerequisite for the extraction loop.**
 
-**This is the prerequisite for extraction, and it should land first.** It is also the
-piece that makes the buggy genome pay off: the families are already named for it.
-[[Buggy Audit 2026-07-19]] measured MULE and LONGHAUL as the two longest chassis in the
-set — a hauler should carry more than a SKIFF, and the vocabulary to say so already
-exists. Storage is where the procedural body finally has a gameplay consequence rather
-than a silhouette.
+It is also where the procedural body would finally have a gameplay consequence rather than
+a silhouette: [[Buggy Audit 2026-07-19]] measured MULE and LONGHAUL as the two longest
+chassis in the set, so "a hauler carries more than a SKIFF" is already in the vocabulary
+the generator speaks.
 
 ---
 
-## Open decisions (Mac's call)
+## Note: a vestigial field is spreading
 
-1. **Is the extractor recoverable?** Consumed per use, or picked up and re-placed? A
-   consumable makes each placement a commitment; a recoverable one makes the decision
-   about time rather than stock.
-2. **One at a time, or several?** Multiple extractors would turn this into managing a
-   perimeter rather than holding a point — a different game, not necessarily a worse
-   one.
-3. **Do worked-out deposits ever come back?** Never (cleared forever) is simplest and
-   matches arenas. A long refresh keeps a good world worth returning to.
-4. **Gas giants.** No mining at all, or a ship-based skim that trades the defend beat
-   for a flight-hazard beat? The dive already exists.
-5. **Does extraction seal an arena, or spawn its own waves?** Reusing the seal is
-   cheapest and the lifecycle already exists, but the hard wall fights the "you can run,
-   you just lose the yield" premise that makes this loop good.
-6. **Does yield scale with time survived, or is it banked in chunks?** Continuous is
-   smoother; chunks give the player clean moments to decide whether to push on.
-7. **Does Storage scale with the chassis, or is it flat per morph?** Family-scaled makes
-   the genome matter and makes MULE a deliberate choice; flat is simpler and avoids a
-   dominant hauler.
-8. **What happens to the cargo if the extractor is destroyed?** Lost, spilled on the
-   ground, or already banked into the morph as it mined.
+`tit3` and `tung4` both carry `w: 1, h: 1`. Those fields are left over from the retired
+spatial inventory — [[Inventory]] settled *"every item is one slot, no footprints, no
+rotation, no Tetris packing"*, and `src/inventory/grid.js`, the only code that reads them,
+has **no live consumer** (one prototype and two gates). The inventory gate's
+`RETIRED_FIELDS` list forbids `gridW` / `gridH` but not `w` / `h`, so new items keep
+inheriting them. Recorded rather than changed, since the existing four salvage materials
+carry them too and it is a catalog-wide decision.
