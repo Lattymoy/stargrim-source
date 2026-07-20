@@ -25,6 +25,7 @@
 import { Scene } from '../game/Scene.js';
 import { addStack } from '../inventory/stacks.js';
 import { extract } from '../inventory/materials.js';
+import { raiseDanger } from '../game/danger.js';
 import { getSystem } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { CELESTIAL_TO_BIOME, BIOME_VARIANTS, bodyVariant } from './biomePalettes.js';
@@ -215,7 +216,13 @@ export class SurfaceScene extends Scene {
         // that pushes you outward.
         const R = this._resolved;
         const got = extract(this._game, R.systemSeed, R.bodyId, R.celestialKey, MINE_PER_CLEAR);
-        if (got && got.got > 0) addStack(inv, got.id, got.got);
+        if (got && got.got > 0) {
+          addStack(inv, got.id, got.got);
+          // Taking ore RATCHETS the danger meter for this whole galaxy. Nothing
+          // brings it down but leaving, so every unit makes the rest of the
+          // galaxy harder -- the greed dial.
+          raiseDanger(this._game, got.got);
+        }
       }
       // going down drops the loot carried on your person -- the on-person stash is lost
       const downed = getCombatHud().dead;

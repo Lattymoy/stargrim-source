@@ -15,6 +15,7 @@
 // ─────────────────────────────────────────────────────────────
 import { settlePayroll, applySettlement } from '../starfarer/wages.js';
 import { countStack, spendStack } from '../inventory/stacks.js';
+import { resetDangerOnGalaxy } from './danger.js';
 
 /**
  * Advance the clock if this location is a NEW system, then settle any payroll
@@ -25,6 +26,10 @@ import { countStack, spendStack } from '../inventory/stacks.js';
  */
 export function advanceTravel(game, prevSystemSeed) {
   if (!game || !game.location) return null;
+  // Crossing into a new GALAXY wipes the danger meter. Checked before the system
+  // guard because a galaxy change is the one event that matters even if the
+  // system seed happens to repeat.
+  resetDangerOnGalaxy(game, game.location.galaxySeed);
   const now = game.location.systemSeed;
   if (now == null || now === prevSystemSeed) return null;
 
