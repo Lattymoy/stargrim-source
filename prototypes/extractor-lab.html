@@ -74,6 +74,32 @@
       const LAB_SEAM = 200;
       let labLeft = LAB_SEAM;
 
+      // ── THE WAVE MODEL ──────────────────────────────────────────
+      // Extraction runs in DISCRETE WAVES, not continuously. Each wave is a
+      // decision point: bank what you have and recall, or stay for the next and
+      // the deeper seam under it. You may recall BETWEEN waves, never during one.
+      //
+      // Wave count scales 1..5 with how much is actually down there, so a thin
+      // seam is a quick in-and-out and a rich one is a siege you opt into.
+      const WAVE_MIN = 1,
+        WAVE_MAX = 5;
+      // 3 units per wave, chosen against the REAL deposit bands rather than by
+      // feel: at 14 the whole 1-5 range collapses (91% of real seams would be a
+      // single wave), at 6 nothing ever reaches 4. At 3 the spread is
+      // 7/26/28/22/17% across 1..5, so the range Mac asked for is actually used.
+      const YIELD_PER_WAVE = 3; // units the extractor pulls per wave survived
+      function wavesFor(units) {
+        const n = Math.ceil(units / YIELD_PER_WAVE);
+        return Math.max(WAVE_MIN, Math.min(WAVE_MAX, n));
+      }
+
+      // Countdown timings MIRROR warpTransition's drawCountdown (labelHold 760ms,
+      // tick 640ms, digits 3..1) so a wave spooling up reads as the same machine
+      // as a warp spooling up. Same grammar, different verb.
+      const CD_LABEL = 0.76,
+        CD_TICK = 0.64;
+      const CD_TOTAL = CD_LABEL + CD_TICK * 3;
+
       // one amber node and one blue arena, so the CONTRACT between them is what
       // the prototype actually shows
       const nodes = [
@@ -91,6 +117,8 @@
       let msg = '';
       let msgT = 0;
       let blueSealed = false;
+      let ringPulse = -1; // seconds since the last countdown tick, <0 = none
+      const cdDigit = (t) => (t < CD_LABEL ? 4 : Math.max(0, 3 - Math.floor((t - CD_LABEL) / CD_TICK)));
 
       const S = () => Math.min(W, H); // one scale unit
       const px = (n) => n * S();
@@ -113,14 +141,22 @@
       // ── the button, mirroring surfaceScene._onActionButton's contract ──
       function buttonMode() {
         if (blueSealed) return 'combat';
-        if (ex && ex.state === 'latched') return 'recall';
-        if (!ex && inNode(amber())) return 'extract';
+        if (ex) {
+          // DURING a wave the button is the weapon and recall is refused. The
+          // choice to leave exists only in the gap between waves.
+          if (ex.state === 'fighting') return 'combat';
+          if (ex.state === 'between') return ex.wave >= ex.waves ? 'recall' : 'continue';
+          return 'busy'; // falling / countdown: committed, no input
+        }
+        if (inNode(amber())) return 'extract';
         return 'idle';
       }
       const BTN_LABEL = {
         combat: 'SMASH',
         extract: 'ACTIVATE',
         recall: 'RECALL',
+        continue: 'NEXT WAVE',
+        busy: '...',
         idle: 'EXIT SUIT',
       };
 
@@ -130,12 +166,28 @@
           const n = amber();
           if (labLeft <= 0) return say('SEAM EXHAUSTED');
           // THE DESCENT: the commitment beat. It falls, slows, lands, latches.
-          ex = { state: 'falling', t: 0, z: 1, x: n.x, y: n.y, hp: 100, mined: 0, acc: 0 };
+          ex = {
+            state: 'falling',
+            t: 0,
+            z: 1,
+            x: n.x,
+            y: n.y,
+            hp: 100,
+            mined: 0,
+            wave: 0,
+            waves: wavesFor(labLeft),
+            cd: 0,
+          };
           say('EXTRACTOR INBOUND');
         } else if (m === 'recall') {
+          // only reachable BETWEEN waves -- buttonMode() refuses during one
           say(`RECALLED — ${ex.mined} BANKED`);
           ex = null;
           enemies = [];
+        } else if (m === 'continue') {
+          ex.state = 'countdown';
+          ex.cd = 0;
+          ex.wave += 1;
         } else if (m === 'combat') {
           // stand-in for requestSmash()
           enemies = enemies.filter((e) => Math.hypot(e.x - player.x, e.y - player.y) > 0.09);
@@ -160,6 +212,7 @@
 
       function step(dt) {
         if (msgT > 0) msgT -= dt;
+        if (ringPulse >= 0) ringPulse += dt;
 
         // movement — the AMBER zone never confines; the BLUE one does
         if (!blueSealed || true) {
@@ -191,33 +244,39 @@
         if (ex) {
           if (ex.state === 'falling') {
             ex.t += dt;
-            // slows on descent: ease-out over 1.6s, then latch
             const k = Math.min(1, ex.t / 1.6);
-            ex.z = 1 - k * k * (3 - 2 * k);
+            ex.z = 1 - k * k * (3 - 2 * k); // eases as it slows onto the deposit
             if (k >= 1) {
-              ex.state = 'latched';
               ex.z = 0;
+              ex.state = 'countdown';
+              ex.cd = 0;
+              ex.wave = 1;
               say('LATCHED');
             }
-          } else if (ex.state === 'latched') {
-            ex.acc += dt * 1.1; // units per second
-            while (ex.acc >= 1) {
-              ex.acc -= 1;
-              if (labLeft <= 0) {
-                say('SEAM EXHAUSTED');
-                break;
-              }
-              labLeft -= 1;
-              ex.mined += 1;
-              addStack(hold, 'iso14', 1);
-              raiseDanger(game, 1); // THE RATCHET
+          } else if (ex.state === 'countdown') {
+            // the spool-up, borrowed wholesale from the warp countdown's grammar
+            const was = cdDigit(ex.cd);
+            ex.cd += dt;
+            if (cdDigit(ex.cd) !== was) ringPulse = 0;
+            if (ex.cd >= CD_TOTAL) {
+              ex.state = 'fighting';
+              enemies = [];
+              const n = 2 + Math.floor(ex.wave * 1.4 + dangerLevel(game) * 3);
+              for (let i = 0; i < n; i++) spawn(amber());
+              say(`WAVE ${ex.wave} / ${ex.waves}`);
             }
-            // waves scale with the meter
-            spawnT -= dt;
-            if (spawnT <= 0) {
-              spawnT = 2.6 - 1.9 * dangerLevel(game);
-              const n2 = 1 + Math.floor(dangerLevel(game) * 3);
-              for (let i = 0; i < n2; i++) spawn(amber());
+          } else if (ex.state === 'fighting') {
+            if (!enemies.length) {
+              // SURVIVING the wave is what pays. The seam gives up its yield in
+              // whole waves, not by the second, so time spent is not the price --
+              // waves survived is.
+              const got = Math.min(YIELD_PER_WAVE, labLeft);
+              labLeft -= got;
+              ex.mined += got;
+              addStack(hold, 'iso14', got);
+              raiseDanger(game, got); // THE RATCHET
+              ex.state = 'between';
+              say(`+${got} — WAVE ${ex.wave} CLEARED`);
             }
           }
         }
@@ -364,7 +423,77 @@
         ctx.arc(wx(player.x), wy(player.y), px(0.016), 0, 6.283);
         ctx.fill();
 
+        if (ex && ex.state === 'countdown') drawWaveCountdown();
         drawHud();
+      }
+
+      // Mirrors warpTransition.drawCountdown: a label that flickers in and holds,
+      // then 3-2-1 with a pop on each tick and a ring pulse. Same machine as a
+      // warp spooling, so the player already knows what the beat means.
+      function drawWaveCountdown() {
+        const cx = W / 2,
+          cy = H * 0.3;
+        const t = ex.cd;
+        if (t < CD_LABEL) {
+          const k = Math.min(1, t / 0.2);
+          const flick = t < 0.12 ? (Math.random() > 0.3 ? 1 : 0.3) : 1;
+          ctx.globalAlpha = k * flick;
+          drawText(ctx, `WAVE ${ex.wave} INBOUND`, cx, cy, {
+            scale: DPR * 2,
+            color: AMBER(1),
+            align: 'center',
+            baseline: 'top',
+            tracking: 2,
+          });
+          ctx.globalAlpha = 1;
+        } else {
+          const d = cdDigit(t);
+          if (d >= 1) {
+            const local = ((t - CD_LABEL) % CD_TICK) / CD_TICK;
+            const pop = 1 + 0.26 * Math.exp(-local * 6) * Math.cos(local * 11);
+            const fade = local < 0.85 ? 1 : 1 - (local - 0.85) / 0.15;
+            ctx.globalAlpha = 0.85;
+            drawText(ctx, `WAVE ${ex.wave} INBOUND`, cx, H * 0.24, {
+              scale: DPR * 1.6,
+              color: AMBER(0.85),
+              align: 'center',
+              baseline: 'top',
+              tracking: 2,
+            });
+            ctx.globalAlpha = fade;
+            drawText(ctx, String(d), cx, cy + px(0.04), {
+              scale: DPR * 7 * pop,
+              color: AMBER(1),
+              align: 'center',
+              baseline: 'top',
+              tracking: 0,
+            });
+            ctx.globalAlpha = 1;
+          }
+        }
+        // ring pulse on each tick
+        if (ringPulse >= 0 && ringPulse < 0.5) {
+          const rk = ringPulse / 0.5;
+          ctx.globalAlpha = (1 - rk) * 0.5;
+          ctx.strokeStyle = AMBER(1);
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(wx(ex.x), wy(ex.y), px(0.05) + px(0.22) * rk, 0, 6.283);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        // charge gauge ramping under it
+        const gw = px(0.42),
+          gh = px(0.012);
+        const gx = cx - gw / 2,
+          gy = H * 0.42;
+        ctx.fillStyle = 'rgba(20,14,5,0.8)';
+        ctx.fillRect(gx, gy, gw, gh);
+        ctx.fillStyle = AMBER(0.85);
+        ctx.fillRect(gx, gy, gw * Math.min(1, t / CD_TOTAL), gh);
+        ctx.strokeStyle = AMBER(0.5);
+        ctx.lineWidth = 1;
+        ctx.strokeRect(gx + 0.5, gy + 0.5, gw - 1, gh - 1);
       }
 
       function drawHud() {
@@ -393,6 +522,39 @@
           baseline: 'top',
           tracking: 1,
         });
+
+        if (ex) {
+          // wave pips: how many are coming, how many are done. The whole point of
+          // the between-wave choice is knowing what you are opting into.
+          const pr = px(0.011);
+          const gap = pr * 3;
+          const total = ex.waves;
+          const startX = W / 2 - ((total - 1) * gap) / 2;
+          const py = pad + px(0.075);
+          for (let i = 0; i < total; i++) {
+            const done = i + 1 < ex.wave || (i + 1 === ex.wave && ex.state === 'between');
+            const cur = i + 1 === ex.wave && ex.state !== 'between';
+            ctx.beginPath();
+            ctx.arc(startX + i * gap, py, pr, 0, 6.283);
+            ctx.fillStyle = done ? AMBER(0.85) : cur ? AMBER(0.45) : 'rgba(120,90,40,0.25)';
+            ctx.fill();
+            if (cur) {
+              ctx.strokeStyle = AMBER(0.9);
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+          }
+          if (ex.state === 'between') {
+            const left = ex.waves - ex.wave;
+            drawText(
+              ctx,
+              left > 0 ? `${left} WAVE${left > 1 ? 'S' : ''} REMAIN — RECALL IS SAFE NOW` : 'SEAM SPENT — RECALL',
+              W / 2,
+              py + pr + 6,
+              { scale: DPR, color: AMBER(0.7), align: 'center', baseline: 'top', tracking: 1 },
+            );
+          }
+        }
 
         if (msgT > 0) {
           drawText(ctx, msg, W / 2, H * 0.16, {
