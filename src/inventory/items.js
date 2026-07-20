@@ -72,8 +72,8 @@ const LIST = [
   // MATERIAL. Mined from barren worlds in finite quantity (see
   // src/inventory/materials.js) -- the first of the per-system upgrade materials.
   {
-    id: 'tit3',
-    name: 'Tit-3',
+    id: 'mat2',
+    name: 'Mat-2',
     kind: 'material',
     w: 1,
     h: 1,
@@ -81,8 +81,35 @@ const LIST = [
     value: 0,
   },
   {
-    id: 'tung4',
-    name: 'Tung-4',
+    id: 'iso14',
+    name: 'Iso-14',
+    kind: 'material',
+    w: 1,
+    h: 1,
+    stack: 9999,
+    value: 0,
+  },
+  {
+    id: 'fo26',
+    name: 'Fo-26',
+    kind: 'material',
+    w: 1,
+    h: 1,
+    stack: 9999,
+    value: 0,
+  },
+  {
+    id: 'dex38',
+    name: 'Dex-38',
+    kind: 'material',
+    w: 1,
+    h: 1,
+    stack: 9999,
+    value: 0,
+  },
+  {
+    id: 'mint50',
+    name: 'Mint-50',
     kind: 'material',
     w: 1,
     h: 1,

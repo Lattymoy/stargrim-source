@@ -27,33 +27,59 @@ const ok = (name, fn) => {
   }
 };
 
-ok('Tit-3 is a real registered item', () => {
-  const it = getItem('tit3');
+ok('Iso-14 is a real registered item', () => {
+  const it = getItem('iso14');
   return !!it && it.stack > 1;
 });
-ok('barren worlds hold Tit-3', () => MATERIAL_BY_TYPE.barren === 'tit3');
-ok(
-  'types without a material hold nothing',
-  () => depositFor(1, 'b', 'ice') === null && depositFor(1, 'b', 'temperate') === null,
-);
-ok('moons hold Tung-4', () => MATERIAL_BY_TYPE.moon === 'tung4');
-ok('Tung-4 is a real registered item', () => {
-  const it = getItem('tung4');
+ok('barren worlds hold Iso-14', () => MATERIAL_BY_TYPE.barren === 'iso14');
+ok('gas giants hold nothing -- no surface to mine', () => depositFor(1, 'b', 'gas_giant') === null);
+ok('moons hold Mat-2', () => MATERIAL_BY_TYPE.moon === 'mat2');
+ok('Mat-2 is a real registered item', () => {
+  const it = getItem('mat2');
   return !!it && it.stack > 1;
 });
 ok('the two materials do not cross bodies', () => {
-  return depositFor(1, 'b', 'barren').id === 'tit3' && depositFor(1, 'b', 'moon').id === 'tung4';
+  return depositFor(1, 'b', 'barren').id === 'iso14' && depositFor(1, 'b', 'moon').id === 'mat2';
 });
-ok('Tung-4 deposits stay inside their OWN band', () => {
-  const [lo, hi] = DEPOSIT_BAND.tung4;
+ok('Mat-2 deposits stay inside their OWN band', () => {
+  const [lo, hi] = DEPOSIT_BAND.mat2;
   for (let i = 0; i < 500; i++) {
     const t = depositFor(i, 'moon_0', 'moon').total;
     if (t < lo || t > hi) return false;
   }
   return true;
 });
-ok('the abundant material is thinner per body than the scarce one', () => {
-  return DEPOSIT_BAND.tung4[1] < DEPOSIT_BAND.tit3[1];
+ok('every landable type except gas giants carries a material', () => {
+  const want = ['moon', 'barren', 'scorched', 'ice', 'temperate'];
+  return want.every((t) => !!MATERIAL_BY_TYPE[t]) && !MATERIAL_BY_TYPE.gas_giant;
+});
+ok('all five materials are registered items', () =>
+  Object.values(MATERIAL_BY_TYPE).every((m) => {
+    const it = getItem(m);
+    return !!it && it.kind === 'material' && it.stack > 1;
+  }),
+);
+ok('every material has a band', () =>
+  Object.values(MATERIAL_BY_TYPE).every((m) => Array.isArray(DEPOSIT_BAND[m])),
+);
+ok('THE LADDER: deposit size falls as the body type gets rarer', () => {
+  const order = ['mat2', 'iso14', 'fo26', 'dex38', 'mint50'];
+  for (let i = 1; i < order.length; i++) {
+    const prev = DEPOSIT_BAND[order[i - 1]];
+    const cur = DEPOSIT_BAND[order[i]];
+    if (cur[0] >= prev[0] || cur[1] >= prev[1]) return false;
+  }
+  return true;
+});
+ok('the materials are all distinct', () => {
+  const v = Object.values(MATERIAL_BY_TYPE);
+  return new Set(v).size === v.length;
+});
+ok('each body type yields ONLY its own material', () => {
+  for (const [t, m] of Object.entries(MATERIAL_BY_TYPE)) {
+    if (depositFor(11, 'b', t).id !== m) return false;
+  }
+  return true;
 });
 // A body is a moon OR a planet, never both, so the ledger is keyed by
 // systemSeed|bodyId without the type. The invariant that MATTERS is that two
@@ -84,7 +110,7 @@ ok('different bodies in one system differ', () => {
   return !(a === b && b === c);
 });
 ok('deposits stay inside the declared band', () => {
-  const [lo, hi] = DEPOSIT_BAND.tit3;
+  const [lo, hi] = DEPOSIT_BAND.iso14;
   for (let i = 0; i < 500; i++) {
     const t = depositFor(i, 'planet_0', 'barren').total;
     if (t < lo || t > hi) return false;
@@ -94,7 +120,7 @@ ok('deposits stay inside the declared band', () => {
 ok('the band is actually used, not clustered on one value', () => {
   const seen = new Set();
   for (let i = 0; i < 500; i++) seen.add(depositFor(i, 'planet_0', 'barren').total);
-  const [lo, hi] = DEPOSIT_BAND.tit3;
+  const [lo, hi] = DEPOSIT_BAND.iso14;
   return seen.size >= (hi - lo + 1) * 0.8;
 });
 
@@ -133,8 +159,8 @@ ok('the ledger stores only what was taken, not the world', () => {
   return Object.keys(g.mined).length === 1 && typeof g.mined[Object.keys(g.mined)[0]] === 'number';
 });
 ok(
-  'extracting from a bare-metal body type is a no-op, not a crash',
-  () => extract({}, 1, 'p', 'ice', 5) === null,
+  'extracting from a type with no material is a no-op, not a crash',
+  () => extract({}, 1, 'p', 'gas_giant', 5) === null && extract({}, 1, 'p', 'nonsense', 5) === null,
 );
 
 console.log(`materials: ${pass} passed, ${fail} failed`);
