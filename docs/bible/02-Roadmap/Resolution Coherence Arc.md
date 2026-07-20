@@ -62,7 +62,7 @@ bigger than anything in Pixel Lock, and it interacts with:
 1. **THE RULER, again. SHIPPED 2026-07-19.** Extend the pixel-lock ruler with a *resolution*
    verdict: run-length uniformity per region, so "one pixel size" is measurable
    before anything moves. Baseline every view.
-2. **One sprite, end to end.** Take the morph alone into the raster buffer and
+2. **One sprite, end to end. IMPLEMENTED 2026-07-19 (behind `?respix=1`).** Take the morph alone into the raster buffer and
    look at it. It is the biggest, most-watched sprite and the whole question
    answers itself on it.
 3. **The rest of the surface** — figure, enemies, shadows, flame — once the
@@ -147,3 +147,49 @@ itself had gone unmeasured. Recorded in [[Pixel Lock Arc]] as well.
 **Freezing the walk view's animation so it can serve as a motion control again is
 a task for whoever next needs it**; this arc only needs its RESOLUTION, which is
 static and measured cleanly above.
+
+---
+
+## Phase 2 — WORLD-RESOLUTION SPRITES (implemented 2026-07-19, behind `?respix=1`)
+
+`drawAtWorldRes()` gives a sprite the world's pixels: **downsample it to the
+resolution the terrain is rastered at, then integer-upscale by RS**. Two blits
+instead of one, and every source pixel becomes an RS×RS block — the same block
+the ground is made of. Routed through `depthClipDraw`, so it covers the morph,
+the figure, shadows and the flame in one place.
+
+**Its own flag, deliberately.** `?respix=1` is separate from `?pixellock=1`
+because this changes how a sprite LOOKS (half the detail at RS 2) rather than how
+it moves. Mac judges them independently.
+
+### Verified: the mechanism is exact
+
+Replicated in isolation on a synthetic sprite, no game involved: **100 % of the
+resulting edges land on the RS grid.** The two-step blit does precisely what it
+claims.
+
+### NOT yet verified: the in-game result
+
+The in-game reading is **inconclusive and known to be so.** A box drawn around
+the morph contains terrain behind and beside it, and the terrain is already
+2px-aligned, so the score is a blend of sprite and background rather than a
+measurement of the sprite. Measured 82 % before and 77 % after, which is noise
+from a contaminated region, not a result.
+
+**What it needs is a sprite MASK** — the pixels the sprite actually owns,
+isolated from what shows through around it — and then alignment scored only
+inside it. That is the first task of the next session on this arc, and it is
+recorded as unfinished rather than dressed up: the mechanism is proven, the
+integration is not.
+
+### A measurement lesson, again
+
+The original "the sprite has 1-pixel detail" reading that opened this arc used a
+region at `0.42–0.60` of frame height. **The horizon sits at 0.62**, so that box
+was mostly SKY and far terrain — it was never on the morph. The finding survives
+(the split is real, and the calibrated ruler shows it region by region), but the
+number that prompted it was measuring the wrong thing. `spriteX()` / `spriteY()`
+now exist on the probe so a region can be placed ON the sprite rather than near
+it.
+
+**Guessing a region is how a measurement ends up describing the sky.**

@@ -279,6 +279,61 @@ const PIXEL_LOCK =
  * ground, which is the same relative-motion fault as two cameras, one level
  * down. Under pixel lock they share the terrain's grid.
  */
+// ── RESOLUTION COHERENCE (arc phase 2) ───────────────────────────────────
+// A sprite blitted at full canvas resolution has FINER pixels than the world it
+// stands on: the terrain rasters at 1/RS and upscales, so a world pixel is RS
+// screen pixels, while a sprite's own pixels land at ~1. Measured on a shipped
+// frame — terrain boundaries 100% aligned to a 2px grid, the morph's only 92%,
+// with 1-pixel detail throughout. That is the "high-res sprite pasted on a
+// pixel-art background" read, and position-snapping does not touch it.
+//
+// The fix is to give the sprite WORLD pixels: downsample it to the resolution
+// the world is rastered at, then integer-upscale by RS. Two blits instead of
+// one, and the result is a sprite whose pixel IS a world pixel.
+//
+// Its own flag, separate from ?pixellock: this changes how a sprite LOOKS
+// (half the detail at RS 2) rather than how it moves, so Mac judges it on its
+// own. `?respix=1`.
+const RES_PIX =
+  typeof window !== 'undefined' &&
+  window.location &&
+  new URLSearchParams(window.location.search).get('respix') === '1';
+
+let _rezBuf = null;
+let _rezCtx = null;
+
+/**
+ * Blit `buf` so its pixels are WORLD pixels: down to the raster grid, then back
+ * up by exactly RS. Falls through to a plain draw when the flag is off, so the
+ * default path is byte-identical.
+ */
+function drawAtWorldRes(dst, buf, dx, dy, dW, dH) {
+  if (!RES_PIX || RS <= 1) {
+    dst.drawImage(buf, 0, 0, buf.width, buf.height, dx, dy, dW, dH);
+    return;
+  }
+  const lw = Math.max(1, Math.round(dW / RS));
+  const lh = Math.max(1, Math.round(dH / RS));
+  if (!_rezBuf) {
+    _rezBuf = document.createElement('canvas');
+    _rezCtx = _rezBuf.getContext('2d');
+  }
+  if (_rezBuf.width < lw || _rezBuf.height < lh) {
+    _rezBuf.width = Math.max(_rezBuf.width, lw);
+    _rezBuf.height = Math.max(_rezBuf.height, lh);
+    _rezCtx = _rezBuf.getContext('2d');
+  }
+  _rezCtx.imageSmoothingEnabled = false;
+  _rezCtx.clearRect(0, 0, lw, lh);
+  _rezCtx.drawImage(buf, 0, 0, buf.width, buf.height, 0, 0, lw, lh);
+  const was = dst.imageSmoothingEnabled;
+  dst.imageSmoothingEnabled = false;
+  // the destination size is an exact multiple of RS, so every source pixel
+  // becomes an RS x RS block — the same block the terrain is made of
+  dst.drawImage(_rezBuf, 0, 0, lw, lh, dx, dy, lw * RS, lh * RS);
+  dst.imageSmoothingEnabled = was;
+}
+
 function snapDraw(v) {
   return PIXEL_LOCK ? Math.round(v / RS) * RS : Math.round(v);
 }
@@ -1260,7 +1315,7 @@ function depthClipDraw(buf, destX, destY, dW, dH, relY, baseH, clipY) {
     // gas giant: no terrain, so no crest occlusion. The depth/height buffers aren't refreshed on this
     // path (renderTerrain is skipped), and clipping the sprite against their stale contents is exactly
     // what made the ship flicker as it banked through a turn. Draw it whole.
-    gctx.drawImage(buf, 0, 0, buf.width, buf.height, destX, destY, dW, dH);
+    drawAtWorldRes(gctx, buf, destX, destY, dW, dH);
     return;
   }
   const bw = buf.width,
@@ -1320,7 +1375,9 @@ function depthClipDraw(buf, destX, destY, dW, dH, relY, baseH, clipY) {
       if (lc < bh) bctx.clearRect(rx, lc, 1, bh - lc);
     }
   }
-  gctx.drawImage(buf, 0, 0, bw, bh, destX, destY, dW, dH);
+  // the depth-clipped composite: the sprite is drawn at WORLD resolution under
+  // ?respix, so its pixels are the same size as the ground it stands on
+  drawAtWorldRes(gctx, buf, destX, destY, dW, dH);
 }
 
 // ── rover render state + buffers (lazy; browser-only) ──
@@ -5321,6 +5378,10 @@ function surfaceCameraProbe() {
      * than sliding a pixel against it.
      */
     spriteX: () => snapDraw(projX(buggy.x)),
+    /** the morph's ground row on screen — needed to put a measurement region ON
+     *  the sprite rather than near it. Guessing the region is how a measurement
+     *  ends up describing the sky. */
+    spriteY: () => snapDraw(projY(buggy.y, elevAt(buggy.x, buggy.y))),
     set(x, y) {
       cam.x = x;
       if (y != null) cam.y = y;

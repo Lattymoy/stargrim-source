@@ -88,7 +88,7 @@ const VIEWS = {
   // live frame's dust, flicker and particles would swamp a camera reading. Only
   // the camera moves between shots.
   surface: {
-    url: `${BASE}prototypes/pixel-lock-surface.html?pixellock=1`,
+    url: `${BASE}prototypes/pixel-lock-surface.html?pixellock=1&respix=1`,
     quantumPx: 2, // the terrain renders at 1/RS and upscales; RS_BASE is 2
     boots: false,
     readyHook: '__SURF',
