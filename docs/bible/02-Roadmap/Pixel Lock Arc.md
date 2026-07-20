@@ -78,7 +78,10 @@ but each one is low risk, and Phase 1's probe scores it honestly.
   invisible, at slow manoeuvre potentially notchy. **This is the one real
   design decision in the arc.**
 
-**Phase 5 — INTERIORS.** Same law, remaining surfaces.
+**Phase 5 — INTERIORS. NOTHING TO DO.** The [[Interior Scenes Arc]] is ON ICE
+(Mac, 2026-06-17): the prototypes sit in-tree unwired and no interior scene is
+registered in the runtime. There is no view here to lock. When it comes off ice
+it inherits the law and the ruler measures it like any other.
 
 ## OPEN — the decision this arc turns on
 
@@ -360,3 +363,44 @@ changes either way.
 `_project`, which rounds. The dungeon's foes likewise. This gap was the
 surface's alone, and only because the surface is the one view whose ground moves
 on a coarser grid than its actors.
+
+---
+
+## Status: COMPLETE for every view the game has (2026-07-19)
+
+| view | verdict | noise floor |
+| --- | --- | --- |
+| Dungeon walk (the calibration subject) | LOCKED | 0 |
+| Galaxy map | LOCKED | 0 |
+| In-system / flight | LOCKED | 0 |
+| Surface (`?pixellock=1`) | LOCKED | 0 |
+| Interiors | **no such view** — arc ON ICE |
+
+Sprites are covered everywhere: through the rounding projection in the map, the
+flight view and the dungeon, and through `snapDraw` on the surface, where the
+ground moves on a coarser grid than its actors.
+
+### The one thing still OPEN, and it is Mac's
+
+**Does quantised camera motion feel right in free-roam?** Everything except the
+surface's camera snap was a straight win at no feel cost, and those ship ON. The
+surface snap is what takes it from "much less crawl" to "zero", and it also
+quantises DRIVING — invisible at speed, possibly notchy at slow manoeuvre.
+
+It ships behind `?pixellock=1`, default OFF, verified untouched by default.
+**Drive it and decide.** If it feels right the flag becomes the default and this
+arc closes; if it does not, the surface keeps the world-locked half and loses
+only the last of the motion.
+
+### What this arc cost, and the lesson worth carrying
+
+**The instrument was wrong three times, and each time it accused the game.** A
+locked view read as crawling because the ruler sampled non-atomically, because
+it did not start on a quantum boundary, and because its verdict tested a
+threshold rather than the shape of a curve. Then a fourth: frame-hashing could
+not see the sprite grid at all, because the actor animates whether or not it
+moves.
+
+**Measure the instrument against something known-good before believing what it
+says about the subject.** The dungeon walk view earned its keep here not as a
+feature but as a control.
