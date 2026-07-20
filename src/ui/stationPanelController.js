@@ -39,7 +39,14 @@ const PAINT_SEEDS = [0, 7, 23, 41, 88, 137, 219, 404, 777];
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 export class StationPanelController {
-  constructor() {
+  /**
+   * @param {object} [game] the persistent game state. Given one, the panel reads
+   *   and writes game.crew and game.ship so hires, dismissals and mechanic
+   *   choices survive scene changes and warps. Without one it keeps its own
+   *   slices, which is what the harness and the prototype use.
+   */
+  constructor(game = null) {
+    this.game = game;
     this._open = false;
     this._progress = 0;
     this.sel = 'hire';
@@ -53,15 +60,26 @@ export class StationPanelController {
     // that should PERSIST instead (so hiring and dismissing leave a mark) is the
     // one question still open in [[Station Arc]].
     this.pool = [];
-    // Who is aboard. In-panel only for now; the runtime's roster slice takes over
-    // when the save shape leaves SPEC DRAFT.
-    this.roster = { starfarers: [], activeId: null };
+    // Who is aboard. Backed by game.crew when the panel is wired to the runtime,
+    // so hiring at one station and flying to another keeps the crew.
+    this._roster = { starfarers: [], activeId: null };
     // mechanic state. Indices into DESIGNS / PAINT_SEEDS.
     this.design = 0;
     this.paint = 0;
     this._spin = 0;
     this._extent = 1;
     this._vbuf = null;
+    if (game && game.ship) {
+      const di = DESIGNS.indexOf(game.ship.design);
+      if (di >= 0) this.design = di;
+      const pi = PAINT_SEEDS.indexOf(game.ship.paintSeed);
+      if (pi >= 0) this.paint = pi;
+    }
+  }
+
+  /** The roster slice: the game's when wired, the panel's own otherwise. */
+  get roster() {
+    return this.game && this.game.crew ? this.game.crew : this._roster;
   }
 
   /**
@@ -78,6 +96,11 @@ export class StationPanelController {
   applyShip() {
     selectDesign(DESIGNS[this.design]);
     applyPaint(PAINT_SEEDS[this.paint]);
+    // record the choice so a warp cannot silently undo it
+    if (this.game && this.game.ship) {
+      this.game.ship.design = DESIGNS[this.design];
+      this.game.ship.paintSeed = PAINT_SEEDS[this.paint];
+    }
     let m = 0;
     for (const f of faces)
       for (const v of f.p)

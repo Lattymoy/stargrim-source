@@ -73,6 +73,12 @@ export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
         { id: 'warpcore', qty: 3 },
       ], // [{ id, qty }] — weapons (one equipped, one stashed) plus a starting Warp Core stash; see Economy & Loot
       weapon: 'greatsword', // equipped weapon id (greatsword | heavybolt); swapped by the cockpit cargo panel
+      // The MOTHERSHIP's chosen look (station mechanic, see [[Station Arc]]).
+      // null = whatever startRuntime picked off the root seed; once the player
+      // visits a mechanic these hold their choice so it survives a warp, which
+      // otherwise repaints in vesselScene._buildSystem().
+      design: null, // a DESIGNS id, or null for the seeded pick
+      paintSeed: null, // a paint seed, or null for the authored base coat
     },
     gates: createGateState(), // NEUTRON GATES: the return-valve network's placement + bookmark (see src/space/neutronGates.js)
     crew: { starfarers: [], activeId: null }, // seeded by StargazeScene when the player picks

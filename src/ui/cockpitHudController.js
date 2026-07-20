@@ -47,7 +47,7 @@ export class CockpitHud {
     this._descendPan = { x: 0, y: 0, field: null }; // schematic drag-to-pan state + field rect
     this._ship = new ShipPanelController(); // the in-game SHIP menu (panel + BUILD)
     this._cargo = new CargoPanelController(game); // the CARGO panel (weapon swap)
-    this._station = new StationPanelController(); // the docked-station panel
+    this._station = new StationPanelController(game); // the docked-station panel
   }
 
   _cfg(W, scale = 1) {

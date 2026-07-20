@@ -61,7 +61,7 @@ import { renderBody } from './celestial/index.js';
 import { renderBlackHoleField, lensBackgroundPoint } from './celestial/blackHoleField.js';
 import { isCoreSystem } from './map/galaxyGen.js';
 import { worldRadius, scaleFor } from './scale.js';
-import { renderVesselInto, paintBaseFlame } from '../vessel/vessel.js';
+import { renderVesselInto, paintBaseFlame, applyPaint } from '../vessel/vessel.js';
 import { CELESTIAL_TO_BIOME } from './biomePalettes.js';
 import {
   TRANSIT_TUNING,
@@ -328,7 +328,12 @@ export class VesselScene extends Scene {
     // the planet which already moved); its own multiplier sets that distance.
     if (sys.station) sys.station.orbitRadius = Math.round(sys.station.orbitRadius * sm);
     this._sys = sys;
-    paintBaseFlame(this._seed);
+    // Repaint for the new system. A mechanic choice outranks the authored coat:
+    // without this the trip to the next system silently undoes the paint the
+    // player just bought, which reads as the mechanic not working.
+    const chosenPaint = this._game && this._game.ship ? this._game.ship.paintSeed : null;
+    if (chosenPaint != null) applyPaint(chosenPaint);
+    else paintBaseFlame(this._seed);
   }
 
   // Rebuild after a debug tuner change (seed switch / orbit-band), re-park in

@@ -48,7 +48,13 @@ export function startRuntime(canvas, opts = {}) {
   // random per new game, stable for a given save. Sets the shared vessel
   // geometry + exhaust the scenes render. "For the time being" = a plain pick;
   // a start-of-game chooser comes later.
-  selectDesign(DESIGNS[(Math.imul(game.rootSeed >>> 0, 2654435761) >>> 0) % DESIGNS.length]);
+  // A mechanic choice, if the player has made one, outranks the seeded pick.
+  const chosen = game.ship && game.ship.design;
+  selectDesign(
+    DESIGNS.includes(chosen)
+      ? chosen
+      : DESIGNS[(Math.imul(game.rootSeed >>> 0, 2654435761) >>> 0) % DESIGNS.length],
+  );
 
   const runtime = new Runtime(canvas, game);
   runtime.register(new StargazeScene());

@@ -133,6 +133,49 @@ ok('dragging the strip scrolls it, and a drag does not select', () => {
   return scrolled && c.picked === 0;
 });
 
+// ── persistence across scenes and warps ──
+ok('wired to game state, hires land on game.crew not a private slice', () => {
+  const game = { crew: { starfarers: [], activeId: null }, ship: {} };
+  const c = new StationPanelController(game);
+  c.open('st-1');
+  c._progress = 1;
+  c._L = layoutStationPanel(430, 600, 1);
+  c.hire(c.pool[0].id);
+  return game.crew.starfarers.length === 1 && c.roster === game.crew;
+});
+ok('a second panel over the same game sees the crew already aboard', () => {
+  const game = { crew: { starfarers: [], activeId: null }, ship: {} };
+  const a = new StationPanelController(game);
+  a.open('st-1');
+  a.hire(a.pool[0].id);
+  const b = new StationPanelController(game); // as if the HUD were rebuilt after a warp
+  return b.roster.starfarers.length === 1;
+});
+ok('a mechanic choice is recorded on game.ship', () => {
+  const game = { crew: { starfarers: [], activeId: null }, ship: {} };
+  const c = new StationPanelController(game);
+  c.design = 2;
+  c.paint = 3;
+  c.applyShip();
+  return game.ship.design === 'compact' && typeof game.ship.paintSeed === 'number';
+});
+ok('a recorded choice is restored when the panel is rebuilt', () => {
+  const game = { crew: { starfarers: [], activeId: null }, ship: {} };
+  const a = new StationPanelController(game);
+  a.design = 3;
+  a.applyShip();
+  const b = new StationPanelController(game);
+  return b.design === 3;
+});
+ok('without a game object it still works, on its own slices', () => {
+  const c = new StationPanelController();
+  c.open('st-1');
+  c._progress = 1;
+  c._L = layoutStationPanel(430, 600, 1);
+  c.hire(c.pool[0].id);
+  return c.roster.starfarers.length === 1;
+});
+
 // ── mechanic ──
 ok('applyShip reaches every design and actually swaps the model', () => {
   const c = primed();
