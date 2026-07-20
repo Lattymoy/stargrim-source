@@ -1,0 +1,163 @@
+// ── THE CAVERN'S OVERLAYS ────────────────────────────────────────────────────────────────
+// Cavern Integration Arc, Phase 0, slice 6. The projection, and the two things drawn in WORLD
+// space over the terrain: the opening painted on solid wall, and the arena ring a sealed zone
+// stands inside. Moved verbatim from the walk view.
+//
+// The projection lives here because everything that projects is an overlay -- the terrain
+// does its own in lo space, inside the march. These use the TRUE camera, not the snapped one:
+// the sub-pixel blit draws the raster where the true camera says, so an overlay pinned to the
+// quantum would slide against the ground it stands on.
+import { skyGroundAt } from './cavernDay.js';
+import { ROCK } from './composite.js';
+import { RW, ZV, T_CT, T_HS, camZ, HORIZON } from './cavernTerrain.js';
+
+// the painted opening's shape. A door is TALLER than it is wide, and the wall it is painted
+// on is only ~20 world units, so the width is its own number rather than the port's.
+const DOOR_W = 34, // world units across, regardless of how wide the port is
+  DOOR_H = 0.98, // the opening's height, as a fraction of floor-to-rock
+  DOOR_STEPS = 6; // the opening's own flat bands, brightest at the top
+
+export function createCavernOverlay({ field }) {
+  const O = {
+    // the frame: set by the caller before drawing
+    camX: 0,
+    camY: 0,
+    openings: [],
+    doors: [],
+    enc: null, // the sealed encounter, or null
+    fade: 0, // the seal's eased presence
+    t: 0,
+    el: 0,
+    day: 0,
+
+    projX(wx) {
+      return RW / 2 + (wx - O.camX) * ZV;
+    },
+    projY(wy, z) {
+      return HORIZON + (wy - O.camY) * T_CT * ZV - (z - camZ) * T_HS * ZV;
+    },
+
+    drawOpenings(vctx) {
+      // ── THE OPENING, PAINTED ON SOLID WALL (Mac 2026-07-19) ─────────────────────────
+      // "The entrance hall is awful. Just place the entrance visual on solid wall." So the
+      // rock is never cut: at each of the layout's two openings -- the free port nearest the
+      // spawn and the one farthest from it -- a doorway is painted onto the wall face, and
+      // the light it lets in falls on the floor in front of it (the shaft, in shadeRGB).
+      // Built the same way the gate is, because it is the same kind of object: a quad
+      // standing in the wall, with its own jambs and lintel and a bloom around it. What it
+      // shows through is the DAY -- skyGround's colour -- so the doorway is white-hot at
+      // noon, molten at the horizon hours and a cold slot at night.
+      for (let i = 0; i < O.openings.length; i++) {
+        const o = O.openings[i];
+        const hw = Math.min(o.w, DOOR_W) / 2;
+        // the doorway's feet, on the wall line, and the floor just inside it
+        const ax = o.dx === 0 ? o.x - hw : o.x,
+          ay = o.dx === 0 ? o.y : o.y - hw;
+        const bx = o.dx === 0 ? o.x + hw : o.x,
+          by = o.dx === 0 ? o.y : o.y + hw;
+        const inx = -o.dx * 5,
+          iny = -o.dy * 5; // step inside the room to find the floor
+        const fa = field.hfAt(ax + inx, ay + iny),
+          fb = field.hfAt(bx + inx, by + iny);
+        const topA = fa + (ROCK - fa) * DOOR_H,
+          topB = fb + (ROCK - fb) * DOOR_H;
+        const x0 = O.projX(ax),
+          y0 = O.projY(ay, fa),
+          x1 = O.projX(bx),
+          y1 = O.projY(by, fb),
+          y0t = O.projY(ay, topA),
+          y1t = O.projY(by, topB);
+        const sky = skyGroundAt2(o.x, o.y);
+        const day = O.day;
+        // THE BLOOM: the light does not stop at the frame. Three rounded passes outward,
+        // each fainter, so the opening bleeds into the rock around it instead of being a
+        // sticker with a hard edge.
+        for (let k = 3; k >= 1; k--) {
+          const g = k * 6;
+          vctx.fillStyle =
+            'rgba(' + sky[0] + ',' + sky[1] + ',' + sky[2] + ',' + (0.05 + 0.05 * day) + ')';
+          vctx.beginPath();
+          vctx.moveTo(x0 - g, y0 + g * 0.4);
+          vctx.lineTo(x1 + g, y1 + g * 0.4);
+          vctx.lineTo(x1 + g, y1t - g);
+          vctx.lineTo(x0 - g, y0t - g);
+          vctx.closePath();
+          vctx.fill();
+        }
+        // THE APERTURE ITSELF, stepped like the gate so it bands with the world
+        for (let k = 0; k < DOOR_STEPS; k++) {
+          const t0 = k / DOOR_STEPS,
+            t1 = (k + 1) / DOOR_STEPS;
+          // brighter at the top of the opening -- that is where the sky actually is
+          const f = 0.55 + 0.45 * t0;
+          vctx.fillStyle =
+            'rgba(' +
+            Math.round(sky[0] * f) +
+            ',' +
+            Math.round(sky[1] * f) +
+            ',' +
+            Math.round(sky[2] * f) +
+            ',' +
+            (0.62 + 0.3 * day) +
+            ')';
+          vctx.beginPath();
+          vctx.moveTo(x0, y0 + (y0t - y0) * t0);
+          vctx.lineTo(x1, y1 + (y1t - y1) * t0);
+          vctx.lineTo(x1, y1 + (y1t - y1) * t1);
+          vctx.lineTo(x0, y0 + (y0t - y0) * t1);
+          vctx.closePath();
+          vctx.fill();
+        }
+        // THE JAMBS AND LINTEL: the cut edge of the rock, lit from behind
+        vctx.strokeStyle = 'rgba(255,255,255,' + (0.16 + 0.4 * day) + ')';
+        vctx.lineWidth = 1;
+        vctx.beginPath();
+        vctx.moveTo(x0, y0);
+        vctx.lineTo(x0, y0t);
+        vctx.lineTo(x1, y1t);
+        vctx.lineTo(x1, y1);
+        vctx.stroke();
+      }
+    },
+
+    drawArena(vctx) {
+      // ── THE ARENA RING, AS ON THE SURFACE (Mac 2026-07-19) ──────────────────────────
+      // "Reuse the same system as the surface. Visuals and everything." So this is the
+      // surface's own arena wall, term for term (surfaceWorld ~3112): a world-anchored
+      // ellipse -- the projection squashes y by T_CT -- with a pulsing double line and a
+      // faint containment fill, snapping in over 0.4s on the seal. It replaces every version
+      // of the door gate: the standing field, the perimeter staircase, all of it. A ring is
+      // symmetric by construction, has nothing to miss and nothing to leak through, and it
+      // is the same shape a player already knows from a surface fight.
+      if (O.enc && O.enc.arena && O.fade > 0.01) {
+        const a = O.enc.arena;
+        const pulse = 0.6 + 0.4 * Math.sin(O.t * 8.3);
+        const seal = Math.min(1, O.fade); // the snap-in rides the same eased scalar
+        const rx = a.radius * ZV * seal,
+          ry = a.radius * ZV * T_CT * seal;
+        const cxp = O.projX(a.x),
+          cyp = O.projY(a.y, field.hfAt(a.x, a.y));
+        vctx.save();
+        vctx.globalCompositeOperation = 'lighter';
+        vctx.strokeStyle = 'rgba(120,232,243,' + (0.5 * pulse).toFixed(2) + ')';
+        vctx.lineWidth = 3;
+        vctx.beginPath();
+        vctx.ellipse(cxp, cyp, rx, ry, 0, 0, 6.283);
+        vctx.stroke();
+        vctx.strokeStyle = 'rgba(180,250,255,' + (0.3 * pulse).toFixed(2) + ')';
+        vctx.lineWidth = 1.5;
+        vctx.beginPath();
+        vctx.ellipse(cxp, cyp, rx * 0.97, ry * 0.97, 0, 0, 6.283);
+        vctx.stroke();
+        vctx.globalAlpha = 0.06 * pulse;
+        vctx.fillStyle = '#7de8f3';
+        vctx.beginPath();
+        vctx.ellipse(cxp, cyp, rx, ry, 0, 0, 6.283);
+        vctx.fill();
+        vctx.restore();
+      }
+    },
+  };
+  const skyGroundAt2 = (wx, wy) => skyGroundAt(wx, wy, O.day, O.el);
+  return O;
+}

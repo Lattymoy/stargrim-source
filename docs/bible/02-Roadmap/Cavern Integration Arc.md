@@ -106,6 +106,7 @@ back so there is one copy, and is checked against the oracle before it ships.
 | 3 | `cavernSurface.js` — the world-facing half: `treatBand`, `shadeRGB`, `doorDetail`, the `TEX` dials and the shading constants | 0 bytes |
 | 4 | `cavernField.js` — the samplers over the bake: `hfAt`, `elev`, `walkable`, `combatAt`, and the composite state itself | 0 bytes |
 | 5 | `cavernTerrain.js` — the march: the snapped camera, the column raymarch with its courses and ledge ink, the scroll cache, the sub-pixel blit, and the view's geometry | 0 bytes |
+| 6 | `cavernOverlay.js` — the projection, the opening painted on wall, and the arena ring | 0 bytes |
 
 Slice 3 is the first that could not simply be lifted: `shadeRGB` reads the
 composite, the biome, the openings and the doors. Its world is **handed** to it
@@ -160,8 +161,32 @@ The view's geometry moved with it (`RW`, `RH`, `ZV`, `T_CT`, `T_HS`, `camZ`,
 defines it. The backdrop table stays in the caller and is handed over with
 `setBackdrop`, since it is world-independent.
 
-**The prototype is 2,072 lines, from 2,605 when the arc opened.** Five slices,
-every one at 0 bytes against the same pinned frame.
+Slice 6 took the projection with it, because everything that projects is an
+overlay — the terrain does its own in lo space, inside the march. These use the
+TRUE camera rather than the snapped one: the sub-pixel blit draws the raster
+where the true camera says, so an overlay pinned to the quantum would slide
+against the ground it stands on.
+
+**The oracle grew a second frame, and lost a third.** The original single frame —
+open floor, no seal, no mouth in view — would have passed slice 6 at 0 bytes
+without the opening or the ring drawing at all. An oracle only proves what it
+covers. So an ENTRANCE frame was added, stood at a mouth, and it is byte-exact.
+
+A SEALED frame was added too and then removed. A sealed zone has foes walking on
+wall-clock dt, and two identical runs measured 0.4% drift once and **7.75%** the
+next; nothing can be proved against that. Two rescues were tried and both failed
+honestly: a colour detector for the ring fired about as often on ring-free
+terrain (427 against 355), because the ring draws with `lighter` compositing and
+ADDS rather than tints; and a percentage tolerance would have had to be raised
+until it passed, which is not a test. The arena is covered where it *can* be
+exact — the encounters suite asserts its geometry and confinement headlessly,
+with no renderer in the way.
+
+`test-harness/cavern-frame-diff.mjs` compares two captures with no tolerance
+anywhere in it, deliberately.
+
+**The prototype is 1,968 lines, from 2,605 when the arc opened.** Six slices,
+every one at 0 bytes.
 
 **Still to move:** the projection (`projX`/`projY`), the overlays still inside
 `renderView` (the painted opening, the arena ring, the sprites, the HUD),

@@ -1,7 +1,26 @@
 // THE EXTRACTION ORACLE (Cavern Integration Arc, Phase 0).
-// Renders ONE pinned frame of the walk view -- fixed seed, biome, camera, day -- and writes
-// its raw pixels. Every slice of the extraction re-runs this and compares byte for byte: a
+// Renders PINNED frames of the walk view -- fixed seed, biome, camera, day -- and writes
+// their raw pixels. Every slice of the extraction re-runs this and compares byte for byte: a
 // port that changes the picture fails. Same instrument composite.js was extracted under.
+//
+// THREE frames, because an oracle only proves what it covers. Slice 6 moved the painted
+// opening and the arena ring, and the original single frame -- open floor, no seal, no mouth
+// in view -- would have passed at 0 bytes without either of them drawing at all:
+//   terrain   open floor: the march, the bands, the far mass
+//   entrance  stood at a mouth: the painted opening, its bloom, the shaft on the floor
+//
+// BOTH ARE BYTE-EXACT. A third frame -- inside a sealed zone, to cover the arena ring -- was
+// built and then removed, and why is worth keeping: a sealed zone has foes walking, they move
+// on wall-clock dt while the capture runs, and two identical runs measured 0.4% drift once
+// and 7.75% the next. Nothing can be proved against a reference like that. Two fixes were
+// tried and both failed honestly: a colour detector for the ring fired about as often on
+// ring-free terrain (427 against 355) because the ring draws with `lighter` and ADDS rather
+// than tints; and a percentage tolerance would have to be raised until it passed, which is
+// not a test.
+//
+// So the oracle covers what it can cover exactly, and the arena is covered where it CAN be
+// exact: the encounters suite asserts its geometry and its confinement headlessly, with no
+// renderer in the way. An oracle that claims more than it proves is worse than a narrow one.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 const out = process.argv[2] || '/tmp/cavern-frame.bin';
@@ -26,14 +45,23 @@ await p.click('#genLayout');
 await p.waitForTimeout(2200);
 await p.click('#toWalk');
 await p.waitForTimeout(1800);
-// pin the camera exactly, and let the ease settle so the snapped camera is deterministic
+const grab = async () => {
+  const px = await p.evaluate(() => {
+    const c = document.getElementById('view');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    return Array.from(d);
+  });
+  return Buffer.from(px);
+};
+// 1. TERRAIN: open floor, camera pinned, the ease settled so the snap is deterministic
 await p.evaluate(() => window.__lb.set(0, 120));
 await p.waitForTimeout(1200);
-const px = await p.evaluate(() => {
-  const c = document.getElementById('view');
-  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-  return Array.from(d);
-});
-fs.writeFileSync(out, Buffer.from(px));
-console.log('frame', px.length / 4, 'px ->', out, '| errors', errs.length, errs[0] || '');
+const terrain = await grab();
+// 2. ENTRANCE: stood back from the layout's entrance mouth, looking at the painted opening
+const ent = (await p.evaluate(() => window.__lb.openings)).find((o) => o.kind === 'entrance');
+await p.evaluate((e) => window.__lb.set(e.x - e.dx * 70, e.y - e.dy * 70), ent);
+await p.waitForTimeout(1200);
+const entrance = await grab();
+fs.writeFileSync(out, Buffer.concat([terrain, entrance]));
+console.log('frames: terrain + entrance ->', out, '| errors', errs.length, errs[0] || '');
 await b.close();
