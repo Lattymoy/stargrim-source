@@ -28,7 +28,6 @@ export const CELL = 6;
 export const ROCK = 7;
 export const MARGIN = 120; // world-unit apron around the layout's AABB
 export const STUB = 48; // connector stub length out of each port along its normal
-export const GATE_PROBE_DEPTH = 30; // how far in a door looks when measuring the floor it seals
 
 // a port's world position + outward normal + width, from its owning instance.
 // Verbatim from the layout builder.
@@ -169,46 +168,8 @@ export function bakeComposite(instances, connectors, floor, building) {
   for (const con of connectors) {
     const A = portWorld(instances[con.ai], instances[con.ai].block.ports[con.ap]);
     const B = portWorld(instances[con.bi], instances[con.bi].block.ports[con.bp]);
-    doors.push({ x: A.x, y: A.y, dx: A.dir[0], dy: A.dir[1], w: A.w * CELL, sealHalf: 0 });
-    doors.push({ x: B.x, y: B.y, dx: B.dir[0], dy: B.dir[1], w: B.w * CELL, sealHalf: 0 });
-  }
-  // ── EACH DOOR MEASURES THE FLOOR IT HAS TO SEAL ──────────────────────────────────
-  // A door's `w` is its port's nominal width, and the floor at that door is reliably WIDER
-  // than that: seg() snaps its carve to whole CELLS on both edges, and where a connector
-  // bends, the union of two perpendicular boxes is wider still at the corner. A gate sized
-  // to `w` therefore leaves walkable floor at its jambs -- measured 17 escapes in 56 pushes
-  // across four seeds, all of them outside w/2 and inside the real corridor, and a flat
-  // one-cell pad still left 4. So the door carries `sealHalf`: the floor probed outward
-  // along its own lateral axis until the floor stops, which is exact by construction because
-  // it reads the same `cells` the carve just wrote.
-  const isFloor = (wx, wy) => {
-    const gx = Math.floor((wx - WXMIN) / CELL),
-      gy = Math.floor((wy - WYMIN) / CELL);
-    if (gx < 0 || gy < 0 || gx >= GW || gy >= GH) return false;
-    return cells[gy * GW + gx] !== ROCK;
-  };
-  for (const d of doors) {
-    const lx = -d.dy,
-      ly = d.dx; // the door's lateral unit
-    // Probe at SEVERAL depths inside the opening, not one. A connector's bend flares the
-    // floor wider a little further in than the threshold, and a single probe row one cell
-    // deep missed it -- 3 escapes survived at 0.72w until the probe went looking deeper.
-    let half = d.w / 2;
-    for (let depth = CELL; depth <= GATE_PROBE_DEPTH; depth += CELL) {
-      const px = d.x - d.dx * depth,
-        py = d.y - d.dy * depth;
-      if (!isFloor(px, py)) continue; // past the corridor already
-      for (const sgn of [-1, 1]) {
-        let reach = 0;
-        // cap the probe: a door never seals more than its own width again
-        for (let t = CELL; t <= d.w; t += CELL) {
-          if (!isFloor(px + lx * sgn * t, py + ly * sgn * t)) break;
-          reach = t;
-        }
-        if (reach + CELL > half) half = reach + CELL;
-      }
-    }
-    d.sealHalf = half;
+    doors.push({ x: A.x, y: A.y, dx: A.dir[0], dy: A.dir[1], w: A.w * CELL });
+    doors.push({ x: B.x, y: B.y, dx: B.dir[0], dy: B.dir[1], w: B.w * CELL });
   }
   // blur -> heightfield, then steepen the wall profile by dungeon type:
   // caves keep rounded walls (a little steeper); buildings get sheer vertical walls.

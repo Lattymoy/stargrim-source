@@ -25,8 +25,6 @@ import {
 } from '../../src/dungeon/dungeonNav.js';
 import {
   rollEncounters,
-  gateRects,
-  pointInGates,
   componentAt,
   confineToArena,
   ZONE_R_MIN,
@@ -35,8 +33,6 @@ import {
   mulberry32,
   SPAWN_SPACING,
   DOOR_STANDOFF,
-  GATE_T,
-  GATE_PAD,
 } from '../../src/dungeon/encounters.js';
 
 let passed = 0;
