@@ -433,3 +433,59 @@ where the bugs hide.
 array per call, 453 times a frame. At 0.13 % of the frame that is not worth
 touching, and changing it would mean editing a hot path for a number nobody can
 perceive. Recorded so the next reader knows it was seen and priced, not missed.
+
+---
+
+## The arc did NOT achieve Mac's actual intent (2026-07-19)
+
+Mac: *"this entire arc was meant to treat sprites as 3d projections into a 2d
+pixel art style. Did we achieve that?"*
+
+**No.** The arc solved MOTION. It did not solve RESOLUTION, and resolution is
+what that sentence is really asking for.
+
+### The measurement
+
+Horizontal run-lengths of identical colour, one frame, `?pixellock=1`:
+
+| region | most common runs |
+| --- | --- |
+| **terrain** | 2px, 4px, 6px, 8px — **every run an even multiple of 2** |
+| **the morph** | 2px, **1px (129 of them)**, 4px, 6px |
+
+The world is on a strict 2-pixel grid. The sprite carries 1-pixel detail. **The
+sprite's pixels are smaller than the world's** — it is a higher-resolution object
+composited onto a lower-resolution world, which is exactly the "high-res sprite
+pasted on a pixel-art background" look, and no amount of position-snapping
+touches it.
+
+### Why, mechanically
+
+The terrain renders into a buffer 1/RS the size and upscales nearest, so a world
+pixel is **RS screen pixels** (2). The morph renders into `roverBuf` at native
+size and is blitted at `Math.round(baseW * ZV)` — **ZV is 1.25**, a fractional
+scale that is also EASED between forms (rover 1.25 / walker 1.45). So a sprite
+pixel is ~1.25 screen pixels, irregular, and drifting during a form change.
+
+Three separate breaks, all invisible to a camera sweep:
+
+1. **Sprite pixels are a different size from world pixels.**
+2. **The sprite's scale is fractional**, so its own pixels are not even uniform
+   with each other — some source pixels land on 1 screen px, some on 2.
+3. **That scale animates**, so the sprite's internal pixel size changes during a
+   transform.
+
+### What achieving it would actually take
+
+**Render the sprites into the same low-resolution buffer the terrain uses**, so a
+sprite pixel IS a world pixel by construction, and upscale the composite once.
+That is the dungeon's approach and the reason its frame reads as one image rather
+than as layers. Failing that, at minimum: quantise sprite scale to INTEGER
+multiples of the world pixel, which fixes (1) and (2) but not the eased (3).
+
+**This is a bigger change than anything in phases 1-4** — it moves the composite
+order of the whole surface renderer — and it is the actual content of Mac's
+original ask. Phases 1-4 are a prerequisite for it, not a substitute: a
+resolution-coherent frame that still crawled would look worse, not better.
+
+**Scoped honestly rather than claimed as done.**
