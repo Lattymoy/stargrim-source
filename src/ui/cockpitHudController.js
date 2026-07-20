@@ -20,6 +20,7 @@
 
 import { renderCockpitHud, renderVisorHud, renderDestinationPopup, cfgFor } from './cockpitHud.js';
 import { renderDescendPanel } from './descendPanel.js';
+import { StationPanelController } from './stationPanelController.js';
 import { ShipPanelController } from './shipPanelController.js';
 import { CargoPanelController } from './cargoPanelController.js';
 import { getSchematicBundle } from '../space/map/schematicRender.js';
@@ -46,6 +47,7 @@ export class CockpitHud {
     this._descendPan = { x: 0, y: 0, field: null }; // schematic drag-to-pan state + field rect
     this._ship = new ShipPanelController(); // the in-game SHIP menu (panel + BUILD)
     this._cargo = new CargoPanelController(game); // the CARGO panel (weapon swap)
+    this._station = new StationPanelController(); // the docked-station panel
   }
 
   _cfg(W, scale = 1) {
@@ -121,6 +123,14 @@ export class CockpitHud {
       this._descendPan.y = 0;
       this._descendPan.field = null;
     }
+    // the docked-station panel. Open/close is SCENE state (hudState.station), the
+    // same way the descend panel is driven, so the HUD never owns whether you are
+    // docked -- flying away closes it without the HUD being told.
+    const stn = st.station || { open: false };
+    if (stn.open) this._station.open(stn.id);
+    else this._station.close();
+    this._station.render(ctx, W, H, cfg, 0.016); // same fixed step the HUD clock uses
+
     // the SHIP menu (expandable panel) renders over the scene, beneath the bar
     this._ship.render(ctx, W, H, cfg);
     this._cargo.render(ctx, W, H, cfg);
@@ -204,6 +214,10 @@ export class CockpitHud {
       return true; // the bar swallows the tap even on its dead zones (no scene pan)
     }
     // SHIP / CARGO menu open → it claims all non-bar input (pan / crew / build / stash)
+    if (this._station.active) {
+      this._lastBx = bx;
+      if (this._station.pointerDown(bx, by)) return;
+    }
     if (this._ship.active) {
       this._ship.pointerDown(bx, by);
       return true;
@@ -227,6 +241,10 @@ export class CockpitHud {
       this._press.x = bx;
       this._press.y = by;
       return;
+    }
+    if (this._station.active) {
+      this._lastBx = bx; // pointerUp carries no coordinate; the strip's tap-vs-drag needs one
+      this._station.pointerMove(bx);
     }
     if (this._ship.active) this._ship.pointerMove(bx, by);
     if (this._cargo.active) this._cargo.pointerMove(bx, by);
@@ -265,6 +283,7 @@ export class CockpitHud {
       }
       return;
     }
+    if (this._station.active) this._station.pointerUp(this._lastBx || 0);
     if (this._ship.active) this._ship.pointerUp();
     if (this._cargo.active) this._cargo.pointerUp();
   }

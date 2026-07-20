@@ -1339,6 +1339,7 @@ export class VesselScene extends Scene {
   // ── persistent cockpit HUD hooks: the runtime draws the prototype HUD (bar +
   // visor + destination popup) on top of this scene (src/ui/cockpitHudController) ──
   hudState() {
+    this._syncStationDock(); // release the dock if the orbit was left
     const tr = this._transit;
     const nameOf = (id) => {
       const o = (this._objs || []).find((b) => b.id === id);
@@ -1361,6 +1362,9 @@ export class VesselScene extends Scene {
       tr && tr.mode === 'transit'
         ? { open: true, name: nameOf(tr.toId), distance: '' }
         : { open: false };
+    // the docked station, if any: the HUD opens its panel from this, the same way
+    // it drives the descend panel from scene state rather than owning the state
+    const station = this._station != null ? { open: true, id: this._station } : { open: false };
     return {
       level: 'system',
       context,
@@ -1368,6 +1372,7 @@ export class VesselScene extends Scene {
       sub: null,
       active: '',
       dest,
+      station,
       // tap the top bar to pull the occupied system's schematic down (always
       // available in-system; seed may legitimately be 0, hence the flag).
       descend: {
@@ -1396,6 +1401,10 @@ export class VesselScene extends Scene {
           location: this._location || undefined,
           effect: 'warp',
         });
+      } else if (this._dockableBodyId() != null) {
+        // DOCK — a station opens as a PANEL in place. No requestTransition: there
+        // is no scene to go to, which is the whole point of the arc's decision.
+        this._station = this._station ? null : this._dockableBodyId();
       } else {
         // LAND — descend to the orbited body's surface
         const bodyId = this._landableBodyId();
@@ -1421,6 +1430,11 @@ export class VesselScene extends Scene {
   // no planetType, so _landableBodyId() correctly returns null for it and the
   // context fell through to MENU. Docking opens the station as a PANEL in place
   // (see [[Station Arc]]) rather than transitioning to a scene.
+  /** Docking is released the moment the orbit is. */
+  _syncStationDock() {
+    if (this._station != null && this._dockableBodyId() !== this._station) this._station = null;
+  }
+
   _dockableBodyId() {
     const tr = this._transit;
     if (!tr || tr.mode !== 'orbit' || tr.bodyId == null) return null;
