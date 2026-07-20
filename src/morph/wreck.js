@@ -191,6 +191,23 @@ export function wreckMorph(faces, opts = {}) {
     let col = f.b;
     if (burn > 0.01) col = mixC(col, rnd(seed, fi * 3 + 5) < 0.4 ? SCORCH : CHAR, burn * 0.9);
 
+    // HEAT AT THE RIM. Flame was tried as geometry -- billboarded tongues
+    // guttering on `phase` -- and pulled: animated panels read as cardboard stuck
+    // to the hull rather than as fire. The information they carried was worth
+    // keeping though, since a breached hull looks the same an hour after it died
+    // and a week after, so freshness now lives in the RIM COLOUR instead. Metal
+    // around a fresh tear glows down through the flame ramp into char, and a wreck
+    // that has gone cold has no glow left at all. Static, no panels, and it still
+    // says how recently this happened.
+    if (edge > 0.25 && dmg < 0.72) {
+      const heat = Math.min(1, (edge - 0.25) / 0.5) * (dmg < 0.3 ? 0 : 1);
+      if (heat > 0.02) {
+        const cool = Math.max(0, Math.min(1, (dmg - 0.3) / 0.42));
+        const stop = WRECK_FLAME[Math.min(WRECK_FLAME.length - 1, 1 + Math.floor(cool * 2.4))];
+        col = mixC(col, stop, heat * 0.72 * (1 - cool * 0.45));
+      }
+    }
+
     // ── POWERED FLICKER vs DEAD-DARK ────────────────────────────────────────
     // The derelict row's exact language. Emissive faces are identified by being
     // markedly brighter than the hull around them, so this needs no tagging in
@@ -238,7 +255,6 @@ export function wreckMorph(faces, opts = {}) {
   // body drops so it rests in the dirt rather than hovering at its driving
   // height. Applied last, over the buckled geometry, so the tilt carries the
   // deformation with it.
-  let settleP = null;
   if (grounded && dmg > 0.3) {
     const k = (dmg - 0.3) / 0.7;
     const roll = (rnd(seed, 41) - 0.5) * 0.9 * k;
@@ -273,119 +289,6 @@ export function wreckMorph(faces, opts = {}) {
     for (const p of pts) if (p[2] < nlo) nlo = p[2];
     const reseat = nlo - lo[2] + (hi[2] - lo[2]) * 0.06 * k;
     for (const p of pts) p[2] -= reseat;
-    // the same transform, exposed so the breach centres can follow the hull
-    settleP = (q) => {
-      const y = q[1];
-      const z = q[2] - lo[2];
-      const y2 = y * cr - z * sr;
-      const z2 = y * sr + z * cr;
-      return [q[0] * cp - z2 * sp, y2, q[0] * sp + z2 * cp + lo[2] - reseat];
-    };
-  }
-
-  // ── FIRE ────────────────────────────────────────────────────────────────
-  // Fire is a CLOCK, not a decoration. It says the wreck is fresh, which is the
-  // one thing the silhouette cannot tell you: a breached hull looks the same an
-  // hour later and a week later. So flame peaks at CRITICAL -- the machine that
-  // just died -- and is gone entirely from a husk, which the bible already wants
-  // dead-dark. A functional find gets a few guttering tongues, no more.
-  //
-  // Tongues rise from the breach rims (following the sprite ship's own model:
-  // "hull breaches with fire"), stacked in segments so each one runs hot at the
-  // base and smokes out at the tip through the ramp. They gutter on `phase`:
-  // height and lean both wander, and individual tongues drop out and return, so
-  // the fire is never a static orange decal stuck to the hull.
-  //
-  // This runs AFTER the settle, and deliberately. Emitted before it, the flames
-  // were rotated along with the hull, so a wreck canted 25 degrees burned sideways
-  // -- fire rises vertically no matter how the machine came to rest, and that is
-  // the detail that separates a burning wreck from an orange texture painted onto
-  // one. The breach centres are pushed through the same settle transform so the
-  // fires stay in their holes.
-  //
-  // A FUNCTIONAL find gets none at all. Its tell is the powered flicker; open
-  // flame there would read as critical and undo the separation the states exist
-  // for. Fire means this one is dead AND it just happened.
-  //
-  // The curve has to PEAK on the critical band, not merely reach it. The first
-  // version divided by 0.42, which put the sine's zero crossing at dmg 0.67 --
-  // inside CRITICAL [0.45, 0.68] -- so the worst critical wrecks came out with
-  // almost no fire at all (measured 0.21 where 0.79 was intended). The span below
-  // runs the full 0.25 -> 0.80, so the peak sits mid-critical and both ends of the
-  // band still burn.
-  const FIRE_LO = 0.25;
-  const FIRE_HI = 0.8;
-  const fire =
-    dmg < FIRE_LO || dmg > FIRE_HI
-      ? 0
-      : Math.sin(((dmg - FIRE_LO) / (FIRE_HI - FIRE_LO)) * Math.PI);
-  if (fire > 0.02 && breaches.length) {
-    const SEG = WRECK_FLAME.length;
-    for (let bi = 0; bi < breaches.length; bi++) {
-      const b0 = breaches[bi];
-      const b = { r: b0.r, c: settleP ? settleP(b0.c) : b0.c };
-      const tongues = 2 + Math.round(fire * 4);
-      for (let ti = 0; ti < tongues; ti++) {
-        const k = bi * 31 + ti * 7;
-        // a tongue lives, dies and returns on its own cycle -- never all at once
-        const life = (rnd(seed, k + 61) + phase * (0.6 + rnd(seed, k + 62) * 0.9)) % 1;
-        if (life > 0.82) continue;
-        // Guttering breathes, it does not collapse: tongues that should vanish do
-        // so through the life cycle above, not by shrinking to stubs. Note the
-        // 0.5 + 0.5 * sin -- writing `0.72 + 0.28 * sin` treats a -1..1 sine as if
-        // it ran 0..1 and quietly sets the real floor to 0.44, which is how the
-        // first pass ended up with half-height flames.
-        const gut =
-          0.72 + 0.28 * (0.5 + 0.5 * Math.sin(life * Math.PI * 2 + rnd(seed, k + 63) * 6.28));
-        // Proportion is what makes this read as flame rather than as orange
-        // blobs, and the trap here was scaling flame WIDTH off the breach radius.
-        // Breaches run 5-8 units on a 44-unit ship, so a big hole grew a 3.5-unit
-        // wide tongue: measured, the first tongue came out three times wider than
-        // it was tall. Fire is fire-sized, not hole-sized. Both dimensions now
-        // scale off the machine, and only the SCATTER of tongues across the rim
-        // still follows the breach -- a bigger hole burns across more of itself
-        // without each flame becoming a slab.
-        const h = size * (0.075 + 0.06 * rnd(seed, k + 64)) * fire * gut;
-        if (h < size * 0.004) continue;
-        // rooted just inside the rim, so the fire reads as coming OUT of the hole
-        const ang = rnd(seed, k + 65) * Math.PI * 2;
-        const rr = b.r * (0.15 + 0.5 * rnd(seed, k + 66));
-        const bx = b.c[0] + Math.cos(ang) * rr;
-        const by = b.c[1] + Math.sin(ang) * rr;
-        const bz = b.c[2];
-        const wid = size * (0.009 + 0.007 * rnd(seed, k + 67));
-        // lean wanders with the gutter: flame is never a vertical stick
-        const lx = (rnd(seed, k + 68) - 0.5) * h * 0.2 * gut;
-        const ly = (rnd(seed, k + 69) - 0.5) * h * 0.2 * gut;
-        for (let sgi = 0; sgi < SEG; sgi++) {
-          const t0 = sgi / SEG;
-          const t1 = (sgi + 1) / SEG;
-          const w0 = wid * (1 - t0 * 0.94);
-          const w1 = wid * (1 - t1 * 0.94);
-          const z0 = bz + h * t0;
-          const z1 = bz + h * t1;
-          const x0 = bx + lx * t0;
-          const x1 = bx + lx * t1;
-          const y0 = by + ly * t0;
-          const y1 = by + ly * t1;
-          // billboarded across y so a tongue reads from any heading
-          out.push({
-            p: [
-              [x0, y0 - w0, z0],
-              [x0, y0 + w0, z0],
-              [x1, y1 + w1, z1],
-              [x1, y1 - w1, z1],
-            ],
-            b: WRECK_FLAME[sgi],
-            // faces the sun-ward hemisphere so the renderer's banding keeps it
-            // bright: a shaded flame reads as painted-on plastic
-            n: [0.45, 0.35, 0.82],
-            w: null,
-            fire: 1,
-          });
-        }
-      }
-    }
   }
 
   return out;

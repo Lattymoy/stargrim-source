@@ -163,98 +163,54 @@ ok('handles an arbitrary face list', () => {
   return Array.isArray(r);
 });
 
-// ── FIRE: the freshness clock ───────────────────────────────────────────────
-// Fire carries information the silhouette cannot: a breached hull looks the same
-// an hour after it died and a week after. So flame peaks on CRITICAL, the machine
-// that just went down, and is absent from a FUNCTIONAL find (whose tell is the
-// powered flicker) and from a HUSK (burnt out, and the bible wants it dead-dark).
-const fireOf = (f) => f.filter((x) => x.fire).length;
+// ── HEAT AT THE RIM: the freshness clock, without panels ────────────────────
+// Flame was built as geometry first -- billboarded tongues guttering on phase --
+// and pulled, because animated panels read as cardboard stuck to the hull rather
+// than as fire. What they carried was still worth keeping: a breached hull looks
+// identical an hour after it died and a week after, and only heat says which.
+//
+// So freshness lives in the RIM COLOUR now. Metal around a fresh tear glows down
+// through the flame ramp into char; a wreck gone cold has no glow left. These
+// assertions are on a COOL palette deliberately -- measured against DESERT, whose
+// tan hull is warm by default, a wreck with no breaches at all reported 109 warm
+// faces and the check meant nothing.
+const COOL = makePalette('ALLIANCE');
+const COOL_SHIP = buildShip(COOL, { s: 1, t: 0, gear: 1, thrust: 0 }, null, {
+  wingPlan: 'LOCKED',
+  tail: 'LOCKED',
+  engines: 3,
+});
+const warmCount = (f) => f.filter((x) => x.b[0] > x.b[2] + 30).length;
 
-for (const [form, base] of Object.entries(FORMS)) {
-  ok(`${form}: a CRITICAL wreck burns`, () => {
-    let peak = 0;
-    for (let i = 0; i < 6; i++)
-      peak = Math.max(
-        peak,
-        fireOf(wreckMorph(base, { state: WRECK_STATE.CRITICAL, seed: 7, phase: i / 6 })),
-      );
-    return peak > 0;
-  });
-  ok(`${form}: a FUNCTIONAL find does not burn`, () => {
-    for (let i = 0; i < 6; i++)
-      if (fireOf(wreckMorph(base, { state: WRECK_STATE.FUNCTIONAL, seed: 7, phase: i / 6 })))
-        return false;
-    return true;
-  });
-  ok(`${form}: a HUSK is burnt out`, () => {
-    for (let i = 0; i < 6; i++)
-      if (fireOf(wreckMorph(base, { state: WRECK_STATE.HUSK, seed: 7, phase: i / 6 })))
-        return false;
-    return true;
-  });
-
-  // PROPORTION. This is what separates flame from orange blobs, and it regressed
-  // twice: first by scaling tongue width off the breach radius (breaches run 5-8
-  // units on a 44-unit ship, so a big hole grew a 3.5-unit-wide slab), then by a
-  // `0.72 + 0.28 * sin` gutter that treats a -1..1 sine as 0..1 and halved every
-  // height. Both passed every other assertion in this file.
-  ok(`${form}: flame tongues are taller than they are wide`, () => {
-    const fire = wreckMorph(base, {
-      state: WRECK_STATE.CRITICAL,
-      seed: 7,
-      phase: 0.3,
-    }).filter((x) => x.fire);
-    if (!fire.length) return false;
-    for (let i = 0; i + 3 < fire.length; i += 4) {
-      const seg = fire.slice(i, i + 4);
-      const zs = seg.flatMap((f) => f.p.map((p) => p[2]));
-      const ys = seg.flatMap((f) => f.p.map((p) => p[1]));
-      const xs = seg.flatMap((f) => f.p.map((p) => p[0]));
-      const h = Math.max(...zs) - Math.min(...zs);
-      const wd = Math.max(Math.max(...ys) - Math.min(...ys), Math.max(...xs) - Math.min(...xs));
-      if (h <= wd * 1.2) return false;
-    }
-    return true;
-  });
-
-  // Flame rises vertically however the machine came to rest. Emitted before the
-  // settle it rotated with the hull, so a wreck canted 25 degrees burned sideways.
-  ok(`${form}: flame rises vertically even on a canted wreck`, () => {
-    const fire = wreckMorph(base, {
-      state: WRECK_STATE.CRITICAL,
-      seed: 4,
-      phase: 0.3,
-      grounded: true,
-    }).filter((x) => x.fire);
-    if (!fire.length) return false;
-    for (let i = 0; i + 3 < fire.length; i += 4) {
-      const seg = fire.slice(i, i + 4);
-      const zs = seg.flatMap((f) => f.p.map((p) => p[2]));
-      const ys = seg.flatMap((f) => f.p.map((p) => p[1]));
-      if (Math.max(...zs) - Math.min(...zs) <= Math.max(...ys) - Math.min(...ys)) return false;
-    }
-    return true;
-  });
-}
-
-ok('fire uses the genome flame ramp, hot at the base and smoking out at the tip', () => {
-  const fire = wreckMorph(FORMS.ship, {
-    state: WRECK_STATE.CRITICAL,
-    seed: 7,
-    phase: 0.3,
-  }).filter((x) => x.fire);
-  if (fire.length < 4) return false;
-  const l = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
-  return l(fire[0].b) > l(fire[3].b) * 1.5; // base markedly brighter than tip
+ok('no animated panels are emitted', () => {
+  for (const base of Object.values(FORMS))
+    for (const st of Object.values(WRECK_STATE))
+      for (let i = 0; i < 4; i++)
+        if (wreckMorph(base, { state: st, seed: 7, phase: i / 4 }).some((f) => f.fire))
+          return false;
+  return true;
 });
 
-ok('fire guts over phase rather than sitting static', () => {
-  const seen = new Set();
-  for (let i = 0; i < 10; i++)
-    seen.add(
-      fireOf(wreckMorph(FORMS.ship, { state: WRECK_STATE.CRITICAL, seed: 7, phase: i / 10 })),
-    );
-  return seen.size > 2;
+ok('a wreck adds no geometry -- it only ever removes and recolours', () => {
+  for (const base of Object.values(FORMS))
+    for (const st of Object.values(WRECK_STATE))
+      if (wreckMorph(base, { state: st, seed: 7, phase: 0 }).length > base.length) return false;
+  return true;
+});
+
+ok('a fresh wreck runs hot at the breach rims', () => {
+  const cold = warmCount(COOL_SHIP);
+  return warmCount(wreckMorph(COOL_SHIP, { damage: 0.42, seed: 7, phase: 0 })) > cold;
+});
+
+ok('a cold husk has no heat left', () => {
+  return warmCount(wreckMorph(COOL_SHIP, { state: WRECK_STATE.HUSK, seed: 7, phase: 0 })) === 0;
+});
+
+ok('heat fades as damage runs past fresh into cold', () => {
+  const hot = warmCount(wreckMorph(COOL_SHIP, { damage: 0.4, seed: 7, phase: 0 }));
+  const cool = warmCount(wreckMorph(COOL_SHIP, { damage: 0.75, seed: 7, phase: 0 }));
+  return hot > cool;
 });
 
 console.log(`morph-wreck: ${pass} passed, ${fail} failed`);
