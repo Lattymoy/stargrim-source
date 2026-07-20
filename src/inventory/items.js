@@ -69,6 +69,17 @@ const LIST = [
     stack: 9999,
     value: 1,
   },
+  // MATERIAL. Mined from barren worlds in finite quantity (see
+  // src/inventory/materials.js) -- the first of the per-system upgrade materials.
+  {
+    id: 'tit3',
+    name: 'Tit-3',
+    kind: 'material',
+    w: 1,
+    h: 1,
+    stack: 9999,
+    value: 0,
+  },
 
   // ── consumables ──
   {

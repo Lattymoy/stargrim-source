@@ -24,6 +24,7 @@
 
 import { Scene } from '../game/Scene.js';
 import { addStack } from '../inventory/stacks.js';
+import { extract } from '../inventory/materials.js';
 import { getSystem } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
 import { CELESTIAL_TO_BIOME, BIOME_VARIANTS, bodyVariant } from './biomePalettes.js';
@@ -65,6 +66,9 @@ import {
 } from '../audio/uiAudio.js';
 
 // merge a stack into an inventory list ([{ id, qty }]): bump the qty if present (capped), else push
+// units of material a single wave clear brings up
+const MINE_PER_CLEAR = 3;
+
 export class SurfaceScene extends Scene {
   constructor() {
     super('surface');
@@ -147,7 +151,7 @@ export class SurfaceScene extends Scene {
     const biome = celestialKey ? CELESTIAL_TO_BIOME[celestialKey] : null;
     const variantIdx = biome ? bodyVariant(systemSeed, bodyId, biome) : 0;
     const variant = biome && BIOME_VARIANTS[biome] ? BIOME_VARIANTS[biome][variantIdx] : null;
-    return { systemSeed, bodyId, body, biome, variantIdx, variant, hostile };
+    return { systemSeed, bodyId, body, biome, variantIdx, variant, hostile, celestialKey };
   }
 
   // ── Scene lifecycle ──
@@ -205,6 +209,13 @@ export class SurfaceScene extends Scene {
         const inv = this._game.surfaceInv || (this._game.surfaceInv = []);
         if (loot.glint) addStack(inv, 'glint', loot.glint);
         if (loot.cores) addStack(inv, 'warpcore', loot.cores);
+        // MATERIAL comes out of the ground, not off the enemy: a wave clear opens
+        // the ore up, and the body's deposit is FINITE, so a worked-out planet
+        // yields nothing however many waves you clear on it. That is the rule
+        // that pushes you outward.
+        const R = this._resolved;
+        const got = extract(this._game, R.systemSeed, R.bodyId, R.celestialKey, MINE_PER_CLEAR);
+        if (got && got.got > 0) addStack(inv, got.id, got.got);
       }
       // going down drops the loot carried on your person -- the on-person stash is lost
       const downed = getCombatHud().dead;
