@@ -584,6 +584,12 @@ export class StationPanelController {
     // path where the fee is taken and the hire does not happen.
     if (!spendStack(this.purse, 'glint', hireFee(sf))) return false;
     this.pool.splice(i, 1);
+    // STAMP THE PAY CLOCK. wages.js says lastPaidAt is run state set by the
+    // caller, and this is that caller. Left null, systemsSincePaid() counts from
+    // ZERO -- so a recruit hired at system 40 arrives owed 40 systems of back pay
+    // and is billed on the very next jump regardless of their payEvery. The
+    // signing fee is the first payment; the clock starts now.
+    sf.lastPaidAt = this.game && this.game.progress ? this.game.progress.systemsVisited || 0 : 0;
     recruit(this.roster, sf);
     this._books().taken.push(sf.id); // this station remembers who left with you
     this.picked = Math.min(this.picked, Math.max(0, this.pool.length - 1));

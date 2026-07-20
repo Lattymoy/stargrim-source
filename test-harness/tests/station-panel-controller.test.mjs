@@ -185,6 +185,31 @@ ok('canAfford agrees with what hire() will actually do', () => {
   return c.canAfford(sf) === false && c.hire(sf.id) === false;
 });
 
+ok('a fresh hire is NOT owed back pay for systems before they joined', () => {
+  const game = {
+    crew: { starfarers: [], activeId: null },
+    ship: { cargo: [{ id: 'glint', qty: 100000 }] },
+    progress: { systemsVisited: 40 },
+  };
+  const c = new StationPanelController(game);
+  c.open('st-1');
+  const sf = c.pool[0];
+  c.hire(sf.id);
+  // stamped to NOW, not left null (which counts from zero and bills instantly)
+  return game.crew.starfarers[0].lastPaidAt === 40;
+});
+ok('hiring at system 0 still stamps a real value, not null', () => {
+  const game = {
+    crew: { starfarers: [], activeId: null },
+    ship: { cargo: [{ id: 'glint', qty: 100000 }] },
+    progress: { systemsVisited: 0 },
+  };
+  const c = new StationPanelController(game);
+  c.open('st-1');
+  c.hire(c.pool[0].id);
+  return game.crew.starfarers[0].lastPaidAt === 0;
+});
+
 // ── per-station persistence ──
 ok('someone hired away is GONE from that station next visit', () => {
   const { c, game } = rich('st-A');
