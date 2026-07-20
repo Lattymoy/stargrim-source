@@ -84,6 +84,9 @@
       import { generate } from '../src/starfarer/generator.js';
       import { recruit } from '../src/starfarer/roster.js';
       import { glintPerSystem } from '../src/starfarer/wages.js';
+      import { generateShip } from '../src/sprite/ship/index.js';
+      import { SHIP_ARCHETYPES, getArchetype } from '../src/sprite/ship/archetypes.js';
+      import { HULL_RAMPS, ACCENT_RAMPS, GLOW_RAMPS, T } from '../src/sprite/ship/palette.js';
       import { STAT_KEYS } from '../src/starfarer/data.js';
       import { PALETTE } from '../src/ui/cockpitHud.js';
       import { drawText, measureText, GLYPH_H } from '../src/ui/pixelText.js';
@@ -100,7 +103,7 @@
       const BAYS = [
         { id: 'hire', name: 'HIRE', sub: 'STATION ROSTER' },
         { id: 'crew', name: 'CREW', sub: 'ABOARD' },
-        { id: 'mech', name: 'MECHANIC', sub: 'HULL FINISH + COLOUR' },
+        { id: 'mech', name: 'MECHANIC', sub: 'HULL + COLOUR LANGUAGE' },
         { id: 'shop', name: 'SHOP', sub: 'NOT DEVELOPED' },
       ];
 
@@ -172,6 +175,143 @@
       for (let i = 0; i < 11; i++) station.push(generate(7000 + i * 37));
       const roster = { starfarers: [], activeId: null };
 
+      // ── THE MECHANIC ──────────────────────────────────────────────────────────
+      // Mac's brief: the mechanic changes the main ship's VISUAL and its COLOUR
+      // LANGUAGE. Those are two different things in the ship generator, so they get
+      // two different controls: the archetype is the silhouette (SHIP_ARCHETYPES ->
+      // a whole spec), and the ramps are the colour (HULL/ACCENT/GLOW, each a 6-stop
+      // tone ladder that modules index by position, never by raw hex).
+      const HULLS = Object.keys(HULL_RAMPS);
+      const ACCENTS = Object.keys(ACCENT_RAMPS);
+      const GLOWS = Object.keys(GLOW_RAMPS);
+      const ship = { arch: 0, hull: 0, accent: 0, glow: 0 };
+      let shipBaked = null;
+      function rebuildShip() {
+        const base = getArchetype(SHIP_ARCHETYPES[ship.arch].id).spec;
+        const spec = JSON.parse(JSON.stringify(base));
+        spec.palette = { hull: HULLS[ship.hull], accent: ACCENTS[ship.accent] };
+        spec.engines = spec.engines || {};
+        spec.engines.glow = GLOWS[ship.glow];
+        shipBaked = generateShip(spec).side;
+      }
+      rebuildShip();
+
+      // the baked view is run-length encoded: {x, y, w, c} spans. Drawn at an integer
+      // scale so it stays pixel-exact, which is the whole point of baking it.
+      function drawShip(x, y, boxW, boxH) {
+        const b = shipBaked;
+        if (!b) return;
+        const sc = Math.max(1, Math.floor(Math.min(boxW / b.w, boxH / b.h)));
+        const ox = Math.round(x + (boxW - b.w * sc) / 2) + b.anchorX * sc;
+        const oy = Math.round(y + (boxH - b.h * sc) / 2);
+        for (const r of b.runs) {
+          g.fillStyle = r.c;
+          g.fillRect(ox + r.x * sc, oy + r.y * sc, r.w * sc, sc);
+        }
+      }
+
+      function drawSwatchRow(label, keys, ramps, idx, x, y, w, key) {
+        drawText(g, label, x, y + 3, { scale: 1, color: P.label, baseline: 'top', tracking: 1 });
+        const sx = x + 52;
+        const sw = Math.min(26, Math.floor((w - 56) / keys.length) - 3);
+        const sh = GLYPH_H + 4;
+        for (let i = 0; i < keys.length; i++) {
+          const bx = sx + i * (sw + 3);
+          const ramp = ramps[keys[i]];
+          // the ramp itself is the swatch: three stops read as a material, not a colour
+          g.fillStyle = ramp[T.SHADOW];
+          g.fillRect(bx, y, sw, sh);
+          g.fillStyle = ramp[T.BASE];
+          g.fillRect(bx, y + 2, sw, sh - 4);
+          g.fillStyle = ramp[T.RIM];
+          g.fillRect(bx, y + 2, sw, 1);
+          const on = i === idx;
+          g.strokeStyle = on ? P.edge : P.divider;
+          g.lineWidth = on ? 1.5 : 1;
+          g.strokeRect(bx + 0.5, y + 0.5, sw - 1, sh - 1);
+          L.swatches.push({ key, i, x: bx, y, w: sw, h: sh });
+        }
+        return y + sh + 6;
+      }
+
+      function drawMechanic(x, y, w, h) {
+        L.swatches = [];
+        const a = SHIP_ARCHETYPES[ship.arch];
+        drawText(g, a.name.toUpperCase(), x, y, {
+          scale: 2,
+          color: P.labelActive,
+          baseline: 'top',
+          tracking: 1,
+        });
+        drawText(
+          g,
+          String(a.class).toUpperCase(),
+          x + measureText(a.name.toUpperCase(), { scale: 2, tracking: 1 }).w + 8,
+          y + 7,
+          {
+            scale: 1,
+            color: P.label,
+            baseline: 'top',
+            tracking: 1,
+          },
+        );
+        // < > cycle the silhouette
+        const bh = GLYPH_H + 10;
+        const by = y - 2;
+        L.archBtns = [
+          { d: -1, x: x + w - 60, y: by, w: 26, h: bh },
+          { d: 1, x: x + w - 28, y: by, w: 26, h: bh },
+        ];
+        for (const b of L.archBtns) {
+          g.fillStyle = 'rgba(20,14,5,0.85)';
+          g.fillRect(b.x, b.y, b.w, b.h);
+          g.strokeStyle = P.edgeDim;
+          g.lineWidth = 1;
+          g.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+          drawText(g, b.d < 0 ? '<' : '>', b.x + b.w / 2, b.y + 5, {
+            scale: 1,
+            color: P.labelActive,
+            align: 'center',
+            baseline: 'top',
+            tracking: 1,
+          });
+        }
+
+        // the ship itself, in its real colours -- this bay is ABOUT colour, so the
+        // amber-monochrome rule that governs the frame does not govern the subject
+        const pvH = Math.round(h * 0.42);
+        const pvY = y + GLYPH_H * 2 + 8;
+        g.fillStyle = 'rgba(0,0,0,0.35)';
+        g.fillRect(x, pvY, w, pvH);
+        g.strokeStyle = P.edgeDim;
+        g.lineWidth = 1;
+        g.strokeRect(x + 0.5, pvY + 0.5, w - 1, pvH - 1);
+        drawShip(x, pvY, w, pvH);
+
+        let sy = pvY + pvH + 10;
+        sy = drawSwatchRow('HULL', HULLS, HULL_RAMPS, ship.hull, x, sy, w, 'hull');
+        sy = drawSwatchRow('ACCENT', ACCENTS, ACCENT_RAMPS, ship.accent, x, sy, w, 'accent');
+        sy = drawSwatchRow('GLOW', GLOWS, GLOW_RAMPS, ship.glow, x, sy, w, 'glow');
+        drawText(
+          g,
+          (
+            HULLS[ship.hull] +
+            ' / ' +
+            ACCENTS[ship.accent] +
+            ' / ' +
+            GLOWS[ship.glow]
+          ).toUpperCase(),
+          x,
+          sy,
+          {
+            scale: 1,
+            color: 'rgba(150,108,58,0.8)',
+            baseline: 'top',
+            tracking: 1,
+          },
+        );
+      }
+
       const listFor = (bay) => (bay === 'crew' ? roster.starfarers : station);
       function hire(sf) {
         const i = station.indexOf(sf);
@@ -224,6 +364,8 @@
         const bw = L.w / n;
         L.bays = [];
         L.action = null;
+        L.swatches = [];
+        L.archBtns = [];
         for (let i = 0; i < n; i++) {
           const b = BAYS[i];
           const bx = L.x0 + i * bw;
@@ -272,7 +414,9 @@
           y = L.fieldY + 6,
           w = L.w - 20,
           h = L.fieldH - 6;
-        if (sel === 'crew' || sel === 'hire') {
+        if (sel === 'mech') {
+          drawMechanic(x, y, w, h);
+        } else if (sel === 'crew' || sel === 'hire') {
           let hh = h;
           if (sel === 'crew') {
             drawUpkeep(x, y + h - GLYPH_H, w);
@@ -487,6 +631,18 @@
           drag = { x: p.x, s: scroll, moved: 0 };
           return;
         }
+        for (const sw of L.swatches || [])
+          if (p.x >= sw.x && p.x <= sw.x + sw.w && p.y >= sw.y && p.y <= sw.y + sw.h) {
+            ship[sw.key] = sw.i;
+            rebuildShip();
+            return;
+          }
+        for (const b of L.archBtns || [])
+          if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) {
+            ship.arch = (ship.arch + b.d + SHIP_ARCHETYPES.length) % SHIP_ARCHETYPES.length;
+            rebuildShip();
+            return;
+          }
         const a = L.action;
         if (a && p.x >= a.x && p.x <= a.x + a.w && p.y >= a.y && p.y <= a.y + a.h) {
           if (a.aboard) dismiss(a.sf);
