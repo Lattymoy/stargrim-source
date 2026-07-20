@@ -105,6 +105,7 @@ back so there is one copy, and is checked against the oracle before it ships.
 | 2 | `cavernDay.js` — the day clock: `todFor`, `sunElFor`, `dayAmtFor`, `skyGroundAt` | 0 bytes |
 | 3 | `cavernSurface.js` — the world-facing half: `treatBand`, `shadeRGB`, `doorDetail`, the `TEX` dials and the shading constants | 0 bytes |
 | 4 | `cavernField.js` — the samplers over the bake: `hfAt`, `elev`, `walkable`, `combatAt`, and the composite state itself | 0 bytes |
+| 5 | `cavernTerrain.js` — the march: the snapped camera, the column raymarch with its courses and ledge ink, the scroll cache, the sub-pixel blit, and the view's geometry | 0 bytes |
 
 Slice 3 is the first that could not simply be lifted: `shadeRGB` reads the
 composite, the biome, the openings and the doors. Its world is **handed** to it
@@ -150,9 +151,22 @@ border inset, and the mask lookup. The frame oracle proves the pixels did not
 move; this proves the contract holds on its own, which is what the scene will
 depend on.
 
-**Still to move:** the projection, `renderView` with the march and the scroll
-cache, `drawPlayer`, and the `update`/`updateFight` wiring. Then the
-`CavernScene` wrapper around them.
+Slice 5 is the piece the rest of the phase was clearing a path for. It needs only
+two things from outside itself — a FIELD to sample and a SURFACE to colour with —
+and it hands back the DISPLAY camera, because the snap happens inside it and the
+overlays must project through the same quanta or they slide against the ground.
+The view's geometry moved with it (`RW`, `RH`, `ZV`, `T_CT`, `T_HS`, `camZ`,
+`HORIZON`, `PIX`, `ZVL`, `RWL`, `RHL`, `BW`, `BH`), because the march is what
+defines it. The backdrop table stays in the caller and is handed over with
+`setBackdrop`, since it is world-independent.
+
+**The prototype is 2,072 lines, from 2,605 when the arc opened.** Five slices,
+every one at 0 bytes against the same pinned frame.
+
+**Still to move:** the projection (`projX`/`projY`), the overlays still inside
+`renderView` (the painted opening, the arena ring, the sprites, the HUD),
+`drawPlayer`, and the `update`/`updateFight` wiring. Then the `CavernScene`
+wrapper around them.
 
 ---
 
