@@ -602,3 +602,34 @@ headroom, so a fast device would run full resolution and a slow one would fall
 back on its own. That turns "is it affordable" from a global guess into a
 per-device answer — but on anything that cannot hold it, the result is simply
 RS 2 again, arrived at automatically.
+
+### THE FIX — the horizon band is softened (2026-07-19, default ON)
+
+Mac: *"the very top of the screen area has a noticeably worse resolution than the
+play area on the bottom."* Confirmed and quantified on a pinned scene: the near
+band carried **2747 distinct colours** against the far bands' **442 and 379** —
+a 6× gap — with vertical blocks of 3.27px against 2.24px.
+
+**That gap cannot be closed by sampling, and two candidates were ruled out by
+measurement before this was built:** the distance LOD changes the frame not at
+all, and neither does the haze. Near the horizon a handful of screen rows cover
+an enormous depth range, so there is nowhere to PUT more detail.
+
+What could go is the **blockiness**. Nearest-neighbour upscaling turns the little
+information that is up there into hard squares, and that is what reads as
+"worse". So the terrain now blits in **two pieces**: the band from the horizon
+down to `HORIZON_SOFT_FRAC` (0.34) of the way to the bottom is interpolated, and
+**the play area below it is drawn exactly as before**.
+
+| band | colours before | after | |
+| --- | --- | --- | --- |
+| top | 442 | **751** | **+70 %** |
+| mid | 379 | 446 | +18 % (straddles the split) |
+| **near (play area)** | 2747 | **2747** | **+0 % — untouched** |
+
+The distance reads as distance instead of as blocks, and the half Mac plays in is
+byte-identical. Cost is one extra `drawImage` of the same buffer.
+
+**Baseline re-cut deliberately** (`surface-parity --update`, 16 scenarios): the
+far band genuinely changed, which is the point. `HORIZON_SOFT_FRAC = 0` disables
+it in one edit.

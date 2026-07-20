@@ -256,6 +256,9 @@ const cam = { x: 0, y: 0 };
 
 // Present the low-res terrain buffer with interpolation instead of nearest.
 // Costs nothing (the raster is unchanged) and trades blockiness for softness.
+// How far below the horizon the softened band reaches, as a fraction of the
+// distance from the horizon to the bottom of the screen. 0 disables it.
+const HORIZON_SOFT_FRAC = 0.34;
 const SMOOTH_TERRAIN =
   typeof window !== 'undefined' &&
   window.location &&
@@ -1135,9 +1138,42 @@ function renderSurface(ctx, w, h, opts) {
   // ?smoothterrain=1 presents the same buffer with interpolation instead. Same
   // sample count, same cost, softer result. Mac's eye decides; default is the
   // nearest-neighbour look exactly as before.
+  // ── THE HORIZON BAND ──────────────────────────────────────────────────
+  // Mac: "the very top of the screen area has a noticeably worse resolution
+  // than the play area on the bottom." Measured on a pinned scene: the near
+  // band carries 2747 distinct colours, the far bands 442 and 379 — a 6x gap —
+  // with vertical blocks 3.27px against 2.24px.
+  //
+  // That gap cannot be closed by sampling. Near the horizon a handful of screen
+  // rows cover an enormous depth range, so there is nowhere to PUT more detail;
+  // the distance LOD and the haze were both measured as having no effect on it.
+  // What can go is the BLOCKINESS: nearest-neighbour upscaling turns the little
+  // information that is up there into hard squares, which is what reads as
+  // "worse". Interpolating just that band makes it read as distance instead.
+  //
+  // Two blits, split a third of the way down from the horizon: the far band
+  // smoothed, the PLAY AREA left exactly as it was — crisp, and byte-identical
+  // to before, which is the half Mac wants untouched.
+  const splitY = Math.min(h, Math.max(0, Math.round(HORIZON + (h - HORIZON) * HORIZON_SOFT_FRAC)));
+  const srcSplit = Math.round((splitY / h) * terBuf.height);
+  if (srcSplit > 0) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(terBuf, 0, 0, terBuf.width, srcSplit, 0, 0, w, splitY);
+  }
   ctx.imageSmoothingEnabled = SMOOTH_TERRAIN;
   if (SMOOTH_TERRAIN) ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(terBuf, 0, 0, terBuf.width, terBuf.height, 0, 0, w, h);
+  ctx.drawImage(
+    terBuf,
+    0,
+    srcSplit,
+    terBuf.width,
+    terBuf.height - srcSplit,
+    0,
+    splitY,
+    w,
+    h - splitY,
+  );
   ctx.imageSmoothingEnabled = false;
   const _ptBlit = _pp ? _now() : 0;
   gctx = ctx;
