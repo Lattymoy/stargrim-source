@@ -22,6 +22,7 @@ export default defineConfig({
         cloudLab: resolve(__dirname, 'prototypes/cloud-lab.html'),
         stationLab: resolve(__dirname, 'prototypes/station-lab.html'),
         stationMenu: resolve(__dirname, 'prototypes/station-menu.html'),
+        extractorLab: resolve(__dirname, 'prototypes/extractor-lab.html'),
         soundLab: resolve(__dirname, 'prototypes/sound-lab.html'),
         vesselDriveLab: resolve(__dirname, 'prototypes/vessel-drive-lab.html'),
         podSfxLab: resolve(__dirname, 'prototypes/pod-sfx-lab.html'),
