@@ -104,6 +104,7 @@ back so there is one copy, and is checked against the oracle before it ships.
 | 1 | `cavernShade.js` — the pipeline's pure half: `smooth`, `hash2`, `ihash`, `norm3`, `rampRGB`, `vn`, `mix3`, `seamF` | 0 bytes |
 | 2 | `cavernDay.js` — the day clock: `todFor`, `sunElFor`, `dayAmtFor`, `skyGroundAt` | 0 bytes |
 | 3 | `cavernSurface.js` — the world-facing half: `treatBand`, `shadeRGB`, `doorDetail`, the `TEX` dials and the shading constants | 0 bytes |
+| 4 | `cavernField.js` — the samplers over the bake: `hfAt`, `elev`, `walkable`, `combatAt`, and the composite state itself | 0 bytes |
 
 Slice 3 is the first that could not simply be lifted: `shadeRGB` reads the
 composite, the biome, the openings and the doors. Its world is **handed** to it
@@ -132,11 +133,26 @@ The day's functions take their inputs rather than reading globals, which is what
 lets the scene own a clock without the prototype's URL pins coming with it. The
 pins stay behind.
 
-**Still to move:** `treatBand` and the `TEX` dials, `shadeRGB` (needs a context —
-it reads the composite, the biome and the openings), `doorDetail`, the samplers
-(`hfAt`, `elev`, `walkable`, `combatAt`), the projection, `renderView` with the
-march and the scroll cache, `drawPlayer`, and the `update`/`updateFight` wiring.
-Then the `CavernScene` wrapper around them.
+A field is a baked composite plus the four questions the renderer asks of it, and
+it is the other half of what `createCavernSurface` needs — the surface takes
+`elev` and `combatAt` as deps, and this is where they come from. Between the two,
+**a cavern can shade itself from nothing but its own bake.** The field also
+carries the bounds as live properties, so it simply *is* the bounds object the
+surface wanted, with no getters to keep in step across a rebake.
+
+`walkable` imports `WALK_T` from `dungeonNav.js` rather than repeating `-2`: the
+walkability law has one source, and the navmesh is built against the same number.
+
+The field has a contract test of its own now
+(`test-harness/tests/cavern-field.test.mjs`, 413 assertions): ROCK off the grid,
+bilinear interpolation between cells, a stable and bounded `elev` jitter, the
+border inset, and the mask lookup. The frame oracle proves the pixels did not
+move; this proves the contract holds on its own, which is what the scene will
+depend on.
+
+**Still to move:** the projection, `renderView` with the march and the scroll
+cache, `drawPlayer`, and the `update`/`updateFight` wiring. Then the
+`CavernScene` wrapper around them.
 
 ---
 

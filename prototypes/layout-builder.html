@@ -216,6 +216,7 @@
       // per frame rather than reached for; the TEX dials are the same object the URL switch
       // below mutates, so on-device tuning is unchanged.
       import { createCavernSurface, TEX } from '../src/dungeon/cavernSurface.js';
+      import { createCavernField } from '../src/dungeon/cavernField.js';
       import { buildWalker, renderRoverSprite, makePalette } from '../src/morph/rover.js';
       // the walker's drive, shared with the surface so the machine handles the same in both
       import { driveWalker, WALKER_DRIVE } from '../src/morph/drive.js';
@@ -263,38 +264,20 @@
       const LIB_KEY = 'blockLib_v1';
 
       // ---------------- dynamic composite (computed at bake from the layout) ----------------
-      let WXMIN = -500,
-        WXMAX = 500,
-        WYMIN = -500,
-        WYMAX = 500,
-        GW = 1,
-        GH = 1;
-      let cells = new Float32Array(1),
-        combat = new Uint8Array(1),
-        hf = new Float32Array(1);
+      // THE FIELD owns the baked composite and the four questions the renderer asks of it
+      // (Phase 0, slice 4). The prototype keeps the old names as thin reads so no call site
+      // moved in this slice -- the march and the editor still say hfAt(x, y).
+      const field = createCavernField();
+      const hfAt = (x, y) => field.hfAt(x, y);
+      const elev = (x, y) => field.elev(x, y);
+      const walkable = (x, y) => field.walkable(x, y);
+      const combatAt = (x, y) => field.combatAt(x, y);
       // Mac 2026-07-19: "remove the colored indicators on the ground that show spawn, combat
       // areas, etc". The zone wash was an EDITOR affordance that had been left hardcoded on,
       // so it painted the walk view too. The mask itself is untouched -- encounters still seal
       // and spawn off `combat`; only its colour on the floor is gone.
       const showZones = false;
 
-      function hfAt(wx, wy) {
-        const fx = (wx - WXMIN) / CELL,
-          fy = (wy - WYMIN) / CELL;
-        if (fx < 0 || fx >= GW - 1 || fy < 0 || fy >= GH - 1) return ROCK;
-        const gx = fx | 0,
-          gy = fy | 0,
-          tx = fx - gx,
-          ty = fy - gy;
-        const a = hf[gy * GW + gx],
-          b = hf[gy * GW + gx + 1],
-          c = hf[(gy + 1) * GW + gx],
-          d = hf[(gy + 1) * GW + gx + 1];
-        return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
-      }
-      function elev(wx, wy) {
-        return hfAt(wx, wy) + (hash2(Math.floor(wx * 0.3), Math.floor(wy * 0.3)) - 0.5) * 0.9;
-      }
       // (THE APERTURE RETIRED, Mac 2026-07-19: "just place the entrance visual on solid
       // wall". It answered "is this ray outside the map and inside a mouth's span", which only
       // meant anything while the mouth was a hole. The wall is solid again and the opening is
@@ -319,12 +302,6 @@
       const sunEl = () => sunElFor(todNow());
       const dayAmt = () => dayAmtFor(sunEl());
       const skyGround = (wx, wy) => skyGroundAt(wx, wy, dayAmt(), sunEl());
-      function combatAt(wx, wy) {
-        const gx = Math.round((wx - WXMIN) / CELL),
-          gy = Math.round((wy - WYMIN) / CELL);
-        if (gx < 0 || gx >= GW || gy < 0 || gy >= GH) return 0;
-        return combat[gy * GW + gx];
-      }
 
       // ---------------- walk renderer (the locked voxel look, lifted) ----------------
       const view = document.getElementById('view');
@@ -516,20 +493,9 @@
       const surface = createCavernSurface({
         elev: (x, y) => elev(x, y),
         combatAt: (x, y) => combatAt(x, y),
-        bounds: {
-          get WXMIN() {
-            return WXMIN;
-          },
-          get WXMAX() {
-            return WXMAX;
-          },
-          get WYMIN() {
-            return WYMIN;
-          },
-          get WYMAX() {
-            return WYMAX;
-          },
-        },
+        // the field carries the bounds as live properties, so it IS the bounds object --
+        // no getters to keep in step with a rebake
+        bounds: field,
         showZones,
       });
       const shadeRGB = (wx, wy, z) => surface.shade(wx, wy, z);
@@ -567,10 +533,6 @@
         function projY(wy, z) {
           return HORIZON + (wy - camY) * T_CT * ZV - (z - camZ) * T_HS * ZV;
         }
-      function walkable(x, y) {
-        if (x < WXMIN + 8 || x > WXMAX - 8 || y < WYMIN + 8 || y > WYMAX - 8) return false;
-        return hfAt(x, y) < -2;
-      }
       const keys = {};
       addEventListener('keydown', (e) => (keys[e.key.toLowerCase()] = true));
       addEventListener('keyup', (e) => (keys[e.key.toLowerCase()] = false));
@@ -1924,17 +1886,9 @@
       function bake() {
         probe = null; // a probe's path belongs to the previous bake, never the next
         const comp = bakeComposite(instances, connectors, FLOOR, activeBiome.type === 'STATION');
-        cells = comp.cells;
-        combat = comp.combat;
-        hf = comp.hf;
+        field.setComposite(comp);
         doors = comp.doors;
         openings = comp.openings; // the carved entrance / exit mouths (composite.js)
-        WXMIN = comp.WXMIN;
-        WXMAX = comp.WXMAX;
-        WYMIN = comp.WYMIN;
-        WYMAX = comp.WYMAX;
-        GW = comp.GW;
-        GH = comp.GH;
         compBaked = comp;
         const t0 = performance.now();
         navBlock = bakeDungeonNav(comp, { x: instances[0].x, y: instances[0].y });
@@ -1942,7 +1896,7 @@
         navMs = performance.now() - t0;
         console.log(
           '[nav] baked ' + navBlock.p.length + ' polys in ' + navMs.toFixed(0) + 'ms (' +
-          GW + 'x' + GH + ' cells), hydrated for walk'
+          field.GW + 'x' + field.GH + ' cells), hydrated for walk'
         );
         // Phase B: the dive-seed encounter roll (decision 5: rolled at BAKE, fixed in
         // play). The entrance room (walk spawn) is safe -- the donor's spawn-room law.
