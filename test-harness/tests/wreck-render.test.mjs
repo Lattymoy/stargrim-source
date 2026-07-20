@@ -1,0 +1,124 @@
+// Wreck RENDER contract. Run: node test-harness/tests/wreck-render.test.mjs
+//
+// This gate exists because of a coverage hole the 2026-07-19 audit measured:
+//
+//   placement  (wreckSites.js)   22 assertions
+//   geometry   (wreck.js)        76 assertions
+//   RENDER     (surfaceWorld)     0
+//
+// All three faults Mac reported -- wrecks drawn 1.74x the player, not scaling with the
+// camera, and fire frozen -- lived in the one part of the feature nothing asserted. The
+// geometry was provably correct the whole time; it was being drawn wrong.
+//
+// The render path is browser-coupled (canvas, projection, the frame clock), so this
+// checks the CONTRACT at source level rather than pixels: the three relationships whose
+// violation produced those bugs. That is narrow on purpose. A source-scanning gate is
+// only worth having if it is written to catch the specific thing it claims to, which the
+// same audit found the Phaser gate was not -- so every assertion here is proven against
+// the exact prior defect it is meant to stop.
+import { readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const SRC = join(root, 'src', 'space', 'surfaceWorld.js');
+const src = readFileSync(SRC, 'utf8');
+// strip comments: this file's own prose quotes the old broken forms, and a gate that
+// matches its own documentation is worthless
+const code = src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+
+let pass = 0;
+let fail = 0;
+function ok(name, fn) {
+  let r = false;
+  let err = null;
+  try {
+    r = fn();
+  } catch (e) {
+    err = e;
+  }
+  if (r === true) pass++;
+  else {
+    fail++;
+    console.log(`  FAIL ${name}${err ? ' -- ' + err.message : ''}`);
+  }
+}
+
+ok('the source was read and comments stripped', () => code.length > 20000);
+
+// ── 1. the clock ───────────────────────────────────────────────────────────
+// renderWreckSites(tod) passed the time-of-day CONSTANT (const tod = 0.32), so the
+// repaint bucket never advanced and a burning wreck held one frame forever. nowT is in
+// MILLISECONDS -- the scene passes `time: this._t * 1000` -- so it must be divided.
+ok('the wreck renderer is given a running clock, not the time-of-day constant', () => {
+  const call = code.match(/renderWreckSites\(([^)]*)\)/);
+  return !!call && !/\btod\b/.test(call[1]);
+});
+
+ok('that clock is converted to seconds', () => {
+  const call = code.match(/renderWreckSites\(([^)]*)\)/);
+  return !!call && /nowT\s*\/\s*1000/.test(call[1]);
+});
+
+ok('tod is still a constant, so passing it would still be the bug', () =>
+  /const\s+tod\s*=/.test(code),
+);
+
+// ── 2. the sprite scale ────────────────────────────────────────────────────
+// The wreck rendered at `scale: N / 46` = 2.0 while the player's machine renders at
+// ROVER_SCALE = 1.15, so a found buggy read 1.74x the size of the identical one being
+// driven. It must read the player's own constant, not a literal.
+ok("the wreck sprite renders at the player's scale constant", () => {
+  const block = code.slice(code.indexOf('function renderWreckSites'));
+  const call = block.match(/renderRoverSprite\(rec\.buf[\s\S]{0,400}?\}\)/);
+  return !!call && /scale:\s*ROVER_SCALE/.test(call[0]);
+});
+
+ok('no bare numeric scale is used for the wreck sprite', () => {
+  const block = code.slice(code.indexOf('function renderWreckSites'));
+  const call = block.match(/renderRoverSprite\(rec\.buf[\s\S]{0,400}?\}\)/);
+  return !!call && !/scale:\s*[\d.]/.test(call[0]) && !/scale:\s*N\s*\//.test(call[0]);
+});
+
+// ── 3. the blit tracks the camera ──────────────────────────────────────────
+// The destination was a fixed N x N, so a wreck held one screen size wherever the camera
+// was -- it did not grow as you descended toward it. The player's blit scales by ZV
+// (`w2 = blitBuf.width * ZV`), which eases per form, so the wreck must too.
+ok('the wreck blit scales with the camera', () => {
+  const block = code.slice(code.indexOf('function renderWreckSites'));
+  return /const\s+dw\s*=\s*N\s*\*\s*ZV/.test(block) && /const\s+dh\s*=\s*N\s*\*\s*ZV/.test(block);
+});
+
+ok('the blit passes those scaled dimensions, not the raw buffer size', () => {
+  const block = code.slice(code.indexOf('function renderWreckSites'));
+  // Match to the CLOSING paren of the call, not the first inner one. The arguments
+  // contain their own parens (Math.round(...)), so a lazy [\s\S]{0,300}?\) stopped
+  // after the first argument and the assertion failed on correct code.
+  const at = block.indexOf('depthClipDraw(');
+  if (at < 0) return false;
+  let d = 0;
+  let end = at;
+  for (let i = block.indexOf('(', at); i < block.length; i++) {
+    if (block[i] === '(') d++;
+    else if (block[i] === ')') {
+      d--;
+      if (d === 0) {
+        end = i + 1;
+        break;
+      }
+    }
+  }
+  const draw = block.slice(at, end);
+  return /\bdw\b/.test(draw) && /\bdh\b/.test(draw) && !/,\s*N,\s*N,/.test(draw);
+});
+
+// The anchor is a named fraction so the buffer's ground row and the blit's vertical
+// offset read ONE number. They drifted apart while both were spelled 0.72 by hand.
+ok('the ground anchor is a single named constant', () => {
+  if (!/const\s+WRECK_ANCHOR\s*=/.test(code)) return false;
+  const block = code.slice(code.indexOf('function renderWreckSites'));
+  return /anchorY:\s*N\s*\*\s*WRECK_ANCHOR/.test(block) && /WRECK_ANCHOR\s*\*\s*dh/.test(block);
+});
+
+console.log(`wreck-render: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

@@ -12,16 +12,22 @@
 // every visit for free, with no save state. What IS stored is only what you have
 // already taken, which is a small number per body rather than a world.
 //
-// FIRST MATERIAL: Tit-3 on barren worlds. Barren is the generator's default
-// type (systemGenerator sets it before the roll reassigns), so it is the
-// commonest body by a wide margin and the right place to tune the economy's feel
-// before anything else exists.
+// THE LADDER. One material per landable body type, richest to thinnest:
+// moon, barren, scorched, ice, temperate. gas_giant is excluded on purpose -- it
+// has no surface, so it cannot be mined the way the others are.
+//
+// A NOTE ON THE ORIGINAL RATIONALE, corrected 2026-07-19. The first version of
+// this file said barren was "the generator's default type ... so it is the
+// commonest body by a wide margin". That does not hold: `let type = 'barren'` is
+// only the INITIALISER before a weighted roll that reassigns it in every orbital
+// band. Measured across 400 systems, barren runs 0.78 bodies per system against
+// ice 0.82 and moons 2.15. Being the initialiser says nothing about frequency.
 // ─────────────────────────────────────────────────────────────
 import { bodyRenderSeed } from '../space/biomePalettes.js';
 
 /**
- * Body type -> the material it holds. Types absent from this map hold nothing
- * yet, which is deliberate: one material, tuned, beats six untuned.
+ * Body type -> the material it holds. One per landable type; gas_giant is absent
+ * on purpose (no surface to mine).
  *
  * `gas_giant` is excluded on purpose -- it has no surface (it is an atmosphere
  * dive), so it cannot be mined the way the others are and needs its own

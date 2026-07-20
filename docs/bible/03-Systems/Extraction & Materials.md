@@ -49,30 +49,53 @@ not correlate with what colour it came out.
 
 ## The materials
 
-**Two, deliberately.** From the module: *"one material, tuned, beats six untuned."*
+**One per landable body type**, richest band to thinnest. `gas_giant` is excluded on
+purpose: it has no surface, so it cannot be mined the way the others are and would need
+its own extraction method first.
 
-| id | name | body type | band | rarity of the body | intent |
-| --- | --- | --- | --- | --- | --- |
-| `tit3` | Tit-3 | `barren` | 8–26 | 0.8 per system | **scarce** — a rich deposit compensates for how rarely you find one |
-| `tung4` | Tung-4 | `moon` | 4–14 | 2.2 per system, in 190 of 200 | **abundant** — volume comes from frequency, not from stripping any one moon |
+| id | body type | band | body frequency | expected units per system |
+| --- | --- | --- | --- | --- |
+| `mat2` | `moon` | 6–18 | 2.15 / system | **25.8** |
+| `iso14` | `barren` | 5–14 | 0.78 | 7.4 |
+| `fo26` | `scorched` | 4–12 | 0.73 | 5.9 |
+| `dex38` | `ice` | 3–10 | 0.82 | 5.3 |
+| `mint50` | `temperate` | 2–7 | 0.39 | **1.8** |
 
-Both bands were verified against 3,000 seeded bodies and hold exactly, with means of 17.0
-and 9.1.
+Frequencies measured across 400 generated systems; expected yield is frequency times the
+band midpoint. All five are registered items at `stack: 9999, value: 0` — **materials are
+upgrade feedstock, not something you sell**, which is the sharpest difference from salvage
+(`scrap`, `alloy`, `power_cell`, `data_chip`), which does carry value.
 
-The two are balanced against **how often the body itself appears**, not against each
-other in isolation — which is why the abundant material is the thinner one per body. The
-gate asserts that relationship directly rather than the literal numbers, so retuning does
-not silently invert the design.
+### OPEN: the ladder now runs WITH frequency, not against it
 
-Both are registered items with `stack: 9999, value: 0`. **Materials are upgrade feedstock,
-not something you sell** — that is why they carry no value, and it is the sharpest
-difference from salvage (`scrap`, `alloy`, `power_cell`, `data_chip`), which does.
+The two-material version balanced the bands **against how often the body appears**:
 
-**Body types absent from `MATERIAL_BY_TYPE` hold nothing yet**, and that is deliberate
-rather than unfinished. `gas_giant` is excluded on principle: it has no surface, so it
-cannot be mined the way the others are and would need its own extraction method first.
+> Tung-4 is the ABUNDANT one. Moons run 2.2 per system ... so the per-body yield is
+> lower — volume comes from frequency, not from any single moon being worth stripping.
 
----
+The five-material ladder inverts that. Moons are both the **most common** body (2.15 per
+system, in 379 of 400) and hold the **richest** band, while temperate worlds are the
+rarest and the poorest. That is a **14.6x spread in expected yield per system** between
+the top and bottom of the ladder, with nothing offsetting it — every material is
+`value: 0`, so no price compensates the scarce ones.
+
+Read one way it is a defect: a temperate world is dominated on both axes, so there is no
+reason to land on one. Read the other way it is a deliberate tier ladder, where `mint50`
+is an endgame material that is *meant* to be hard to accumulate and will be gated behind
+upgrades needing very little of it.
+
+**Which it is depends on what the materials are FOR, and that is not decided yet.**
+Recorded rather than "fixed", because tuning bands before the sinks exist is guessing.
+Note also that **nothing protects either answer**: the old assertion *"the abundant
+material is thinner per body than the scarce one"* went out with the two-material
+version, so the gate no longer checks any relationship between richness and frequency.
+
+**A stale claim was corrected in the module while auditing this.** Its header said barren
+was *"the generator's default type ... so it is the commonest body by a wide margin"*.
+`let type = 'barren'` is only the INITIALISER before a weighted roll that reassigns it in
+every orbital band; measured, barren runs 0.78 per system against ice at 0.82 and moons
+at 2.15. Being the initialiser says nothing about frequency.
+
 
 ## The loop (proposal — SUPERSEDED in part)
 
@@ -132,7 +155,7 @@ and the player should feel which one they are in without being told.
    latches to the deposit. The descent is the commitment beat -- the window
    between choosing and being committed, and the natural cue for the first wave.
 
-Extraction then runs, [[the danger meter]] ratchets per unit, and waves come.
+Extraction then runs, the danger meter (`src/game/danger.js`) ratchets per unit, and waves come.
 
 **The control is REAL and already shaped for this** (traced 2026-07-20):
 
@@ -195,7 +218,7 @@ the generator speaks.
 
 ## Note: a vestigial field is spreading
 
-`tit3` and `tung4` both carry `w: 1, h: 1`. Those fields are left over from the retired
+Every mined material carries `w: 1, h: 1`. Those fields are left over from the retired
 spatial inventory — [[Inventory]] settled *"every item is one slot, no footprints, no
 rotation, no Tetris packing"*, and `src/inventory/grid.js`, the only code that reads them,
 has **no live consumer** (one prototype and two gates). The inventory gate's
