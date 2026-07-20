@@ -466,13 +466,21 @@ const COMBAT_EXHAUST = [
   [-10, -118, -8, 4.6],
   [10, -118, -8, 4.6],
 ];
-// the compact Trek hull is authored small; enlarge it uniformly toward the
-// fleet's size. ONE factor scales the geometry (in buildCompact) AND its
-// exhaust, so the boosters stay fitted at any size. Tune this one number.
+// the compact hull is authored small; enlarge it uniformly toward the fleet's
+// size. ONE factor scales the geometry (in buildCompact) AND its exhaust, so the
+// boosters stay fitted at any size. Tune this one number.
 const COMPACT_SCALE = 2.2;
+// Drive-pod placement, in authored units, shared by the GEOMETRY and the EXHAUST.
+// These were duplicated by hand before: the scale was shared but the positions
+// were not, so moving the pods left the plumes behind at the old coordinates.
+// Anything that moves a pod must move its flame, so both read the same constants.
+const COMPACT_POD_X = 17.5; // flank offset, port/starboard
+const COMPACT_POD_Z = 4; // height on the flank
+const COMPACT_POD_AFT_Y = -40.5; // aft face, where the bell sits
+const COMPACT_POD_R = 3.4; // bell radius
 const COMPACT_EXHAUST = [
-  [-22, -48, 14, 4],
-  [22, -48, 14, 4],
+  [-COMPACT_POD_X, COMPACT_POD_AFT_Y, COMPACT_POD_Z, COMPACT_POD_R],
+  [COMPACT_POD_X, COMPACT_POD_AFT_Y, COMPACT_POD_Z, COMPACT_POD_R],
 ].map(([x, y, z, r]) => [
   x * COMPACT_SCALE,
   y * COMPACT_SCALE,
@@ -1215,22 +1223,26 @@ export function buildCompact() {
   // of the body, and not carried on pylons -- the pylon-and-nacelle arrangement
   // is the part that reads as somebody else's ship.
   for (const side of [-1, 1]) {
-    const px = side * 17.5;
-    prismY(px, 4, 5.5, -36, 6, 8, STEEL); // pod body, hexagonal, low on the flank
-    box(px - 5.8, -30, 3.4, px + 5.8, -6, 4.6, DARK); // intake channel
+    const px = side * COMPACT_POD_X;
+    const pz = COMPACT_POD_Z;
+    const aft = COMPACT_POD_AFT_Y;
+    prismY(px, pz, 5.5, aft + 4.5, 6, 8, STEEL); // pod body, hexagonal, low on the flank
+    box(px - 5.8, aft + 10.5, pz - 0.6, px + 5.8, -6, pz + 0.6, DARK); // intake channel
     const gx0 = px + side * 4.4,
       gx1 = px + side * 5.6;
-    box(Math.min(gx0, gx1), -30, 2.6, Math.max(gx0, gx1), -8, 5.4, NGLOW, 1); // drive strip
-    prismY(px, 4, 4.4, -40, -36, 8, DARK); // aft cap
-    // exhaust bell
+    box(Math.min(gx0, gx1), aft + 10.5, pz - 1.4, Math.max(gx0, gx1), -8, pz + 1.4, NGLOW, 1); // drive strip
+    prismY(px, pz, 4.4, aft, aft + 4.5, 8, DARK); // aft cap
+    // exhaust bell -- flares OPEN aft, apex forward, so the rim plane is exactly
+    // the emitter plane and the plume leaves the nozzle mouth rather than starting
+    // inside a closed cone.
     for (let s = 0; s < 8; s++) {
       const a0 = (s / 8) * Math.PI * 2,
         a1 = ((s + 1) / 8) * Math.PI * 2;
       F(
         [
-          [px, -40.5, 4],
-          [px + Math.cos(a0) * 3.4, -40, 4 + Math.sin(a0) * 3.4],
-          [px + Math.cos(a1) * 3.4, -40, 4 + Math.sin(a1) * 3.4],
+          [px, aft + 2, pz],
+          [px + Math.cos(a0) * COMPACT_POD_R, aft, pz + Math.sin(a0) * COMPACT_POD_R],
+          [px + Math.cos(a1) * COMPACT_POD_R, aft, pz + Math.sin(a1) * COMPACT_POD_R],
         ],
         [0, -1, 0],
         EGLOW,
