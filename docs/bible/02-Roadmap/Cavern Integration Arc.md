@@ -61,9 +61,40 @@ fixed biome, fixed camera, fixed `tod` — in both the prototype and the extract
 scene, and compare byte for byte. A port that changes the picture fails the
 check. This is the whole reason the extraction is safe to do at all.
 
-**Not crossing over:** `__lb`, the URL dials (`?tod`, the TEX knobs), the tuner
-probes. The scene takes what it needs as constructor options; the rest is
+**Not crossing over:** `__lb`, the URL dials (`?tod`, `?t`, the TEX knobs), the
+tuner probes. The scene takes what it needs as constructor options; the rest is
 prototype-only.
+
+### Phase 0 progress
+
+**The oracle exists and is deterministic** (`test-harness/cavern-frame.mjs`):
+one pinned frame -- seed 42326501, biome 34, camera (0, 120), `?tod=0.45`,
+`?t=1000` -- captured as raw pixels. Two independent runs now differ by **0 bytes
+of 518400**.
+
+Building it uncovered a defect that had nothing to do with extraction and
+mattered more than it did: **the dungeon was not reproducible from its seed.**
+Two boots with an identical seed field produced different encounter anchors.
+Three causes, all fixed:
+
+1. `prototypes/dungeonModules.js` rolled every room on `Math.random()` --
+   `caRoom`, `blobRoom`, `riftRoom`, `hubRoom`. A seed fixed the ARRANGEMENT of
+   rooms and never the rooms themselves. They take a seeded stream now, and
+   `genModuleRoom(kind, size, rough, type, seed)` is a pure function of it.
+2. The room LIBRARY was built at boot from the seed field, which is randomised on
+   every load by design -- so the starter set was different every time. It is
+   pinned to `LIB_SEED` now; GEN SET still rolls a fresh library from the live
+   seed.
+3. The library keyed its entries by `Date.now()`, so a saved layout referred to
+   rooms that no longer existed. Keyed by kind now.
+
+Without this, Phase C's "a cave is a place, not a roll" was not implementable:
+the same mouth pair would have opened a different cavern every visit.
+
+Two smaller things the oracle needed, both prototype-only: `?t=` pins the world
+clock (a frame carrying pulses and gaits cannot be diffed), and `__lb.set` zeroes
+velocity, because the machine has momentum now and a teleport that leaves it
+running keeps sliding.
 
 ---
 

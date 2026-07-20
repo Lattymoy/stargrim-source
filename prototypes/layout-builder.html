@@ -316,6 +316,8 @@
       // the clock at DAY_SEC per full cycle so the mouth changes while you play.
       const DAY_SEC = 240;
       const TOD_PIN = new URLSearchParams(location.search).get('tod');
+      const T_PIN_Q = new URLSearchParams(location.search).get('t');
+      const T_PIN = T_PIN_Q != null ? +T_PIN_Q : null; // the oracle's frozen clock
       function todNow() {
         return TOD_PIN != null ? +TOD_PIN : ((tNow / DAY_SEC) % 1) + 0;
       }
@@ -1759,11 +1761,20 @@
       function saveLib(o) {
         localStorage.setItem(LIB_KEY, JSON.stringify(o));
       }
-      function genSet() {
+      // The STARTER library is built from a fixed seed, not from the layout seed. The seed
+      // field is randomised on every load by design ("fresh seed each load"), and the boot
+      // path built the library before anything set it -- so the same layout seed produced
+      // different ROOMS on every boot, and a dungeon was never twice the same place. GEN SET
+      // still rolls a fresh library from the live seed; only the starter is pinned.
+      const LIB_SEED = 20260719;
+      function genSet(seed = +seedEl.value || 1) {
         const lib = loadLib();
+        // SEEDED PER KIND, and keyed by kind rather than by the clock. The library used to
+        // roll fresh rooms on every boot with a Date.now() key, so a saved layout referred to
+        // rooms that no longer existed and two boots on the same seed built different dungeons.
         MODULES.forEach((kind, i) => {
-          const blk = genModuleRoom(kind, 44, 0.4);
-          lib['gen-' + kind + '-' + Date.now().toString(36).slice(-3) + i] = { ...blk, name: kind };
+          const blk = genModuleRoom(kind, 44, 0.4, undefined, (seed >>> 0 || 1) * 977 + i);
+          lib['gen-' + kind] = { ...blk, name: kind };
         });
         saveLib(lib);
         renderPalette();
@@ -2061,7 +2072,7 @@
         const rnd = mulberry32(seed >>> 0 || 1);
         let pool = Object.values(loadLib());
         if (!pool.length) {
-          genSet();
+          genSet(LIB_SEED);
           pool = Object.values(loadLib());
         }
         instances.length = 0;
@@ -2281,7 +2292,10 @@
           hitstopT -= dt;
           dt = 0;
         }
-        tNow = _now / 1000;
+        // ?t= pins the world clock, which the extraction ORACLE needs: a frame that carries
+        // pulses, gaits and flicker is not a frame you can diff byte for byte. Prototype-only;
+        // the scene takes no such thing.
+        tNow = T_PIN != null ? T_PIN : _now / 1000;
         update(dt);
         // PATH probe: walk the funnel at ~1.4x player speed, segment by segment.
         if (probe) {
@@ -2578,6 +2592,11 @@
         set(x, y) {
           player.x = x;
           player.y = y;
+          // the machine has VELOCITY now (the shared drive), and a teleport that leaves it
+          // running keeps sliding afterwards -- which is drift a byte-exact oracle cannot
+          // tolerate, and is wrong for a teleport anyway
+          player.vx = 0;
+          player.vy = 0;
           camX = x;
           camY = y + CAM_BACK;
         },
@@ -2597,7 +2616,7 @@
           };
         },
       };
-      if (!Object.keys(loadLib()).length) genSet(); // seed a starter set so the palette is never empty
+      if (!Object.keys(loadLib()).length) genSet(LIB_SEED); // the starter set: fixed, so a boot is repeatable
       renderPalette();
       showLayout();
     </script>

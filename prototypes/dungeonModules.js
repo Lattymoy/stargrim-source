@@ -78,12 +78,28 @@ function pack(g, gw, gh, edges, type) {
   };
 }
 
-function caRoom(gw, gh, fill, passes, edges, type) {
+// ── THE ROOMS ARE SEEDED (Cavern Integration Arc, Phase 0) ──────────────────────────────
+// Every roller in this file used Math.random(), so the same seed never produced the same
+// dungeon -- only the same ARRANGEMENT of freshly-rolled rooms. Two boots with an identical
+// seed field measured different encounter anchors, which makes the extraction oracle
+// impossible (a frame you cannot reproduce is a frame you cannot diff) and makes the arc's
+// "a cave is a place, not a roll" impossible along with it. A room is now a pure function of
+// its seed.
+export function mulberry32(a) {
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function caRoom(gw, gh, fill, passes, edges, type, rnd) {
   let g = new Uint8Array(gw * gh);
   for (let y = 0; y < gh; y++)
     for (let x = 0; x < gw; x++) {
       const b = x === 0 || y === 0 || x === gw - 1 || y === gh - 1;
-      g[y * gw + x] = b ? 0 : Math.random() > fill ? 1 : 0;
+      g[y * gw + x] = b ? 0 : rnd() > fill ? 1 : 0;
     }
   for (let p = 0; p < passes; p++) {
     const n = new Uint8Array(gw * gh);
@@ -108,14 +124,14 @@ function caRoom(gw, gh, fill, passes, edges, type) {
   return pack(g, gw, gh, edges, type);
 }
 
-function blobRoom(gw, gh, noiseAmt, edges, type) {
+function blobRoom(gw, gh, noiseAmt, edges, type, rnd) {
   const g = new Uint8Array(gw * gh),
     cx = gw / 2,
     cy = gh / 2,
     rx = gw / 2 - 2,
     ry = gh / 2 - 2;
-  const ph = Math.random() * 6.28,
-    ph2 = Math.random() * 6.28;
+  const ph = rnd() * 6.28,
+    ph2 = rnd() * 6.28;
   for (let y = 0; y < gh; y++)
     for (let x = 0; x < gw; x++) {
       const a = Math.atan2(y - cy, x - cx);
@@ -127,13 +143,13 @@ function blobRoom(gw, gh, noiseAmt, edges, type) {
   return pack(g, gw, gh, edges, type);
 }
 
-function riftRoom(gw, gh, rough, type) {
+function riftRoom(gw, gh, rough, type, rnd) {
   const g = new Uint8Array(gw * gh),
     cx = gw / 2,
     base = gw * 0.16,
     amp = gw * 0.16 * (0.6 + rough);
-  const ph = Math.random() * 6.28,
-    ph2 = Math.random() * 6.28;
+  const ph = rnd() * 6.28,
+    ph2 = rnd() * 6.28;
   for (let y = 0; y < gh; y++) {
     const t = y / gh;
     const half =
@@ -143,14 +159,14 @@ function riftRoom(gw, gh, rough, type) {
   return pack(g, gw, gh, ['T', 'B'], type);
 }
 
-function hubRoom(size, type) {
+function hubRoom(size, type, rnd) {
   const gw = size,
     gh = size,
     g = new Uint8Array(gw * gh),
     cx = gw / 2,
     cy = gh / 2,
     r = size * 0.4,
-    ph = Math.random() * 6.28;
+    ph = rnd() * 6.28;
   for (let y = 0; y < gh; y++)
     for (let x = 0; x < gw; x++) {
       const a = Math.atan2(y - cy, x - cx);
@@ -163,10 +179,14 @@ function hubRoom(size, type) {
 // kind -> a packed block. type defaults by kind (hub -> junction, else arena); pass
 // typeOverride to force a type (block-builder hands its UI-selected blockType so its
 // generated-block typing is unchanged by the dedup).
-export function genModuleRoom(kind, size, rough, typeOverride) {
+export function genModuleRoom(kind, size, rough, typeOverride, seed = 1) {
   const t = typeOverride || (kind === 'hub' ? 'junction' : 'arena');
-  if (kind === 'cave') return caRoom(size, size, 0.4, 4 + Math.round(rough * 2), ['T', 'B'], t);
-  if (kind === 'warren') return caRoom(size, size, 0.48, 2 + Math.round(rough * 2), ['T', 'B'], t);
+  // one stream per room, from its own seed: the same seed yields the same room, every time
+  // and in every caller -- which is what makes a cavern a place rather than a roll
+  const rnd = mulberry32(seed >>> 0 || 1);
+  if (kind === 'cave') return caRoom(size, size, 0.4, 4 + Math.round(rough * 2), ['T', 'B'], t, rnd);
+  if (kind === 'warren')
+    return caRoom(size, size, 0.48, 2 + Math.round(rough * 2), ['T', 'B'], t, rnd);
   if (kind === 'chamber')
     return blobRoom(
       Math.round(size * 1.4),
@@ -174,6 +194,7 @@ export function genModuleRoom(kind, size, rough, typeOverride) {
       0.22 + rough * 0.2,
       ['T', 'B'],
       t,
+      rnd,
     );
   if (kind === 'hall')
     return blobRoom(
@@ -182,7 +203,9 @@ export function genModuleRoom(kind, size, rough, typeOverride) {
       0.16 + rough * 0.16,
       ['T', 'B'],
       t,
+      rnd,
     );
-  if (kind === 'rift') return riftRoom(Math.round(size * 0.55), Math.round(size * 1.8), rough, t);
-  return hubRoom(Math.round(size * 1.2), t);
+  if (kind === 'rift')
+    return riftRoom(Math.round(size * 0.55), Math.round(size * 1.8), rough, t, rnd);
+  return hubRoom(Math.round(size * 1.2), t, rnd);
 }
