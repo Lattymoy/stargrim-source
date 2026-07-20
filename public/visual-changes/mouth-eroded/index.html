@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — the mouth is eaten out of rock</title>
+    <style>
+      body { background:#0a0805; color:#f7b34d; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; line-height:1.6; padding:1em; }
+      img { max-width:100%; image-rendering:pixelated; border:1px solid #3a2a12; display:block; margin:.4em 0 1.2em; }
+      .pair img { max-width:48%; display:inline-block; margin:0 .5% 1em; }
+      h2 { color:#ffd08a; } code { color:#ffd08a; }
+    </style>
+  </head>
+  <body>
+    <h1>The mouth is eaten out of rock, not pasted on it (Mac 2026-07-20)</h1>
+    <p>Mac: "Give it a better texture that blends into terrain."</p>
+    <p>
+      It was a clean projected rectangle under an alpha wash &mdash; a panel. Rock has no
+      straight edges, and a bloom softening a straight edge is still a straight edge.
+    </p>
+    <p>
+      It is drawn per COLUMN now, and every column's top and bottom are eaten back by a
+      world-anchored hash, so the stone bites into the opening the way it bites into everything
+      else the march draws. Two octaves, at 7 and 3 world units, so the bite has both a coarse
+      profile and a fine one. The lit lip follows the eaten silhouette rather than being a
+      stroked line across the top, and every rectangle lands on the same PIX grid the rest of
+      the frame is drawn on.
+    </p>
+    <p>
+      <strong>World-anchored is the load-bearing word.</strong> The same world x always erodes
+      by the same amount, so the silhouette does not crawl when the camera moves &mdash; the law
+      the terrain already lives under, and the one that took three attempts to get right there.
+    </p>
+    <h2>The top edge, 4&times;</h2>
+    <p>Before: one straight line, edge to edge. After: rock biting in at a different depth per column.</p>
+    <div class="pair">
+      <img src="before-4x.png" alt="before: a ruler-straight edge" />
+      <img src="after-4x.png" alt="after: an eroded silhouette" />
+    </div>
+    <h2>The frames</h2>
+    <div class="pair">
+      <img src="before.png" alt="before" />
+      <img src="after.png" alt="after" />
+    </div>
+  </body>
+</html>

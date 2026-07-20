@@ -8,6 +8,7 @@
 // the sub-pixel blit draws the raster where the true camera says, so an overlay pinned to the
 // quantum would slide against the ground it stands on.
 import { skyGroundAt } from './cavernDay.js';
+import { hash2 } from './cavernShade.js';
 import { ROCK } from './composite.js';
 import { RW, ZV, T_CT, T_HS, camZ, HORIZON } from './cavernTerrain.js';
 
@@ -30,7 +31,8 @@ import { RW, ZV, T_CT, T_HS, camZ, HORIZON } from './cavernTerrain.js';
 // of it: the mouth rises well past the rock line and the machine walks INTO it.
 const DOOR_WIDEN = 1.35, // the opening spans the port and then some: no jamb of wall either side
   DOOR_H = 4.6, // MULTIPLES of floor-to-rock: ~105px, half again the machine's own height
-  DOOR_STEPS = 6; // the opening's own flat bands, brightest at the top
+  DOOR_STEPS = 6, // the opening's own flat bands, brightest at the top
+  EDGE_BITE = 9; // screen px of rock eaten back per column, world-anchored
 
 export function createCavernOverlay({ field }) {
   const O = {
@@ -99,54 +101,70 @@ export function createCavernOverlay({ field }) {
           y1t = O.projY(by, topB);
         const sky = skyGroundAt2(o.x, o.y);
         const day = O.day;
-        // THE BLOOM: the light does not stop at the frame. Three rounded passes outward,
-        // each fainter, so the opening bleeds into the rock around it instead of being a
-        // sticker with a hard edge.
-        for (let k = 3; k >= 1; k--) {
-          const g = k * 6;
-          vctx.fillStyle =
-            'rgba(' + sky[0] + ',' + sky[1] + ',' + sky[2] + ',' + (0.05 + 0.05 * day) + ')';
-          vctx.beginPath();
-          vctx.moveTo(x0 - g, y0 + g * 0.4);
-          vctx.lineTo(x1 + g, y1 + g * 0.4);
-          vctx.lineTo(x1 + g, y1t - g);
-          vctx.lineTo(x0 - g, y0t - g);
-          vctx.closePath();
-          vctx.fill();
+        // ── THE APERTURE IS EATEN OUT OF ROCK, NOT PASTED ON IT ────────────────────────
+        // Mac 2026-07-20: "give it a better texture that blends into terrain." It was a clean
+        // projected rectangle under an alpha wash -- a panel, and rock has no straight edges.
+        // It is drawn per COLUMN now, and every column's top and bottom are eaten back by a
+        // world-anchored hash, so the stone bites into the opening the way it bites into
+        // everything else the march draws. World-anchored is the load-bearing word: the same
+        // world x always erodes by the same amount, so the silhouette does not crawl when the
+        // camera moves, which is the law the terrain already lives under.
+        const PIXQ = 3; // the pixel grid the whole frame is drawn on
+        const span = x1 - x0;
+        const cols = Math.max(1, Math.round(Math.abs(span) / PIXQ));
+        const worldAt = (u) => (o.dx === 0 ? ax + (bx - ax) * u : ay + (by - ay) * u);
+        // the rock's bite, in screen px, from two octaves of a world-anchored hash
+        const bite = (u, salt) => {
+          const w = worldAt(u);
+          const a1 = hash2(Math.floor(w / 7) + salt, salt * 13);
+          const a2 = hash2(Math.floor(w / 3) + salt * 5, salt * 7 + 3);
+          return (a1 * 0.7 + a2 * 0.3) * EDGE_BITE;
+        };
+        for (let c = 0; c < cols; c++) {
+          const u = c / cols;
+          const cx0 = x0 + span * u,
+            cw = span / cols;
+          const yb = y0 + (y1 - y0) * u; // the sill, following the wall line
+          const yt = y0t + (y1t - y0t) * u; // the lintel
+          const eatTop = bite(u, 1),
+            eatBot = bite(u, 2) * 0.45;
+          const top = yt + eatTop,
+            bot = yb - eatBot;
+          if (bot <= top) continue; // the rock closed over this column entirely
+          // the fill bands, brightest at the top where the sky actually is
+          for (let k = 0; k < DOOR_STEPS; k++) {
+            const t0 = k / DOOR_STEPS,
+              t1 = (k + 1) / DOOR_STEPS;
+            const f = 0.55 + 0.45 * t0;
+            vctx.fillStyle =
+              'rgba(' +
+              Math.round(sky[0] * f) +
+              ',' +
+              Math.round(sky[1] * f) +
+              ',' +
+              Math.round(sky[2] * f) +
+              ',' +
+              (0.62 + 0.3 * day) +
+              ')';
+            const ya = top + (bot - top) * t0,
+              yz = top + (bot - top) * t1;
+            vctx.fillRect(
+              Math.floor(cx0 / PIXQ) * PIXQ,
+              Math.floor(ya / PIXQ) * PIXQ,
+              Math.ceil(Math.abs(cw) / PIXQ) * PIXQ,
+              Math.max(PIXQ, Math.ceil((yz - ya) / PIXQ) * PIXQ),
+            );
+          }
+          // THE LIT LIP: the cut edge of the rock, catching the light from behind it. One
+          // grid pixel, following the eaten silhouette rather than a drawn straight line.
+          vctx.fillStyle = 'rgba(255,255,255,' + (0.1 + 0.3 * day) + ')';
+          vctx.fillRect(
+            Math.floor(cx0 / PIXQ) * PIXQ,
+            Math.floor(top / PIXQ) * PIXQ,
+            Math.ceil(Math.abs(cw) / PIXQ) * PIXQ,
+            PIXQ,
+          );
         }
-        // THE APERTURE ITSELF, stepped like the gate so it bands with the world
-        for (let k = 0; k < DOOR_STEPS; k++) {
-          const t0 = k / DOOR_STEPS,
-            t1 = (k + 1) / DOOR_STEPS;
-          // brighter at the top of the opening -- that is where the sky actually is
-          const f = 0.55 + 0.45 * t0;
-          vctx.fillStyle =
-            'rgba(' +
-            Math.round(sky[0] * f) +
-            ',' +
-            Math.round(sky[1] * f) +
-            ',' +
-            Math.round(sky[2] * f) +
-            ',' +
-            (0.62 + 0.3 * day) +
-            ')';
-          vctx.beginPath();
-          vctx.moveTo(x0, y0 + (y0t - y0) * t0);
-          vctx.lineTo(x1, y1 + (y1t - y1) * t0);
-          vctx.lineTo(x1, y1 + (y1t - y1) * t1);
-          vctx.lineTo(x0, y0 + (y0t - y0) * t1);
-          vctx.closePath();
-          vctx.fill();
-        }
-        // THE JAMBS AND LINTEL: the cut edge of the rock, lit from behind
-        vctx.strokeStyle = 'rgba(255,255,255,' + (0.16 + 0.4 * day) + ')';
-        vctx.lineWidth = 1;
-        vctx.beginPath();
-        vctx.moveTo(x0, y0);
-        vctx.lineTo(x0, y0t);
-        vctx.lineTo(x1, y1t);
-        vctx.lineTo(x1, y1);
-        vctx.stroke();
       }
     },
 
