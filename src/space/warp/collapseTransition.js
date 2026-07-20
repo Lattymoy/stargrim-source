@@ -31,6 +31,8 @@
  *  LONG deliberate drive into the hole (DRAG 2.0s at full ZOOM 4), then chunky,
  *  hard-twisted, bright, with a long phosphor ghost. Re-tuning needs his word.
  *  Total 3.04s — the audio schedule below is pinned to these phase edges. */
+import { lensWarp, lensReady, lensUpload } from './lensGL.js';
+
 export const COLLAPSE_TUNING = {
   DRAG_S: 2.0, // space bending inward
   POINT_S: 0.4, // held on the singularity
@@ -484,6 +486,7 @@ export function startCollapse(opts = {}) {
   _onComplete = typeof opts.onComplete === 'function' ? opts.onComplete : null;
   _t = 0;
   _running = true;
+  if (_from) lensUpload(_from); // once — the frame is a still (see lensGL)
   if (opts.audio !== false) {
     // A COLD CACHE MUST NOT MEAN SILENCE. This used to kick off a load and skip
     // the play outright, which in game meant the FIRST jump — often the only
@@ -544,11 +547,39 @@ export function renderCollapse(ctx, W, H) {
   ctx.restore();
 }
 
-// ── 1. DRAG: rings of the frame pulled in and twisted ─────────────────────
+// ── 1. DRAG: space bends inward, per pixel ───────────────────────────────
+// The GPU lens (lensGL) is the real implementation: every pixel of the frame
+// is displaced by the lens equation, so the whole picture warps continuously
+// instead of being chopped into concentric copies of itself. The ring path
+// below it survives only as a fallback for a machine with no WebGL — it is a
+// worse effect and it is meant to be, rather than being the thing anyone sees.
 function drawDrag(ctx, W, H, cx, cy, u, T) {
   if (!_from) return;
   const maxR = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy));
   const k = Math.pow(u, T.EASE); // late, hard collapse
+
+  if (lensReady()) {
+    const hot = T.HOT;
+    const rgb = [
+      parseInt(hot.slice(1, 3), 16) / 255,
+      parseInt(hot.slice(3, 5), 16) / 255,
+      parseInt(hot.slice(5, 7), 16) / 255,
+    ];
+    const out = lensWarp(W, H, {
+      hx: _hx,
+      hy: _hy,
+      pull: k * T.PULL * 3.2,
+      twist: k * T.TWIST,
+      zoom: 1 + (T.ZOOM - 1) * k,
+      horizon: 0.012 + 0.16 * k,
+      hot: rgb,
+    });
+    if (out) {
+      ctx.drawImage(out, 0, 0, W, H);
+      return;
+    }
+  }
+
   const rings = T.RINGS;
   // THE CAMERA PUSH (Mac): the view drives INTO the hole as it twists. Baked
   // into the buffer every ring samples, so the zoom costs nothing extra and the

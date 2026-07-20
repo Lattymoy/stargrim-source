@@ -74,3 +74,42 @@ Trauma model, hooked on `fire()` and on melee impact:
 ## Key file
 
 ~~`prototypes/combat-prototype.html`~~ (removed) - `resize`, `sx` / `sy`, `camX`, `drawArena`, `render`, `shakeTrauma`. The live equivalents are in `src/space/surfaceWorld.js`. The old GitHub Pages URL for this prototype is dead; do not link it.
+
+---
+
+## The black-hole lens — the tree's first WebGL (2026-07-19)
+
+Mac, on the collapse: *"instead of it chopping the screen into frames.
+Everything visual and detailed distorts."*
+
+He was describing exactly what a ring-based warp IS. Drawing N concentric
+copies of the frame, each at its own scale, gives N discrete steps, and the eye
+reads them as bands because that is what they are. Adding rings does not fix
+it, it only makes the steps smaller. **A continuous warp has to be computed per
+pixel**, and at full detail and full frame rate that means the GPU.
+
+`src/space/warp/lensGL.js` is the first WebGL in the tree. It is deliberately
+confined: one file, one transition, and the 2D ring path survives behind it as a
+real fallback (a worse effect, and meant to be, rather than the thing anyone
+sees). The captured frame goes up as a texture; a fullscreen triangle comes back
+through a fragment shader solving the lens for every fragment. Bilinear
+filtering is free, and `CLAMP_TO_EDGE` is what guarantees the frame can never
+show a hole — a sample landing outside returns the border pixel.
+
+The lens, with `r` normalised so 1 is the frame's furthest corner:
+`source = r^(1/(1+a))` — the corner is FIXED and everything inside is drawn
+outward from further away. Swirl decays as `(1-r)^1.25` so the border never
+rotates, and the camera push divides the sample radius.
+
+**Measured against the ring version, angle-averaged** (a ring edge survives
+angular averaging; map texture cancels): band peaks **23 → 15**, **25 → 21**,
+**33 → 19**, with the worst discontinuity a third weaker. The lens adds no black:
+the base map's own edge vignette reads 14.5 % and mid-drag reads 14.5 %.
+
+**THE PERFORMANCE LESSON, and it was a big one.** The first cut uploaded the
+frame as a texture EVERY FRAME — ~1.4 MB across the bus per frame for an image
+that never changes, since the source is a still capture. Measured under software
+WebGL it took the render to a **4.5 SECOND frame**. Hoisting the upload to the
+start of the sequence took p95 from **4531 ms to 9.7 ms**, median 0.3 ms. Static
+work never runs per frame; this is precisely the case that law exists for, and I
+walked straight into it.
