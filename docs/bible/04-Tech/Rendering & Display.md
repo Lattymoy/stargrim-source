@@ -148,3 +148,30 @@ source.**
   collapse.**
 
 Both are in the tuner (`ABER` beside `ZOOM`), so the split is Mac's to set.
+
+### Audit — the shared jump + the lens (2026-07-19, close of day)
+
+Driven, not reasoned about. **No new faults found in the code**; two findings,
+both about how it is TESTED.
+
+| driven | result |
+| --- | --- |
+| rapid double-press of DESCEND | safe — the `_collapse` guard holds, stage stays `in`, no second jump |
+| **resize mid-jump** (a phone rotating) | survives: the canvas resizes, the frame keeps drawing with no black corner, and the sequence completes and restores the HUD. The captured frame stretches to the new aspect, which is the honest degradation for a still |
+| a gate warp chained after a core descent | seeds agree across the descent (map and location both land on the new galaxy) and a gate planted in it reads as `field` |
+| WebGL disabled entirely | the 2D ring fallback runs the whole jump and completes |
+| exports / assets | every export has a caller; 35 stems referenced, none missing, none orphaned |
+
+**THE FINDING THAT MATTERS IS ABOUT MY OWN HARNESS.** Twice now a gate warp
+"failed" in a test and both times it was a **stale reference across a
+`goto()`** — the scene object survives, but the galaxy it holds and the node
+indices into it do not, so a key built before the round-trip points at a system
+that is no longer there. It looks exactly like a real bug and it is not.
+
+Two rules for any future test that touches the map:
+
+- **Seed run state, then let the map bind.** Do not rebuild the galaxy
+  mid-session to plant something; that leaves the scene's selection stale and
+  the action silently does nothing. Traversal does it the first way anyway.
+- **Re-fetch the scene and its nodes after every `goto()`.** Never carry an
+  index or a node across one.
