@@ -70,12 +70,20 @@ export function createCavernOverlay({ field }) {
           ay = o.dx === 0 ? o.y : o.y - hw;
         const bx = o.dx === 0 ? o.x + hw : o.x,
           by = o.dx === 0 ? o.y : o.y + hw;
-        const inx = -o.dx * 5,
-          iny = -o.dy * 5; // step inside the room to find the floor
-        const fa = field.hfAt(ax + inx, ay + iny),
-          fb = field.hfAt(bx + inx, by + iny);
-        const topA = fa + (ROCK - fa) * DOOR_H,
-          topB = fb + (ROCK - fb) * DOOR_H;
+        // ONE floor reference for the whole mouth, taken at its CENTRE (Mac 2026-07-20: "why
+        // is it a triangle"). Each foot used to sample the floor under itself, which is fine
+        // while the opening is no wider than the floor it stands on -- and it is not, since it
+        // widens past the port deliberately. The outer feet land on ROCK, where (ROCK - f)
+        // collapses toward zero and that side of the mouth loses its height: measured, the
+        // entrance rose 60 on one foot against 49 on the other, and the EXIT rose 4 against 0,
+        // a sliver. A wedge, which is the triangle. One reference makes the opening a
+        // rectangle by construction, whatever the ground does at its corners.
+        const cf = field.hfAt(o.x - o.dx * 5, o.y - o.dy * 5);
+        const fa = cf,
+          fb = cf;
+        const top = cf + (ROCK - cf) * DOOR_H;
+        const topA = top,
+          topB = top;
         const x0 = O.projX(ax),
           y0 = O.projY(ay, fa),
           x1 = O.projX(bx),
