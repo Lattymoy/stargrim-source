@@ -117,6 +117,8 @@
       let msg = '';
       let msgT = 0;
       let blueSealed = false;
+      let wallHit = 0;
+      let wallAng = 0;
       let ringPulse = -1; // seconds since the last countdown tick, <0 = none
       const cdDigit = (t) => (t < CD_LABEL ? 4 : Math.max(0, 3 - Math.floor((t - CD_LABEL) / CD_TICK)));
 
@@ -146,7 +148,7 @@
           // choice to leave exists only in the gap between waves.
           if (ex.state === 'fighting') return 'combat';
           if (ex.state === 'between') return ex.wave >= ex.waves ? 'recall' : 'continue';
-          return 'busy'; // falling / countdown: committed, no input
+          return 'busy'; // falling / countdown / launching: committed, no input
         }
         if (inNode(amber())) return 'extract';
         return 'idle';
@@ -180,9 +182,12 @@
           };
           say('EXTRACTOR INBOUND');
         } else if (m === 'recall') {
-          // only reachable BETWEEN waves -- buttonMode() refuses during one
+          // only reachable BETWEEN waves -- buttonMode() refuses during one.
+          // It LAUNCHES rather than vanishing: the descent read as a commitment,
+          // so the departure has to read as the release of one.
+          ex.state = 'launching';
+          ex.t = 0;
           say(`RECALLED — ${ex.mined} BANKED`);
-          ex = null;
           enemies = [];
         } else if (m === 'continue') {
           ex.state = 'countdown';
@@ -213,6 +218,7 @@
       function step(dt) {
         if (msgT > 0) msgT -= dt;
         if (ringPulse >= 0) ringPulse += dt;
+        if (wallHit > 0) wallHit -= dt;
 
         // movement — the AMBER zone never confines; the BLUE one does
         if (!blueSealed || true) {
@@ -222,16 +228,20 @@
         player.x = Math.max(0.04, Math.min(0.96, player.x));
         player.y = Math.max(0.06, Math.min(0.94, player.y));
 
-        if (blueSealed) {
-          // a sealed blue arena WALLS you in -- this is the contrast the lab exists to show
-          const b = blue();
-          const dx = player.x - b.x,
-            dy = (player.y - b.y) * (H / W);
-          const d = Math.hypot(dx, dy);
-          if (d > b.r * (S() / W)) {
-            const k = (b.r * (S() / W)) / d;
-            player.x = b.x + dx * k;
-            player.y = b.y + dy * k * (W / H);
+        // CONFINEMENT. Blue seals the moment you touch it -- something ambushed
+        // you. Amber seals only once a wave is LIVE, because you chose that. The
+        // wall is the same; what it means is not.
+        const liveZone = blueSealed ? blue() : ex && ex.state === 'fighting' ? amber() : null;
+        if (liveZone) {
+          const dx = player.x - liveZone.x;
+          const dy = (player.y - liveZone.y) * (H / W);
+          const d = Math.hypot(dx, dy) || 1;
+          const lim = liveZone.r * (S() / W);
+          if (d > lim) {
+            player.x = liveZone.x + (dx / d) * lim;
+            player.y = liveZone.y + ((dy / d) * lim * W) / H;
+            wallHit = 0.35; // flash the wall where it was struck
+            wallAng = Math.atan2(dy, dx);
           }
         } else if (inNode(blue())) {
           blueSealed = true;
@@ -265,6 +275,12 @@
               for (let i = 0; i < n; i++) spawn(amber());
               say(`WAVE ${ex.wave} / ${ex.waves}`);
             }
+          } else if (ex.state === 'launching') {
+            ex.t += dt;
+            // mirror of the descent: slow off the pad, then accelerate away
+            const k = Math.min(1, ex.t / 1.4);
+            ex.z = k * k;
+            if (k >= 1) ex = null;
           } else if (ex.state === 'fighting') {
             if (!enemies.length) {
               // SURVIVING the wave is what pays. The seam gives up its yield in
@@ -335,7 +351,8 @@
         // zones
         for (const n of nodes) {
           const col = n.kind === 'amber' ? AMBER : BLUE;
-          const sealed = n.kind === 'blue' && blueSealed;
+          const sealed =
+            n.kind === 'blue' ? blueSealed : !!(ex && ex.state === 'fighting');
           const rr = px(n.r);
           ctx.strokeStyle = col(sealed ? 0.85 : 0.4);
           ctx.lineWidth = sealed ? 4 : 2;
@@ -346,9 +363,33 @@
           ctx.setLineDash([]);
           ctx.fillStyle = col(0.05);
           ctx.fill();
+          // a sealed wall is drawn solid and lit; an open boundary stays dashed
+          if (sealed) {
+            ctx.strokeStyle = col(0.9);
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.arc(wx(n.x), wy(n.y), rr, 0, 6.283);
+            ctx.stroke();
+            ctx.globalAlpha = 0.18;
+            ctx.lineWidth = 14;
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+            // the strike flash, where the player hit it
+            if (wallHit > 0) {
+              ctx.globalAlpha = (wallHit / 0.35) * 0.9;
+              ctx.strokeStyle = col(1);
+              ctx.lineWidth = 7;
+              ctx.beginPath();
+              ctx.arc(wx(n.x), wy(n.y), rr, wallAng - 0.35, wallAng + 0.35);
+              ctx.stroke();
+              ctx.globalAlpha = 1;
+            }
+          }
           const lab =
             n.kind === 'amber'
-              ? `DEPOSIT — ${labLeft} LEFT`
+              ? sealed
+                ? `SEALED — WAVE ${ex.wave} / ${ex.waves}`
+                : `DEPOSIT — ${labLeft} LEFT`
               : sealed
                 ? 'ARENA — SEALED'
                 : 'ARENA';
@@ -368,7 +409,7 @@
           const lift = px(0.42) * ex.z;
           const s = px(0.035);
           if (ex.z > 0.01) {
-            // descent beam + shadow
+            // descent/ascent beam + shadow
             ctx.strokeStyle = AMBER(0.18);
             ctx.lineWidth = s * 1.4;
             ctx.beginPath();

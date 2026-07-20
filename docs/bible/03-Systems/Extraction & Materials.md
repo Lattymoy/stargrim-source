@@ -135,14 +135,23 @@ prospect -> place -> defend -> haul.
 | --- | --- | --- |
 | what it is | a general combat encounter | a deposit node |
 | how it starts | seals when the player blunders in | the player chooses to arm it |
-| is the player locked in | YES, `confineToArena` | **NO** |
-| why you hold ground | you cannot leave | leaving costs you the yield |
+| is the player locked in | YES, on contact | **only once a wave is live** |
+| why you hold ground | you cannot leave | you chose to be here, and now you cannot leave |
 
-The asymmetry is the whole point, and the doc already argued for it: an extractor
-is *"a reason to hold ground that is not a wall -- you CAN run, you just lose the
-yield."* Blue traps you because something ambushed you. Amber holds you because
-you want what is in the ground. Same defend-a-position gameplay, opposite reason,
-and the player should feel which one they are in without being told.
+**REFINED (Mac, 2026-07-20): amber SEALS too, but only once a wave is live.**
+Not on entry. You walk in freely, look at the seam, and walk out at no cost --
+and the moment you activate, the wall goes up exactly as it does in a blue arena.
+
+That is a refinement of the earlier "amber never confines" line, not a
+contradiction of it, and it is a better version: the confinement is the
+CONSEQUENCE of a choice rather than a thing that happens to you. Blue traps you
+because something ambushed you. Amber traps you because you decided it should.
+Same wall, opposite authorship, and the player should feel which one they are in
+without being told.
+
+The original argument still stands underneath it -- an extractor is *"a reason to
+hold ground that is not a wall"* -- because the reason you activate at all is the
+yield, and between waves the wall drops and leaving is free again.
 
 **The sequence:**
 
@@ -154,6 +163,17 @@ and the player should feel which one they are in without being told.
 3. **The extractor arrives from orbit.** It falls, slows on descent, lands, and
    latches to the deposit. The descent is the commitment beat -- the window
    between choosing and being committed, and the natural cue for the first wave.
+4. **Waves run in discrete rounds**, 1 to 5 depending on the seam. Each spools up
+   on the WARP COUNTDOWN's own grammar (label hold, 3-2-1, per-tick pop, ring
+   pulse, charge gauge) so a wave arriving reads as the same machine as a warp
+   departing.
+5. **The zone seals while a wave is live**, and only then.
+6. **Between waves the wall drops** and RECALL is offered. During a wave the
+   button IS the weapon, so leaving is not refused with a message -- it is simply
+   not on offer. The decision exists only in the gap.
+7. **Recall LAUNCHES the extractor back to orbit**, a mirror of the descent. The
+   arrival read as taking on a commitment, so the departure has to read as
+   putting one down.
 
 Extraction then runs, the danger meter (`src/game/danger.js`) ratchets per unit, and waves come.
 
