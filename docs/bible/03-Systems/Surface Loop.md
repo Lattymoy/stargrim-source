@@ -375,3 +375,50 @@ defensive: the VERDANT origin is always a hill, so it does not fire in present s
 See [[Surface Survival]] (exposure + suits + helmet), [[Ships]] (the extract
 target + the haul), [[Starfarers]] (the starter pick + permadeath stakes),
 [[Universe Objects]] (the ecosystem gradient that sets each world's hostility).
+
+## Wreck sites (S1 landed 2026-07-19 — placement only)
+
+`src/space/wreckSites.js` places derelict morphs over the surface the way
+[[encounterZones]] places arenas, and for the same reason: a coarse grid of cells, a
+hash gate so only a fraction host anything, and every site a pure function of
+`(cell, seed)`. Nothing is stored, and the wreck at a given spot is the same wreck
+forever, on every device, without a save file knowing it exists.
+
+The module owns only the math. It imports no builder and never touches geometry — it
+returns a descriptor and the scene turns that into a machine. That is what makes the
+distribution testable in isolation.
+
+**This is how the procedural generator reaches the game.** The [[Buggy Audit
+2026-07-19]] found `buildProcBuggy` unwired because the player's own machine is a fixed
+hero vehicle with a deliberately constant silhouette. Found morphs have the opposite
+requirement — they *should* all differ, that is the point of finding one. So a wreck
+site rolls `morphSeed`, that goes to `generateMorphSpec`, and every derelict on the map
+is a different machine. [[Morph Design]] Q6 then closes the loop: a functional find can
+be entered and piloted, and becomes yours if you extract with it. The genome reaches the
+player's hands without anyone redesigning the hero buggy.
+
+Measured over 57,600 cells: 8,071 sites at 14.0%, mean spacing about 1,230 world units
+(arena cells are 320). Across 300 rolled sites, **19 distinct families appear — all
+nine buggy, five bot and five ship**, so the whole vocabulary reaches the map.
+
+| roll | shares | why |
+| --- | --- | --- |
+| state | HUSK 55%, CRITICAL 32%, FUNCTIONAL 13% | rarity inverts value: a functional find is effectively a free morph, so it is the tail |
+| form | buggy 50%, bot 32%, ship 18% | a downed ship is the rare, large event |
+
+**Only CRITICAL sites burn**, because fire is a freshness clock. That makes a smoke
+plume a lead the player can follow — it runs several times the machine's own height, so
+it is visible long before the hull resolves — and the signal self-expires, since old
+wrecks are cold.
+
+One defect found and fixed while gating this: deriving both seeds as
+`imul(ci,A) ^ imul(cj,B) ^ seed` collides readily. 198 of 8,071 sites shared a
+`morphSeed`, and because `wreckSeed` used the same structure with different constants,
+all 198 collided there too — 2.5% of the map was byte-identical duplicate wrecks. Both
+seeds now run through a proper avalanche and collisions are zero.
+
+Gated by `test-harness/tests/wreck-sites.test.mjs` (22 assertions).
+
+**Still to come:** S2 render at the site with an LOD rule (a critical wreck is ~742
+faces against 402 pristine, so distant sites should draw plume only), and S3 the
+proximity interaction with the loot/enter split per state.
