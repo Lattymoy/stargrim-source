@@ -19,8 +19,8 @@
 // The runtime owns no enemy simulation: the host feeds it the living/fading counts each
 // tick (Phase B probes today, the Phase C roster tomorrow -- the lifecycle never changes).
 
-import { CELL } from './composite.js';
-import { combatComponents, dungeonNavWalkable } from './dungeonNav.js';
+import { CELL, makeHfSampler } from './composite.js';
+import { combatComponents, dungeonNavWalkable, WALK_T } from './dungeonNav.js';
 
 // ── tuning (the locked surface bands, restated for rooms) ─────────────────────────────
 export const WAVES_MIN = 2; // waves per encounter roll band
@@ -121,7 +121,15 @@ export function rollEncounters(comp, chf, seed, opts = {}) {
       }
       if (spawns.length) waves.push({ spawns });
     }
-    if (waves.length) encounters.push({ id: c.id, anchor: c.anchor, doors: c.doors, waves });
+    if (waves.length)
+      encounters.push({
+        id: c.id,
+        anchor: c.anchor,
+        doors: c.doors,
+        // the seal, derived from this component's own boundary rather than from the doors
+        seals: sealRects(comp, grid, c.id, c.members),
+        waves,
+      });
   }
   return { encounters, componentGrid: grid };
 }
@@ -141,7 +149,96 @@ export const GATE_T = 12;
 // seeds, every one of them at 0.55w or 0.72w from the centre, i.e. outside w/2 and inside
 // the real corridor. The pad closes it at the same place the carve opened it.
 export const GATE_PAD = CELL; // the fallback pad, when a door carries no measurement
+
+// ── THE SEAL IS THE COMPONENT'S OWN PERIMETER ──────────────────────────────────────────
+// Gates used to be built from the DOOR LIST, and a door only reaches an encounter if
+// combatComponents' inward ray happens to land on it -- it probes from past the carve depth
+// for eight cells and, missing, records the component as "honestly doorless". So a zone
+// could seal with one gate, or none, while its floor still ran out into the next room.
+// Measured by flooding the walkable space from inside each seal with the gates as walls:
+// 32 of 52 zones leaked, and the leaking ones were mostly the zones reporting zero or one
+// door. Pushing at the doors that DID exist could never find that, which is why an earlier
+// pass came back clean.
+// A seal is now derived from the component itself: every member cell whose neighbour is
+// walkable but belongs to a different component (or to none) is an escape, and the escape is
+// sealed where it happens. It cannot miss an opening, because it never looks for one -- it
+// walks the whole boundary. Contiguous escapes merge into runs so a doorway seals as one bar
+// rather than as a row of squares.
+export function sealRects(comp, grid, compId, members) {
+  const hfAt = makeHfSampler(comp);
+  const { WXMIN, WYMIN, GW, GH } = comp;
+  const wx = (gx) => WXMIN + (gx + 0.5) * CELL,
+    wy = (gy) => WYMIN + (gy + 0.5) * CELL;
+  const walkable = (gx, gy) => hfAt(wx(gx), wy(gy)) < WALK_T;
+  // collect escapes as {dir, fixed, free} in GRID space so runs merge exactly
+  const byLane = new Map();
+  for (let i = 0; i < members.length; i += 2) {
+    const gx = members[i],
+      gy = members[i + 1];
+    const N = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+    for (let n = 0; n < 4; n++) {
+      const dx = N[n][0],
+        dy = N[n][1];
+      const nx = gx + dx,
+        ny = gy + dy;
+      if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
+      if (grid[ny * GW + nx] === compId) continue; // still inside the zone
+      if (!walkable(nx, ny)) continue; // rock: nothing to seal
+      // lane key: the direction plus the coordinate that does NOT vary along the run
+      const fixed = dx !== 0 ? nx : ny;
+      const free = dx !== 0 ? ny : nx;
+      const k = n + ':' + fixed;
+      if (!byLane.has(k)) byLane.set(k, { dx, dy, fixed, free: [] });
+      byLane.get(k).free.push(free);
+    }
+  }
+  const rects = [];
+  for (const lane of byLane.values()) {
+    lane.free.sort((a, b) => a - b);
+    let run0 = lane.free[0],
+      prev = lane.free[0];
+    const flush = (a, b) => {
+      // the sealed cell span, extended GATE_T deep along the escape direction
+      const half = GATE_T / 2;
+      if (lane.dx !== 0) {
+        const cx = wx(lane.fixed);
+        rects.push({
+          x0: cx - half,
+          x1: cx + half,
+          y0: wy(a) - CELL / 2,
+          y1: wy(b) + CELL / 2,
+        });
+      } else {
+        const cy = wy(lane.fixed);
+        rects.push({
+          x0: wx(a) - CELL / 2,
+          x1: wx(b) + CELL / 2,
+          y0: cy - half,
+          y1: cy + half,
+        });
+      }
+    };
+    for (let i = 1; i < lane.free.length; i++) {
+      if (lane.free[i] === prev || lane.free[i] === prev + 1) {
+        prev = lane.free[i];
+        continue;
+      }
+      flush(run0, prev);
+      run0 = prev = lane.free[i];
+    }
+    flush(run0, prev);
+  }
+  return rects;
+}
 export function gateRects(enc) {
+  // the perimeter seal is the truth; the door-derived rects survive only for an encounter
+  // built before seals existed.
+  if (enc.seals && enc.seals.length) return enc.seals;
   return enc.doors.map((d) => {
     // sealHalf is measured against the carved floor at bake time and is the truth; the pad
     // is only the fallback for a door that predates it.

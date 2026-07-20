@@ -1002,7 +1002,7 @@
         // THE GATE BAND FADES (Mac 2026-07-19: "they should fade in and out"). One eased
         // scalar in time: it rises when a component seals and falls when it releases, and the
         // doors are held through the fade-out so the band can leave rather than vanish.
-        if (activeEnc) gateShow = activeEnc.doors;
+        if (activeEnc) gateShow = gateRects(activeEnc); // the seal's own rects, not the doors
         gateFade += ((activeEnc ? 1 : 0) - gateFade) * (1 - Math.exp(-dt / 0.22));
         const k = 1 - Math.exp(-dt / CAM_TAU);
         camX += (player.x - camX) * k;
@@ -1426,31 +1426,26 @@
         //              is quiet between them, which is what makes them read as scan.
         //   THE JAMBS  bright verticals where the field meets rock, so it is fixed to the
         //              architecture at both ends and does not float in the gap.
-        if (gateShow && gateFade > 0.01) {
+        if (gateShow && gateShow.length && gateFade > 0.01) {
           const breathe = 0.78 + 0.22 * Math.sin(tNow * 2.1);
           const A = gateFade * breathe;
-          const ht = GATE_T / 2;
-          for (const d of gateShow) {
-            const hw = d.sealHalf != null ? d.sealHalf : d.w / 2 + GATE_PAD; // what blocks is what shows
-            // the opening's two jamb feet in world space, and the sill's four corners
-            const ax = d.dx === 0 ? d.x - hw : d.x,
-              ay = d.dx === 0 ? d.y : d.y - hw;
-            const bx = d.dx === 0 ? d.x + hw : d.x,
-              by = d.dx === 0 ? d.y : d.y + hw;
-            const sill =
-              d.dx === 0
-                ? [
-                    [d.x - hw, d.y - ht],
-                    [d.x + hw, d.y - ht],
-                    [d.x + hw, d.y + ht],
-                    [d.x - hw, d.y + ht],
-                  ]
-                : [
-                    [d.x - ht, d.y - hw],
-                    [d.x + ht, d.y - hw],
-                    [d.x + ht, d.y + hw],
-                    [d.x - ht, d.y + hw],
-                  ];
+          // THE FIELD STANDS ON THE SEAL'S OWN RECT. The gate used to be built per DOOR, from
+          // the door list -- which is exactly how zones ended up with one gate or none while
+          // their floor ran out into the next room. The seal is the component's perimeter now
+          // (encounters.js sealRects), a list of world rects, and every one of them gets a
+          // field: what you see is the whole of what blocks, wall to wall.
+          for (const g of gateShow) {
+            const spanX = g.x1 - g.x0 >= g.y1 - g.y0; // the run's long axis
+            const ax = spanX ? g.x0 : (g.x0 + g.x1) / 2,
+              ay = spanX ? (g.y0 + g.y1) / 2 : g.y0;
+            const bx = spanX ? g.x1 : (g.x0 + g.x1) / 2,
+              by = spanX ? (g.y0 + g.y1) / 2 : g.y1;
+            const sill = [
+              [g.x0, g.y0],
+              [g.x1, g.y0],
+              [g.x1, g.y1],
+              [g.x0, g.y1],
+            ];
             // THE SILL
             vctx.beginPath();
             for (let i = 0; i < 4; i++) {

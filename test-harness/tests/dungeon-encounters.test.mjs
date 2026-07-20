@@ -16,7 +16,7 @@
 //  5. ROUTING: every rolled spawn can findPath to the room anchor (fights
 //     can always reach the player).
 // ═══════════════════════════════════════════════════════════════════════
-import { bakeComposite } from '../../src/dungeon/composite.js';
+import { bakeComposite, CELL } from '../../src/dungeon/composite.js';
 import {
   buildDungeonNav,
   findDungeonPath,
@@ -180,33 +180,48 @@ const chf = buildDungeonNav(comp, { x: 0, y: 0 });
     'doors: junction-side doors map to no encounter',
     `${comp.doors.length} total, ${mapped} mapped`,
   );
-  const { encounters } = rollEncounters(comp, chf, 7);
+  const { encounters, componentGrid: cg7 } = rollEncounters(comp, chf, 7);
   for (const e of encounters) {
     const gates = gateRects(e);
-    for (let i = 0; i < gates.length; i++) {
-      const g = gates[i],
-        d = e.doors[i];
-      // THE GATE SPANS THE FLOOR IT SEALS, not the door's nominal width. seg() snaps its
-      // carve to whole CELLS and a connector's bend flares wider still, so the walkable
-      // corridor is always at least as wide as `w` and usually wider; the door measures it
-      // at bake (sealHalf) and the gate takes that. Asserting `w` here is what let 17
-      // escapes in 56 pushes pass a green suite.
-      const span = 2 * (d.sealHalf != null ? d.sealHalf : d.w / 2 + GATE_PAD);
-      const spanOk =
-        d.dx === 0
-          ? Math.abs(g.x1 - g.x0 - span) < 1e-9 && Math.abs(g.y1 - g.y0 - GATE_T) < 1e-9
-          : Math.abs(g.y1 - g.y0 - span) < 1e-9 && Math.abs(g.x1 - g.x0 - GATE_T) < 1e-9;
-      assert(spanOk, `gates: rect spans the floor it seals (enc ${e.id})`);
-      assert(
-        d.sealHalf >= d.w / 2,
-        `gates: the seal is never narrower than the door (enc ${e.id})`,
-        `${d.sealHalf} vs ${d.w / 2}`,
-      );
-      assert(
-        pointInGates(gates, d.x, d.y) && !pointInGates(gates, d.x + d.w, d.y + d.w),
-        `gates: centre blocked, far corner free (enc ${e.id})`,
-      );
+    // THE SEAL IS EXHAUSTIVE, and that is the only property worth asserting. The old test
+    // checked each gate rect spanned its DOOR's width -- which a seal built from the door
+    // list always satisfies, INCLUDING when the door list misses an opening entirely. It did:
+    // flooding the walkable space from inside each seal with the gates as walls escaped in 32
+    // of 52 zones, and the leaking ones were mostly those reporting zero or one door. So:
+    // flood, and assert the flood never reaches another component.
+    const seen = new Set([Math.round(e.anchor.x / CELL) + ',' + Math.round(e.anchor.y / CELL)]);
+    const q = [[e.anchor.x, e.anchor.y]];
+    let escaped = null,
+      guard = 0;
+    while (q.length && guard++ < 60000 && !escaped) {
+      const cur = q.pop();
+      for (const step of [
+        [CELL, 0],
+        [-CELL, 0],
+        [0, CELL],
+        [0, -CELL],
+      ]) {
+        const nx = cur[0] + step[0],
+          ny = cur[1] + step[1];
+        const k = Math.round(nx / CELL) + ',' + Math.round(ny / CELL);
+        if (seen.has(k)) continue;
+        if (!dungeonNavWalkable(chf, nx, ny)) continue;
+        if (pointInGates(gates, nx, ny)) continue; // the seal is a wall
+        seen.add(k);
+        const cid = componentAt(cg7, comp, nx, ny);
+        if (cid !== e.id && cid !== 0) {
+          escaped = [nx, ny, cid];
+          break;
+        }
+        q.push([nx, ny]);
+      }
     }
+    assert(
+      !escaped,
+      `gates: the seal holds -- no walkable route out of the zone (enc ${e.id})`,
+      escaped ? `reached component ${escaped[2]} at ${escaped[0]},${escaped[1]}` : ''
+    );
+    assert(gates.length > 0, `gates: a sealed zone has at least one gate (enc ${e.id})`);
   }
 }
 
