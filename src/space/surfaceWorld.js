@@ -2396,7 +2396,14 @@ function drawWreckPlume(w, sx, sy, t) {
 }
 
 function renderWreckSites(t) {
+  // dev/test: what this call actually drew, so a probe can count sightings during real
+  // driving instead of inferring them from density arithmetic
+  const _sight =
+    typeof window !== 'undefined'
+      ? (window['__wreckSightings'] = { drawn: 0, burning: 0, keys: [], hits: [] })
+      : null;
   if (gasGiantMode) return; // nothing has come down on a gas giant
+  if (typeof window !== 'undefined' && window['__noWrecks']) return; // dev/test A-B
   const near = wrecksNear(cam.x, cam.y, WRECK_CELL, SEED, null, 2);
   if (!near.length) return;
   // back to front, so nearer wrecks paint over further ones
@@ -2414,8 +2421,22 @@ function renderWreckSites(t) {
     const dist = Math.hypot(dx, dy);
 
     if (dist > WRECK_FULL_DIST) {
-      if (isBurning(w)) drawWreckPlume(w, sx, sy, t);
+      if (isBurning(w)) {
+        drawWreckPlume(w, sx, sy, t);
+        if (_sight) {
+          _sight.drawn++;
+          _sight.burning++;
+          _sight.keys.push(w.key);
+          _sight.hits.push({ d: dist, lod: 'plume', px: 0 });
+        }
+      }
       continue;
+    }
+    if (_sight) {
+      _sight.drawn++;
+      if (isBurning(w)) _sight.burning++;
+      _sight.keys.push(w.key);
+      _sight.hits.push({ d: dist, lod: 'full', px: Math.round(WRECK_PX * 2 * ZV) });
     }
 
     const rec = wreckFaces(w);
