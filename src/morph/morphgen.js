@@ -459,7 +459,12 @@ export function generateMorphSpec(seed, opts = {}) {
   // 2026-07-19 audit found: a draw from a shared sequence is not additive, it displaces
   // everything downstream. A salted stream keeps the existing universe byte-identical.
   const rc = mulberry((s ^ 0x5c1a5) >>> 0);
-  const cls = opts.cls && CLASSES[opts.cls] ? opts.cls : wpick(rc, CLASS_ROLL);
+  // Draw unconditionally, then override. Skipping the draw when opts.cls is supplied
+  // left `rc` at a different position, so a forced spec and its own rolled equivalent
+  // came out with different STATS for the same seed -- the override changed more than
+  // the thing being overridden.
+  const rolledCls = wpick(rc, CLASS_ROLL);
+  const cls = opts.cls && CLASSES[opts.cls] ? opts.cls : rolledCls;
   const CB = CLASSES[cls];
   // Three stats, all from class. Q3: "Class is the single dial across both stats", and
   // archetype does NOT touch them -- archetype is flavour inside the envelope.
@@ -645,9 +650,9 @@ export function generateMorphSpec(seed, opts = {}) {
   // procedural (chassis family, wheels, canopy, kit, paint layout); bot and
   // ship body genomes land in their own stages and stay null until then. ──
   const body = {
-    buggy: rollBuggyBody(r, arch.id, tier),
-    bot: rollBotBody(r, arch.id, tier),
-    ship: rollShipBody(r, arch.id, tier),
+    buggy: rollBuggyBody(r, arch.id, tier, cls),
+    bot: rollBotBody(r, arch.id, tier, cls),
+    ship: rollShipBody(r, arch.id, tier, cls),
   };
 
   // ── callsign ──
@@ -1555,7 +1560,11 @@ const EMIT = {
     // tubes START on the bumper face (flush) and carry the frame forward
     const x0 = seat.c[0],
       x1 = seat.c[0] + 0.65;
-    const hw = Math.max(1.2, Math.min((w.y1 - w.y0) / 2 - 0.4, seat.h[1] + 1.6));
+    // The 1.2 floor is absolute, so on a narrow hull it made the bar WIDER than the
+    // thing it bolts to and the frame floated clear. Clamped to the seat's own reach:
+    // a bull bar can be modest, but it cannot be broader than its mounting face.
+    const reach = (w.y1 - w.y0) / 2;
+    const hw = Math.min(reach, Math.max(1.2, Math.min(reach - 0.4, seat.h[1] + 1.6)));
     const zb = Math.max(w.z0 + 0.4, seat.c[2] - seat.h[2]);
     const zt = Math.min(w.z1, seat.c[2] + seat.h[2] + 0.4);
     for (const fy of [-0.7, 0, 0.7])

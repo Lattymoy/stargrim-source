@@ -51,9 +51,69 @@ export const BUGGY_FAMILIES = [
   'MULE', // military truck: cab-over volume, hard step, long flat load bed, 6x6
 ];
 
-export function rollBuggyBody(r, archetypeId, _tier) {
+// ── CLASS ENVELOPES ─────────────────────────────────────────────────────────
+//
+// [[Morph Design]] Q2: "the look telegraphs the class -- no dainty Magnum, no tank-like
+// Bantam", and the generation order is class -> visual weight -> archetype + seed vary
+// details INSIDE that envelope. So class narrows the family pool first and archetype
+// picks within it.
+//
+// Class wins when the two disagree. An IRONCLAD Bantam still has to read as light, or
+// the envelope means nothing -- which is why the intersection falls back to the CLASS
+// list, not the archetype one.
+//
+// Measured before writing this (4,000 seeds): the body rolls already span 1.73x in
+// length and 2.04x in height, but class had zero influence -- mean length by class was
+// 13.2 / 13.3 / 13.1, flat. The range was there and unused, so this biases existing
+// rolls rather than reshaping how bodies roll.
+const CLASS_BUGGY_FAMILIES = {
+  BANTAM: ['WEDGE', 'MANTIS', 'SKIFF', 'SCARAB'], // lean, low, quick-reading
+  MAGNUM: ['BRICK', 'MULE', 'LONGHAUL', 'CRAWLER', 'BULLNOSE'], // slab-sided, tall, heavy
+  AMALGAM: BUGGY_FAMILIES, // the rare middle is not visually restricted
+};
+// Height nudge on top of the family choice. Small on purpose: the family does most of
+// the telegraphing (1.38x mean height between the poles on families alone), and a large
+// multiplier here would fight the family's own stance table rather than reinforce it.
+//
+// WIDTH IS DELIBERATELY LEFT AT 1.0, and that is a finding rather than a preference.
+// Scaling the width band floats details that were placed against the hull -- the genome
+// gate caught a VANGUARD bullBar sitting 0.68 off the body. Height scales fine, so this
+// is not a general fragility, but detail attachment clearly does not survive a change in
+// body WIDTH, and fixing bullBar alone would likely move the problem to the next detail
+// rather than solve it. Nominal width is also the least of what carries the silhouette:
+// the per-family `sect` ratios already separate a near-vertical MULE (Wb 0.86-0.94) from
+// a tapered WEDGE (Wb 0.5-0.62) at identical nominal width.
+const CLASS_PROPORTION = {
+  BANTAM: { w: 1.0, h: 0.92 },
+  MAGNUM: { w: 1.0, h: 1.08 },
+  AMALGAM: { w: 1.0, h: 1.0 },
+};
+// The same envelope for the other two forms. The family names carry their own weight
+// already -- JUGGERNAUT and BULWARK are heavy words, SCOUT and STALKER are light ones,
+// and a BARGE is not a DART -- so the pools mostly write themselves.
+// Spelled out rather than referencing BOT_FAMILIES / SHIP_FAMILIES, which are declared
+// several hundred lines below this: a module-level const cannot read them yet.
+const CLASS_BOT_FAMILIES = {
+  BANTAM: ['SCOUT', 'STALKER'],
+  MAGNUM: ['JUGGERNAUT', 'BULWARK', 'WARDEN'],
+  AMALGAM: ['WARDEN', 'JUGGERNAUT', 'STALKER', 'SCOUT', 'BULWARK'],
+};
+const CLASS_SHIP_FAMILIES = {
+  BANTAM: ['DART', 'KESTREL'],
+  MAGNUM: ['BARGE', 'LANCE', 'MANTA'],
+  AMALGAM: ['KESTREL', 'DART', 'MANTA', 'BARGE', 'LANCE'],
+};
+// Narrow an archetype's pool to a class envelope. Class wins on a disagreement -- an
+// IRONCLAD Bantam still has to read as light, or the envelope means nothing.
+function narrowToClass(fam0, envelope) {
+  if (!envelope) return fam0;
+  const hit = fam0.filter((f) => envelope.includes(f));
+  return hit.length ? hit : envelope;
+}
+
+export function rollBuggyBody(r, archetypeId, _tier, cls) {
   // family bias by archetype voice (every family reachable somewhere)
-  const fam =
+  const fam0 =
     {
       VANGUARD: ['SCARAB', 'BRICK', 'BULLNOSE', 'MULE'],
       DUNERUNNER: ['SKIFF', 'CRAWLER', 'SCARAB'],
@@ -66,6 +126,10 @@ export function rollBuggyBody(r, archetypeId, _tier) {
       EMBERWORN: ['BRICK', 'CRAWLER', 'BULLNOSE', 'MULE'],
       NULLDRIFT: ['WEDGE', 'MANTIS', 'SCARAB'],
     }[archetypeId] || BUGGY_FAMILIES;
+  // narrow to the class envelope, then let archetype vary inside it. `pick` draws once
+  // whatever the list length, so changing WHAT is picked does not shift the stream and
+  // every roll after this stays where it was.
+  const fam = narrowToClass(fam0, CLASS_BUGGY_FAMILIES[cls]);
   const family = pick(r, fam);
 
   // per-family stance tables: length / width / height / wheels / lift band
@@ -148,9 +212,15 @@ export function rollBuggyBody(r, archetypeId, _tier) {
       lift: [0.55, 1.0],
     },
   }[family];
+  // Scale the BAND, not the result. Multiplying the rolled width/height afterwards moved
+  // the hull out from under the details that had already been placed against it -- the
+  // genome gate caught it as a floating bullBar with a 0.68 root gap. Scaling the band
+  // keeps every downstream measurement consistent, and rf() draws once whatever the
+  // band, so the stream stays aligned.
+  const CP = CLASS_PROPORTION[cls] || CLASS_PROPORTION.AMALGAM;
   const len = rf(r, T.L[0], T.L[1]);
-  const wid = rf(r, T.W[0], T.W[1]);
-  const baseH = rf(r, T.H[0], T.H[1]);
+  const wid = rf(r, T.W[0] * CP.w, T.W[1] * CP.w);
+  const baseH = rf(r, T.H[0] * CP.h, T.H[1] * CP.h);
   const baseBelly = rf(r, 0.7, 1.3);
 
   // ── LIFT: the suspension stance. liftZ raises the whole hull off the
@@ -282,7 +352,7 @@ export function rollBuggyBody(r, archetypeId, _tier) {
 // untouched by construction -- WARDEN at zero jitter IS the locked bot.
 export const BOT_FAMILIES = ['WARDEN', 'JUGGERNAUT', 'STALKER', 'SCOUT', 'BULWARK'];
 
-export function rollBotBody(r, archetypeId, tier) {
+export function rollBotBody(r, archetypeId, tier, cls) {
   const fam =
     {
       VANGUARD: ['WARDEN', 'BULWARK'],
@@ -296,7 +366,7 @@ export function rollBotBody(r, archetypeId, tier) {
       EMBERWORN: ['JUGGERNAUT', 'BULWARK'],
       NULLDRIFT: ['STALKER', 'SCOUT'],
     }[archetypeId] || BOT_FAMILIES;
-  const family = pick(r, fam);
+  const family = pick(r, narrowToClass(fam, CLASS_BOT_FAMILIES[cls]));
   // dim centers per family voice; jitter widens with tier
   const CTR = {
     WARDEN: {
@@ -368,7 +438,7 @@ export function rollBotBody(r, archetypeId, tier) {
 // the locked ship; the fold choreography is untouched by construction.
 export const SHIP_FAMILIES = ['KESTREL', 'DART', 'MANTA', 'BARGE', 'LANCE'];
 
-export function rollShipBody(r, archetypeId, tier) {
+export function rollShipBody(r, archetypeId, tier, cls) {
   const fam =
     {
       VANGUARD: ['KESTREL', 'DART'],
@@ -382,7 +452,7 @@ export function rollShipBody(r, archetypeId, tier) {
       EMBERWORN: ['BARGE', 'LANCE'],
       NULLDRIFT: ['LANCE', 'MANTA'],
     }[archetypeId] || SHIP_FAMILIES;
-  const family = pick(r, fam);
+  const family = pick(r, narrowToClass(fam, CLASS_SHIP_FAMILIES[cls]));
   const CTR = {
     KESTREL: { noseL: 1, tailL: 1, fusW: 1, fusH: 1, span: 1, sweep: 0 },
     DART: { noseL: 1.4, tailL: 1.05, fusW: 0.88, fusH: 0.9, span: 0.82, sweep: 0.45 },

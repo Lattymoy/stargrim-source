@@ -152,17 +152,80 @@ ok('the authored starter carries a class and stats too', () => {
 // seed in the game into a different morph -- the surface golden moved on three
 // scenarios and caught it. This asserts the property directly rather than relying on a
 // golden in another suite to notice next time.
-ok('rolling stats does not disturb the rest of the genome', () => {
-  // the body is rolled AFTER the stat block; if the streams were shared it would shift
-  const a = generateMorphSpec(12345);
-  const b = generateMorphSpec(12345, { cls: 'MAGNUM' });
-  const c = generateMorphSpec(12345, { cls: 'BANTAM' });
-  // forcing the class must not change anything downstream of it
-  return (
-    JSON.stringify(a.body) === JSON.stringify(b.body) &&
-    JSON.stringify(b.body) === JSON.stringify(c.body) &&
-    JSON.stringify(a.palette) === JSON.stringify(c.palette)
-  );
+ok('the class roll does not disturb the shared stream', () => {
+  // Class and stats come from a SALTED stream. Taking them from `r` shifted every roll
+  // after them, so adding a stat block silently turned every seed in the game into a
+  // different morph -- three golden scenarios moved and caught it.
+  //
+  // The body is NOT the thing to check any more: class deliberately shapes it now, via
+  // the envelope. The palette is rolled between the two and is class-independent, so it
+  // is what proves the stream stayed aligned.
+  // Comparing two FORCED classes proves nothing: supplying opts.cls skips the draw, so
+  // both sides stay aligned whichever stream it came from. The test has to be an
+  // unforced spec (which draws) against a forced one (which does not). If the draw came
+  // from the shared stream, everything after it shifts and these diverge.
+  for (const seed of [7, 12345, 99991]) {
+    const drawn = generateMorphSpec(seed);
+    const forced = generateMorphSpec(seed, { cls: drawn.cls });
+    if (JSON.stringify(drawn) !== JSON.stringify(forced)) return false;
+  }
+  return true;
+});
+
+// ── the class must be VISIBLE, not just numeric ────────────────────────────
+// Q2: "the look telegraphs the class -- no dainty Magnum, no tank-like Bantam."
+// Before this, class rolled stats and touched nothing you could see: mean buggy length
+// by class was 13.2 / 13.3 / 13.1, flat. A class that only exists in a number is a class
+// the player cannot read off the machine in front of them.
+const dimOf = (cls, k) => mean(byClass[cls].map((s) => s.body.buggy[k]));
+
+ok(
+  'a Magnum stands taller than a Bantam',
+  () => dimOf('MAGNUM', 'hgt') > dimOf('BANTAM', 'hgt') * 1.25,
+);
+
+// NOT width. Scaling the width band floats details placed against the hull (a VANGUARD
+// bullBar came out 0.68 off the body), so nominal width is left flat and the silhouette
+// is carried by the family's own cross-section ratios instead.
+ok('the class envelope does not distort nominal width', () => {
+  const w = ['BANTAM', 'AMALGAM', 'MAGNUM'].map((c) => dimOf(c, 'wid'));
+  return Math.max(...w) / Math.min(...w) < 1.03;
+});
+
+ok('Amalgam sits between the poles on build', () => {
+  const a = dimOf('AMALGAM', 'hgt');
+  return a > dimOf('BANTAM', 'hgt') && a < dimOf('MAGNUM', 'hgt');
+});
+
+// The pools must not overlap on the telegraphing families, or the envelope leaks: a
+// BRICK Bantam reads as a tank and undoes the whole point.
+ok('no Bantam is built on a heavy family, in any form', () =>
+  allOf(byClass.BANTAM, (s) => {
+    const heavy = ['BRICK', 'MULE', 'LONGHAUL', 'CRAWLER', 'BULLNOSE'];
+    return (
+      !heavy.includes(s.body.buggy.family) &&
+      !['JUGGERNAUT', 'BULWARK', 'WARDEN'].includes(s.body.bot.family) &&
+      !['BARGE', 'LANCE', 'MANTA'].includes(s.body.ship.family)
+    );
+  }),
+);
+
+ok('no Magnum is built on a light family, in any form', () =>
+  allOf(byClass.MAGNUM, (s) => {
+    return (
+      !['WEDGE', 'MANTIS', 'SKIFF', 'SCARAB'].includes(s.body.buggy.family) &&
+      !['SCOUT', 'STALKER'].includes(s.body.bot.family) &&
+      !['DART', 'KESTREL'].includes(s.body.ship.family)
+    );
+  }),
+);
+
+// Class wins over archetype when they disagree, per Q2. An IRONCLAD wants heavy
+// families; a Bantam IRONCLAD must still come out light or the envelope is advisory.
+ok('class overrides archetype rather than losing to it', () => {
+  const ironBantams = specs.filter((s) => s.archetype === 'IRONCLAD' && s.cls === 'BANTAM');
+  if (ironBantams.length < 5) return false;
+  return ironBantams.every((s) => !['BRICK', 'MULE', 'LONGHAUL'].includes(s.body.buggy.family));
 });
 
 console.log(`morph-stats: ${pass} passed, ${fail} failed`);

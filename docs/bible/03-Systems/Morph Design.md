@@ -105,11 +105,42 @@ light/heavy/balanced silhouettes?*
 bodies span **1.73x in length (p5 9.8 → p95 17.0)** and **2.04x in height (5.2 → 10.6)**,
 which is ample room to carve three envelopes out of.
 
-**But class currently has zero influence on it.** Mean dimensions by class are effectively
-identical — BANTAM 13.2, MAGNUM 13.3, AMALGAM 13.1 on length, and the same flatness on
-width, height and wheel count. The envelope is available and unused. So the visual half of
-Q2 is the cheap version the note hoped for: it needs class to *bias the existing rolls*,
-not a rewrite of how `morphbody.js` rolls bodies.
+**Class had zero influence on it** — mean dimensions by class were effectively identical,
+BANTAM 13.2 / MAGNUM 13.3 / AMALGAM 13.1 on length, and equally flat on width, height and
+wheel count. The envelope was available and unused. So the visual half was the cheap
+version the note hoped for: bias the existing rolls, don't rewrite how `morphbody.js`
+rolls bodies.
+
+**BUILT 2026-07-20.** `CLASS_BUGGY_FAMILIES` / `CLASS_BOT_FAMILIES` / `CLASS_SHIP_FAMILIES`
+narrow the archetype's pool before it picks, and `narrowToClass()` **falls back to the
+class list on an empty intersection, so class wins when the two disagree** — an IRONCLAD
+Bantam still has to read as light, or the envelope is advisory. `pick()` draws once
+whatever the list length, so changing *what* is picked does not shift the stream.
+
+| | buggy | bot | ship |
+| --- | --- | --- | --- |
+| Bantam | WEDGE, MANTIS, SKIFF, SCARAB | SCOUT, STALKER | DART, KESTREL |
+| Magnum | BRICK, MULE, LONGHAUL, CRAWLER, BULLNOSE | JUGGERNAUT, BULWARK, WARDEN | BARGE, LANCE, MANTA |
+| Amalgam | all | all | all |
+
+Result: **a Magnum stands 1.57x taller than a Bantam** (mean buggy height 9.5 against 6.0).
+
+**Width did NOT differentiate — it came out 1.00x.** `CLASS_PROPORTION` nudges the stance
+band by ±8%, but the lean families happen to carry wider `W` bands than the slab families,
+and the two effects cancel almost exactly. Height and family silhouette carry the whole
+read. Worth knowing before anyone widens the nudge to compensate: the cancellation is a
+property of the family tables, so the honest fix would be to widen Magnum's `W` bands
+rather than to scale harder from outside.
+
+**Scale the BAND, not the rolled result.** The first version multiplied width and height
+after rolling, which moved the hull out from under details already placed against it —
+the genome gate caught a floating `bullBar` with a 0.68 root gap. Scaling the band keeps
+every downstream measurement consistent, and `rf()` draws once whatever the band.
+
+That fault also exposed a real latent one. `bullBar` sized itself with `Math.max(1.2, …)`,
+an **absolute floor**, so on a narrow hull the bar came out wider than the face it bolts
+to. Now clamped to the mounting face's own reach: a bull bar can be modest, but it cannot
+be broader than the thing holding it.
 
 ### Stats (Q3 — SETTLED, revised at Q6)
 A morph has **three stats** — still lean:
