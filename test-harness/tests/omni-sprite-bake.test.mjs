@@ -5,8 +5,10 @@ import {
   cellForOmniManifestAction,
   cellForOmniManifestFrame,
   planOmniAtlas,
+  publicAssetUrl,
   validateOmniManifest,
   validateOmniPlan,
+  validateOmniRuntimeFaction,
   wrapOmniYaw,
 } from '../../src/render/omniSpriteBake.js';
 
@@ -81,6 +83,8 @@ const packedFaction = {
       frames: 8,
       anchorX: 33,
       anchorY: 70,
+      loop: true,
+      loopSec: 0.9,
     },
   },
 };
@@ -123,6 +127,44 @@ ok('a missing yaw is rejected rather than silently wrapping into a wrong cell', 
   broken.actions.reach[1].pop();
   return validateOmniManifest({ angles: OMNI_YAWS, factions: { broken } }).some((e) =>
     e.includes('does not contain 8 yaws'),
+  );
+});
+
+ok('runtime requirements accept a complete packed action inside its image', () => {
+  return (
+    validateOmniRuntimeFaction(packedFaction, {
+      requiredActions: ['walk'],
+      requireAnchors: true,
+      requireLoopTiming: true,
+      imageSize: { width: 1100, height: 1500 },
+    }).length === 0
+  );
+});
+ok('runtime requirements reject missing actions and anchors', () => {
+  const broken = structuredClone(packedFaction);
+  delete broken.actions.walk.anchorX;
+  const errors = validateOmniRuntimeFaction(broken, {
+    requiredActions: ['idle', 'walk'],
+    requireAnchors: true,
+  });
+  return errors.some((e) => e.includes('missing required action: idle')) && errors.some((e) => e.includes('invalid anchors'));
+});
+ok('runtime requirements reject invalid loop timing', () => {
+  const broken = structuredClone(packedFaction);
+  broken.actions.walk.loopSec = 0;
+  return validateOmniRuntimeFaction(broken, { requireLoopTiming: true }).some((e) =>
+    e.includes('loops without positive loopSec'),
+  );
+});
+ok('runtime requirements reject source rectangles outside the loaded image', () => {
+  return validateOmniRuntimeFaction(packedFaction, {
+    imageSize: { width: 1000, height: 1400 },
+  }).some((e) => e.includes('exceeds atlas bounds'));
+});
+ok('public assets resolve under the configured deployment base', () => {
+  return (
+    publicAssetUrl('foes/foe.png', '/stargrim-source/', 'https://lattymoy.github.io') ===
+    'https://lattymoy.github.io/stargrim-source/foes/foe.png'
   );
 });
 
