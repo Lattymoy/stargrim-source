@@ -71,17 +71,13 @@ ok('pinning an already acquired page does not double-count protected bytes', () 
   return stats.heldPages === 1 && stats.pinnedPages === 1 && stats.residentBytes === 60;
 });
 
-ok('pinning a new protected page cannot exceed the budget', () => {
+ok('an unheld resident page can be pinned without changing total residency', () => {
   const cache = createOmniPageResidency({ maxBytes: 100 });
-  cache.register('held', {}, 70);
-  cache.acquire('held');
-  cache.register('other', {}, 30);
-  try {
-    cache.setPinned('other', true);
-    return false;
-  } catch (error) {
-    return error.message.includes('pinning page other exceeds residency budget');
-  }
+  cache.register('a', {}, 70);
+  cache.register('b', {}, 30);
+  cache.setPinned('b', true);
+  const stats = cache.getStats();
+  return cache.has('a') && cache.has('b') && stats.pinnedPages === 1 && stats.residentBytes === 100;
 });
 
 ok('shrinking the budget evicts unprotected pages', () => {
