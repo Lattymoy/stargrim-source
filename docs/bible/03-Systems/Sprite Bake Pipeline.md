@@ -1,6 +1,6 @@
 # Sprite Bake Pipeline
 
-**Status:** FOUNDATION LIVE — shared 8-yaw atlas contract and procedural morph runtime bake integrated (2026-07-21). Asset migration remains active.
+**Status:** FOUNDATION LIVE — shared 8-yaw atlas contract, procedural morph runtime bake, and committed extractor/foe manifest adapter integrated (2026-07-21). Asset migration remains active.
 
 ## Purpose
 
@@ -18,6 +18,17 @@ Every finite visual body should ship or resolve as omnidirectional pixel art rat
 - manifest/layout validation.
 
 Model-specific bakers provide geometry, poses and actions. They do not invent a second packing or indexing scheme.
+
+## Existing atlas migration
+
+The committed atlases predate the shared planner and use two physical layouts:
+
+- foes use packed action descriptors (`atlasX/Y`, frame dimensions, frame count);
+- the extractor uses explicit `[frame][yaw]` source-cell arrays.
+
+Those are now two storage forms accepted by one manifest contract. `cellForOmniManifestFrame()` resolves both into the same `{ x, y, w, h }` source rectangle, and `validateOmniManifest()` rejects malformed angle counts, actions, frame dimensions or missing yaw cells before an atlas is accepted.
+
+`cavernBodies.js` no longer owns foe coordinate arithmetic. The extractor build script now consumes `OMNI_YAWS`, `planOmniAtlas()` and `cellForOmniFrame()` directly; surface playback still reads the extractor's explicit cells, which are already the contract's data form. Existing source rectangles remain unchanged; the migration removes duplicated packing and foe-indexing law, not pixels.
 
 ## Procedural morph implementation
 
@@ -65,6 +76,9 @@ The harness locks:
 
 - shared yaw order and wrapping;
 - contiguous action packing and atlas bounds;
+- both committed manifest storage forms resolving through one adapter;
+- committed extractor and foe source rectangles remaining unchanged;
+- malformed manifests failing closed;
 - one geometry build per action frame, not per yaw;
 - real runtime geometry-cache hits;
 - geometry and raster selection resolving to the same frame;
@@ -76,7 +90,7 @@ The harness locks:
 
 1. Measure the live procedural morph hit rates on representative mobile terrain.
 2. Move the runtime bake off the main thread with `OffscreenCanvas` where supported.
-3. Port extractor and existing foe atlases onto the shared manifest/layout helpers.
+3. **DONE:** port extractor and existing foe atlases onto the shared manifest/layout helpers.
 4. Bake fleet vessels with palette-indexed pixels so liveries remain runtime-selectable.
 5. Bake wreckage, cavern entrances, structures, props and vegetation.
 6. Remove a live geometry path only after its baked replacement has parity, state coverage, fallback and drift gates.
