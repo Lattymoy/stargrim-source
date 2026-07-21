@@ -12,7 +12,8 @@ import {
   MOUTH_JITTER,
   MOUTH_W_MIN,
   MOUTH_W_MAX,
-  ENTER_R,
+  HOLE_FRAC,
+  mouthRadius,
 } from '../../src/space/caveMouths.js';
 
 let pass = 0,
@@ -141,8 +142,18 @@ function assert(ok, what, got) {
   assert(nearestMouth(set, 0, 0).x === 10, 'mouths: nearestMouth picks the nearest');
   assert(nearestMouth([], 0, 0) === null, 'mouths: nearestMouth of nothing is null');
   assert(distSqTo({ x: 3, y: 4 }, 0, 0) === 25, 'mouths: distSqTo is squared distance');
-  assert(atMouth({ x: 0, y: 0 }, ENTER_R - 1, 0), 'mouths: inside the entry radius enters');
-  assert(!atMouth({ x: 0, y: 0 }, ENTER_R + 1, 0), 'mouths: outside it does not');
+  // THE HOLE YOU SEE IS THE HOLE YOU ENTER. A fixed radius against a width-scaled drawing
+  // meant a 130-unit mouth accepted you only within the middle 47% of what was on screen --
+  // Mac found a sinkhole and could not walk into it. Both sides take HOLE_FRAC now.
+  const wide = { x: 0, y: 0, w: 130 },
+    narrow = { x: 0, y: 0, w: 70 };
+  assert(mouthRadius(wide) > mouthRadius(narrow), 'mouths: a wider mouth has a wider entry');
+  for (const m of [wide, narrow]) {
+    const r = m.w * 0.5 * HOLE_FRAC;
+    assert(Math.abs(mouthRadius(m) - r) < 1e-9, 'mouths: entry radius IS the drawn hole', m.w);
+    assert(atMouth(m, r - 1, 0), 'mouths: anywhere in the hole enters (w=' + m.w + ')');
+    assert(!atMouth(m, r + 2, 0), 'mouths: outside the hole does not (w=' + m.w + ')');
+  }
 }
 
 // ── spacing: rare enough that finding one is an event ──

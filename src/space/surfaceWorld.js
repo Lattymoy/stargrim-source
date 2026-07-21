@@ -68,7 +68,7 @@ const FIG_RUN_SPEED = 32; // world-u/s at full stick (tunable feel)
 const FIG_GAIT_RATE = 5.4; // rad/s of gait phase while walking
 import { zonesNear, ZoneRuntime, confineToArena } from './encounterZones.js';
 import { wrecksNear, isBurning, WRECK_CELL } from './wreckSites.js';
-import { mouthsNear, atMouth, MOUTH_CELL } from './caveMouths.js';
+import { mouthsNear, atMouth, MOUTH_CELL, HOLE_FRAC } from './caveMouths.js';
 import { prepareWreck } from '../morph/wreck.js';
 import { generateMorphSpec } from '../morph/morphgen.js';
 import { buildProcBuggy } from '../morph/morphbody.js';
@@ -2134,8 +2134,9 @@ function renderCaveMouths() {
       gctx.ellipse(
         sx,
         sy + t * 2 * ZV,
-        rx * 0.86 * (1 - t * 0.6),
-        ry * 0.86 * (1 - t * 0.6),
+        // HOLE_FRAC is shared with atMouth: the hole drawn here IS the hole you walk into
+        rx * HOLE_FRAC * (1 - t * 0.6),
+        ry * HOLE_FRAC * (1 - t * 0.6),
         0,
         0,
         Math.PI * 2,

@@ -109,12 +109,21 @@ export function nearestMouth(mouths, px, py) {
 }
 
 /**
- * Is the player close enough to enter? A mouth is entered by walking into it,
- * the way the surface already handles its own contact events -- no prompt, no
- * button, unless Mac wants one.
+ * Is the player close enough to enter? A mouth is entered by walking into it, the way the
+ * surface already handles its own contact events -- no prompt, no button.
+ *
+ * THE HOLE YOU CAN SEE IS THE HOLE YOU ENTER (Mac 2026-07-21: "I found the sinkhole but
+ * couldn't go into it"). This was a fixed 26 units while the sinkhole is DRAWN at HOLE_FRAC
+ * of its own width -- so a 130-unit mouth showed a hole 56 units across and only accepted you
+ * within 26 of its centre. The middle 47% of what you were looking at. Both now derive from
+ * the same width and the same fraction, so they cannot disagree again.
  */
+export function mouthRadius(mouth) {
+  return (mouth.w * 0.5 * HOLE_FRAC) / 1;
+}
 export function atMouth(mouth, px, py) {
-  return distSqTo(mouth, px, py) <= ENTER_R * ENTER_R;
+  const r = mouthRadius(mouth);
+  return distSqTo(mouth, px, py) <= r * r;
 }
 
 // ── tunables (exported so the scene + harness share one source of truth) ──
@@ -128,4 +137,7 @@ export const MOUTH_CELL = 900; // world units per cell
 export const MOUTH_JITTER = 0.6; // wander inside the cell
 export const MOUTH_W_MIN = 70; // world units across, the narrow end
 export const MOUTH_W_MAX = 130; // and the wide
-export const ENTER_R = 26; // walk this close and you are inside
+// the drawn hole, as a fraction of the mouth's width -- and therefore the entry zone too.
+// The renderer takes this same constant, which is the point: one number for what you see and
+// what you can walk into.
+export const HOLE_FRAC = 0.86;

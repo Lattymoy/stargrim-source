@@ -13,7 +13,7 @@
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mouthForCell, atMouth, MOUTH_CELL, ENTER_R } from '../../src/space/caveMouths.js';
+import { mouthForCell, atMouth, mouthRadius, MOUTH_CELL } from '../../src/space/caveMouths.js';
 import { layoutFromSeed } from '../../src/dungeon/cavernLayout.js';
 import { biomeForRolls } from '../../src/dungeon/cavernBiomes.js';
 import { bakeComposite } from '../../src/dungeon/composite.js';
@@ -73,12 +73,15 @@ function assert(ok, what, got) {
   assert(built === seeds.length, 'entry: every mouth opens a cavern that bakes and is coloured', `${built}/${seeds.length}`);
 }
 
-// ── the radius is a radius ──
+// ── the radius is the HOLE, at whatever width the mouth rolled ──
 {
-  const m = { x: 1000, y: 1000 };
-  assert(atMouth(m, 1000, 1000), 'entry: standing on it enters');
-  assert(atMouth(m, 1000 + ENTER_R - 1, 1000), 'entry: just inside enters');
-  assert(!atMouth(m, 1000 + ENTER_R + 1, 1000), 'entry: just outside does not');
+  for (const w of [70, 100, 130]) {
+    const m = { x: 1000, y: 1000, w };
+    const r = mouthRadius(m);
+    assert(atMouth(m, 1000, 1000), `entry: standing on it enters (w=${w})`);
+    assert(atMouth(m, 1000 + r - 1, 1000), `entry: anywhere in the hole enters (w=${w})`);
+    assert(!atMouth(m, 1000 + r + 2, 1000), `entry: outside the hole does not (w=${w})`);
+  }
 }
 
 console.log(`\ncave-entry: ${pass} passed, ${fail} failed`);
