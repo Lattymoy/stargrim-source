@@ -377,9 +377,10 @@ const depositWorked = new Map();
 // The seam the player is currently standing in or working, resolved per frame.
 let depositNode = null;
 // The extractor, once placed. null until the player arms a node.
-//   state: 'falling' -> 'fighting' <-> 'between'   (it never leaves 'between' except by
-//   recall, and 'latched' is not a state -- the descent hands straight to the first wave)
-//   t: seconds in the current state; z: 1 at the drop, 0 once down
+//   state: 'falling' -> 'countdown' -> 'fighting' <-> 'between' -> 'rising'
+//   ('latched' is not a state -- the descent hands straight to the first wave; 'rising'
+//   is the recall launch, and the machine is only removed when it reaches the top)
+//   t: seconds in the current state; z: 1 at the drop, 0 once down, 1 again on the way out
 let extractor = null;
 const YIELD_PER_WAVE = 3; // units a survived wave pulls out of the seam
 // Countdown timings are the WARP's own (warpTransition TUNE: labelHold 760, tick
@@ -450,9 +451,20 @@ export function placeExtractor() {
 }
 
 /** Send it back to orbit. Only legal between waves; during one the wall is up. */
+/**
+ * Send it back to orbit. Only legal between waves; during one the wall is up.
+ * This starts the LAUNCH -- it does not remove the machine. [[Extraction & Materials]]
+ * beat 7: "recall LAUNCHES the extractor back to orbit, a mirror of the descent. The
+ * arrival read as taking on a commitment, so the departure has to read as putting one
+ * down." Deleting it on the frame the finger lifts gave the arrival a weight the
+ * departure never had. The arena is released here rather than at the end, so the wall
+ * drops the moment the decision is taken and the player can walk while it climbs.
+ */
 export function recallExtractor() {
-  if (!extractor || extractor.state === 'fighting') return false;
-  extractor = null;
+  if (!extractor || extractor.state === 'fighting' || extractor.state === 'countdown') return false;
+  if (extractor.state === 'rising') return false; // already going
+  extractor.state = 'rising';
+  extractor.t = 0;
   releaseArena();
   return true;
 }
@@ -499,6 +511,15 @@ function stepExtractor(dt) {
     return;
   }
   if (cdRing >= 0) cdRing = cdRing < 1 ? cdRing + dt : -1;
+  if (E.state === 'rising') {
+    // THE MIRROR OF THE DESCENT: the same 1.6s and the same smoothstep, read backwards,
+    // so leaving weighs what arriving weighed. The machine is only removed at the top --
+    // until then it is still drawn climbing, which is the whole point of the beat.
+    const k = Math.min(1, E.t / 1.6);
+    E.z = k * k * (3 - 2 * k);
+    if (k >= 1) extractor = null;
+    return;
+  }
   if (E.state === 'falling') {
     // eases as it slows onto the deposit — 1.6s, matching the prototype
     const k = Math.min(1, E.t / 1.6);

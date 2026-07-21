@@ -161,5 +161,19 @@ ok('extractorState reports both counters', () => {
   return /wave:\s*extractor\.wave/.test(b) && /waves:\s*extractor\.waves/.test(b);
 });
 
+// Beat 7: recall LAUNCHES the machine, a mirror of the descent. It used to set
+// `extractor = null` on the frame the finger lifted, so the arrival had a weight the
+// departure never had.
+ok('recall starts a launch rather than deleting the machine', () => {
+  const b = bodyOf(world, 'export function recallExtractor()');
+  return /state\s*=\s*'rising'/.test(b) && !/extractor\s*=\s*null/.test(b);
+});
+ok('the launch mirrors the descent and only then removes it', () => {
+  const b = bodyOf(world, 'function stepExtractor(dt)');
+  const fall = /E\.z = 1 - k \* k \* \(3 - 2 \* k\)/.test(b);
+  const rise = /E\.z = k \* k \* \(3 - 2 \* k\)/.test(b);
+  return fall && rise && /if \(k >= 1\) extractor = null/.test(b);
+});
+
 console.log(`extraction-loop: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
