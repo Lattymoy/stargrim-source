@@ -8,7 +8,8 @@
 //
 // Entry points are index.html, every editors/*.html, every prototypes/*.html
 // (they are registered vite build inputs, so a prototype-only module is LIVE —
-// that is how src/space/gameClock.js is reachable), and every harness file.
+// that is how src/space/gameClock.js is reachable), every harness file, and every
+// tools/*.mjs bake script (a model definition reaches the game through its bake).
 // The walk follows static imports, dynamic import(), and new URL() worker specs.
 //
 // KNOWN is the registry of deliberate exceptions. An entry needs a reason and a
@@ -104,6 +105,13 @@ for (const h of htmlRoots) {
   }
 }
 for (const t of walk(join(root, 'test-harness')).filter((f) => /\.mjs$/.test(f))) visit(t);
+// tools/ is an entry point too. The bake scripts are how a MODEL DEFINITION reaches the
+// game: tools/extractor-spritebake.mjs imports src/vessel/extractorModel.js, bakes it to
+// an atlas, and the runtime loads the atlas -- so the model is live, but no src module
+// ever imports it. Missing this root reported the extractor model as stranded the moment
+// the voxlight workflow landed (2026-07-21), which is a blind spot in the walk rather
+// than dead code. Added with the same reasoning that makes prototypes/ a root.
+for (const t of walk(join(root, 'tools')).filter((f) => /\.mjs$/.test(f))) visit(t);
 
 const srcMods = walk(join(root, 'src')).filter((f) => /\.(js|mjs)$/.test(f));
 const unreached = srcMods.filter((f) => !seen.has(f)).map((f) => relative(root, f));
