@@ -1,10 +1,14 @@
 import {
+  OMNI_PAGE_LIMIT,
   OMNI_YAWS,
   cellForOmniAction,
   cellForOmniFrame,
   cellForOmniManifestAction,
   cellForOmniManifestFrame,
+  cellForOmniPagedAction,
+  cellForOmniPagedFrame,
   planOmniAtlas,
+  planOmniAtlasPages,
   publicAssetUrl,
   validateOmniManifest,
   validateOmniPlan,
@@ -70,6 +74,49 @@ ok('duplicate action names are rejected', () => {
   } catch {
     return true;
   }
+});
+
+const paged = planOmniAtlasPages([{ name: 'long', frames: 60 }], 96, 84);
+ok(
+  'large action sets split into bounded pages',
+  () =>
+    OMNI_PAGE_LIMIT === 4096 &&
+    paged.rowsPerPage === 48 &&
+    paged.pages.length === 2 &&
+    paged.pages[0].height === 4032 &&
+    paged.pages[1].height === 1008 &&
+    validateOmniPlan(paged).length === 0,
+);
+ok('the page boundary preserves frame order and page-local coordinates', () => {
+  const before = cellForOmniPagedFrame(paged, 'long', 47, 0);
+  const after = cellForOmniPagedFrame(paged, 'long', 48, 0);
+  const last = cellForOmniPagedFrame(paged, 'long', 59, 7);
+  return (
+    before.page === 0 &&
+    before.y === 47 * 84 &&
+    after.page === 1 &&
+    after.y === 0 &&
+    last.page === 1 &&
+    last.y === 11 * 84 &&
+    last.x === 7 * 96
+  );
+});
+ok('normalised paged action time resolves the same final page', () => {
+  const last = cellForOmniPagedAction(paged, 'long', 1, 7);
+  return last.page === 1 && last.y === 11 * 84 && last.x === 7 * 96;
+});
+ok('a row wider than the texture budget is rejected', () => {
+  try {
+    planOmniAtlasPages([{ name: 'idle', frames: 1 }], 600, 84);
+    return false;
+  } catch (error) {
+    return error.message.includes('exceeds page width');
+  }
+});
+ok('page metadata drift is rejected', () => {
+  const broken = structuredClone(paged);
+  broken.pages[1].firstRow--;
+  return validateOmniPlan(broken).some((error) => error.includes('non-contiguous page rows'));
 });
 
 const packedFaction = {
@@ -147,7 +194,10 @@ ok('runtime requirements reject missing actions and anchors', () => {
     requiredActions: ['idle', 'walk'],
     requireAnchors: true,
   });
-  return errors.some((e) => e.includes('missing required action: idle')) && errors.some((e) => e.includes('invalid anchors'));
+  return (
+    errors.some((e) => e.includes('missing required action: idle')) &&
+    errors.some((e) => e.includes('invalid anchors'))
+  );
 });
 ok('runtime requirements reject invalid loop timing', () => {
   const broken = structuredClone(packedFaction);
