@@ -5,6 +5,7 @@
 // one cell-selection contract.
 
 export const OMNI_YAWS = 8;
+export const OMNI_PAGE_LIMIT = 4096;
 
 function positiveInt(value, name) {
   if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer`);
@@ -75,6 +76,52 @@ export function planOmniAtlas(actions, cellW, cellH, yaws = OMNI_YAWS) {
   };
 }
 
+/**
+ * Split a normal global row plan into bounded texture pages without changing
+ * action/frame ordering. The page is an output-storage decision; every action
+ * retains one contiguous global range and cells resolve to page-local y values.
+ */
+export function planOmniAtlasPages(
+  actions,
+  cellW,
+  cellH,
+  {
+    yaws = OMNI_YAWS,
+    maxPageWidth = OMNI_PAGE_LIMIT,
+    maxPageHeight = OMNI_PAGE_LIMIT,
+  } = {},
+) {
+  positiveInt(maxPageWidth, 'maxPageWidth');
+  positiveInt(maxPageHeight, 'maxPageHeight');
+  const plan = planOmniAtlas(actions, cellW, cellH, yaws);
+  if (plan.width > maxPageWidth) {
+    throw new Error(`atlas row width ${plan.width} exceeds page width ${maxPageWidth}`);
+  }
+  const rowsPerPage = Math.floor(maxPageHeight / cellH);
+  if (rowsPerPage < 1) throw new Error(`cell height ${cellH} exceeds page height ${maxPageHeight}`);
+
+  const pages = [];
+  for (let firstRow = 0; firstRow < plan.rows.length; firstRow += rowsPerPage) {
+    const rowCount = Math.min(rowsPerPage, plan.rows.length - firstRow);
+    pages.push({
+      index: pages.length,
+      firstRow,
+      rowCount,
+      width: plan.width,
+      height: rowCount * cellH,
+      cells: rowCount * yaws,
+    });
+  }
+
+  return {
+    ...plan,
+    pages,
+    rowsPerPage,
+    maxPageWidth,
+    maxPageHeight,
+  };
+}
+
 export function cellForOmniFrame(plan, action, frame, yaw, cellW = plan.cellW, cellH = plan.cellH) {
   const range = plan && plan.ranges && plan.ranges[action];
   if (!range) return null;
@@ -95,6 +142,30 @@ export function cellForOmniAction(plan, action, u, yaw, cellW = plan.cellW, cell
   if (!range) return null;
   const clamped = Math.max(0, Math.min(0.999999, Number.isFinite(u) ? u : 0));
   return cellForOmniFrame(plan, action, Math.floor(clamped * range.frames), yaw, cellW, cellH);
+}
+
+export function cellForOmniPagedFrame(plan, action, frame, yaw) {
+  if (!plan || !Array.isArray(plan.pages) || !Number.isInteger(plan.rowsPerPage)) return null;
+  const global = cellForOmniFrame(plan, action, frame, yaw);
+  if (!global) return null;
+  const globalRow = global.y / plan.cellH;
+  const pageIndex = Math.floor(globalRow / plan.rowsPerPage);
+  const page = plan.pages[pageIndex];
+  if (!page || globalRow < page.firstRow || globalRow >= page.firstRow + page.rowCount) return null;
+  return {
+    page: pageIndex,
+    x: global.x,
+    y: (globalRow - page.firstRow) * plan.cellH,
+    w: global.w,
+    h: global.h,
+  };
+}
+
+export function cellForOmniPagedAction(plan, action, u, yaw) {
+  const range = plan && plan.ranges && plan.ranges[action];
+  if (!range) return null;
+  const clamped = Math.max(0, Math.min(0.999999, Number.isFinite(u) ? u : 0));
+  return cellForOmniPagedFrame(plan, action, Math.floor(clamped * range.frames), yaw);
 }
 
 /**
@@ -172,6 +243,33 @@ export function validateOmniPlan(plan) {
       errors.push(`non-contiguous action range: ${action}`);
     }
   }
+
+  if (plan.pages != null) {
+    if (!Array.isArray(plan.pages) || !plan.pages.length) errors.push('paged plan has no pages');
+    if (!Number.isInteger(plan.rowsPerPage) || plan.rowsPerPage <= 0) {
+      errors.push('paged plan has invalid rowsPerPage');
+    }
+    let coveredRows = 0;
+    for (let index = 0; index < (plan.pages || []).length; index++) {
+      const page = plan.pages[index];
+      if (!page || page.index !== index) errors.push(`invalid page index: ${index}`);
+      if (!page || page.firstRow !== coveredRows) errors.push(`non-contiguous page rows: ${index}`);
+      if (!page || !Number.isInteger(page.rowCount) || page.rowCount <= 0) {
+        errors.push(`invalid page row count: ${index}`);
+        continue;
+      }
+      if (page.width !== plan.width || page.width > plan.maxPageWidth) {
+        errors.push(`page width exceeds plan: ${index}`);
+      }
+      if (page.height !== page.rowCount * plan.cellH || page.height > plan.maxPageHeight) {
+        errors.push(`page height exceeds plan: ${index}`);
+      }
+      if (page.cells !== page.rowCount * plan.yaws) errors.push(`page cell count mismatch: ${index}`);
+      coveredRows += page.rowCount;
+    }
+    if (coveredRows !== plan.rows.length) errors.push('paged rows do not cover the atlas');
+  }
+
   return errors;
 }
 
