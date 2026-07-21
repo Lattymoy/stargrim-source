@@ -3,13 +3,17 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import {
   OMNI_YAWS,
+  cellForOmniFrame,
   cellForOmniManifestFrame,
+  planOmniAtlas,
   validateOmniManifest,
 } from '../../src/render/omniSpriteBake.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../..');
-const manifest = JSON.parse(readFileSync(resolve(root, 'public/foes/stargrim-sprites.json'), 'utf8'));
+const manifest = JSON.parse(
+  readFileSync(resolve(root, 'public/foes/stargrim-sprites.json'), 'utf8'),
+);
 const cavernBodies = readFileSync(resolve(root, 'src/dungeon/cavernBodies.js'), 'utf8');
 const extractorBake = readFileSync(resolve(root, 'tools/extractor-spritebake.mjs'), 'utf8');
 
@@ -35,21 +39,50 @@ ok('the committed foe manifest satisfies the shared contract', () => {
   return errors.length === 0;
 });
 ok('the committed manifest keeps the canonical yaw count', () => manifest.angles === OMNI_YAWS);
-ok('packed foe coordinates are unchanged by the adapter', () => {
-  const action = manifest.factions.husk.actions.walk;
-  const cell = cellForOmniManifestFrame(manifest.factions.husk, 'walk', 3, 6, manifest.angles);
-  return (
-    cell.x === action.atlasX + 6 * action.frameW &&
-    cell.y === action.atlasY + 3 * action.frameH &&
-    cell.w === action.frameW &&
-    cell.h === action.frameH
-  );
+ok('every packed foe frame keeps its exact committed source rectangle', () => {
+  for (const faction of Object.values(manifest.factions)) {
+    for (const [actionName, action] of Object.entries(faction.actions)) {
+      if (Array.isArray(action)) continue;
+      for (let frame = 0; frame < action.frames; frame++) {
+        for (let yaw = 0; yaw < manifest.angles; yaw++) {
+          const cell = cellForOmniManifestFrame(faction, actionName, frame, yaw, manifest.angles);
+          if (
+            !cell ||
+            cell.x !== action.atlasX + yaw * action.frameW ||
+            cell.y !== action.atlasY + frame * action.frameH ||
+            cell.w !== action.frameW ||
+            cell.h !== action.frameH
+          ) {
+            return false;
+          }
+        }
+      }
+    }
+  }
+  return true;
 });
-ok('explicit extractor coordinates are unchanged by the adapter', () => {
-  const action = manifest.factions.extractor.actions.reach;
-  const cell = cellForOmniManifestFrame(manifest.factions.extractor, 'reach', 2, 7, manifest.angles);
-  const legacy = action[2][7];
-  return cell.x === legacy.x && cell.y === legacy.y && cell.w === legacy.w && cell.h === legacy.h;
+ok('the extractor manifest is exactly the shared plan for every frame and yaw', () => {
+  const extractor = manifest.factions.extractor;
+  const actionPlan = Object.entries(extractor.actions).map(([name, frames]) => ({
+    name,
+    frames: frames.length,
+  }));
+  const plan = planOmniAtlas(actionPlan, extractor.cellW, extractor.cellH, manifest.angles);
+  for (const row of plan.rows) {
+    for (let yaw = 0; yaw < plan.yaws; yaw++) {
+      const planned = cellForOmniFrame(plan, row.action, row.frame, yaw);
+      const committed = extractor.actions[row.action][row.frame][yaw];
+      if (
+        planned.x !== committed.x ||
+        planned.y !== committed.y ||
+        planned.w !== committed.w ||
+        planned.h !== committed.h
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
 });
 ok('the cavern runtime no longer owns atlas coordinate arithmetic', () => {
   return (
