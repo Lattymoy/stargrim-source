@@ -53,6 +53,39 @@ expected 792 × 2420 atlas and 160 nonblank, unclipped cells. The committed deco
 has **not** been observed in the connected repository checkout, so output provenance is not yet
 recorded as closed.
 
+The deploy workflow now runs `npm run sprite:verify` before building. The connected GitHub tool
+has not returned the push-triggered run result, so the gate is live but not observed green here.
+
+### Bounded page planning
+
+`planOmniAtlasPages()` now splits global action rows into bounded physical texture pages while
+preserving the original contiguous action/frame order. Page-local selection carries an explicit
+page index, and malformed page metadata fails validation.
+
+For the current 96 × 84 morph cells:
+
+- one 4096-high page holds 48 rows;
+- the current 35-row plan remains one 768 × 2940 page;
+- 13 rows remain before a second page is mandatory.
+
+Boundary gates lock frame 47 to page 0 and frame 48 to page 1 on a larger synthetic plan. Row
+width overflow is rejected rather than silently producing an unsupported texture.
+
+### Runtime page residency policy
+
+`src/render/omniPageResidency.js` implements strict byte-budgeted residency:
+
+- least-recently-used eviction for unprotected pages;
+- reference-held and pinned pages cannot be evicted;
+- registration and budget changes are transactional;
+- protected pages cannot force the manager over budget;
+- unprotected pages are evicted when the budget shrinks;
+- explicit removal and budget eviction carry different disposal reasons;
+- resident bytes, pages, protection state, evictions and removals are observable.
+
+The residency module passes **11/11** focused local assertions and is part of the canonical sprite
+verification command. It is not connected to decoded runtime page resources yet.
+
 ## Still open
 
 ### 1. Surface extractor consumer
@@ -74,10 +107,14 @@ regenerating and reviewing the committed atlas; the gate may not be weakened to 
 `lastSelection` remains a module-global side channel between a geometry build and `cellFor()`.
 The cache needs an explicit per-build result token plus a two-owner interleaving gate.
 
-### 4. Paging, residency and device budgets
+### 4. Physical page resources, worker bake and device budgets
 
-The current morph atlas remains 8.61 MiB uncompressed and is produced synchronously. There are no
-recorded mobile bake-time, hitch, peak-residency, cache-hit CPU or minimum useful hit-rate budgets.
+The planner and residency policy exist, but the current morph still rasterizes synchronously into
+one main-thread canvas. Consumers do not load or allocate page-local resources, and no worker owns
+runtime baking yet.
+
+There are no recorded mobile bake-time, hitch, peak-residency, cache-hit CPU or minimum useful
+hit-rate budgets. The residency manager intentionally has no invented default budget.
 
 ### 5. Full population and pixel coverage
 
@@ -89,8 +126,8 @@ all-weapon, all-frame and all-yaw parity plus seed/class/topology population bou
 Focused local validation covers extractor action selection, launch timing, scale, deployment URL,
 required dimensions, image bounds, loader request sharing, retry backoff and atomic publication;
 palette-equivalent cache hits and livery isolation; foe loader request sharing, retry, role
-filtering and no partial publication; clean tools installation; and a generated extractor atlas
-with 160 nonblank, unclipped cells.
+filtering and no partial publication; clean tools installation; a generated extractor atlas with
+160 nonblank, unclipped cells; and **11/11** page-residency assertions.
 
 The extractor runtime suite passes **17/17** focused assertions. GitHub has not reported a
 complete repository CI result or the canonical committed-pixel verification result for this
@@ -99,7 +136,8 @@ remediation chain.
 ## Expansion rule
 
 Do not migrate fleet vessels or another asset category until the surface extractor consumer,
-build provenance result, explicit token and device-budget roots are closed. The goal remains:
+build provenance result, explicit token, physical page integration and measured device-budget
+roots are closed. The goal remains:
 
 **Every finite visual has a reproducible omnidirectional bake path; only measured, useful pages
 become resident at runtime.**
