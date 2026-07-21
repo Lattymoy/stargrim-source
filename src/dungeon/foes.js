@@ -34,6 +34,7 @@
 // races the wind-up, then a 3-round volley rides it blind. No LOS = holds fire; the
 // room's geometry is the player's cover, closing the gap is the counterplay.
 // ── the HUSK tuning block (solo-tune surface; every number is Mac's to move) ─────────
+import { applyHit, MELEE_HIT_FLASH } from '../space/combatCore.js';
 export const HUSK = {
   WALK: 42, // ground chase speed, world units/second (slammer is 36 -- the husk skirmishes)
   POUNCE_MIN: 40, // leap trigger band: roots + ignites when the player is inside it
@@ -92,7 +93,10 @@ export const FLICKER = {
 
 const CORPSE_DRAG = 6.5; // the corpse slide settles at this rate (per second)
 export const CORPSE_FADE_S = 0.4; // the surface fade law (mirrors encounters.CORPSE_FADE)
-export const FLINCH_S = 0.18; // hitT flinch length (the surface pattern)
+// The flinch is the SURFACE'S, imported rather than matched. It was declared here as 0.18
+// with the comment "the surface pattern" -- the same number in two files with nothing making
+// them agree, which is how the sinkhole's entry radius drifted from the hole it was drawn at.
+export const FLINCH_S = MELEE_HIT_FLASH;
 
 // make a foe state object -- ONE object per enemy, the lifecycle contract. `kind` is the
 // only branch selector; every kind reads/writes this same shape.
@@ -113,6 +117,11 @@ export function makeFoe(x, y, kind, waveI) {
               ? FLICKER.HP
               : 1,
     hitT: 0, // flinch timer
+    // the knock velocity a corpse carries. INITIALISED, because combatCore's applyHit adds
+    // to it (`vx += nx * knock`) where this file used to assign -- undefined + 40 is NaN, and
+    // a corpse with a NaN position vanishes. Delegating the damage is what exposed it.
+    vx: 0,
+    vy: 0,
     dead: false,
     fade: 1, // corpse fade 1 -> 0 after death
     // movement / pathing (shared by grounded kinds)
@@ -150,15 +159,15 @@ export function updateFoe(f, ctx) {
     f.fade -= dt / CORPSE_FADE_S;
     // the corpse carries the blow it died to (hitFoe stored it), sliding out and settling.
     // Walls still stop it -- a body does not pass through rock on its way down.
-    if (f.kx || f.ky) {
-      const nx2 = f.x + f.kx * dt,
-        ny2 = f.y + f.ky * dt;
+    if (f.vx || f.vy) {
+      const nx2 = f.x + f.vx * dt,
+        ny2 = f.y + f.vy * dt;
       if (!ctx.walkable || ctx.walkable(nx2, f.y)) f.x = nx2;
       if (!ctx.walkable || ctx.walkable(f.x, ny2)) f.y = ny2;
       const d = Math.max(0, 1 - CORPSE_DRAG * dt);
-      f.kx *= d;
-      f.ky *= d;
-      if (Math.abs(f.kx) + Math.abs(f.ky) < 0.5) f.kx = f.ky = 0;
+      f.vx *= d;
+      f.vy *= d;
+      if (Math.abs(f.vx) + Math.abs(f.vy) < 0.5) f.vx = f.vy = 0;
     }
     return;
   }
@@ -537,11 +546,12 @@ function updateFlicker(f, ctx) {
 export function hitFoe(f, dmg = 1, nx = 0, ny = 0, knock = 0) {
   if (f.dead) return false;
   if (f.phased) return false; // out of the world: nothing to hit (the flicker law)
-  f.hp -= dmg;
-  f.hitT = FLINCH_S;
+  // THE DAMAGE IS THE SURFACE'S. applyHit is combatCore's one source for what a landed blow
+  // does -- the hp, the flash, and knock ON THE KILL ONLY, which is this file's own law and
+  // the surface's too. What stays here is the roster's own bookkeeping, which the surface has
+  // no equivalent of: the phased guard above, and the death state below.
+  applyHit(f, { dmg, knock }, nx, ny, FLINCH_S, true);
   if (f.hp <= 0) {
-    f.kx = nx * knock;
-    f.ky = ny * knock;
     f.dead = true;
     // a mid-flight kill drops the locked telegraph with the body
     f.tele = null;

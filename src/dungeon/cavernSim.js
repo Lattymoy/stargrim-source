@@ -296,13 +296,13 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
       // to radius - ENEMY_R, with the outward part of its motion reflected.
       if (S.enc && S.enc.arena) {
         const a = S.enc.arena;
-        const bo = bounceInArena(f.x, f.y, f.kx || 0, f.ky || 0, a.x, a.y, a.radius, 0.55, ENEMY_R);
+        const bo = bounceInArena(f.x, f.y, f.vx || 0, f.vy || 0, a.x, a.y, a.radius, 0.55, ENEMY_R);
         if (bo.hit) {
           f.x = bo.x;
           f.y = bo.y;
-          if (f.kx || f.ky) {
-            f.kx = bo.vx;
-            f.ky = bo.vy;
+          if (f.vx || f.vy) {
+            f.vx = bo.vx;
+            f.vy = bo.vy;
           }
         }
       }

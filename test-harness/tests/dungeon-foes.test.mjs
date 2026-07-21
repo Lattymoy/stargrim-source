@@ -30,6 +30,7 @@ import {
   laneEnd,
   updateShot,
 } from '../../src/dungeon/foes.js';
+import { MELEE_HIT_FLASH } from '../../src/space/combatCore.js';
 import { allOf } from '../lib/harness.mjs';
 
 let passed = 0;
@@ -693,3 +694,36 @@ const mkRavCtx = (player, dt, over = {}) => {
 
 console.log(`\ndungeon-foes: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
+
+// ── THE DAMAGE MODEL IS THE SURFACE'S (Mac 2026-07-21: "it all needs to be 1 to 1") ──
+// hitFoe used to carry its own: its own flinch constant (0.18, commented "the surface
+// pattern" -- the same number in two files with nothing making them agree) and its own knock
+// fields. It delegates to combatCore.applyHit now, and keeps only what the surface has no
+// equivalent of: the phased guard, and the death bookkeeping.
+{
+  const flinchShared = FLINCH_S === MELEE_HIT_FLASH;
+  assert(flinchShared, 'foes: the flinch IS the surface constant, not a copy of its value');
+
+  const a = makeFoe(0, 0, 'husk', 0);
+  assert(a.vx === 0 && a.vy === 0, 'foes: knock velocity starts at zero, not undefined');
+  // applyHit ADDS to the velocity where this file used to assign; an uninitialised field
+  // made that NaN, and a corpse with a NaN position simply vanishes.
+  const before = a.hp;
+  hitFoe(a, 1, 1, 0, 40);
+  assert(a.hp === before - 1, 'foes: a hit takes its damage');
+  assert(a.hitT === MELEE_HIT_FLASH, 'foes: and flashes for the surface duration');
+  assert(a.vx === 0, 'foes: a non-fatal hit does NOT knock -- kill only, both scenes');
+
+  let killed = false,
+    guard = 0;
+  while (!killed && guard++ < 20) killed = hitFoe(a, 1, 1, 0, 40);
+  assert(killed && a.dead, 'foes: it dies');
+  assert(Number.isFinite(a.vx) && a.vx > 0, 'foes: the corpse carries the blow', String(a.vx));
+  assert(a.tele === null && a.atk === 'idle', 'foes: and the roster bookkeeping still runs');
+
+  const phased = makeFoe(0, 0, 'flicker', 0);
+  phased.phased = true;
+  const hp0 = phased.hp;
+  hitFoe(phased, 1, 1, 0, 40);
+  assert(phased.hp === hp0, 'foes: a phased body takes nothing -- the flicker law survives');
+}
