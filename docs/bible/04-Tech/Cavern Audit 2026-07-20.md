@@ -124,6 +124,49 @@ re-derived. Unlike C4, the reason is real.
 
 ---
 
+## Third pass — 2026-07-21, after Phase 0 closed and Phase A landed
+
+**Health.** Gates green, **52/52 suites** (31 at the session's start). All four
+instruments hold: the frame oracle at 0 bytes on both exact frames with bodies at
+their control, the CavernScene smoke test rendering a cavern from a layout alone,
+and the sim's behavioural test (the speed curve and a husk dying to a string that
+swings itself).
+
+**C6 — three constants with two homes. Fixed.** `MOUTH_H`, `LIB_SEED` and `FLOOR`
+were each declared in two files that both had to agree, with nothing making them.
+This is the exact shape of the bug Mac hit the same day: the sinkhole's entry
+radius was a fixed 26 while the renderer drew the hole from the mouth's width, so
+a 130-unit mouth accepted you only within the middle 47% of what you were
+standing in. Each now has one home &mdash; `MOUTH_H` with the aperture it sizes,
+`LIB_SEED` with the pool it seeds, `FLOOR` with the room library &mdash; and
+`HOLE_FRAC` is shared between the renderer and `atMouth`.
+
+**C7 — a test that asserted a number against itself. Replaced.** The entry-radius
+assertion recomputed `w * 0.5 * HOLE_FRAC` and compared: change both sides and it
+still passes. What would have caught the real bug is a check that SPANS the two
+files, so the suite now reads `surfaceWorld` and asserts its ellipse is scaled by
+the same constant `atMouth` uses, and that it carries no copy of that number.
+Verified by putting the literal back: it fails, by name.
+
+**C8 — nine dead declarations in the prototype. Removed, and guarded.** `CAM_TAU`,
+`GAP`, `JINK`, `JINK_PATTERN`, `TYPE_NAME`, `TYPE_TREAT`, `_tintCol`, `gateFade`,
+`overlapInst`, `portIdx`, `shadeRGB` &mdash; every one left behind by an
+extraction. **eslint runs on `src/` only**, so nothing was watching the file that
+nine modules have been pulled out of, and two duplicates had already reached main
+and killed the page at load (`hexRGB`, `CAM_BACK`).
+`test-harness/tests/prototype-hygiene.test.mjs` now gives it the check eslint
+would have: no declaration without a reader, nothing both imported and declared,
+and no orphaned assignment left by a half-removed declaration &mdash; which is
+how my own cleanup broke the page mid-audit, and is why that third assertion
+exists. All three failure modes verified by reintroducing them.
+
+**D3 — the arc doc described work that had shipped. Fixed.** It still listed the
+projection, the overlays, `drawPlayer` and the sim as "still to move" four
+commits after they moved, and said nothing of Phase A. It now carries a Phase A
+as-built section.
+
+---
+
 ## The lesson worth keeping
 
 Three separate defects this session were **invisible to their own tests while the

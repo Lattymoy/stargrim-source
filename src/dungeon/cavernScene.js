@@ -22,10 +22,11 @@
 // exist the scene takes a bake from its caller.
 import { Scene } from '../game/Scene.js';
 import { bakeComposite, ROCK } from './composite.js';
+import { FLOOR } from './modules.js'; // the painted floor depth: one source, the room library's
 import { buildDungeonNav } from './dungeonNav.js';
 import { rollEncounters, DungeonZoneRuntime } from './encounters.js';
 import { createCavernField } from './cavernField.js';
-import { createCavernSurface } from './cavernSurface.js';
+import { createCavernSurface, MOUTH_H } from './cavernSurface.js';
 import { createCavernTerrain, BW, BH, RHL } from './cavernTerrain.js';
 import { createCavernOverlay } from './cavernOverlay.js';
 import { createFoeRender, loadFoeAtlas } from './cavernBodies.js';
@@ -33,9 +34,6 @@ import { createPlayerRender } from './cavernPlayer.js';
 import { createCavernSim } from './cavernSim.js';
 import { todFor, sunElFor, dayAmtFor } from './cavernDay.js';
 import { GREATSWORD_COMBO } from '../space/combatCore.js';
-
-const FLOOR = -13; // the painted floor depth the assembler bakes to
-const MOUTH_H = 4.6; // the opening's height, in multiples of the wall's own span
 
 export class CavernScene extends Scene {
   constructor() {

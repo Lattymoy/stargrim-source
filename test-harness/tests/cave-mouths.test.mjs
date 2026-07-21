@@ -1,6 +1,7 @@
 // CAVE MOUTHS: the surface's openings into a cavern (Cavern Integration Arc, Phase A).
 // The distribution is the whole contract -- placement is pure, so it can be measured exactly
 // rather than eyeballed on a planet.
+import { readFileSync } from 'node:fs';
 import {
   mouthForCell,
   mouthsNear,
@@ -145,6 +146,26 @@ function assert(ok, what, got) {
   // THE HOLE YOU SEE IS THE HOLE YOU ENTER. A fixed radius against a width-scaled drawing
   // meant a 130-unit mouth accepted you only within the middle 47% of what was on screen --
   // Mac found a sinkhole and could not walk into it. Both sides take HOLE_FRAC now.
+  // THE GUARD THAT WOULD HAVE CAUGHT IT. Asserting mouthRadius equals `w * 0.5 * HOLE_FRAC`
+  // only re-states the formula: change both and it still passes. The bug was that the
+  // RENDERER drew the hole at one size and atMouth accepted you at another, in two different
+  // files, so the check has to span them -- surfaceWorld must scale its ellipse by the very
+  // constant this module tests against.
+  const world = readFileSync(
+    new URL('../../src/space/surfaceWorld.js', import.meta.url),
+    'utf8',
+  );
+  const holeDraw = world.slice(world.indexOf('function renderCaveMouths'));
+  const holeBody = holeDraw.slice(0, holeDraw.indexOf('\n}'));
+  assert(
+    /HOLE_FRAC/.test(holeBody),
+    'mouths: the RENDERER sizes its hole by HOLE_FRAC, the same constant entry uses',
+  );
+  assert(
+    !/\b0\.86\b/.test(holeBody),
+    'mouths: and does not carry its own copy of that number',
+  );
+
   const wide = { x: 0, y: 0, w: 130 },
     narrow = { x: 0, y: 0, w: 70 };
   assert(mouthRadius(wide) > mouthRadius(narrow), 'mouths: a wider mouth has a wider entry');

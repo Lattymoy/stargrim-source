@@ -259,10 +259,8 @@ stood.
 
 **Phase A is next**: mouths as seeded features of a planet's surface.
 
-**Still to move:** the projection (`projX`/`projY`), the overlays still inside
-`renderView` (the painted opening, the arena ring, the sprites, the HUD),
-`drawPlayer`, and the `update`/`updateFight` wiring. Then the `CavernScene`
-wrapper around them.
+(That list is spent: slices 6&ndash;9 took the projection, the overlays,
+`drawPlayer` and the sim, and the wrapper closed the phase.)
 
 ---
 
@@ -280,6 +278,50 @@ A cavern mouth is a real feature of a planet's ground, not a menu entry.
   face, not as a different object.
 - **The trigger.** Walking into the mouth enters, the way the surface already
   handles its own contact events. No prompt, no button, unless Mac wants one.
+
+### Phase A as built
+
+**Placement** — `src/space/caveMouths.js`, on the pattern `wreckSites` and
+`encounterZones` already use: a coarse cell grid, a hash gate, every mouth a pure
+function of `(cell, seed)`, nothing stored. Rarer than a wreck on purpose: a
+wreck is something you drive past, a mouth is a door out of the scene, and a PAIR
+of them is a route. At 0.035 per 900-unit cell the mean distance to the nearest
+other mouth measures **2,616 units**.
+
+**A cavern from a seed** — `src/dungeon/cavernLayout.js`. The layout generator
+came out of the prototype's editor so the game can build a cavern from a mouth's
+`cavernSeed` alone. `makeFootprint` stayed behind: it builds a canvas thumbnail,
+which is editor decoration, and a module the game imports has no business making
+canvases. Reading that code found a live bug &mdash; the generator identified a
+hub by whether a block carried L/R ports, which stopped discriminating the day
+every room opened on all four edges. `type === 'junction'` still means it.
+
+**The room library moved** — `prototypes/dungeonModules.js` &rarr;
+`src/dungeon/modules.js`. It was always a real module; while it sat under
+`prototypes/` the game could not import it.
+
+**The biome list moved** — `src/dungeon/cavernBiomes.js`, 61 biomes, with
+`biomeForRolls` turning `layoutFromSeed`'s own rolls into one. So a seed is the
+whole place: its rooms AND its colour. It had been built inside the editor, which
+was fine until entry made the *scene* pick a biome too.
+
+**The visual** — Mac picked SINKHOLE from four treatments on
+`prototypes/cave-mouth-tuner.html`: a ring of broken rock around a hole falling
+inward, which is the one that reads from directly above. Drawn in `surfaceWorld`,
+lit by `SUN.day`, the hole falling in five flat bands so it posterises with the
+ground rather than being a gradient over it.
+
+**Entry** — the world answers `enteredMouth()`, the scene decides. On foot only.
+`HOLE_FRAC` is shared between the renderer's ellipse and `atMouth`'s radius,
+because they were separate numbers once and a 130-unit mouth accepted you only
+within the middle 47% of the hole you could see &mdash; Mac found a sinkhole and
+could not walk into it.
+
+**Open, and Mac's call:** entry requires being on foot. The reasons are real (you
+walk into a cave; the cavern's player is the walker) but the rule is invisible
+&mdash; driving up to a mouth does nothing and says nothing. Driving in could
+park the machine at the mouth and walk you down, the way stepping out already
+parks it.
 
 ---
 

@@ -18,7 +18,10 @@ import { mulberry32 } from './modules.js';
 const JINK = 130, // how far the spine wanders off centre
   GAP = 100; // clearance between rooms
 const JINK_PATTERN = [0, 1, -0.85, 0.6, -0.4, 0.3, -0.55, 0.45];
-const LIB_SEED = 20260719; // the room library is fixed; the LAYOUT is what a seed varies
+// The room library's own seed. Exported because the prototype's editor seeds its starter set
+// from it too: if the two drifted, the tuning surface would be arranging different rooms than
+// the game, which is the one thing a tuning surface must never do.
+export const LIB_SEED = 20260719; // the library is fixed; a seed varies the ARRANGEMENT
 
 const snap = (v) => Math.round(v / CELL) * CELL;
 const halfW = (b, axis) => ((axis === 'x' ? b.gw : b.gh) * CELL) / 2;

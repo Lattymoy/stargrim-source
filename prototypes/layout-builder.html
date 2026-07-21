@@ -215,7 +215,7 @@
       // the shading pipeline's world-facing half (Phase 0, slice 3). Its world is handed to it
       // per frame rather than reached for; the TEX dials are the same object the URL switch
       // below mutates, so on-device tuning is unchanged.
-      import { createCavernSurface, TEX } from '../src/dungeon/cavernSurface.js';
+      import { createCavernSurface, TEX, MOUTH_H } from '../src/dungeon/cavernSurface.js';
       import { createCavernField } from '../src/dungeon/cavernField.js';
       import {
         createCavernTerrain,
@@ -242,7 +242,7 @@
       } from '../src/dungeon/cavernBodies.js';
       import { createPlayerRender } from '../src/dungeon/cavernPlayer.js';
       import { createCavernSim, CAM_BACK } from '../src/dungeon/cavernSim.js';
-      import { layoutFromSeed } from '../src/dungeon/cavernLayout.js';
+      import { layoutFromSeed, LIB_SEED } from '../src/dungeon/cavernLayout.js';
       import { BIOMES, hexRGB } from '../src/dungeon/cavernBiomes.js';
       import { buildWalker, renderRoverSprite, makePalette } from '../src/morph/rover.js';
       // the walker's drive, shared with the surface so the machine handles the same in both
@@ -316,7 +316,7 @@
       // is 127 screen px wide by 14 tall: a letterbox slot with a hard edge, which is what a
       // sticker looks like. A door is TALLER than it is wide, so the painting takes its own
       // width and the wall's full height.
-      const MOUTH_H = 4.6; // the opening's height, in multiples of the wall's own span
+      // (MOUTH_H comes from cavernSurface, with the aperture it sizes)
       // THE DAY: the clock itself lives in src/dungeon/cavernDay.js now (Cavern Integration
       // Arc, Phase 0, slice 2). The PINS stay here because they are URL surface -- prototype
       // only, and the scene will take them as options if it takes them at all.
@@ -382,20 +382,6 @@
       // ---------------- biome wall textures: every colour variant per planet type ----------------
       // Pulled live from biomePalettes.js (source of truth). Treatment is keyed by type.
       // (hexRGB came with the biome list -- cavernBiomes.js exports it)
-      const TYPE_TREAT = {
-        LUNAR: 'rock',
-        BARREN: 'strata',
-        ICE: 'ice',
-        SCORCHED: 'lava',
-        VERDANT: 'moss',
-      };
-      const TYPE_NAME = {
-        LUNAR: 'Lunar',
-        BARREN: 'Barren',
-        ICE: 'Ice',
-        SCORCHED: 'Scorched',
-        VERDANT: 'Verdant',
-      };
       // the biome list lives in src/dungeon/cavernBiomes.js now: the SCENE picks one from a
       // seed on entry, and two constructions of the same list is how they drift apart.
       let activeBiome = BIOMES[0];
@@ -405,8 +391,6 @@
       for (const [k, v] of new URLSearchParams(location.search)) {
         if (k in TEX && Number.isFinite(+v)) TEX[k] = +v;
       }
-      let _tintCol = null,
-        _tintAmt = 0; // the one material slot, filled by treatBand, applied after the ramp
       // THE SURFACE SHADER. Built once over the samplers and bounds that do not change, and
       // handed its frame -- biome, openings, doors, clock, sun -- once per frame in renderView.
       // This is the shape the scene's constructor takes.
@@ -418,7 +402,6 @@
         bounds: field,
         showZones,
       });
-      const shadeRGB = (wx, wy, z) => surface.shade(wx, wy, z);
       // THE TERRAIN owns the lo buffer, the scroll cache and the blit. It samples the field
       // and colours with the surface, and hands back the display camera every frame.
       const terrain = createCavernTerrain({ field, surface });
@@ -509,9 +492,7 @@
       // dependent, 58 u/s unthrottled against 77 throttled, doubling outright at 120Hz. The
       // foes have been dt-driven since Phase C (30/120fps timelines pinned); the player and the
       // camera never were.
-      let gateFade = 0; // 0..1, eased: the arena ring's presence, in and out
       const SPEED_PS = SPEED * 60; // the per-frame constant was tuned at 60fps
-      const CAM_TAU = 0.11; // seconds; matches the old 0.14-per-frame retention at 60fps
       // THE SIM steps the world: the drive, the arena confinement, the greatsword string, the
       // gait, the seal lifecycle and the camera follow (Phase 0, slice 9). Input is read here
       // -- keys and the stick are this page's surface -- and handed over as a vector.
@@ -648,7 +629,8 @@
       // path built the library before anything set it -- so the same layout seed produced
       // different ROOMS on every boot, and a dungeon was never twice the same place. GEN SET
       // still rolls a fresh library from the live seed; only the starter is pinned.
-      const LIB_SEED = 20260719;
+      // (LIB_SEED comes from cavernLayout: the editor's starter set and the game's caverns
+      // are built from the same six rooms, or this stops being a tuning surface)
       function genSet(seed = +seedEl.value || 1) {
         const lib = loadLib();
         // SEEDED PER KIND, and keyed by kind rather than by the clock. The library used to
@@ -662,6 +644,8 @@
         renderPalette();
       }
 
+      // (nine declarations removed by the 2026-07-21 audit: each was left behind by an
+      // extraction, and nothing lints a prototype so they simply accumulated)
       // ---------------- layout state ----------------
       const instances = []; // { block, x, y, fp }  (x,y = world center, snapped to CELL)
       const connectors = []; // { ai, ap, bi, bp }
@@ -918,27 +902,11 @@
       }
 
       // ---------------- recipe-driven auto-layout (phase 4) ----------------
-      const GAP = 100,
-        JINK = 160,
-        JINK_PATTERN = [0, 1, -0.85, 0.6, -0.4, 0.3, -0.55, 0.45];
+      // (GAP, JINK, JINK_PATTERN, portIdx and overlapInst went with the generator into
+      // cavernLayout.js. halfW stays: the editor's own hit-testing still measures rooms.)
       let genRooms = 6;
-      function portIdx(block, edge) {
-        const k = block.ports.findIndex((p) => p.edge === edge);
-        return k >= 0 ? k : 0;
-      }
       function halfW(b, axis) {
         return ((axis === 'x' ? b.gw : b.gh) * CELL) / 2;
-      }
-      function overlapInst(cx, cy, blk, inst, m) {
-        const ax1 = cx - halfW(blk, 'x') - m,
-          ax2 = cx + halfW(blk, 'x') + m,
-          ay1 = cy - halfW(blk, 'y') - m,
-          ay2 = cy + halfW(blk, 'y') + m;
-        const bx1 = inst.x - halfW(inst.block, 'x'),
-          bx2 = inst.x + halfW(inst.block, 'x'),
-          by1 = inst.y - halfW(inst.block, 'y'),
-          by2 = inst.y + halfW(inst.block, 'y');
-        return ax1 < bx2 && ax2 > bx1 && ay1 < by2 && ay2 > by1;
       }
       // THE LAYOUT COMES FROM src/dungeon/cavernLayout.js (Phase A). The generator moved
       // there so the GAME can build a cavern from a seed alone; this wrapper is what the
