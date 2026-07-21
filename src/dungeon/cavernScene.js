@@ -21,6 +21,12 @@
 // A cavern's seed will derive from the pair of surface mouths it connects, and until those
 // exist the scene takes a bake from its caller.
 import { Scene } from '../game/Scene.js';
+import {
+  SURFACE_HUD_CFG,
+  renderSurfaceTopBar,
+  renderFloatingStick,
+  renderActionButton,
+} from '../ui/surfaceHud.js';
 import { bakeComposite, ROCK } from './composite.js';
 import { FLOOR } from './modules.js'; // the painted floor depth: one source, the room library's
 import { buildDungeonNav } from './dungeonNav.js';
@@ -44,6 +50,10 @@ export class CavernScene extends Scene {
     this._jx0 = 0;
     this._jy0 = 0;
     this._keys = Object.create(null);
+    this._dpr = 1; // buffer px per client px; the runtime pushes it before each pointer event
+    this._barHit = null; // hit rects the pointer router reads, as SurfaceScene keeps them
+    this._btnHit = null;
+    this._hudTouch = null; // a finger that landed on the HUD, not the world
     this._tod = null; // null = run the day on the clock; a number pins it
     this._t = 0;
   }
@@ -184,6 +194,7 @@ export class CavernScene extends Scene {
     overlay.drawArena(ctx);
     bodies.draw(ctx);
     morph.draw(ctx);
+    this._renderHud(ctx, W, H);
     void W;
     void H;
     void game;
@@ -196,6 +207,46 @@ export class CavernScene extends Scene {
     }
     this._built = false;
     this._w = null;
+  }
+
+  /**
+   * THE SURFACE'S HUD, from the surface's own module (Mac 2026-07-21: "cavern should have the
+   * same hud as the surface"). Not a copy of its look -- the same renderSurfaceTopBar,
+   * renderFloatingStick and renderActionButton, taking the same config and the same shapes,
+   * so a change to the surface's HUD is a change to this one.
+   *
+   * What differs is only what a cavern KNOWS. The top bar names where you are: underground
+   * that is the cavern's biome rather than a planet's, and there is no hazard reading because
+   * a cavern has no weather. Everything else -- the gauge, the weapon, the charge ring -- is
+   * the same data in the same slots, which is why combatHud() returns getCombatHud's shape.
+   */
+  _renderHud(ctx, W, H) {
+    const portrait = W < H;
+    const cfg = portrait ? SURFACE_HUD_CFG.mobile : SURFACE_HUD_CFG.desktop;
+    const b = this._biome || {};
+    this._barHit = renderSurfaceTopBar(ctx, W, H, cfg, {
+      name: b.name || 'CAVERN',
+      type: `${b.typeName || 'CAVERN'} — UNDERGROUND`,
+      hazard: null, // no weather underground; the slot stays, empty
+    });
+
+    if (this._touchId !== null) {
+      const d = this._dpr || 1;
+      renderFloatingStick(ctx, cfg, this._jx0 * d, this._jy0 * d, this._joy.x, this._joy.y);
+    }
+
+    const c = this.combatHud();
+    const bx = W - (portrait ? 58 : 74);
+    const by = H - (portrait ? 96 : 88);
+    const tapR = cfg.btnR + 8;
+    this._btnHit = { x: bx - tapR, y: by - tapR, w: tapR * 2, h: tapR * 2 };
+    renderActionButton(ctx, cfg, bx, by, {
+      mode: c.inCombat ? 'combat' : 'idle',
+      charge: c.smash,
+      weapon: c.weapon,
+      onFoot: true, // you are always on foot down here -- the machine stays at the mouth
+      extract: null, // no deposit rings, no wrecks: the slot has nothing to say underground
+    });
   }
 
   /**
@@ -217,11 +268,29 @@ export class CavernScene extends Scene {
   }
 
   // ── input the runtime forwards ──
+  // the runtime pushes buffer-px-per-client-px before each pointer event; the HUD renders in
+  // buffer space, so taps convert client -> buffer with this (SurfaceScene's own contract)
+  setSceneDpr(dpr) {
+    this._dpr = dpr || 1;
+  }
+
   keyInput(type, code) {
     this._keys[code] = type === 'down';
   }
 
   pointerDown(id, x, y) {
+    // THE BUTTON GETS FIRST REFUSAL, as it does on the surface: the joystick claims anywhere
+    // on the canvas, so without this the action button would be a joystick that happens to
+    // have a ring drawn on it. Hit rects are in BUFFER space, which is what _dpr converts to.
+    const d = this._dpr || 1;
+    const bx = x * d,
+      by = y * d;
+    const hit = (r) => r && bx >= r.x && bx <= r.x + r.w && by >= r.y && by <= r.y + r.h;
+    if (hit(this._btnHit)) {
+      this._hudTouch = id;
+      this.action();
+      return;
+    }
     if (this._touchId !== null) return;
     this._touchId = id;
     this._jx0 = x;
@@ -239,6 +308,10 @@ export class CavernScene extends Scene {
   }
 
   pointerUp(id) {
+    if (id === this._hudTouch) {
+      this._hudTouch = null;
+      return;
+    }
     if (id !== this._touchId) return;
     this._touchId = null;
     this._joy = { x: 0, y: 0 };

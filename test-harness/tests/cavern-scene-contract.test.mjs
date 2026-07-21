@@ -79,6 +79,29 @@ for (const [local, path] of Object.entries(PARTS)) {
 
 assert(checked > 20, 'contract: the scene actually wires its parts', `${checked} joins checked`);
 
+// ── THE HUD IS THE SURFACE'S, NOT A LOOKALIKE ──
+// Mac asked for the same HUD, which means the same MODULE -- a second implementation that
+// happens to look similar is exactly what "1 to 1" has meant every other time this session,
+// and it drifts the first time either side is touched.
+{
+  const hud = read('src/ui/surfaceHud.js');
+  const surf = read('src/space/surfaceScene.js');
+  for (const fn of ['renderSurfaceTopBar', 'renderFloatingStick', 'renderActionButton']) {
+    assert(new RegExp(`export function ${fn}`).test(hud), `hud: ${fn} is the shared module's`);
+    assert(new RegExp(`\\b${fn}\\b`).test(scene), `hud: the cavern calls ${fn}`);
+    assert(new RegExp(`\\b${fn}\\b`).test(surf), `hud: and so does the surface`);
+  }
+  assert(/from '\.\.\/ui\/surfaceHud\.js'/.test(scene), 'hud: imported, not reimplemented');
+  assert(/SURFACE_HUD_CFG/.test(scene), 'hud: on the surface config, so sizes cannot diverge');
+  // the button must get the tap before the joystick, which claims the whole canvas
+  const pd = scene.slice(scene.indexOf('pointerDown('), scene.indexOf('pointerMove('));
+  assert(/_btnHit/.test(pd), 'hud: the action button gets first refusal on a pointer');
+  assert(
+    pd.indexOf('_btnHit') < pd.indexOf('this._touchId = id'),
+    'hud: BEFORE the joystick claims it -- otherwise the button is just more joystick',
+  );
+}
+
 // and the runtime holds it: a scene nothing registers is dead however well it renders
 const runtime = read('src/game/startRuntime.js');
 assert(
