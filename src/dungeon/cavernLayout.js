@@ -16,15 +16,20 @@ import { mulberry32 } from './modules.js';
 
 // ── SIZE (Mac 2026-07-21: "we also need to enlarge dungeons to account for this") ────────
 // The cavern moves at a person's pace now -- 32 u/s, the surface's own on-foot speed -- and
-// at that pace a 44-cell room is 264 world units, 1.29 of the view's width, crossed in 8.3
-// seconds. A room barely wider than the screen reads as a diorama: you see all of it at once
-// and walk through it before it becomes a place.
+// the rooms were sized when it moved at 54. Measured: a 44-cell room is 264 world units,
+// 1.29 of this view's width, crossed in 8.3 seconds. A room barely wider than the screen
+// reads as a diorama -- you see all of it from the doorway and you are through it before it
+// becomes a place.
 //
-// 66 cells is 396 units, just under TWO screens, and 12.4 seconds end to end. You cannot see
-// the whole of it from the doorway, which is what makes it a room rather than a tableau. The
-// spacing scales with it -- bigger rooms with the old gaps would sit closer in proportion
-// than they did, and the spine's wander has to grow or a wider room swallows the jink.
-const ROOM_CELLS = 66; // the room library's own size, in grid cells
+// 66 cells is 396 units: 1.94 screens, 12.4 seconds end to end. You cannot take it in at
+// once, which is the difference between a room and a tableau. The spacing scales with it,
+// because bigger rooms with the old gaps would sit proportionally closer than they did, and
+// the spine's wander has to grow or a wider room simply swallows the jink.
+// Exported: the prototype's editor seeds its own starter library and must build the SAME
+// size of room, or the tuning surface arranges rooms the game never sees. It carried a
+// literal 44 while this moved to 66, which is precisely the drift LIB_SEED was shared to
+// prevent -- caught by the 2026-07-21 audit's own rule, one file later.
+export const ROOM_CELLS = 66; // the room library's own size, in grid cells
 const SIZE_SCALE = ROOM_CELLS / 44; // everything placed scales with the rooms it places
 const JINK = Math.round(130 * SIZE_SCALE), // how far the spine wanders off centre
   GAP = Math.round(100 * SIZE_SCALE); // clearance between rooms

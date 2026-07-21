@@ -43,8 +43,14 @@ import { findDungeonPath, dungeonNavWalkable, WALK_T } from './dungeonNav.js';
 export const CAM_BACK = 120; // the follow distance behind the player
 // THE CAVERN MOVES AT A PERSON'S PACE. driveWalker's accel, friction and turn stay -- they
 // are what makes the machine feel like a machine -- but its top speed is the surface's ON
-// FOOT speed, because that is what you are when you walk into a cave. At the morph's 54 the
-// dungeon crossed a screen 1.49x faster than the ground above it.
+// FOOT speed, because that is what you are when you walk into a cave.
+//
+// Measured across each scene's own view: at the morph's 54 a dungeon screen was crossed in
+// 3.79s against the surface's 7.20s on foot -- 1.90x faster underground. At 32 it is 6.39s
+// against 7.20s. The speed is now IDENTICAL by construction (one constant, imported); the
+// remaining 13% is that this view shows less world than the surface's -- 205 units across
+// against 230 -- which is a projection difference, not a pace one, and is what enlarging the
+// rooms answers.
 const CAVERN_DRIVE = { ...WALKER_DRIVE, MAX: FOOT_SPEED };
 const CAM_TAU = 0.11; // seconds; the surface walker's 0.14-per-frame retention at 60fps
 

@@ -242,7 +242,7 @@
       } from '../src/dungeon/cavernBodies.js';
       import { createPlayerRender } from '../src/dungeon/cavernPlayer.js';
       import { createCavernSim, CAM_BACK } from '../src/dungeon/cavernSim.js';
-      import { layoutFromSeed, LIB_SEED } from '../src/dungeon/cavernLayout.js';
+      import { layoutFromSeed, LIB_SEED, ROOM_CELLS } from '../src/dungeon/cavernLayout.js';
       import { BIOMES, hexRGB } from '../src/dungeon/cavernBiomes.js';
       import { buildWalker, renderRoverSprite, makePalette } from '../src/morph/rover.js';
       // the walker's drive, shared with the surface so the machine handles the same in both
@@ -637,7 +637,7 @@
         // roll fresh rooms on every boot with a Date.now() key, so a saved layout referred to
         // rooms that no longer existed and two boots on the same seed built different dungeons.
         MODULES.forEach((kind, i) => {
-          const blk = genModuleRoom(kind, 44, 0.4, undefined, (seed >>> 0 || 1) * 977 + i);
+          const blk = genModuleRoom(kind, ROOM_CELLS, 0.4, undefined, (seed >>> 0 || 1) * 977 + i);
           lib['gen-' + kind] = { ...blk, name: kind };
         });
         saveLib(lib);
