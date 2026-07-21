@@ -190,11 +190,12 @@ ok(
   () => cellFor(baked.plan, 'walk', 0, 0, CW, CH) === null,
 );
 
+const requireCanvas = process.argv.includes('--require-canvas');
 let canvasMod = null;
 try {
-  canvasMod = await import('canvas');
-} catch {
-  // Optional locally; CI still exercises every pure layout/cache assertion above.
+  canvasMod = await import('../../tools/headlessCanvas.mjs');
+} catch (error) {
+  if (requireCanvas) throw error;
 }
 if (canvasMod) {
   const { createCanvas } = canvasMod;
