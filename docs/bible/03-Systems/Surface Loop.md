@@ -547,33 +547,37 @@ sample's `relY`, so the identical-`relY` run at the bottom of a column _is_ the 
 exactly. A colour run cannot tell a smear apart from flat ground that legitimately renders one
 colour — reading it that way gave 12 false regressions on the first pass.
 
-### Spawn rate (cut, then corrected — Mac)
+### Spawn rate — TWO knobs, not one (Mac, tuned three times)
 
-Tuned against **how long you drive between finds**, but the first cut used the wrong
-version of that number and overshot badly enough that Mac reported: *"I don't see any
-wreckages on the surface anymore."*
+| | chance | cell | burning | spacing | any find | **spottable** |
+| --- | --- | --- | --- | --- | --- | --- |
+| second pass | 0.14 | 260 | 32% | 695 | 8s | 25s — scenery |
+| first cut | 0.05 | 520 | 32% | 2,326 | 94s | **285s — an empty map** |
+| second cut | 0.09 | 430 | 32% | 1,433 | 36s | 108s — still too rare |
+| **now** | **0.12** | **360** | **42%** | **1,039** | **19s** | **45s** |
 
-| | chance | cell | spacing | any find | **spottable** |
-| --- | --- | --- | --- | --- | --- |
-| first pass | 0.14 | 460 | 1,228 | — | never on screen |
-| second | 0.14 | 260 | 695 | 8s | 25s — scenery |
-| overshoot | 0.05 | 520 | 2,326 | 94s | **285s — invisible** |
-| **now** | **0.09** | **430** | **1,433** | **36s** | **108s** |
+The first two passes moved density alone, and both missed, because **density and
+visibility are different questions**:
 
-**The metric was real but not the one the player experiences.** "A wreck crosses the view"
-counts every site — and **67% of them are cold**. A HUSK or a downed hulk sitting on the
-ground is small and unlit; what makes a wreck findable at range is the **plume**, and only
-the CRITICAL third carries one. So the governing figure is `seconds per find / 0.33`, and
-at 0.05/520 that was **4.7 minutes of driving** between wrecks you could actually spot.
+- **Density** decides how rare a wreck *is*.
+- **The burning share** decides how many you can *see* — what carries at range is the
+  **plume**. A cold hulk is small, unlit, and has to be nearly driven over.
 
-This is the same shape as the [[Codebase Audit 2026-07-20]] lesson about measuring the
-spec instead of the geometry: a number that is correct, that answers a slightly different
-question than the one being asked.
+So the figure that governs discovery is `seconds per find / CRITICAL_SHARE`. Pushing
+density alone to reach a findable number would have meant going most of the way back to
+0.14/260, losing the rarity Mac asked for. Raising the burning share buys visibility
+**without** buying density, which is the axis that actually wanted moving: a wreck should
+be uncommon, and the ones that exist should announce themselves.
 
-At 0.09/430 mean spacing is nearly three times an arena's (~533), so a wreck stays an
-event without the map reading as empty between them. `wrecksNear` still runs `reach = 2`,
-so a burning site announces itself from up to two cells out and remains a lead you choose
-to follow.
+**Husks still lead, and the gate is why.** Raising CRITICAL past HUSK was the obvious way
+to buy more visibility, and the placement gate refused it — it asserts
+`FUNCTIONAL < CRITICAL < HUSK`. Most wreckage should read as long dead; a map where the
+commonest wreck is on fire says every hulk is fresh. The gate was right, the ordering is
+kept, and the visibility came from 32% → 42% rather than from a flip.
+
+**The visibility lever that does NOT work:** raising `reach` in `wrecksNear`. At `reach = 2`
+and cell 360 a site is already considered from 720 units out, while the view is only ~384
+wide — a plume that far away is off screen regardless. `reach` is not the constraint.
 
 **Still to come:** S3, the proximity interaction and the loot/enter split per state.
 

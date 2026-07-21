@@ -140,25 +140,26 @@ export function isBurning(site) {
 }
 
 // ── tunables (exported so the scene + harness share one source of truth) ──
-// Mac, 2026-07-19 then corrected 2026-07-20. At 0.14 / cell 260 a wreck crossed the view
-// every eight seconds of driving, which is scenery rather than a find. The first cut went
-// to 0.05 / 520 and overshot badly -- Mac: "I don't see any wreckages on the surface
-// anymore."
+// Tuned three times, and the third pass is the one that separates the two things that
+// were being conflated. Mac after the first cut: "I don't see any wreckages on the
+// surface anymore." After the second: "wrecks are too rare to find."
 //
-// THE NUMBER I TUNED ON WAS THE WRONG ONE. "A wreck crosses the view" counts every site,
-// but 67% of them are cold. A HUSK or a CRITICAL hulk sitting on the ground is small and
-// unlit; what makes a wreck findable at range is the PLUME, and only the CRITICAL third
-// carries one. So the figure that governs discovery is:
+// TWO KNOBS, NOT ONE. Density decides how rare a wreck IS. The burning share decides how
+// many you can SEE, because what carries at range is the plume -- a cold hulk on the
+// ground is small, unlit, and has to be nearly driven over. So:
 //
-//   seconds per find / 0.33
+//   seconds between wrecks you can spot  =  seconds per find / CRITICAL_SHARE
 //
-//   0.14 / 260     8s any  ->   25s spottable    scenery
-//   0.05 / 520    94s any  ->  285s spottable    4.7 MINUTES. invisible.
-//   0.09 / 430    36s any  ->  108s spottable    a find you can actually find
+//   0.14 / 260,  32% burning     8s any  ->   25s spottable   scenery
+//   0.05 / 520,  32% burning    94s any  ->  285s spottable   an empty map
+//   0.09 / 430,  32% burning    36s any  ->  108s spottable   still too rare
+//   0.12 / 360,  42% burning    19s any  ->   45s spottable
 //
-// This is the same shape as measuring the spec instead of the geometry: the metric was
-// real, it just was not the one the player experiences.
-export const WRECK_CHANCE = 0.09; // fraction of cells holding a wreck
+// Pushing density alone would have had to go most of the way back to 0.14/260 to reach a
+// findable number, which loses the rarity Mac asked for. Raising the burning share buys
+// visibility WITHOUT buying density, which is the axis that actually wanted moving: a
+// wreck should be uncommon, but the ones that exist should announce themselves.
+export const WRECK_CHANCE = 0.12; // fraction of cells holding a wreck
 // Named WRECK_JITTER, not CELL_JITTER. encounterZones already exports CELL_JITTER at
 // 0.3, and two modules exporting one name at two values makes every reference to it in
 // the bible ambiguous -- there is no way to write "CELL_JITTER is 0.3" and have it stay
@@ -168,16 +169,26 @@ export const WRECK_JITTER = 0.55; // wander inside the cell; wrecks may sit clos
 // by ZV (1.25), so a 480-wide render sees about 384 world units across. The first
 // value here was 460, which put mean spacing at 1,228 units -- a wreck could never
 // be on screen, and the golden proved it by holding 16/16 when the renderer landed.
-// 260 read as terrain dressing; 520 read as an empty world. 430 with a 0.09 gate puts
-// mean spacing at 1,433 -- nearly three times an arena's ~533 -- so a wreck stays an
-// event without the map feeling barren between them.
-export const WRECK_CELL = 430;
+// 260 read as terrain dressing; 520 read as an empty world; 430 was still too sparse to
+// find. 360 with a 0.12 gate puts mean spacing at 1,039 -- about twice an arena's ~533 --
+// with the burning share doing the rest of the work.
+export const WRECK_CELL = 360;
 
-// state shares, summing to 1. Husks carry the distribution; a functional find is
-// the tail, because it is effectively a free morph.
-export const HUSK_SHARE = 0.55;
-export const CRITICAL_SHARE = 0.32;
-export const FUNCTIONAL_SHARE = 0.13;
+// State shares, summing to 1. A functional find stays the tail -- it is effectively a
+// free morph -- but the HUSK/CRITICAL balance moved 2026-07-20.
+//
+// Husks carried the distribution at 55%, which made most of the map's wrecks invisible
+// until driven over: no fire, no plume, a small dark shape on dark ground. The burning
+// share is really a VISIBILITY dial, so it rises to 42%.
+//
+// HUSKS STILL LEAD, deliberately. Raising CRITICAL past HUSK was the obvious way to buy
+// more visibility, and the placement gate refused it -- it asserts
+// FUNCTIONAL < CRITICAL < HUSK. Most wreckage should read as long dead; a map where the
+// commonest wreck is on fire says every hulk is fresh. The gate was right and the ordering
+// is kept.
+export const HUSK_SHARE = 0.46;
+export const CRITICAL_SHARE = 0.42;
+export const FUNCTIONAL_SHARE = 0.12;
 
 // form shares, summing to 1. A downed ship is the rare, large event.
 export const BUGGY_SHARE = 0.5;
