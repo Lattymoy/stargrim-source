@@ -10,6 +10,7 @@ import {
   getLastMorphRasterSelection,
   noteMorphRasterResult,
   registerLastMorphGeometry,
+  resetMorphBakeSession,
   setMorphBakeMeasurement,
 } from './morphRuntimeCache.js';
 
@@ -85,7 +86,11 @@ export function bakeMorph(deps, spec, makeCanvas, opts = {}) {
   const bot = spec.body.bot;
   const ship = spec.body.ship;
   const started = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  let complete = false;
 
+  // Only one player morph atlas is active. Replacing it must release the old
+  // geometry frames as well as the old canvas or repeated claims leak bodies.
+  resetMorphBakeSession();
   beginMorphBake();
   try {
     for (let rowIndex = 0; rowIndex < plan.rows.length; rowIndex++) {
@@ -109,8 +114,10 @@ export function bakeMorph(deps, spec, makeCanvas, opts = {}) {
         actx.drawImage(scratch, yaw * cellW, rowIndex * cellH);
       }
     }
+    complete = true;
   } finally {
     endMorphBake();
+    if (!complete) resetMorphBakeSession();
   }
 
   const ended = typeof performance !== 'undefined' ? performance.now() : Date.now();

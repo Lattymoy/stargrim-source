@@ -133,6 +133,14 @@ export function classifyMorphGeometry(kind, pose) {
   return null;
 }
 
+export function resetMorphBakeSession() {
+  entries.clear();
+  managedScopes.clear();
+  lastFresh = null;
+  lastSelection = null;
+  for (const key of Object.keys(stats)) stats[key] = 0;
+}
+
 export function beginMorphBake() {
   bakeDepth++;
 }
@@ -217,11 +225,7 @@ export function getMorphBakeStats() {
 }
 
 export function clearMorphBakeCache() {
-  entries.clear();
-  managedScopes.clear();
-  lastFresh = null;
-  lastSelection = null;
-  for (const key of Object.keys(stats)) stats[key] = 0;
+  resetMorphBakeSession();
 }
 
 if (typeof window !== 'undefined') window['__morphBake'] = getMorphBakeStats;
