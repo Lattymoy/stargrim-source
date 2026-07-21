@@ -519,3 +519,25 @@ Fixed at the root rather than clamped:
 Gated by `test-harness/tests/player-morph.test.mjs` (13 assertions), which asserts what
 BUILDS rather than what the spec says — the distinction that let the same class of fault
 survive for months in the wreck renderer.
+
+### The roster: what you own (2026-07-20 — Mac)
+
+`src/game/morphRoster.js`, held at `game.morphs`. **A run starts with two slots**, and
+`hangarCapacity(level)` adds one per hangar upgrade, which is the settled rule above
+turned into a number.
+
+An empty roster with nothing equipped **is** the issued machine: `playerSpec` stays null
+and `buildRover`'s hero is what you drive. Owning nothing and driving the starter are the
+same state, so there is no separate "no morph" case to handle.
+
+**Claiming past capacity is priced, not blocked**, and what it costs is **the morph you
+are driving**. That is not an arbitrary eviction rule — it falls out of Q6. A swap happens
+in the field, on foot, beside the machine you found. The morphs in the hangar are on the
+vessel and in no danger; the one at risk is the one you drove out there, because taking
+the new machine means *"swapping ABANDONS the old morph (forfeit chassis + cargo)"*.
+
+So `claimOutcome()` reports `{ needsConfirm, forfeits }` and `claim()` **refuses without
+an explicit `confirmed`**. A player can spend a whole run acquiring a machine; losing it
+to an unprompted call is unrecoverable for them and invisible in a test that only walks
+the happy path, so the refusal is gated directly — an unconfirmed claim on a full roster
+must leave the roster byte-identical, not merely fail.

@@ -29,6 +29,7 @@ import {
 } from '../space/map/cosmosSpine.js';
 import { randomShipSpec, sanitizeSpec } from '../sprite/ship/index.js';
 import { createGateState } from '../space/neutronGates.js';
+import { createRoster } from './morphRoster.js';
 
 /**
  * @typedef {object} GameState
@@ -40,6 +41,10 @@ import { createGateState } from '../space/neutronGates.js';
  * @property {{id: string, qty: number}[]} surfaceInv on-person surface loot (stacking items), stored to cargo at the vessel + lost on death
  * @property {object} ship    persistent ship: { spec, hull, fuel, cargo, weapon }
  * @property {object} crew    persistent crew roster (from starfarer/roster)
+ * @property {{slots: object[], equipped: number}} morphs
+ *   what the player owns, bounded by the hangar (src/game/morphRoster.js). EMPTY with
+ *   equipped = -1 is the ISSUED machine: surfaceWorld's playerSpec stays null, which
+ *   builds buildRover's hero. Owning nothing and driving the starter are one state.
  * @property {object} gates   the neutron-gate network: { home, field, lastWarp, traversals }
  *   -- where the return valves are and the bookmark home sends you back to
  *   (src/space/neutronGates.js). Persistent: placement IS run state, not terrain.
@@ -82,6 +87,11 @@ export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
     },
     gates: createGateState(), // NEUTRON GATES: the return-valve network's placement + bookmark (see src/space/neutronGates.js)
     crew: { starfarers: [], activeId: null }, // seeded by StargazeScene when the player picks
+    // MORPHS: what the player owns, bounded by the hangar. Starts EMPTY with nothing
+    // equipped, which is the issued machine -- surfaceWorld's playerSpec is null until a
+    // morph is claimed, and null there means buildRover's hand-built hero. See
+    // [[Morph Design]] and src/game/morphRoster.js.
+    morphs: createRoster(),
     progress: {
       systemsVisited: 0, // the TRAVEL CLOCK: crew wages are denominated in this
       discovered: {}, // keyed by galaxySeed/systemSeed -> true
