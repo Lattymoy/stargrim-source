@@ -25,12 +25,18 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCanvas } from 'canvas';
 import { buildExtractor, exFaces } from '../src/vessel/extractorModel.js';
+import {
+  OMNI_YAWS,
+  cellForOmniFrame,
+  planOmniAtlas,
+  validateOmniPlan,
+} from '../src/render/omniSpriteBake.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = resolve(HERE, '../public/foes');
 
-// ── the contract, read off the existing atlases ──
-const ANGLES = 8; // yaw views
+// ── the shared contract ──
+const ANGLES = OMNI_YAWS;
 const DEPTH_K = 0.6; // stargrim oblique: depth -> screen y
 const HEIGHT_K = 0.86; // stargrim oblique: height -> screen y
 const PAD = 2; // transparent gutter so neighbours never bleed under filtering
@@ -160,12 +166,16 @@ function bake() {
   const originY = -b.mny + PAD;
 
   const actionNames = Object.keys(ACTIONS);
-  const cols = ANGLES;
-  const rows = actionNames.reduce((n, k) => n + ACTIONS[k].length, 0);
-  const W = cellW * cols;
-  const H = cellH * rows;
+  const plan = planOmniAtlas(
+    actionNames.map((name) => ({ name, frames: ACTIONS[name].length })),
+    cellW,
+    cellH,
+    ANGLES,
+  );
+  const planErrors = validateOmniPlan(plan);
+  if (planErrors.length) throw new Error(`invalid extractor atlas plan: ${planErrors.join('; ')}`);
 
-  const canvas = createCanvas(W, H);
+  const canvas = createCanvas(plan.width, plan.height);
   const ctx = canvas.getContext('2d');
   // HARD EDGES. These are pixel sprites sitting beside pixel-art foe atlases;
   // antialiased quad edges would give every face a soft fringe and blow the
@@ -175,23 +185,17 @@ function bake() {
   ctx.patternQuality = 'nearest';
 
   const actions = {};
-  let row = 0;
-  for (const name of actionNames) {
-    const frames = [];
-    for (const pose of ACTIONS[name]) {
-      buildExtractor(pose);
-      const cells = [];
-      for (let a = 0; a < ANGLES; a++) {
-        const yaw = (a / ANGLES) * Math.PI * 2;
-        const ox = a * cellW + originX;
-        const oy = row * cellH + originY;
-        drawFaces(ctx, yaw, ox, oy, SCALE);
-        cells.push({ x: a * cellW, y: row * cellH, w: cellW, h: cellH });
-      }
-      frames.push(cells);
-      row++;
+  for (const row of plan.rows) {
+    buildExtractor(ACTIONS[row.action][row.frame]);
+    const cells = [];
+    for (let yawIndex = 0; yawIndex < plan.yaws; yawIndex++) {
+      const cell = cellForOmniFrame(plan, row.action, row.frame, yawIndex);
+      const yaw = (yawIndex / plan.yaws) * Math.PI * 2;
+      drawFaces(ctx, yaw, cell.x + originX, cell.y + originY, SCALE);
+      cells.push(cell);
     }
-    actions[name] = frames;
+    if (!actions[row.action]) actions[row.action] = [];
+    actions[row.action].push(cells);
   }
 
   writeFileSync(resolve(OUT_DIR, 'extractor.png'), canvas.toBuffer('image/png'));
@@ -199,7 +203,10 @@ function bake() {
   // merge into the shared manifest rather than writing a second one, so the
   // runtime keeps ONE loader
   const mPath = resolve(OUT_DIR, 'stargrim-sprites.json');
-  const m = existsSync(mPath) ? JSON.parse(readFileSync(mPath, 'utf8')) : { angles: ANGLES, factions: {} };
+  const m = existsSync(mPath)
+    ? JSON.parse(readFileSync(mPath, 'utf8'))
+    : { angles: plan.yaws, factions: {} };
+  m.angles = plan.yaws;
   m.factions = m.factions || {};
   m.factions.extractor = {
     atlas: 'extractor.png',
@@ -214,8 +221,10 @@ function bake() {
   };
   writeFileSync(mPath, JSON.stringify(m, null, 1));
 
-  console.log(`extractor.png  ${W}x${H}  cell ${cellW}x${cellH}`);
-  console.log(`  ${actionNames.length} actions, ${rows} frames, ${ANGLES} yaws = ${rows * ANGLES} cells`);
+  console.log(`extractor.png  ${plan.width}x${plan.height}  cell ${cellW}x${cellH}`);
+  console.log(
+    `  ${actionNames.length} actions, ${plan.rows.length} frames, ${plan.yaws} yaws = ${plan.cells} cells`,
+  );
   console.log(`  origin (${Math.round(originX)},${Math.round(originY)}) inside the cell`);
   for (const n of actionNames) console.log(`  ${n.padEnd(9)} ${ACTIONS[n].length} frame(s)`);
 }
