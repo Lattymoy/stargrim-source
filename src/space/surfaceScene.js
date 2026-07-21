@@ -483,6 +483,24 @@ export class SurfaceScene extends Scene {
     const held = Date.now() - action.t0;
     const dx = action.x - action.x0;
     const dy = action.y - action.y0;
+    // RECALL IS A DRAG, NOT A TAP. Between waves the button still reads NEXT WAVE
+    // and a tap still takes it; pulling off it recalls. The two share one control
+    // at the moment the player is least composed -- right after a payout -- and
+    // only one of them should be possible by accident. Pushing deeper is the cheap
+    // gesture; leaving is the deliberate one, which is the right way round for a
+    // mechanic whose whole tension is greed.
+    //
+    // Takes precedence over the morph drag: while an extractor is down and waiting,
+    // a pull on this button can only sensibly mean "bring it home".
+    const ex = extractorState();
+    if (ex && ex.state === 'between') {
+      if (Math.hypot(dx, dy) >= ACTION_DRAG_MIN_PX && held >= ACTION_DRAG_HOLD_MS) {
+        recallExtractor();
+        action.morphed = true; // consume the gesture so release is not also a tap
+        return true;
+      }
+      return false; // no morphing mid-extraction; the drag belongs to recall
+    }
     if (
       held < ACTION_DRAG_HOLD_MS ||
       Math.abs(dy) < ACTION_DRAG_MIN_PX ||
@@ -566,11 +584,24 @@ export class SurfaceScene extends Scene {
     const by = H - (portrait ? 96 : 88);
     const tapR = cfg.btnR + 8;
     this._btnHit = { x: bx - tapR, y: by - tapR, w: tapR * 2, h: tapR * 2 };
+    const exs = extractorState();
     renderActionButton(ctx, cfg, bx, by, {
       mode: c.inCombat ? 'combat' : 'idle',
       charge: c.smash,
       weapon: c.weapon,
       onFoot: isOnFoot(),
+      // between waves the button pushes on; the DRAG recalls. A gesture hidden on a
+      // control that already does something else would never be found, so it is
+      // stated whenever it is available.
+      extract: exs
+        ? exs.state === 'between'
+          ? exs.wave >= exs.waves
+            ? 'SEAM SPENT — DRAG TO RECALL'
+            : `WAVE ${exs.wave}/${exs.waves} — DRAG TO RECALL`
+          : null
+        : isOnFoot() && inDepositZone()
+          ? 'ACTIVATE EXTRACTION'
+          : null,
     });
 
     if (this._menuProg > 0.001) {

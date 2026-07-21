@@ -353,7 +353,9 @@ function drawMorphIcon(ctx, onFoot, cx, cy, s, P) {
  * @param {object} cfg one profile of SURFACE_HUD_CFG
  * @param {number} cx button center x
  * @param {number} cy button center y
- * @param {{ mode?: 'combat' | 'idle', charge?: number, weapon?: string, onFoot?: boolean }} opts
+ * @param {{ mode?: 'combat' | 'idle', charge?: number, weapon?: string, onFoot?: boolean,
+ *           extract?: string|null }} opts  `extract` is the extraction state line:
+ *        when set, the button shows the place-machine chevron and this text under it.
  */
 export function renderActionButton(ctx, cfg, cx, cy, opts) {
   const P = PALETTE;
@@ -419,10 +421,40 @@ export function renderActionButton(ctx, cfg, cx, cy, opts) {
       ctx.arc(cx, cy, R * 0.4, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else if (opts && opts.extract) {
+    // EXTRACTION: a downward chevron over a flat line -- the "put this here" mark,
+    // and a shape that rhymes with the descent it triggers. Not a pickaxe: the
+    // player is placing a machine, not swinging a tool.
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = P.accentBright || P.accent;
+    ctx.lineWidth = Math.max(2, R * 0.11);
+    const r = R * 0.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - r, cy - r * 0.5);
+    ctx.lineTo(cx, cy + r * 0.25);
+    ctx.lineTo(cx + r, cy - r * 0.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - r, cy + r * 0.72);
+    ctx.lineTo(cx + r, cy + r * 0.72);
+    ctx.stroke();
   } else {
     // idle: the morph mount/dismount arrow (down = climb in, up = climb out)
     ctx.globalAlpha = 1;
     drawMorphIcon(ctx, opts && opts.onFoot, cx, cy, R * 1.25, P);
+  }
+  // the state line under the button. A gesture hidden on a control that already
+  // does something else would never be found, so DRAG TO RECALL is stated
+  // whenever it is available.
+  if (opts && opts.extract) {
+    ctx.globalAlpha = 0.75;
+    drawText(ctx, opts.extract, cx, cy + R + 7, {
+      scale: cfg.labelScale || 1,
+      color: P.accent,
+      align: 'center',
+      baseline: 'top',
+      tracking: 1,
+    });
   }
   ctx.globalAlpha = 1;
 }
