@@ -8,7 +8,11 @@ import {
   planMorphAtlas,
   savedMsPerSecond,
 } from '../../src/morph/morphBake.js';
-import { clearMorphBakeCache, getMorphBakeStats } from '../../src/morph/morphRuntimeCache.js';
+import {
+  classifyMorphGeometry,
+  clearMorphBakeCache,
+  getMorphBakeStats,
+} from '../../src/morph/morphRuntimeCache.js';
 import { generateMorphSpec } from '../../src/morph/morphgen.js';
 import {
   buildShip,
@@ -55,6 +59,27 @@ ok(
   'the bake still replaces material repeated work',
   () => savedMsPerSecond(0.847) > 40 && buildsAvoided(600) === 36000,
 );
+ok('authored gait sample phases resolve to their own frame, never the row before', () => {
+  for (let frame = 0; frame < GAIT_STEPS; frame++) {
+    const selection = classifyMorphGeometry('walker', {
+      phase: (frame / GAIT_STEPS) * Math.PI * 2,
+      mov: 1,
+      m: 1,
+      weapon: 'greatsword',
+    });
+    if (!selection || selection.frame !== frame) return false;
+  }
+  return true;
+});
+ok('a real phase just below a gait boundary stays in the previous frame', () => {
+  const selection = classifyMorphGeometry('walker', {
+    phase: ((3 - 1e-5) / GAIT_STEPS) * Math.PI * 2,
+    mov: 1,
+    m: 1,
+    weapon: 'greatsword',
+  });
+  return selection && selection.frame === 2;
+});
 
 function fakeCanvas(w, h) {
   return {
