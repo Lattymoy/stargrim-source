@@ -13,7 +13,13 @@
 // (dist >= ZONE_R_MAX)". That is the wrong invariant -- ZONE_R_MAX is one radius, and
 // disjointness is about the sum of two. The rule held and the zones overlapped anyway,
 // which is why this gate tests the property rather than the tunables that produce it.
-import { mouthForCell, MOUTH_CELL, MOUTH_CHANCE } from '../../src/space/caveMouths.js';
+import {
+  mouthForCell,
+  MOUTH_CELL,
+  MOUTH_CHANCE,
+  setMouthDryTest,
+} from '../../src/space/caveMouths.js';
+import * as K from '../../src/space/terrainKernel.js';
 import {
   zoneForCell,
   depositForCell,
@@ -22,6 +28,9 @@ import {
   ZONE_R_MIN,
   ZONE_R_MAX,
   CELL_JITTER,
+  DEPOSIT_CHANCE,
+  ZONE_CHANCE,
+  setDryTest,
 } from '../../src/space/encounterZones.js';
 
 let pass = 0;
@@ -200,8 +209,10 @@ ok('with no zones, every seam survives untouched', () => {
 // cavern stays the rarest of the three landmarks, and is still met.
 const mouthSpacing = MOUTH_CELL / Math.sqrt(MOUTH_CHANCE);
 ok('a cavern is rarer than a seam, which is rarer than a fight', () => {
-  const seam = DEPOSIT_CELL / Math.sqrt(0.55); // DEPOSIT_CHANCE
-  const fight = ZONE_CELL / Math.sqrt(0.8); // ZONE_CHANCE
+  // read the real constants: hardcoding a copy of a tunable is how the extraction gate
+  // ended up checking itself (2026-07-21 audit)
+  const seam = DEPOSIT_CELL / Math.sqrt(DEPOSIT_CHANCE);
+  const fight = ZONE_CELL / Math.sqrt(ZONE_CHANCE);
   return mouthSpacing > seam && seam > fight;
 });
 ok('but a cavern is still met: within twice the marker reach', () => {
@@ -218,6 +229,51 @@ ok('the lattice actually produces them', () => {
     for (let j = -30; j < 30; j++) if (mouthForCell(i, j, MOUTH_CELL, 1)) n++;
   return n > 200;
 });
+
+// ── nothing spawns in a lake ────────────────────────────────────────────────
+// Mac, 2026-07-21: "ensuring nothing overlaps/spawns on water/liquid". The placement
+// modules are pure, so the terrain test is injected; a body with no liquid injects null
+// and every cell passes. Before this, a wet world put 267 fights, 325 seams and 146 cave
+// mouths under water out of 1,264 / 1,599 / 756.
+{
+  K.configure({ craterAmt: 0, barrenAmt: 0.3, iceAmt: 0, lavaAmt: 0, tempAmt: 1 });
+  K.computeSun(0.5);
+  const dry = (x, y) => K.elevAt(x, y) >= K.WATER_LVL + 2;
+  const wet = (kind, place) => {
+    let n = 0,
+      bad = 0;
+    for (let i = -30; i < 30; i++)
+      for (let j = -30; j < 30; j++) {
+        const q = place(i, j);
+        if (!q) continue;
+        n++;
+        if (!dry(q.x, q.y)) bad++;
+      }
+    if (bad) console.log(`       ${bad} of ${n} ${kind} under water`);
+    return { n, bad };
+  };
+
+  ok('without the test, a wet world DOES drown nodes (the gate is not vacuous)', () => {
+    setDryTest(null);
+    setMouthDryTest(null);
+    const a = wet('fights', (i, j) => zoneForCell(i, j, ZONE_CELL, 1));
+    const b = wet('mouths', (i, j) => mouthForCell(i, j, MOUTH_CELL, 1));
+    return a.bad > 0 && b.bad > 0;
+  });
+
+  ok('with it, nothing spawns on water', () => {
+    setDryTest(dry);
+    setMouthDryTest(dry);
+    const a = wet('fights', (i, j) => zoneForCell(i, j, ZONE_CELL, 1));
+    const b = wet('seams', (i, j) => depositForCell(i, j, DEPOSIT_CELL, 1, ZONE_CELL));
+    const c = wet('mouths', (i, j) => mouthForCell(i, j, MOUTH_CELL, 1));
+    const ok0 = a.bad === 0 && b.bad === 0 && c.bad === 0;
+    return ok0 && a.n > 100 && b.n > 100 && c.n > 50; // and it did not empty the world
+  });
+
+  setDryTest(null);
+  setMouthDryTest(null);
+}
 
 console.log(`zone-spacing: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

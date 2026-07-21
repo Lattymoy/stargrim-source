@@ -29,7 +29,7 @@ import {
 } from '../morph/rover.js';
 import { WALKER_DRIVE, driveFoot } from '../morph/drive.js';
 import { MATERIAL_BY_TYPE, DEPOSIT_BAND } from '../inventory/materials.js';
-import { depositsNear, DEPOSIT_CELL, clearZoneCaches } from './encounterZones.js';
+import { depositsNear, DEPOSIT_CELL, clearZoneCaches, setDryTest } from './encounterZones.js';
 import { drawText } from '../ui/pixelText.js';
 import { bakeMorph, cellFor } from '../morph/morphBake.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
@@ -82,6 +82,7 @@ import {
   cavernFor,
   MOUTH_CELL,
   HOLE_FRAC,
+  setMouthDryTest,
 } from './caveMouths.js';
 import { prepareWreck } from '../morph/wreck.js';
 import { generateMorphSpec } from '../morph/morphgen.js';
@@ -6614,6 +6615,16 @@ function resetMorphState() {
   ringState.step = -1;
   zoneRt.states.clear();
   zoneWalkCache.clear(); // terrain (hence fightable verdict) changes
+  // NOTHING SPAWNS IN A LAKE (Mac, 2026-07-21). The placement modules are pure -- they
+  // know a lattice and a hash, not a planet -- so the terrain test is handed to them here,
+  // where tempAmt and WATER_LVL are both in scope. A dry world hands in null and every
+  // cell passes. WATER_LVL + 2 rather than WATER_LVL: the shallows are still water to
+  // stand a fight in, and it is the same margin the landmark pass was already using to
+  // filter zones at DRAW time -- which is why a zone could advertise itself and then
+  // refuse to seal. Testing it at placement makes those the same decision.
+  const dry = tempAmt > 0 ? (x, y) => elevAt(x, y) >= WATER_LVL + 2 : null;
+  setDryTest(dry);
+  setMouthDryTest(dry);
   clearZoneCaches(); // zone + seam placement are cached per cell and never expire on their own with the surface
   zoneRt.active = null;
   hitstopT = 0;

@@ -69,6 +69,10 @@ export function zoneForCell(ci, cj, cs, seed) {
   }
   // jitter the centre inside the cell so zones never sit on a lattice
   const [x, y] = cellCentre(ci, cj, cs, seed);
+  if (!dryAt(x, y)) {
+    _zoneCache.set(k, null);
+    return null;
+  }
   // radius + wave size scale with a per-zone roll (tougher zones are bigger)
   const r = hashi(ci, cj, seed ^ 0x3b);
   // NO TWO ARENAS MAY OVERLAP (Mac, 2026-07-21). Two circles are disjoint when the gap
@@ -191,12 +195,32 @@ export function confineToArena(px, py, cx, cy, radius, pad = 1.2) {
 // average, and the full 130-200 range still appears. Measured against the old 320/0.36,
 // density lands at 3.49/km2 against 3.58 -- a 2.5% loss to remove every overlap.
 // (Sweep: 400/0.55 trims 37%, 450/0.7 trims 12%, 520/0.9 trims 1% but costs 6% density.)
-export const ZONE_CHANCE = 0.8; // fraction of cells that hold a zone
+// Mac, 2026-07-21: "increase the rarity of general fights. And space all the nodes out
+// more." 0.8 put a fight every 537u, closer together than anything else in the world and
+// close enough that leaving one arena put you in reach of the next. 0.2 doubles that to
+// ~1,073u. The cell is unchanged: it was sized so the separation clamp barely bites, and
+// a sparser lattice only makes it bite less.
+export const ZONE_CHANCE = 0.2; // fraction of cells that hold a zone
 export const CELL_JITTER = 0.3; // centre wander inside the cell, as a fraction of it
 export const ZONE_R_MIN = 130;
 export const ZONE_R_MAX = 200;
 export const ZONE_WAVE_MIN = 3;
 export const ZONE_WAVE_MAX = 7;
+
+// ── DRY GROUND (Mac, 2026-07-21: "ensuring nothing overlaps/spawns on water/liquid") ──
+// These modules are PURE -- they know a lattice and a hash, not a planet -- so the terrain
+// test is injected rather than imported. surfaceWorld hands in a predicate built from
+// elevAt and WATER_LVL; a body with no liquid hands in nothing and every cell is dry.
+// Applied AT PLACEMENT, not at draw: a node in a lake that is merely hidden is still a
+// node the world spent, and the landmark pass was already filtering some of them at the
+// render stage, which is why a zone could advertise and then refuse to seal.
+let _dry = null;
+/** @param {null | ((x:number,y:number)=>boolean)} fn */
+export function setDryTest(fn) {
+  _dry = typeof fn === 'function' ? fn : null;
+  clearZoneCaches();
+}
+const dryAt = (x, y) => _dry === null || _dry(x, y);
 
 // integer hash -> [0,1), matching the scene's ihash so placement is identical
 function hashi(i, j, s) {
@@ -220,7 +244,10 @@ function hashi(i, j, s) {
 // stays meaningful next to the cyan ones.
 // ─────────────────────────────────────────────────────────────
 export const DEPOSIT_CELL = 620; // world units per deposit cell
-export const DEPOSIT_CHANCE = 0.55; // fraction of cells holding a seam
+// Spaced with the fights (Mac, same note): 0.55 put a seam every 836u. 0.25 is ~1,240u,
+// which keeps the ordering the landmarks depend on -- a fight is the commonest thing out
+// there, a seam rarer, a cavern rarest.
+export const DEPOSIT_CHANCE = 0.25; // fraction of cells holding a seam
 export const DEPOSIT_R = 150; // ring radius
 
 /** The deposit in a cell, or null when the cell's gate is closed. */
@@ -325,6 +352,10 @@ export function depositForCell(ci, cj, cs, seed, zoneCell = 0, peers = true) {
         }
       }
     }
+  }
+  if (!dryAt(x, y)) {
+    if (cache) cache.set(ck, null);
+    return null;
   }
   const out = {
     ci,

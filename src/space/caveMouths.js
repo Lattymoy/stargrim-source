@@ -35,6 +35,14 @@ function hashi(i, j, s) {
  * @param {number} cs cell size, world units
  * @param {number} seed the planet's own seed
  */
+// DRY GROUND, injected -- see the same note in encounterZones.js. A cave mouth is a hole
+// in the ground, and a hole under a lake is not a way in. (Mac, 2026-07-21.)
+let _dry = null;
+/** @param {null | ((x:number,y:number)=>boolean)} fn */
+export function setMouthDryTest(fn) {
+  _dry = typeof fn === 'function' ? fn : null;
+}
+
 export function mouthForCell(ci, cj, cs, seed) {
   // gate: salted differently from the wreck and zone gates, so a mouth is an
   // independent draw and CAN share ground with either. A wreck outside a cave
@@ -47,6 +55,7 @@ export function mouthForCell(ci, cj, cs, seed) {
   const jy = hashi(ci, cj, seed ^ 0x0e2) - 0.5;
   const x = (ci + 0.5 + jx * MOUTH_JITTER) * cs;
   const y = (cj + 0.5 + jy * MOUTH_JITTER) * cs;
+  if (_dry !== null && !_dry(x, y)) return null; // a hole under a lake is not a way in
 
   // WHICH WAY IT FACES. A mouth is cut into a hillside, so it has an outward
   // normal on the surface just as it does inside the cavern -- and the cavern

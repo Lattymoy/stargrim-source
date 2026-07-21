@@ -3,11 +3,7 @@
 // sprite-bake contract; geometry is retained alongside pixels so the live
 // renderer can reuse the same frame for shadows and effect anchors.
 
-import {
-  OMNI_YAWS,
-  cellForOmniFrame,
-  planOmniAtlasPages,
-} from '../render/omniSpriteBake.js';
+import { OMNI_YAWS, cellForOmniFrame, planOmniAtlasPages } from '../render/omniSpriteBake.js';
 import {
   beginMorphBake,
   endMorphBake,
