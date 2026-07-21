@@ -143,7 +143,9 @@ export function validateExtractorAtlas(manifest, imageSize = null) {
         const cell = row[yaw];
         if (!cell) continue;
         if (cell.w !== faction.cellW || cell.h !== faction.cellH) {
-          errors.push(`factions.extractor.${name}[${frame}][${yaw}] does not match cell dimensions`);
+          errors.push(
+            `factions.extractor.${name}[${frame}][${yaw}] does not match cell dimensions`,
+          );
         }
       }
     }

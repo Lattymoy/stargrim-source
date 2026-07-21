@@ -31,10 +31,19 @@ function cellCentre(ci, cj, cs, seed) {
 // reach-8 confine lookup from 14 us to 109 us -- correct, and eight times the price of a
 // constant. Cleared beside the seam cache on surface change.
 const _zoneCache = new Map();
+// PLACEMENT MISSES, COUNTED. The 2026-07-21 second audit found both of these functions
+// sitting in the per-frame path costing thousands of microseconds a call, and every gate
+// in the repo answered "is it right" while none answered "is it affordable". A wall-clock
+// assertion would be flaky; the number that actually matters is deterministic -- how many
+// times the expensive path runs. A cache that stops working shows up here as misses that
+// never stop climbing, which is exactly the shape of the regression that got through.
+export const placementStats = { zoneMiss: 0, seamMiss: 0 };
 let _zoneCacheKey = '';
 
 /** Drop every cached zone and seam. Called on surface change. */
 export function clearZoneCaches() {
+  placementStats.zoneMiss = 0;
+  placementStats.seamMiss = 0;
   _zoneCache.clear();
   _zoneCacheKey = '';
   clearDepositCache();
@@ -51,6 +60,7 @@ export function zoneForCell(ci, cj, cs, seed) {
   }
   const k = ci * 73856093 + cj * 19349663;
   if (_zoneCache.has(k)) return _zoneCache.get(k);
+  placementStats.zoneMiss++;
   // gate: only ZONE_CHANCE of cells hold an encounter
   const g = hashi(ci, cj, seed ^ 0x5a17);
   if (g > ZONE_CHANCE) {
@@ -246,6 +256,7 @@ export function depositForCell(ci, cj, cs, seed, zoneCell = 0, peers = true) {
   const cache = peers ? _depCacheFor(seed, zoneCell) : null;
   const ck = peers ? ci * 73856093 + cj * 19349663 : 0;
   if (cache && cache.has(ck)) return cache.get(ck);
+  if (cache) placementStats.seamMiss++;
   const g = hashi(ci, cj, seed ^ 0x7d02);
   if (g > DEPOSIT_CHANCE) {
     if (cache) cache.set(ck, null);
