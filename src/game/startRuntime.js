@@ -24,7 +24,7 @@ import { MapScene } from '../space/map/mapScene.js';
 // ({to:'flight'}) and surface return path keep working unchanged. FlightScene +
 // SystemScene stay in-tree, retired.
 import { VesselScene } from '../space/vesselScene.js';
-import { SurfaceScene } from '../space/surfaceScene.js';
+import { SurfaceScene } from '../space/surfaceSceneVisual.js';
 import { CavernScene } from '../dungeon/cavernScene.js';
 import { queryUniverse } from '../space/map/universeGen.js';
 import { createGateState, pickHomeGate } from '../space/neutronGates.js';
