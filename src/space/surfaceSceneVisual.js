@@ -38,13 +38,14 @@ export class SurfaceScene extends BaseSurfaceScene {
 
     const action = this._actionGesture;
     const dpr = this._dpr || 1;
-    const gesture = action && !onFoot
-      ? {
-          active: true,
-          drag: clamp(((action.y - action.y0) * dpr) / (cfg.btnR * 1.15), -1, 1),
-          committed: !!action.morphed,
-        }
-      : null;
+    const gesture =
+      action && !onFoot
+        ? {
+            active: true,
+            drag: clamp(((action.y - action.y0) * dpr) / (cfg.btnR * 1.15), -1, 1),
+            committed: !!action.morphed,
+          }
+        : null;
 
     renderSurfaceActionVisual(ctx, cfg, bx, by, {
       mode,

@@ -108,7 +108,10 @@ function bodyOf(text, decl) {
 }
 
 const place = bodyOf(world, 'export function placeExtractor()');
-const start = bodyOf(world, 'function startExtractionWave()');
+// The seal + spawn moved into commitExtractionWave when the COUNTDOWN was added:
+// startExtractionWave now only spools the count, and the wave commits when it runs
+// out. These assertions follow the code rather than the name.
+const start = bodyOf(world, 'function commitExtractionWave()');
 
 // the copy above must be the formula below, or none of it is testing the game
 ok('wavesFor here IS the formula in placeExtractor', () => {
