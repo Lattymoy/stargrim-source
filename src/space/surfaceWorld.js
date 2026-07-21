@@ -68,7 +68,7 @@ const FIG_RUN_SPEED = 32; // world-u/s at full stick (tunable feel)
 const FIG_GAIT_RATE = 5.4; // rad/s of gait phase while walking
 import { zonesNear, ZoneRuntime, confineToArena } from './encounterZones.js';
 import { wrecksNear, isBurning, WRECK_CELL } from './wreckSites.js';
-import { mouthsNear, MOUTH_CELL } from './caveMouths.js';
+import { mouthsNear, atMouth, MOUTH_CELL } from './caveMouths.js';
 import { prepareWreck } from '../morph/wreck.js';
 import { generateMorphSpec } from '../morph/morphgen.js';
 import { buildProcBuggy } from '../morph/morphbody.js';
@@ -1960,6 +1960,30 @@ function mouthSpotOk(m) {
     mouthWalkCache.set(key, ok);
   }
   return ok;
+}
+
+// ── WALKING INTO A MOUTH ─────────────────────────────────────────────────────────────────
+// The scene polls this the way it polls isExiting(): the world knows where the player is and
+// where the openings are, and answers whether those coincide. It does not act -- deciding to
+// change scene belongs to the scene, and a world that transitions itself is a world you
+// cannot test without a runtime.
+//
+// ON FOOT ONLY. You walk into a cave, you do not drive into one: the machine is the wrong
+// shape for a hole in the ground, and the cavern's own player is the WALKER (m: 1, pinned).
+// Requiring the player to be out of the rover also means the entry radius can stay small
+// without a vehicle skidding through it at 150 units a second.
+export function enteredMouth() {
+  if (!isOnFoot()) return null;
+  // on foot, driveFigure moves `buggy` -- the parked machine is drawn at parkX/parkY and
+  // buggy carries the WALKING player, in both modes. One position, not two to keep in step.
+  const px = buggy.x,
+    py = buggy.y;
+  const near = mouthsNear(px, py, MOUTH_CELL, SEED, null, 1);
+  for (const m of near) {
+    if (!mouthSpotOk(m)) continue; // a mouth the ground rejected was never drawn
+    if (atMouth(m, px, py)) return m;
+  }
+  return null;
 }
 
 function renderCaveMouths() {

@@ -243,6 +243,7 @@
       import { createPlayerRender } from '../src/dungeon/cavernPlayer.js';
       import { createCavernSim, CAM_BACK } from '../src/dungeon/cavernSim.js';
       import { layoutFromSeed } from '../src/dungeon/cavernLayout.js';
+      import { BIOMES, hexRGB } from '../src/dungeon/cavernBiomes.js';
       import { buildWalker, renderRoverSprite, makePalette } from '../src/morph/rover.js';
       // the walker's drive, shared with the surface so the machine handles the same in both
       import { driveWalker, WALKER_DRIVE } from '../src/morph/drive.js';
@@ -380,13 +381,7 @@
       // (LIGHT, AMB, DIR, FAR_FACE moved with the pipeline -- cavernSurface.js owns them)
       // ---------------- biome wall textures: every colour variant per planet type ----------------
       // Pulled live from biomePalettes.js (source of truth). Treatment is keyed by type.
-      function hexRGB(h) {
-        return [
-          parseInt(h.slice(1, 3), 16),
-          parseInt(h.slice(3, 5), 16),
-          parseInt(h.slice(5, 7), 16),
-        ];
-      }
+      // (hexRGB came with the biome list -- cavernBiomes.js exports it)
       const TYPE_TREAT = {
         LUNAR: 'rock',
         BARREN: 'strata',
@@ -401,62 +396,8 @@
         SCORCHED: 'Scorched',
         VERDANT: 'Verdant',
       };
-      const BIOMES = [];
-      for (const [type, variants] of Object.entries(BIOME_VARIANTS)) {
-        const tr = TYPE_TREAT[type] || 'rock';
-        for (const v of variants) {
-          // a cavern biome needs a ground colour ramp. Dive-only types (GAS giants,
-          // added by the atmosphere-dive arc as {name, key} stubs) carry none and are
-          // not cavern biomes -- skip, never crash the tool on a schema they don't share.
-          if (!v.ramp) continue;
-          let tintHex = null;
-          if (tr === 'lava') tintHex = v.lavaHot || v.accent;
-          else if (tr === 'ice') tintHex = v.accent;
-          else if (tr === 'moss') tintHex = v.grass || v.accent;
-          BIOMES.push({
-            type,
-            typeName: TYPE_NAME[type] || type,
-            name: v.name,
-            tier: v.tier || 'normal',
-            rgb: v.ramp.map(hexRGB),
-            treat: tr,
-            tint: tintHex ? hexRGB(tintHex) : null,
-          });
-        }
-      }
-      // Derelict station: man-made interiors (not a planet biome). Metal ramps + a rust tint.
-      const STATIONS = [
-        {
-          name: 'Derelict',
-          ramp: ['#14161a', '#22262e', '#333a44', '#48515e', '#646f7e', '#8a95a4'],
-          rust: '#7a4a2a',
-          glow: '#ff9a3c',
-        },
-        {
-          name: 'Rusthulk',
-          ramp: ['#171310', '#2a2018', '#40301f', '#5a4530', '#7a5d40', '#9c7c55'],
-          rust: '#b5642a',
-          glow: '#ff5a3c',
-        },
-        {
-          name: 'Frostbound',
-          ramp: ['#14181c', '#222a30', '#34424c', '#4a5e6a', '#688290', '#92aab6'],
-          rust: '#5a7a86',
-          glow: '#5ad0e6',
-        },
-      ];
-      STATIONS.forEach((s) =>
-        BIOMES.push({
-          type: 'STATION',
-          typeName: 'Derelict Station',
-          name: s.name,
-          tier: 'normal',
-          rgb: s.ramp.map(hexRGB),
-          treat: 'station',
-          tint: hexRGB(s.rust),
-          glow: hexRGB(s.glow),
-        }),
-      );
+      // the biome list lives in src/dungeon/cavernBiomes.js now: the SCENE picks one from a
+      // seed on entry, and two constructions of the same list is how they drift apart.
       let activeBiome = BIOMES[0];
       // THE JUDGE SWITCH (the pattern this repo already uses for ?probe=1): every TEX dial is
       // settable from the query string, so the floor is tuned on the device it ships to --

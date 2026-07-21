@@ -41,6 +41,7 @@ import {
   isOnFoot,
   inDepositZone,
   placeExtractor,
+  enteredMouth,
   isArriving,
   canTakeOff,
   isExiting,
@@ -50,6 +51,8 @@ import {
   shipFlightMotion,
   primeArrivalClouds,
 } from './surfaceWorld.js';
+import { layoutFromSeed } from '../dungeon/cavernLayout.js';
+import { biomeForRolls } from '../dungeon/cavernBiomes.js';
 import {
   SURFACE_HUD_CFG,
   deriveHazard,
@@ -254,6 +257,32 @@ export class SurfaceScene extends Scene {
     if (Math.abs(etgt - this._exitProg) < 0.01) this._exitProg = etgt;
     // the surface ascent finishing (isExiting() falling edge) hands back to orbit, carrying the
     // landed body so the vessel re-parks where it left.
+    // ── WALKING INTO A CAVE MOUTH (Cavern Integration Arc, Phase A) ─────────────────
+    // The world answers whether the player is standing in an opening; the decision to
+    // change scene is the scene's. A mouth carries the seed of the cavern behind it, so
+    // the same hillside is the same place every time -- and layoutFromSeed turns that
+    // number into rooms without anything being stored between visits.
+    const mouth = enteredMouth();
+    if (mouth && !this._descending) {
+      this._descending = true;
+      const lay = layoutFromSeed(mouth.cavernSeed);
+      const biome = biomeForRolls(lay.biomeRoll, lay.variantRoll);
+      if (this._game) {
+        this._game.cavern = {
+          instances: lay.instances,
+          connectors: lay.connectors,
+          seed: mouth.cavernSeed,
+          biome,
+        };
+        // where to put the player back when they climb out again
+        this._game.cavernReturn = { x: mouth.x, y: mouth.y };
+      }
+      this.requestTransition({
+        to: 'cavern',
+        location: { ...(this._game && this._game.location) },
+        effect: 'descent',
+      });
+    }
     const exiting = isExiting();
     if (this._wasExiting && !exiting) {
       // returned to the vessel: stow the on-person stash into the ship cargo
