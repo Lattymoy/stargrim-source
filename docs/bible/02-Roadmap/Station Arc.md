@@ -223,10 +223,15 @@ condition as death. Starving them out ends the run exactly as watching them die 
 4. **The mechanic has no CANCEL.** Browsing designs IS changing your ship, because
    `faces` is the one shared mothership model. Deliberate for now (a mechanic
    changes your ship) but worth a confirm step if it ever costs glint.
-5. **Wages are computed but never CHARGED.** `wages.js` has settlePayroll and
-   applySettlement, gated and proven, and nothing calls them -- there is no
-   systems-visited counter driving the clock. Crew cost nothing to keep until
-   something advances that count and settles the payroll.
+5. ~~**Wages are computed but never CHARGED.**~~ **RESOLVED 2026-07-20**
+   (`504c98b1`). `src/game/travelClock.js` is the counter that was missing:
+   `advanceTravel()` ticks on arrival at a new system and settles the payroll,
+   wired at Runtime's transition. Crew now cost glint to keep, and running dry
+   loses them. See [[Warp & Travel]].
+   Fixed in the same pass: `hire()` never stamped `lastPaidAt`, so a recruit taken
+   on at system 40 arrived owed 40 systems of back pay and was billed on the very
+   next jump regardless of `payEvery` -- worse the deeper the run, which is
+   backwards (`f402cb5c`).
 
 ---
 

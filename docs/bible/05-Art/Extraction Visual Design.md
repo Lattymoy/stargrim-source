@@ -1,8 +1,19 @@
 # Extraction — Visual Design
 
-**Status:** DESIGN. Prototyped in `prototypes/extractor-lab.html`; not yet in the
-surface renderer. Every constant below is either taken from the code that already
-ships or is a new value proposed against it, and marked which.
+**Status:** PARTLY BUILT (2026-07-20). **The NODE is in the real surface** —
+`surfaceWorld.js` draws the beacon, the dashed ground ring, the grade field and
+the survey stake on real terrain (`a6d2815d`, `91bd740d`, `eddbdf5e`). The
+EXTRACTOR itself, the descent, the amber wall and the wave rounds exist only in
+`prototypes/extractor-lab.html`. Every constant below is either taken from code
+that ships or proposed against it, and marked which.
+
+> **PLACEMENT, LEARNED THE HARD WAY.** The node first shipped 260-600 world units
+> from the landing point and Mac reported it as never spawning. It was spawning on
+> every eligible body; at the surface's own ZV of 1.25-1.45 a phone shows only
+> **~124-172 world units** either side of the rover, so it sat two to three
+> screens away in a hash-chosen direction with nothing pointing at it. Retuned to
+> 110-250. **Anything meant to be found from the landing point must sit inside
+> roughly 250 units or carry its own long-range marker.** This will bite again.
 
 Companion to [[Extraction & Materials]] (the rules) and [[Surface HUD]] (the
 frame). This doc is only concerned with **what the player sees**.
@@ -32,7 +43,7 @@ resolve it by asking which of the two is speaking.
 
 ---
 
-## Beat 1 — The seam, seen from the air
+## Beat 1 — The seam, seen from the air  ✅ BUILT
 
 **When:** ship form, free flight, not arriving or taking off.
 **Precedent:** the encounter BEACON, `surfaceWorld.js` 2172-2190.
@@ -65,9 +76,15 @@ player should feel the encounter first.
 
 ---
 
-## Beat 2 — The seam, on foot
+## Beat 2 — The seam, on foot  ✅ BUILT
 
 **When:** on foot or grounded morph.
+
+> Built as a **polyline of projected world points**, not an ellipse — 48 segments,
+> each sampling `w2sG` (which reads `elevAt` at that footing) so the ring RIDES THE
+> RELIEF. An ellipse floats over hills and reads as an overlay; this reads as a
+> place. The grade ticks and the stake each stand on their own patch of ground for
+> the same reason.
 **Precedent:** the idle holo ring, `surfaceWorld.js` 2163-2170.
 
 Idle encounter zones draw a cyan ellipse at the true arena radius —
@@ -104,7 +121,7 @@ recognisable from a fresh one at distance.
 
 ---
 
-## Beat 3 — Approach and arming
+## Beat 3 — Approach and arming  ⬜ PROTOTYPE ONLY
 
 The action button reglyphs when the player is inside the ring. Per
 [[Extraction & Materials]] it is `renderActionButton`'s third mode.
@@ -131,7 +148,7 @@ the sky has not answered yet. That gap is the whole reason the descent lands.
 
 ---
 
-## Beat 4 — The descent
+## Beat 4 — The descent  ⬜ PROTOTYPE ONLY
 
 **Duration:** 1.6s, eased `1 - k²(3-2k)` (smoothstep), matching the prototype.
 
@@ -207,7 +224,7 @@ without looking at a number.
 
 ---
 
-## Beat 5 — The countdown
+## Beat 5 — The countdown  ⬜ PROTOTYPE ONLY
 
 Per Mac: the warp countdown's own grammar. Timings from
 `warpTransition.js` TUNE: `labelHold 760ms`, `tick 640ms`, digits 3→1,
@@ -234,7 +251,7 @@ thing that traps you.
 
 ---
 
-## Beat 6 — The seal
+## Beat 6 — The seal  ⬜ PROTOTYPE ONLY
 
 **Precedent:** `surfaceWorld.js` 3342-3369, and this should match it structurally
 so the two read as the same technology.
@@ -265,7 +282,7 @@ is a fight; the framing should not care who started it.
 
 ---
 
-## Beat 7 — The wave, and what the extractor does in it
+## Beat 7 — The wave, and what the extractor does in it  ⬜ PROTOTYPE ONLY
 
 Enemies target the extractor rather than the player, so the visual job is to make
 **damage to the machine legible from anywhere in the arena.**
@@ -291,7 +308,7 @@ told.
 
 ---
 
-## Beat 8 — The downtime
+## Beat 8 — The downtime  ⬜ PROTOTYPE ONLY
 
 The wall drops over ~0.5s, falling rather than fading, and the dashes return.
 
@@ -311,7 +328,7 @@ something rather than swiping a menu.
 
 ---
 
-## Beat 9 — The launch
+## Beat 9 — The launch  ⬜ PROTOTYPE ONLY
 
 The mirror of the descent, and deliberately **faster** — 1.4s against 1.6s.
 Arriving is a decision; leaving is a retreat.

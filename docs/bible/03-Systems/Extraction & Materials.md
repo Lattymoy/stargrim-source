@@ -55,26 +55,31 @@ its own extraction method first.
 
 | id | body type | band | body frequency | expected units per system |
 | --- | --- | --- | --- | --- |
-| `mat2` | `moon` | 6–18 | 2.15 / system | **25.8** |
-| `iso14` | `barren` | 5–14 | 0.78 | 7.4 |
-| `fo26` | `scorched` | 4–12 | 0.73 | 5.9 |
-| `dex38` | `ice` | 3–10 | 0.82 | 5.3 |
-| `mint50` | `temperate` | 2–7 | 0.39 | **1.8** |
+| `mat2` | `moon` | 6–18 | 2.10 / system | **25.2** |
+| `iso14` | `barren` | 5–14 | 0.79 | 7.5 |
+| `dex38` | `ice` | 3–10 | 0.80 | 5.2 |
+| `fo26` | `scorched` | 4–12 | 0.71 | 5.7 |
+| `mint50` | `temperate` | 2–7 | 0.43 | **2.0** |
 
-Frequencies measured across 400 generated systems; expected yield is frequency times the
-band midpoint. All five are registered items at `stack: 9999, value: 0` — **materials are
+Frequencies re-measured 2026-07-20 across **3000** generated systems; expected yield is
+frequency times the band midpoint. An earlier 400-system sample in this doc gave moon 2.15,
+ice 0.82, temperate 0.39 — close, but the four middle types sit within ~0.1 of each other
+and a small sample reorders them, which is exactly the kind of figure that gets quoted back
+as fact later. The ordering above is stable at 3000. `gas_giant` runs 0.76 / system and
+carries nothing. All five are registered items at `stack: 9999, value: 0` — **materials are
 upgrade feedstock, not something you sell**, which is the sharpest difference from salvage
 (`scrap`, `alloy`, `power_cell`, `data_chip`), which does carry value.
 
 ### OPEN: the ladder now runs WITH frequency, not against it
 
-The two-material version balanced the bands **against how often the body appears**:
+The two-material version (`tit3` / `tung4`, both since REPLACED and no longer in the
+code) balanced the bands **against how often the body appears**:
 
 > Tung-4 is the ABUNDANT one. Moons run 2.2 per system ... so the per-body yield is
 > lower — volume comes from frequency, not from any single moon being worth stripping.
 
-The five-material ladder inverts that. Moons are both the **most common** body (2.15 per
-system, in 379 of 400) and hold the **richest** band, while temperate worlds are the
+The five-material ladder inverts that. Moons are both the **most common** body (2.10 per
+system, re-measured over 3000) and hold the **richest** band, while temperate worlds are the
 rarest and the poorest. That is a **14.6x spread in expected yield per system** between
 the top and bottom of the ladder, with nothing offsetting it — every material is
 `value: 0`, so no price compensates the scarce ones.

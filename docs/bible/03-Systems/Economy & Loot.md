@@ -93,9 +93,12 @@ of them, priced off the same pair of numbers:
   LEAVE. `src/starfarer/wages.js` is written and gated (16 assertions), payment is
   cheapest-first so a short purse keeps the most hands.
 
-  > **NOT YET CHARGED.** Nothing calls `settlePayroll` and no systems-visited
-  > counter exists, so crew are currently free to keep once hired. That counter is
-  > the missing piece, not the wage logic.
+  > **NOW CHARGED** (2026-07-20, `504c98b1`). `src/game/travelClock.js` is the
+  > counter that was missing. `advanceTravel()` ticks on ARRIVAL AT A NEW SYSTEM
+  > and settles any payroll that has come due, wired at `Runtime`'s transition
+  > because that is the ONE place a location is committed. Moving between bodies
+  > inside a system is not travel and does not tick. Payment draws on the hold via
+  > `spendStack`, so every glint debit in the project goes down one path.
 
 Wages bill against the **on-person stash**, which is DROPPED when you go down, so
 a bad run can cost the crew as well as the loot. Mac, asked directly: _"That's the

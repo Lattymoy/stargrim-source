@@ -166,6 +166,39 @@ Engineering (REACTOR) = how cheaply you can cross it** — where you *can* go vs
 
 ---
 
+## The travel clock — what a jump COSTS (2026-07-20)
+
+Warping has always cost a **Warp Core** to leave. Since `504c98b1` it also costs
+**glint to arrive.**
+
+`src/game/travelClock.js` holds `gameState.progress.systemsVisited`, the counter
+crew wages are denominated in. `advanceTravel(game, prevSystemSeed)` ticks it on
+ARRIVAL AT A NEW SYSTEM and settles the payroll that has come due, returning what
+was paid, who walked out, and what it cost.
+
+Wired at `Runtime`'s scene transition (`Runtime.js` ~170), because that is the
+single place a location is committed: read the old system before `setLocation`,
+advance after. **Moving between bodies inside one system is not travel** and does
+not tick, so landing and taking off are free.
+
+**This is what closes the loop.** Cores buy distance; wages charge for it. And
+per [[Starfarers]] crew are not labour but LIVES -- the blood-mark spiral means a
+roster is how many deaths you can absorb -- so running dry on glint does not just
+cost money, it costs the buffer between you and the end of the run. When the last
+starfarer walks out, `isRunOver()` is true.
+
+It also opposes [[Extraction & Materials]]' danger meter rather than duplicating
+it: **the clock charges you for MOVING, danger charges you for STAYING.** Sitting
+still keeps the payroll cheap while the ground gets deadlier; running hard keeps
+the ground quiet while the crew bleed you. Neither is free, which is the tension
+the whole game sits on.
+
+Gated by `test-harness/tests/travel-clock.test.mjs` (13 assertions), proven red
+against three silent-failure classes: payroll never debiting, the clock ticking on
+any move, and departures never applying.
+
+---
+
 ## Why travel at all
 
 **OPEN.** The reason to cross space is still the unknown — exploration is the
