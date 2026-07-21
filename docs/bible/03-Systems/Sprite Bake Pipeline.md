@@ -27,8 +27,9 @@ performance decisions governed by measured device budgets.
 Model-specific bakers provide geometry, poses and actions. They must not invent private yaw or
 cell arithmetic.
 
-The schema is not complete yet. Runtime-required anchors, loop timing, figure height, image
-bounds, page dimensions and required actions are not fully validated.
+The schema is not complete yet. Runtime-required anchors, loop timing, page dimensions and
+required actions are not globally validated. Extractor-specific requirements now live in
+`src/space/extractorSpriteRuntime.js` until those fields are generalized into the shared schema.
 
 ## Current implementations
 
@@ -69,15 +70,29 @@ Invalid cells fall through to the existing slab fallback.
 
 ### Extractor
 
-The extractor **baker** now consumes `OMNI_YAWS`, `planOmniAtlas()` and
-`cellForOmniFrame()`.
+The extractor baker consumes `OMNI_YAWS`, `planOmniAtlas()` and `cellForOmniFrame()`.
+New bakes also write `figureHeightPx`: the baked foot-plane-to-head projection used to convert
+`worldHeight` into screen scale. Cell height and ground-anchor position are packing metadata and
+may not be substituted for figure height.
 
-The extractor **surface runtime is not migrated**. It still reads explicit `[frame][yaw]`
-arrays directly and does not use shared manifest validation. Its current world-height scale
-formula is invalid for the committed metadata (`121 - 2 × 91 = -61`), so the clamp always
-selects `0.5` and `worldHeight` does not control displayed size.
+`src/space/extractorSpriteRuntime.js` now owns and gates:
 
-The prior migration status marked this category done too early.
+- simulation-state to action timing;
+- shared omnidirectional cell selection;
+- the seven required action names;
+- origin, cell, world-height and figure-height metadata;
+- every source cell remaining inside the loaded PNG;
+- destination rectangle calculation from explicit figure height;
+- public asset URLs under Vite's deployment base.
+
+The committed extractor predates `figureHeightPx`. One exact-signature compatibility bridge
+resolves its deterministic 76-pixel figure height; any other missing metadata fails closed. The
+bridge must be removed after a reproducible rebake updates the committed manifest.
+
+**The surface consumer is still not wired to this module.** `surfaceWorld.js` continues to use
+its private selector, one-shot loader and invalid scale formula. The contract and gates are
+ready; the category remains blocked until the consumer uses them and its primitive fallback is
+selected whenever loading, validation, image bounds or cell selection fail.
 
 ## Geometry and raster agreement
 
@@ -90,9 +105,13 @@ The prior migration status marked this category done too early.
 Attacks, active gun motion, airborne poses, running, bank, gear, suspension and unsupported
 states fail closed to the live renderer.
 
-The current cache is single-owner by implementation, not by contract. It passes the selected
-action/frame through module-global `lastSelection`, and its key does not include palette or
-paint identity. This must be replaced before multiple actors or asset categories use it.
+Cache scope now includes stable visual identity. Two newly-created palette objects with equal
+colour content share a cached frame; the same geometry/topology under a different livery cannot
+reuse face lists whose colours were baked for another owner.
+
+The remaining multi-owner fault is selection transport: the chosen action/frame still travels
+through module-global `lastSelection`. Explicit per-build tokens and an interleaving gate remain
+required before multiple actors can select raster cells safely in one render pass.
 
 ## Observability
 
@@ -115,11 +134,15 @@ Hard-coded benchmark helpers are not a performance budget.
 - contiguous action planning;
 - one geometry build per action frame, not per yaw;
 - authored gait phases resolving to the intended frame;
-- one real runtime geometry-cache hit;
+- real runtime geometry-cache hits;
+- equivalent palette objects sharing one visual cache scope;
+- different palettes never sharing coloured face lists;
 - dynamic combat fallback;
 - packed and explicit manifest storage resolving through one adapter;
 - every committed foe source rectangle remaining unchanged;
 - every committed extractor cell matching the shared row plan;
+- extractor state/action mapping, required actions and PNG bounds;
+- extractor figure-height scale and Vite-base asset URL resolution;
 - one optional live-vs-baked pixel comparison.
 
 ## Gates still required
@@ -127,14 +150,12 @@ Hard-coded benchmark helpers are not a performance budget.
 - declared and mandatory headless canvas dependency;
 - canonical clean-rebake command;
 - committed PNG/manifest drift comparison;
-- PNG dimensions and source-rectangle bounds;
 - blank-cell and clipped-edge detection;
 - all actions, weapons, frames and yaws in pixel parity;
 - procedural seed/class/topology population bounds;
-- required anchors, idle actions and loop timing in schema validation;
-- extractor runtime failure/fallback behavior;
-- two-actor cache interleaving;
-- same geometry with different palettes;
+- generalized required anchors, idle actions and loop timing in schema validation;
+- extractor surface loader retry and primitive-fallback integration;
+- explicit per-build raster tokens and two-actor cache interleaving;
 - current mobile bake-time, cache-hit and residency budgets.
 
 A missing canvas backend currently skips pixel parity rather than failing. Coordinate gates do
@@ -142,10 +163,10 @@ not prove that committed PNG pixels came from the current baker.
 
 ## Required order
 
-1. Root extractor runtime correctness: shared selection/validation, explicit figure height,
-   fallback, Vite base path and retry.
+1. Wire `surfaceWorld.js` to the extractor runtime contract: validated load, shared selection,
+   explicit figure-height scale, Vite base, retry and guaranteed primitive fallback.
 2. Make bakes reproducible from a clean install and enforce clean-rebake drift.
-3. Replace global cache selection with explicit per-build tokens and visual identity.
+3. Replace global cache selection with explicit per-build tokens. **Visual identity is done.**
 4. Add atlas pages, worker execution, residency limits and eviction.
 5. Measure the current morph on representative mobile devices and record the budgets.
 6. Expand parity and procedural population gates.
