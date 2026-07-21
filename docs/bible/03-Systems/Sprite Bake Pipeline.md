@@ -1,8 +1,9 @@
 # Sprite Bake Pipeline
 
-**Status:** FOUNDATION PARTIAL — AUDITED 2026-07-21. Shared planning and foe manifest
-indexing are live, but expansion is **BLOCKED** pending the roots in
-[[Sprite Bake Pipeline Audit 2026-07-21]]. Do not migrate another asset category yet.
+**Status:** FOUNDATION PARTIAL — AUDITED 2026-07-21. Shared planning, foe runtime loading,
+and visual cache identity are live, but expansion is **BLOCKED** pending the remaining roots in
+[[Sprite Bake Pipeline Audit 2026-07-21]] and [[Sprite Bake Remediation 2026-07-21]]. Do not
+migrate another asset category yet.
 
 ## Purpose
 
@@ -15,21 +16,24 @@ performance decisions governed by measured device budgets.
 
 ## One contract
 
-`src/render/omniSpriteBake.js` currently owns:
+`src/render/omniSpriteBake.js` owns:
 
 - eight ordered yaw views;
 - named actions with explicit frame counts;
 - contiguous action rows;
 - wrapped yaw indexing;
 - source-cell selection for planned, packed and explicit-cell layouts;
-- basic manifest/layout validation.
+- basic manifest/layout validation;
+- runtime-required action validation;
+- packed-action anchors and loop timing;
+- loaded-image source-rectangle bounds;
+- public asset resolution under the configured deployment base.
 
-Model-specific bakers provide geometry, poses and actions. They must not invent private yaw or
-cell arithmetic.
+Model-specific bakers provide geometry, poses and actions. They must not invent private yaw,
+cell, anchor, timing or asset-path arithmetic.
 
-The schema is not complete yet. Runtime-required anchors, loop timing, page dimensions and
-required actions are not globally validated. Extractor-specific requirements now live in
-`src/space/extractorSpriteRuntime.js` until those fields are generalized into the shared schema.
+The shared schema is not complete yet. Extractor-specific world/figure dimensions and origins
+remain in `src/space/extractorSpriteRuntime.js` until those concepts are generalized.
 
 ## Current implementations
 
@@ -64,9 +68,20 @@ implementation and must not be treated as its measured cost.
 
 ### Existing foe atlases
 
-Committed foe atlases use packed action descriptors. `cavernBodies.js` now resolves their
-source rectangles through `cellForOmniManifestFrame()` instead of owning coordinate arithmetic.
-Invalid cells fall through to the existing slab fallback.
+Committed foe atlases use packed action descriptors. `cavernBodies.js` resolves their source
+rectangles through `cellForOmniManifestFrame()` and now owns one canonical load lifecycle:
+
+- the Vite deployment base resolves the primary public asset path;
+- concurrent cavern entries share one in-flight promise;
+- transient failure clears the promise so a later entry retries;
+- only `husk`, `ravager`, `idol` and `flicker` images load;
+- the extractor image is not fetched by the cavern;
+- required actions, anchors and loop timing validate before publication;
+- every source rectangle validates against the loaded image dimensions;
+- no partial manifest or image map becomes visible;
+- slabs remain the fallback until the entire required set is usable.
+
+The active foe runtime no longer accepts a coordinate-valid but unusable manifest.
 
 ### Extractor
 
@@ -75,7 +90,7 @@ New bakes also write `figureHeightPx`: the baked foot-plane-to-head projection u
 `worldHeight` into screen scale. Cell height and ground-anchor position are packing metadata and
 may not be substituted for figure height.
 
-`src/space/extractorSpriteRuntime.js` now owns and gates:
+`src/space/extractorSpriteRuntime.js` owns and gates:
 
 - simulation-state to action timing;
 - shared omnidirectional cell selection;
@@ -83,7 +98,7 @@ may not be substituted for figure height.
 - origin, cell, world-height and figure-height metadata;
 - every source cell remaining inside the loaded PNG;
 - destination rectangle calculation from explicit figure height;
-- public asset URLs under Vite's deployment base.
+- public asset URLs under the shared deployment-base resolver.
 
 The committed extractor predates `figureHeightPx`. One exact-signature compatibility bridge
 resolves its deterministic 76-pixel figure height; any other missing metadata fails closed. The
@@ -105,9 +120,9 @@ selected whenever loading, validation, image bounds or cell selection fail.
 Attacks, active gun motion, airborne poses, running, bank, gear, suspension and unsupported
 states fail closed to the live renderer.
 
-Cache scope now includes stable visual identity. Two newly-created palette objects with equal
-colour content share a cached frame; the same geometry/topology under a different livery cannot
-reuse face lists whose colours were baked for another owner.
+Cache scope includes stable visual identity. Two newly-created palette objects with equal colour
+content share a cached frame; the same geometry/topology under a different livery cannot reuse
+face lists whose colours were baked for another owner.
 
 The remaining multi-owner fault is selection transport: the chosen action/frame still travels
 through module-global `lastSelection`. Explicit per-build tokens and an interleaving gate remain
@@ -140,9 +155,12 @@ Hard-coded benchmark helpers are not a performance budget.
 - dynamic combat fallback;
 - packed and explicit manifest storage resolving through one adapter;
 - every committed foe source rectangle remaining unchanged;
+- foe required actions, anchors, loop timing and loaded-image bounds;
+- foe load de-duplication, retry and no extractor overfetch;
 - every committed extractor cell matching the shared row plan;
 - extractor state/action mapping, required actions and PNG bounds;
-- extractor figure-height scale and Vite-base asset URL resolution;
+- extractor figure-height scale and deployment-base asset URL resolution;
+- malformed extractor rows failing closed without crashing validation;
 - one optional live-vs-baked pixel comparison.
 
 ## Gates still required
@@ -153,7 +171,6 @@ Hard-coded benchmark helpers are not a performance budget.
 - blank-cell and clipped-edge detection;
 - all actions, weapons, frames and yaws in pixel parity;
 - procedural seed/class/topology population bounds;
-- generalized required anchors, idle actions and loop timing in schema validation;
 - extractor surface loader retry and primitive-fallback integration;
 - explicit per-build raster tokens and two-actor cache interleaving;
 - current mobile bake-time, cache-hit and residency budgets.
