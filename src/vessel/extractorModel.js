@@ -110,16 +110,24 @@ function boxYaw(x0, y0, z0, x1, y1, z1, yaw, ramp, emit = 0) {
 }
 
 // ── PROPORTIONS ──────────────────────────────────────────────
-// Three legs, not four: three reads as a machine that LANDED, four reads as
-// furniture. Splayed wide (stance ~1.6x the body) so it looks planted rather
-// than perched. The mast sits OFF CENTRE so the silhouette is asymmetric and
-// reads engineered instead of decorative.
+// FOUR legs (Mac's call). I had argued for three on the grounds that three reads
+// as landed and four reads as furniture -- wrong here: at 8 baked yaws three legs
+// give a different silhouette at every angle and the machine looks like it is
+// falling over at half of them. Four is rotationally stable, which is what a
+// billboard sprite actually needs, and it reads as a rig rather than a lander.
+//
+// Splayed wide (stance ~1.6x the body) so it looks planted rather than perched.
+// The mast sits OFF CENTRE so the silhouette stays asymmetric and reads
+// engineered rather than decorative -- with four legs that offset is doing more
+// work, since the legs no longer break the symmetry on their own.
 export const EX = {
   bodyR: 13, // body half-width
   bodyZ0: 9, // underside height off the ground
   bodyZ1: 20, // top of the hex body
   legReach: 21, // how far a foot lands from centre
-  legYaws: [-2.36, -0.79, 1.57], // three legs, deliberately not symmetric front/back
+  // four legs on the diagonals, so the front pair frames the body rather than one
+  // leg splitting it down the middle at yaw 0
+  legYaws: [-2.356, -0.785, 0.785, 2.356],
   mastX: 3.5, // mast offset from centre -- the asymmetry
   mastZ1: 40, // top of the mast at rest
   headR: 7,
