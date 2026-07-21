@@ -4,21 +4,13 @@
 // bodies themselves -- voxlight billboards from the baked atlas, with kind-tinted slabs as
 // the fallback until it loads and for the kinds that have no body yet.
 //
-// The active atlas loader is canonical and base-aware: one in-flight request, one validated
-// image per rendered role, and retry after a transient failure. Slabs remain the fail-closed
-// fallback until every required role is usable.
+// The atlas moves with the drawing, because it exists for nothing else. Its search paths are
+// passed in rather than baked: the prototype looks beside itself, and a scene will look
+// wherever it is served from.
 //
 // Covered by the oracle's FOES frame -- one of each kind spawned into a frozen world -- which
 // is judged against the terrain frame as a control: the pixels that differ between them ARE
 // the bodies. If this stops drawing, that count collapses.
-import {
-  OMNI_YAWS,
-  cellForOmniManifestFrame,
-  publicAssetUrl,
-  validateOmniManifest,
-  validateOmniRuntimeFaction,
-  wrapOmniYaw,
-} from '../render/omniSpriteBake.js';
 import { PIX, ZV, T_HS } from './cavernTerrain.js';
 
 export const SPRITES = { manifest: null, img: {}, ready: false };
@@ -27,109 +19,38 @@ export const SPRITES = { manifest: null, img: {}, ready: false };
 // Mac tuned upward from there -- the foes loom over the human.
 export const FOE_HEIGHT_U = 42;
 
-const FOE_ACTIONS = Object.freeze({
-  husk: Object.freeze(['idle', 'walk', 'leap', 'death']),
-  ravager: Object.freeze(['idle', 'aim', 'death']),
-  idol: Object.freeze(['idle', 'charge', 'death']),
-  flicker: Object.freeze(['idle', 'blink', 'death']),
-});
-let foeAtlasLoad = null;
-
-function defaultFoeBases() {
-  if (typeof window === 'undefined') return [];
-  const viteBase = import.meta.env?.BASE_URL || '/';
-  return [publicAssetUrl('foes/', viteBase, window.location.origin)];
-}
-
-function assetAt(base, file) {
-  const documentBase = typeof document !== 'undefined' ? document.baseURI : 'http://localhost/';
-  const root = new URL(String(base).endsWith('/') ? String(base) : `${base}/`, documentBase);
-  return new URL(file, root).href;
-}
-
-function loadImage(url) {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = reject;
-    image.src = url;
-  });
-}
-
 // The atlas + manifest come from project-final tools/stargrim-spritebake.mjs, committed
-// under public/foes/. A successful load is retained across cavern entries. Concurrent entries
-// share the same promise; a failed attempt clears it so a later entry may retry.
-export async function loadFoeAtlas(bases = null) {
-  if (SPRITES.ready) return true;
-  if (foeAtlasLoad) return foeAtlasLoad;
-
-  const candidates = Array.isArray(bases) && bases.length ? bases : defaultFoeBases();
-  foeAtlasLoad = (async () => {
-    for (const base of candidates) {
-      try {
-        const response = await fetch(assetAt(base, 'stargrim-sprites.json'));
-        if (!response.ok) continue;
-        const manifest = await response.json();
-        const manifestErrors = validateOmniManifest(manifest);
-        if (manifest.angles !== OMNI_YAWS) {
-          manifestErrors.push(`foe manifest requires ${OMNI_YAWS} yaws`);
-        }
-        if (manifestErrors.length) {
-          throw new Error(`invalid foe sprite manifest: ${manifestErrors.join('; ')}`);
-        }
-
-        const images = {};
-        for (const [role, actions] of Object.entries(FOE_ACTIONS)) {
-          // spread: FOE_ACTIONS' arrays are readonly and the validator's signature takes a
-          // mutable one, which fails typecheck on main for every session
-          const requiredActions = [...actions];
-          const faction = manifest.factions[role];
-          const contractErrors = validateOmniRuntimeFaction(faction, {
-            yaws: manifest.angles,
-            label: `factions.${role}`,
-            requiredActions,
-            requireAnchors: true,
-            requireLoopTiming: true,
-          });
-          if (contractErrors.length) {
-            throw new Error(`invalid ${role} sprite contract: ${contractErrors.join('; ')}`);
-          }
-
-          const image = await loadImage(assetAt(base, faction.atlas));
-          const imageErrors = validateOmniRuntimeFaction(faction, {
-            yaws: manifest.angles,
-            label: `factions.${role}`,
-            requiredActions,
-            requireAnchors: true,
-            requireLoopTiming: true,
-            imageSize: {
-              width: image.naturalWidth || image.width,
-              height: image.naturalHeight || image.height,
-            },
-          });
-          if (imageErrors.length) {
-            throw new Error(`invalid ${role} sprite image: ${imageErrors.join('; ')}`);
-          }
-          images[role] = image;
-        }
-
-        SPRITES.manifest = manifest;
-        SPRITES.img = images;
-        SPRITES.ready = true;
-        return true;
-      } catch {
-        // Try another configured base. No partial manifest/image state is published.
-      }
+// under public/foes/. Loaded once; slabs remain the fallback until it lands (and for
+// slammer/lancer, which have no voxlight body yet -- Mac's pick pending). The search paths
+// are the caller's: the prototype looks beside itself, a scene looks where it is served.
+export async function loadFoeAtlas(bases) {
+  for (const base of bases) {
+    try {
+      const r = await fetch(base + '/stargrim-sprites.json');
+      if (!r.ok) continue;
+      SPRITES.manifest = await r.json();
+      const roles = Object.keys(SPRITES.manifest.factions);
+      await Promise.all(
+        roles.map(
+          (role) =>
+            new Promise((res, rej) => {
+              const im = new Image();
+              im.onload = () => {
+                SPRITES.img[role] = im;
+                res();
+              };
+              im.onerror = rej;
+              im.src = base + '/' + SPRITES.manifest.factions[role].atlas;
+            }),
+        ),
+      );
+      SPRITES.ready = true;
+      return;
+    } catch {
+      /* try the next base */
     }
-    console.warn('foe sprites unavailable -- slabs stay');
-    return false;
-  })();
-
-  try {
-    return await foeAtlasLoad;
-  } finally {
-    if (!SPRITES.ready) foeAtlasLoad = null;
   }
+  console.warn('foe sprites unavailable -- slabs stay');
 }
 
 // stargrim state -> voxlight action + u. Loops run on the wall clock via loopSec;
@@ -266,34 +187,37 @@ export function createFoeRender({ field, view }) {
             if (act.loop)
               fi = Math.floor(((R.t % act.loopSec) / act.loopSec) * act.frames) % act.frames;
             else fi = Math.min(act.frames - 1, Math.floor((anim.u ?? 0) * act.frames));
-            // angle: heading -> the bake's yaw views (calibration offset below)
-            const yaws = SPRITES.manifest.angles || OMNI_YAWS;
-            const oct = wrapOmniYaw(
-              Math.round((-(f.heading ?? 0) + Math.PI / 2) / ((Math.PI * 2) / yaws)),
-              yaws,
+            // angle: heading -> the bake's 8 yaw views (calibration offset below)
+            const oct =
+              ((Math.round((-(f.heading ?? 0) + Math.PI / 2) / (Math.PI / 4)) % 8) + 8) % 8;
+            const S = (FOE_HEIGHT_U * T_HS * ZV) / fac.actions.idle.frameH; // idle ref height -> stargrim scale
+            const gz = field.hfAt(f.x, f.y) + (f.kind === 'husk' ? f.z || 0 : 0);
+            const gx = view.projX(f.x),
+              gy = view.projY(f.y, gz);
+            const dw = act.frameW * S,
+              dh = act.frameH * S;
+            // grid-coherent: the sprite's placement floors to the PIX grid so bodies
+            // step with the ground, never slide against it
+            const dx = Math.floor((gx - act.anchorX * S) / PIX) * PIX,
+              dy = Math.floor((gy - act.anchorY * S) / PIX) * PIX;
+            const alpha = f.dead ? Math.max(0, f.fade / 0.4) : 1;
+            vctx.save();
+            vctx.globalAlpha = alpha;
+            vctx.imageSmoothingEnabled = false;
+            if (f.hitT > 0) vctx.filter = 'brightness(2.6) saturate(0.4)'; // the flinch flash
+            vctx.drawImage(
+              SPRITES.img[f.kind],
+              act.atlasX + oct * act.frameW,
+              act.atlasY + fi * act.frameH,
+              act.frameW,
+              act.frameH,
+              dx,
+              dy,
+              dw,
+              dh,
             );
-            const cell = cellForOmniManifestFrame(fac, anim.name, fi, oct, yaws);
-            if (cell) {
-              // idle ref height -> stargrim scale
-              const S = (FOE_HEIGHT_U * T_HS * ZV) / fac.actions.idle.frameH;
-              const gz = field.hfAt(f.x, f.y) + (f.kind === 'husk' ? f.z || 0 : 0);
-              const gx = view.projX(f.x),
-                gy = view.projY(f.y, gz);
-              const dw = cell.w * S,
-                dh = cell.h * S;
-              // grid-coherent: the sprite's placement floors to the PIX grid so bodies
-              // step with the ground, never slide against it
-              const dx = Math.floor((gx - act.anchorX * S) / PIX) * PIX,
-                dy = Math.floor((gy - act.anchorY * S) / PIX) * PIX;
-              const alpha = f.dead ? Math.max(0, f.fade / 0.4) : 1;
-              vctx.save();
-              vctx.globalAlpha = alpha;
-              vctx.imageSmoothingEnabled = false;
-              if (f.hitT > 0) vctx.filter = 'brightness(2.6) saturate(0.4)'; // the flinch flash
-              vctx.drawImage(SPRITES.img[f.kind], cell.x, cell.y, cell.w, cell.h, dx, dy, dw, dh);
-              vctx.restore();
-              continue;
-            }
+            vctx.restore();
+            continue;
           }
         }
         if (f.phased) continue; // no sprite path: the flicker mid-cycle stays unseen
