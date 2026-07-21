@@ -8,10 +8,11 @@ const entries = new Map();
 const managedScopes = new Set();
 const objectIds = new WeakMap();
 const visualKeys = new WeakMap();
+let faceTokens = new WeakMap();
 let nextObjectId = 1;
 let bakeDepth = 0;
 let lastFresh = null;
-let lastSelection = null;
+let lastSelection = null; // compatibility only; new consumers use tokenForMorphFaces()
 
 const stats = {
   registeredFrames: 0,
@@ -68,6 +69,10 @@ function scopeKey(kind, dims, topo, visual) {
 
 function entryKey(kind, dims, topo, visual, action, frame) {
   return `${scopeKey(kind, dims, topo, visual)}:${action}:${frame}`;
+}
+
+function rasterToken(kind, action, frame) {
+  return Object.freeze({ kind, action, frame });
 }
 
 export function clonePoseState(value) {
@@ -167,6 +172,7 @@ export function classifyMorphGeometry(kind, pose) {
 export function resetMorphBakeSession() {
   entries.clear();
   managedScopes.clear();
+  faceTokens = new WeakMap();
   lastFresh = null;
   lastSelection = null;
   for (const key of Object.keys(stats)) stats[key] = 0;
@@ -198,11 +204,13 @@ export function resolveMorphGeometry(kind, pose, dims, topo, visual) {
   }
 
   stats.geometryHits++;
-  lastSelection = { kind, ...selection };
+  lastSelection = hit.token;
+  faceTokens.set(hit.faces, hit.token);
   return hit;
 }
 
 export function recordFreshMorphGeometry(kind, pose, dims, topo, visual, faces, poseState) {
+  faceTokens.delete(faces);
   lastFresh = {
     kind,
     dims,
@@ -220,6 +228,7 @@ export function registerLastMorphGeometry(action, frame) {
   const fresh = lastFresh;
   if (!fresh) return false;
   const key = entryKey(fresh.kind, fresh.dims, fresh.topo, fresh.visual, action, frame);
+  const token = rasterToken(fresh.kind, action, frame);
   if (!entries.has(key)) stats.registeredFrames++;
   entries.set(key, {
     faces: fresh.faces,
@@ -227,9 +236,15 @@ export function registerLastMorphGeometry(action, frame) {
     poseState: fresh.poseState,
     action,
     frame,
+    token,
   });
+  faceTokens.set(fresh.faces, token);
   managedScopes.add(scopeKey(fresh.kind, fresh.dims, fresh.topo, fresh.visual));
   return true;
+}
+
+export function tokenForMorphFaces(faces) {
+  return faces && typeof faces === 'object' ? faceTokens.get(faces) || null : null;
 }
 
 export function getLastMorphRasterSelection() {
