@@ -2,6 +2,7 @@ import {
   OMNI_YAWS,
   cellForOmniManifestAction,
   omniManifestFrameCount,
+  publicAssetUrl,
   validateOmniManifestFaction,
 } from '../render/omniSpriteBake.js';
 
@@ -154,9 +155,4 @@ export function extractorDrawRect(faction, cell, groundX, groundY, lift, tiltSca
   };
 }
 
-/** Resolve a public/ asset under Vite's configured deployment base. */
-export function publicAssetUrl(path, base = '/', origin = 'http://localhost') {
-  const clean = String(path || '').replace(/^\/+/, '');
-  const root = new URL(base || '/', origin);
-  return new URL(clean, root.href.endsWith('/') ? root : `${root.href}/`).href;
-}
+export { publicAssetUrl };
