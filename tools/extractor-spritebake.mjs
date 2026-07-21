@@ -40,6 +40,7 @@ const ANGLES = OMNI_YAWS;
 const DEPTH_K = 0.6; // stargrim oblique: depth -> screen y
 const HEIGHT_K = 0.86; // stargrim oblique: height -> screen y
 const PAD = 2; // transparent gutter so neighbours never bleed under filtering
+const WORLD_HEIGHT = 44; // model units, foot plane to highest authored point
 
 // ── the actions, which are the extractor's REAL states, not a generic set ──
 // Each is a list of poses; a one-frame action is a static sprite.
@@ -156,14 +157,15 @@ function measure(scale) {
 
 function bake() {
   // figHeightPx 64 in the foe manifest is the FIGURE height; the extractor is a
-  // machine roughly 2.5x a person, so it bakes taller and the runtime scales by
-  // worldHeight rather than by pixels.
+  // machine roughly 2.5x a person. Its runtime scale is driven by the explicit
+  // baked foot-to-head projection below, never by cell padding or the ground anchor.
   const SCALE = 2.0;
   const b = measure(SCALE);
   const cellW = Math.ceil(b.mxx - b.mnx) + PAD * 2;
   const cellH = Math.ceil(b.mxy - b.mny) + PAD * 2;
   const originX = -b.mnx + PAD;
   const originY = -b.mny + PAD;
+  const figureHeightPx = Math.max(1, Math.round(WORLD_HEIGHT * HEIGHT_K * SCALE));
 
   const actionNames = Object.keys(ACTIONS);
   const plan = planOmniAtlas(
@@ -210,7 +212,8 @@ function bake() {
   m.factions = m.factions || {};
   m.factions.extractor = {
     atlas: 'extractor.png',
-    worldHeight: 44, // model units, foot plane to head
+    worldHeight: WORLD_HEIGHT,
+    figureHeightPx,
     cellW,
     cellH,
     // where the FOOT PLANE sits inside a cell, so the runtime can stand it on
@@ -226,6 +229,7 @@ function bake() {
     `  ${actionNames.length} actions, ${plan.rows.length} frames, ${plan.yaws} yaws = ${plan.cells} cells`,
   );
   console.log(`  origin (${Math.round(originX)},${Math.round(originY)}) inside the cell`);
+  console.log(`  figure height ${figureHeightPx}px = ${WORLD_HEIGHT} world units`);
   for (const n of actionNames) console.log(`  ${n.padEnd(9)} ${ACTIONS[n].length} frame(s)`);
 }
 
