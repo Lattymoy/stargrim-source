@@ -206,7 +206,8 @@ export function createFoeRender({ field, view }) {
             );
             const cell = cellForOmniManifestFrame(fac, anim.name, fi, oct, yaws);
             if (cell) {
-              const S = (FOE_HEIGHT_U * T_HS * ZV) / fac.actions.idle.frameH; // idle ref height -> stargrim scale
+              // idle ref height -> stargrim scale
+              const S = (FOE_HEIGHT_U * T_HS * ZV) / fac.actions.idle.frameH;
               const gz = field.hfAt(f.x, f.y) + (f.kind === 'husk' ? f.z || 0 : 0);
               const gx = view.projX(f.x),
                 gy = view.projY(f.y, gz);
