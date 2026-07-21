@@ -360,6 +360,55 @@ const zoneRt = new ZoneRuntime(); // tracks zones idle/sealed/cleared — one fi
 // body from the same seed the terrain uses, so the seam sits in the same place
 // every visit without any save state. Set in the surface init alongside the zones.
 let depositNode = null;
+// The extractor, once placed. null until the player arms a node.
+//   state: 'falling' | 'latched'
+//   t: seconds in the current state; z: 1 at the drop, 0 once down
+let extractor = null;
+
+/** Is the player standing in an armed-able deposit ring? */
+export function inDepositZone() {
+  if (!depositNode || gasGiantMode || extractor) return false;
+  if (depositNode.units <= 0) return false;
+  return Math.hypot(buggy.x - depositNode.x, buggy.y - depositNode.y) <= depositNode.radius;
+}
+
+/** Drop the extractor onto the seam. Called by the surface action button. */
+export function placeExtractor() {
+  if (!inDepositZone()) return false;
+  extractor = {
+    x: depositNode.x,
+    y: depositNode.y,
+    state: 'falling',
+    t: 0,
+    z: 1,
+    hp: 100,
+    mined: 0,
+  };
+  return true;
+}
+
+/** Send it back to orbit. */
+export function recallExtractor() {
+  extractor = null;
+  return true;
+}
+
+/** Advance the descent. Called once per frame from the surface step. */
+function stepExtractor(dt) {
+  if (!extractor) return;
+  const E = extractor;
+  E.t += dt;
+  if (E.state === 'falling') {
+    // eases as it slows onto the deposit — 1.6s, matching the prototype
+    const k = Math.min(1, E.t / 1.6);
+    E.z = 1 - k * k * (3 - 2 * k);
+    if (k >= 1) {
+      E.z = 0;
+      E.state = 'latched';
+      E.t = 0;
+    }
+  }
+}
 const zoneWalkCache = new Map(); // zone key -> fightable-terrain verdict; terrain is static within a surface, cleared on surface change
 const enemies = []; // the live wave { x,y,vx,vy,z,vz,heading,walkPh,hp,hitT,dead,deadT,kind,... }
 const ENEMY_HP = 60; // proto 488
@@ -2515,6 +2564,129 @@ function renderMorph() {
     }
   }
 
+  // ── THE EXTRACTOR ──────────────────────────────────────────────────────────
+  //    Built from the VESSEL's own material ramps, so it reads as the same
+  //    industry as the mothership: the chassis is grey steel and amber is a
+  //    LIGHTING colour on it, never paint. Three legs, not four -- three reads as
+  //    landed, four reads as furniture. See [[Extraction Visual Design]].
+  if (extractor && !gasGiantMode) {
+    const E = extractor;
+    const [ebx, eby] = w2sG(E.x, E.y);
+    const U = 5.5 * ZV; // one machine unit, in screen px at this zoom
+    const lift = 150 * T_HS * ZV * E.z;
+    const ey = eby - lift;
+    const hp = Math.max(0, E.hp / 100);
+    const dying = hp < 0.2;
+
+    // ground shadow — this is what sells altitude; without it the thing is a
+    // sprite sliding down the screen
+    gctx.fillStyle = `rgba(0,0,0,${(0.45 * (1 - E.z * 0.55)).toFixed(2)})`;
+    gctx.beginPath();
+    gctx.ellipse(
+      ebx,
+      eby,
+      U * 3.4 * (1 - E.z * 0.5),
+      U * 1.35 * (1 - E.z * 0.5) * T_CT,
+      0,
+      0,
+      6.283,
+    );
+    gctx.fill();
+
+    // retro burn — the fall visibly BREAKS partway down rather than easing all
+    // the way in, so the descent has a beat in it
+    if (E.state === 'falling' && E.t > 0.55) {
+      const bk = Math.min(1, (E.t - 0.55) / 0.4);
+      const bg = gctx.createRadialGradient(ebx, ey + U * 1.2, 0, ebx, ey + U * 1.2, U * 3.4);
+      bg.addColorStop(0, `rgba(255,214,150,${(0.85 * (1 - bk * 0.45)).toFixed(2)})`);
+      bg.addColorStop(1, 'rgba(247,179,77,0)');
+      gctx.fillStyle = bg;
+      gctx.beginPath();
+      gctx.arc(ebx, ey + U * 1.2, U * 3.4, 0, 6.283);
+      gctx.fill();
+    }
+
+    // LEGS — folded in flight, reaching on approach, planted once down
+    const reach = E.z > 0.01 ? Math.max(0, 1 - E.z / 0.35) : 1;
+    gctx.strokeStyle = '#46484e';
+    gctx.lineWidth = Math.max(1.5, U * 0.32);
+    gctx.lineCap = 'round';
+    for (const a of [-2.36, -0.79, 1.57]) {
+      const fx = ebx + Math.cos(a) * U * 2.6 * reach;
+      const fy = ey + U * 1.4 + Math.sin(a) * U * 1.0 * reach * T_CT;
+      gctx.beginPath();
+      gctx.moveTo(ebx + Math.cos(a) * U * 0.8, ey + U * 0.85);
+      gctx.lineTo(fx, fy);
+      gctx.stroke();
+    }
+
+    // BODY — a low hexagon, wider than tall, with a lit top facet
+    const hw = U * 2.0,
+      hh = U * 0.9;
+    gctx.beginPath();
+    gctx.moveTo(ebx - hw, ey);
+    gctx.lineTo(ebx - hw * 0.55, ey - hh);
+    gctx.lineTo(ebx + hw * 0.55, ey - hh);
+    gctx.lineTo(ebx + hw, ey);
+    gctx.lineTo(ebx + hw * 0.55, ey + hh);
+    gctx.lineTo(ebx - hw * 0.55, ey + hh);
+    gctx.closePath();
+    gctx.fillStyle = '#2c2d32';
+    gctx.fill();
+    gctx.strokeStyle = '#0c0c0f';
+    gctx.lineWidth = 1;
+    gctx.stroke();
+    gctx.beginPath();
+    gctx.moveTo(ebx - hw * 0.55, ey - hh);
+    gctx.lineTo(ebx + hw * 0.55, ey - hh);
+    gctx.lineTo(ebx + hw, ey);
+    gctx.lineTo(ebx - hw, ey);
+    gctx.closePath();
+    gctx.fillStyle = '#696c72';
+    gctx.fill();
+
+    // WAIST BAND = the health bar, in four HARD steps. Steps read at distance;
+    // a smooth gradient does not.
+    if (E.state !== 'falling') {
+      const step = Math.max(0, Math.ceil(hp * 4) - 1);
+      const band = ['#e05a5a', '#e08a4a', '#e0b44a', '#f7b34d'][step];
+      const gutter = hp < 0.4 && Math.sin(nowT / 70) > 0.2 ? 0.35 : 1;
+      gctx.globalAlpha = gutter;
+      gctx.fillStyle = band;
+      gctx.fillRect(ebx - hw * 0.9, ey - U * 0.1, hw * 1.8 * hp, Math.max(1.5, U * 0.24));
+      gctx.globalAlpha = 1;
+    }
+
+    // MAST — offset so the silhouette reads engineered, pistoning while it works
+    const mx = ebx + U * 0.5;
+    const piston = E.state === 'latched' ? Math.sin(nowT / 175) * U * 0.16 : 0;
+    gctx.strokeStyle = '#46484e';
+    gctx.lineWidth = Math.max(1.5, U * 0.28);
+    gctx.beginPath();
+    gctx.moveTo(mx, ey - hh);
+    gctx.lineTo(mx, ey - hh - U * 1.5 + piston);
+    gctx.stroke();
+
+    // HEAD — a flat wedge that hangs when the machine is dying. One animated
+    // detail, and it does more for aliveness than any amount of surface texture.
+    const hy = ey - hh - U * 1.6 + piston;
+    gctx.save();
+    gctx.translate(mx, hy);
+    gctx.rotate(dying ? 1.2 : -0.35);
+    gctx.fillStyle = '#696c72';
+    gctx.beginPath();
+    gctx.moveTo(U * 1.05, 0);
+    gctx.lineTo(-U * 0.35, -U * 0.42);
+    gctx.lineTo(-U * 0.35, U * 0.42);
+    gctx.closePath();
+    gctx.fill();
+    gctx.fillStyle = dying ? '#7a4a2a' : 'rgba(247,179,77,0.95)';
+    gctx.beginPath();
+    gctx.arc(U * 0.7, 0, Math.max(1, U * 0.17), 0, 6.283);
+    gctx.fill();
+    gctx.restore();
+  }
+
   const sgx = projX(buggy.x);
   const relY = buggy.y - cam.y;
   // ── morph render: render priority MIRRORS the editor — ship axis > bot axis > rover. Each
@@ -3973,6 +4145,7 @@ function drawCombatEnemies(back) {
 //    [-1,1]. Faithful to the prototype's grounded + air rover-form loop; the
 //    mech/ship/walker morphs are later slices.
 function updateMorph(dt, joy) {
+  stepExtractor(dt);
   if (dt > 0.05) dt = 0.05; // clamp a long frame (tab-switch) so the step stays stable
   // Keep the field ring resident around the player, leading along the velocity vector so
   // ground arrives before it is looked at. buggy carries the position in BOTH modes --

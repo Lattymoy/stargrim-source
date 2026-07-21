@@ -39,6 +39,8 @@ import {
   getCombatHud,
   takePendingLoot,
   isOnFoot,
+  inDepositZone,
+  placeExtractor,
   isArriving,
   canTakeOff,
   isExiting,
@@ -509,6 +511,13 @@ export class SurfaceScene extends Scene {
     const c = getCombatHud();
     if (c.inCombat) {
       if (!isOnFoot()) requestSmash(); // morph-combat: the charged coup. On foot: no ability.
+      return;
+    }
+    // Standing in a deposit ring, on foot, the button becomes ACTIVATE EXTRACTION.
+    // It takes precedence over the suit toggle because it is the rarer, more
+    // deliberate act -- you walked here to do this.
+    if (isOnFoot() && inDepositZone()) {
+      placeExtractor();
       return;
     }
     // out of combat: the morph <-> on-foot toggle (exit the suit / climb back in)
