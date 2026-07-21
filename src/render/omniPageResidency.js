@@ -112,7 +112,8 @@ export function createOmniPageResidency({ maxBytes } = {}) {
     const entry = entries.get(key);
     if (!entry) return false;
     const next = !!pinned;
-    if (next && !entry.pinned && protectedBytes() + entry.bytes > budget) {
+    const alreadyProtected = entry.refs > 0 || entry.pinned;
+    if (next && !alreadyProtected && protectedBytes() + entry.bytes > budget) {
       throw new Error(`pinning page ${String(key)} exceeds residency budget`);
     }
     entry.pinned = next;
@@ -131,11 +132,6 @@ export function createOmniPageResidency({ maxBytes } = {}) {
 
   function setBudget(nextBytes) {
     const next = positiveBytes(nextBytes, 'maxBytes');
-    for (const entry of entries.values()) {
-      if (entry.bytes > next) {
-        throw new Error(`resident page ${String(entry.key)} exceeds new budget`);
-      }
-    }
     if (protectedBytes() > next) throw new Error('protected pages exceed new residency budget');
     budget = next;
     if (!evictToBudget()) throw new Error('residency budget invariant failed');
