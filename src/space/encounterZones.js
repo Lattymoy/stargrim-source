@@ -187,16 +187,72 @@ export const DEPOSIT_CHANCE = 0.55; // fraction of cells holding a seam
 export const DEPOSIT_R = 150; // ring radius
 
 /** The deposit in a cell, or null when the cell's gate is closed. */
-export function depositForCell(ci, cj, cs, seed) {
+export function depositForCell(ci, cj, cs, seed, zoneCell = 0, peers = true) {
   const g = hashi(ci, cj, seed ^ 0x7d02);
   if (g > DEPOSIT_CHANCE) return null;
   const jx = hashi(ci, cj, seed ^ 0x13) - 0.5;
   const jy = hashi(ci, cj, seed ^ 0x2f) - 0.5;
+  let x = (ci + 0.5 + jx * CELL_JITTER) * cs;
+  let y = (cj + 0.5 + jy * CELL_JITTER) * cs;
+  // A SEAM MUST NOT SIT IN A COMBAT ZONE. Both seal an arena, so an overlap is two
+  // fights arguing over the same ground. Deposits ride their own lattice, so unlike
+  // zone-to-zone this cannot be solved by sizing the cell -- it is solved by moving the
+  // seam off whichever zone it is deepest inside, out to where the two rings just touch,
+  // and re-checking. Six passes, because one push can land it in a neighbour.
+  // A seam with nowhere to go is dropped: a world always has another (see above).
+  // zoneCell 0 means "no zones on this body" (the gas giants), so nothing to avoid.
+  if (zoneCell > 0) {
+    const reach = Math.ceil((DEPOSIT_R + ZONE_R_MAX) / zoneCell) + 1;
+    let clear = false;
+    for (let pass = 0; pass < 6 && !clear; pass++) {
+      let deepest = 0,
+        hit = null;
+      const zi = Math.floor(x / zoneCell),
+        zj = Math.floor(y / zoneCell);
+      for (let di = -reach; di <= reach; di++) {
+        for (let dj = -reach; dj <= reach; dj++) {
+          const z = zoneForCell(zi + di, zj + dj, zoneCell, seed);
+          if (!z) continue;
+          const pen = z.radius + DEPOSIT_R - Math.hypot(z.x - x, z.y - y);
+          if (pen > deepest) {
+            deepest = pen;
+            hit = z;
+          }
+        }
+      }
+      if (!hit) clear = true;
+      else {
+        const dx = x - hit.x,
+          dy = y - hit.y,
+          d = Math.hypot(dx, dy) || 1;
+        const out = hit.radius + DEPOSIT_R + 0.5;
+        x = hit.x + (dx / d) * out;
+        y = hit.y + (dy / d) * out;
+      }
+    }
+    if (!clear) return null;
+    // Pushing a seam off a zone can push it onto another seam. Yield to the lower key so
+    // the two never both move for the same collision, and test against the neighbour's
+    // FINAL position -- computed here with the peer check off, which bounds the recursion
+    // at one level and keeps the answer independent of who is asked first.
+    if (peers) {
+      const dr = Math.ceil((2 * DEPOSIT_R) / cs) + 1;
+      const key = ci * 73856093 + cj * 19349663;
+      for (let di = -dr; di <= dr; di++) {
+        for (let dj = -dr; dj <= dr; dj++) {
+          if (di === 0 && dj === 0) continue;
+          const o = depositForCell(ci + di, cj + dj, cs, seed, zoneCell, false);
+          if (!o || o.key >= key) continue;
+          if (Math.hypot(o.x - x, o.y - y) < 2 * DEPOSIT_R) return null;
+        }
+      }
+    }
+  }
   return {
     ci,
     cj,
-    x: (ci + 0.5 + jx * CELL_JITTER) * cs,
-    y: (cj + 0.5 + jy * CELL_JITTER) * cs,
+    x,
+    y,
     radius: DEPOSIT_R,
     roll: hashi(ci, cj, seed ^ 0x41), // 0..1, sizes the seam against the band
     key: ci * 73856093 + cj * 19349663,
@@ -204,13 +260,13 @@ export function depositForCell(ci, cj, cs, seed) {
 }
 
 /** Every deposit whose cell falls near a world point. */
-export function depositsNear(wx, wy, cs, seed, reach = 1) {
+export function depositsNear(wx, wy, cs, seed, reach = 1, zoneCell = 0) {
   const ci0 = Math.floor(wx / cs);
   const cj0 = Math.floor(wy / cs);
   const out = [];
   for (let di = -reach; di <= reach; di++) {
     for (let dj = -reach; dj <= reach; dj++) {
-      const d = depositForCell(ci0 + di, cj0 + dj, cs, seed);
+      const d = depositForCell(ci0 + di, cj0 + dj, cs, seed, zoneCell);
       if (d) out.push(d);
     }
   }

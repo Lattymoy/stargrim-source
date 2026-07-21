@@ -497,7 +497,7 @@ function depositUnits(d) {
 /** The deposit the player is standing in, or null. Resolved per call. */
 function depositUnderPlayer() {
   if (!depositMaterial || gasGiantMode) return null;
-  for (const d of depositsNear(buggy.x, buggy.y, DEPOSIT_CELL, SEED, 1)) {
+  for (const d of depositsNear(buggy.x, buggy.y, DEPOSIT_CELL, SEED, 1, ZONE_CELL)) {
     if (Math.hypot(buggy.x - d.x, buggy.y - d.y) <= d.radius && depositUnits(d) > 0) return d;
   }
   return null;
@@ -3035,7 +3035,7 @@ function renderMorph() {
   //    reads as an overlay instead of a place. Same reason the grade ticks and the
   //    stake each sample elevAt at their own footing.
   if ((lmGround || lmFlight) && !gasGiantMode && depositMaterial) {
-    for (const D of depositsNear(cam.x, cam.y, DEPOSIT_CELL, SEED, 2)) {
+    for (const D of depositsNear(cam.x, cam.y, DEPOSIT_CELL, SEED, 2, ZONE_CELL)) {
       const left = depositUnits(D);
       const dx0 = D.x - cam.x,
         dy0 = D.y - cam.y;

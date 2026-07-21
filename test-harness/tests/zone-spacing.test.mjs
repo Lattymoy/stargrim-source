@@ -15,6 +15,9 @@
 // which is why this gate tests the property rather than the tunables that produce it.
 import {
   zoneForCell,
+  depositForCell,
+  DEPOSIT_CELL,
+  DEPOSIT_R,
   ZONE_R_MIN,
   ZONE_R_MAX,
   CELL_JITTER,
@@ -138,6 +141,53 @@ ok('separation holds at any cell size, not just the shipped one', () => {
     return !/CELL_JITTER[^\n]*dist >= ZONE_R_MAX/.test(zs);
   });
 }
+
+// ── seams must clear the zones too ──────────────────────────────────────────
+// Deposit rings seal an arena as well, on their own lattice, so an overlap is two
+// fights over one patch of ground. Before this: 2835 of 14282 zone-to-seam pairs
+// overlapped, worst by 340u. They cannot be spaced by sizing a cell -- the two lattices
+// are independent -- so a clashing seam is pushed clear and dropped if it has nowhere
+// to go, which a world can afford because seams are not finite per planet.
+for (const seed of SEEDS.slice(0, 3)) {
+  ok(`seed ${seed}: no seam sits in a combat zone`, () => {
+    const zones = zonesFor(seed);
+    const deps = [];
+    for (let i = -30; i < 30; i++)
+      for (let j = -30; j < 30; j++) {
+        const d = depositForCell(i, j, DEPOSIT_CELL, seed, ZONE_CELL);
+        if (d) deps.push(d);
+      }
+    if (deps.length < 500) throw new Error(`only ${deps.length} seams — the gate would be weak`);
+    let bad = 0;
+    for (const z of zones)
+      for (const p of deps)
+        if (Math.hypot(z.x - p.x, z.y - p.y) < z.radius + DEPOSIT_R - 1e-6) bad++;
+    if (bad) console.log(`       ${bad} zone/seam overlaps across ${deps.length} seams`);
+    return bad === 0;
+  });
+  ok(`seed ${seed}: pushing seams off zones does not stack them`, () => {
+    const deps = [];
+    for (let i = -30; i < 30; i++)
+      for (let j = -30; j < 30; j++) {
+        const d = depositForCell(i, j, DEPOSIT_CELL, seed, ZONE_CELL);
+        if (d) deps.push(d);
+      }
+    let bad = 0;
+    for (let a = 0; a < deps.length; a++)
+      for (let b = a + 1; b < deps.length; b++)
+        if (Math.hypot(deps[a].x - deps[b].x, deps[a].y - deps[b].y) < 2 * DEPOSIT_R - 1e-6) bad++;
+    if (bad) console.log(`       ${bad} seam/seam overlaps`);
+    return bad === 0;
+  });
+}
+
+// zoneCell 0 is "this body has no encounter zones" (gas giants). Seams must still place.
+ok('with no zones, every seam survives untouched', () => {
+  let n = 0;
+  for (let i = -20; i < 20; i++)
+    for (let j = -20; j < 20; j++) if (depositForCell(i, j, DEPOSIT_CELL, SEEDS[0], 0)) n++;
+  return n > 300;
+});
 
 console.log(`zone-spacing: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
