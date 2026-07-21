@@ -240,7 +240,44 @@ affordance. `renderActionButton` already takes `mode: 'combat' | 'idle'` plus
 `onFoot`, so the glyph swap is an added mode; `_onActionButton` needs a branch
 ahead of the morph toggle when the player stands in an unarmed amber zone.
 
-**Still undecided (extractor numbers):**
+---
+
+## What of this is IN THE GAME (audited 2026-07-21)
+
+The lab (`prototypes/extractor-lab.html`, 972 lines) built all seven beats above. The
+integration commits — *The extractor lands in the real game*, *Extraction is a real loop
+in the game* — carried the skeleton across and left three of them behind. Measured by
+counting each beat's vocabulary in `surfaceWorld.js` + `surfaceScene.js` against the lab:
+
+| beat | lab | game |
+| --- | --- | --- |
+| 1-2. amber node, contextual ACTIVATE | yes | **yes** |
+| 3. descent, then latch | yes | **yes** (1.6s ease, hands straight to wave 1) |
+| 4. waves in discrete rounds, 1 to 5 | yes | **yes** — `waves` fixed at arming from the seam |
+| 4b. each wave spools on the WARP COUNTDOWN grammar | 11 hits | **0 hits — absent** |
+| 5. seals only while a wave is live | yes | **yes** |
+| 6. RECALL IS A DRAG, NOT A TAP | 12 hits | **0 hits — it is a tap** |
+| 7. recall LAUNCHES it back to orbit | 6 hits | **0 hits** — `extractor = null` |
+
+Beat 7 was checked by name rather than assumed: `surfaceWorld` has 54 matches for
+`launch`, and every one is the enemy pinball state (`e.launched`). None is the extractor.
+
+Beat 6 is the one that matters, because it is a Mac ruling with a stated reason — *"only
+one of them should be possible by accident"* — and the shipped scene does the opposite:
+
+```js
+if (ex.wave >= ex.waves) recallExtractor();   // a TAP recalls
+else nextExtractionWave();
+```
+
+So on the last wave of a seam, one tap of the button the player has been mashing to fight
+launches the extractor. That is exactly the accident the drag was locked in to prevent.
+
+**Not fixed here.** The drag needs a gesture on the action button (ring fill, RELEASE
+label, mid-wave refusal), which is scene + HUD work and a feature of its own, not a line
+in an audit. Recorded so it is a decision rather than a silent divergence.
+
+## Still undecided (extractor numbers):
 
 - extraction RATE, and whether it is constant or ramps
 - extractor HP, and what damages it (contact? ranged? both?)

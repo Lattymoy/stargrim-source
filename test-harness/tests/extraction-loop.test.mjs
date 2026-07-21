@@ -73,5 +73,90 @@ ok('a seam cannot pay out more than it holds', () => {
   return mined === 7 && units === 0;
 });
 
+// ── SOURCE-LEVEL CONTRACT (added by the 2026-07-21 audit) ───────────────────
+// The block above tests the ARITHMETIC through its own `wavesFor`. That is a
+// REIMPLEMENTATION: change the formula in surfaceWorld and every assertion up there
+// stays green, because it is checking a copy. So the first thing below ties the copy to
+// the real source, and the rest gate the shape of the code the arithmetic runs inside --
+// values that cannot be reached headlessly because the renderer, the arena and the enemy
+// AI are all browser-coupled. Every one was proven red against the exact defect it stops.
+import { readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const rawWorld = readFileSync(join(root, 'src', 'space', 'surfaceWorld.js'), 'utf8');
+const rawScene = readFileSync(join(root, 'src', 'space', 'surfaceScene.js'), 'utf8');
+// strip comments: this file's own prose quotes the broken forms, and a gate that matches
+// its own documentation is worthless
+const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+const world = strip(rawWorld);
+const scene = strip(rawScene);
+
+/** The body of a named function, brace-balanced (arguments contain their own parens). */
+function bodyOf(text, decl) {
+  const i = text.indexOf(decl);
+  if (i < 0) return null;
+  const j = text.indexOf('{', i);
+  if (j < 0) return null;
+  let depth = 0;
+  for (let k = j; k < text.length; k++) {
+    if (text[k] === '{') depth++;
+    else if (text[k] === '}' && --depth === 0) return text.slice(j, k + 1);
+  }
+  return null;
+}
+
+const place = bodyOf(world, 'export function placeExtractor()');
+const start = bodyOf(world, 'function startExtractionWave()');
+
+// the copy above must be the formula below, or none of it is testing the game
+ok('wavesFor here IS the formula in placeExtractor', () => {
+  const m = /\bwaves:\s*([^\n]+?),?\s*$/m.exec(place);
+  if (!m) return false;
+  const src = m[1].replace(/depositNode\.units/g, 'units').replace(/\s+/g, '');
+  return (
+    src === 'Math.max(1,Math.min(5,Math.ceil(units/YIELD_PER_WAVE)))' ||
+    src === 'Math.min(5,Math.max(1,Math.ceil(units/YIELD_PER_WAVE)))'
+  );
+});
+ok('YIELD_PER_WAVE here IS the one in the world', () =>
+  new RegExp(`YIELD_PER_WAVE = ${YIELD_PER_WAVE}\\b`).test(world),
+);
+
+// arena.wave is the wave's SIZE. The encounter path spawns sealed.wave enemies and
+// divides the combat-music intensity by it; extraction had a literal 3 against a spawn
+// count of 3 + wave*1.2, so from wave 2 the denominator was smaller than the count and
+// the intensity ran backwards -- 0.2 at wave 2, against 0.5 at rest.
+ok('the spawn count is computed before the arena', () => {
+  const n = start.indexOf('const n =');
+  const a = start.indexOf('arena = {');
+  return n >= 0 && a >= 0 && n < a;
+});
+ok('arena.wave IS the spawn count, not a literal', () =>
+  /arena = \{[\s\S]*?\bwave:\s*n\s*,[\s\S]*?\}/.test(start),
+);
+ok('the spawn loop runs to that same n', () => /for \(let i = 0; i < n; i\+\+\)/.test(start));
+
+// The mast piston -- the one animated detail that says the machine is working -- was
+// gated on a state nothing assigns, so it never moved for the machine's whole life.
+ok('every extractor state the code uses is one the code sets', () => {
+  const set = new Set();
+  // scoped to the extractor: surfaceWorld has other things with a `state` field (wrecks
+  // burn and settle), and a scan wide enough to catch those tests nothing about this loop
+  for (const m of place.matchAll(/state:\s*'([a-z]+)'/g)) set.add(m[1]);
+  for (const m of world.matchAll(/\b(?:E|extractor)\.state\s*=\s*'([a-z]+)'/g)) set.add(m[1]);
+  const used = new Set();
+  for (const m of world.matchAll(/\b(?:E|extractor)\.state\s*[!=]==\s*'([a-z]+)'/g)) used.add(m[1]);
+  for (const m of scene.matchAll(/\bex\.state\s*[!=]==\s*'([a-z]+)'/g)) used.add(m[1]);
+  return set.size >= 3 && [...used].every((s) => set.has(s));
+});
+
+// the exit exists in the scene and reads both counters
+ok('extractorState reports both counters', () => {
+  const b = bodyOf(world, 'export function extractorState()');
+  return /wave:\s*extractor\.wave/.test(b) && /waves:\s*extractor\.waves/.test(b);
+});
+
 console.log(`extraction-loop: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

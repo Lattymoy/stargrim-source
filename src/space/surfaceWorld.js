@@ -361,7 +361,8 @@ const zoneRt = new ZoneRuntime(); // tracks zones idle/sealed/cleared — one fi
 // every visit without any save state. Set in the surface init alongside the zones.
 let depositNode = null;
 // The extractor, once placed. null until the player arms a node.
-//   state: 'falling' | 'latched'
+//   state: 'falling' -> 'fighting' <-> 'between'   (it never leaves 'between' except by
+//   recall, and 'latched' is not a state -- the descent hands straight to the first wave)
 //   t: seconds in the current state; z: 1 at the drop, 0 once down
 let extractor = null;
 const YIELD_PER_WAVE = 3; // units a survived wave pulls out of the seam
@@ -494,13 +495,20 @@ function startExtractionWave() {
   if (!E) return;
   E.wave += 1;
   E.state = 'fighting';
+  // the wave grows with how deep into the seam you are. COMPUTED BEFORE THE ARENA,
+  // because arena.wave is the wave's SIZE -- the encounter path spawns sealed.wave
+  // enemies and divides the combat-music intensity by it. Extraction spelled it as a
+  // literal 3 while spawning 3 + wave*1.2, so from the second wave on the denominator
+  // was smaller than the count and the intensity ran backwards (0.2 at wave 2, against
+  // 0.5 at rest). One value, read twice, is the only version of this that cannot drift.
+  const n = 3 + Math.floor(E.wave * 1.2);
   arena = {
     x: E.x,
     y: E.y,
     radius: depositNode ? depositNode.radius : 150,
     key: -1,
     sealT: 0,
-    wave: 3,
+    wave: n,
   };
   setCombatActive(true);
   startCombatMusic();
@@ -508,8 +516,6 @@ function startExtractionWave() {
   arenaPlayerHP = arenaPlayerHP > 0 ? arenaPlayerHP : 100;
   camShakeAmp = Math.min(4, camShakeAmp + 2.2);
   enemies.length = 0;
-  // the wave grows with how deep into the seam you are
-  const n = 3 + Math.floor(E.wave * 1.2);
   for (let i = 0; i < n; i++) {
     const a = (i / n) * 6.283 + hash(i, E.wave, 3) * 0.6;
     const rr = arena.radius * (0.5 + 0.38 * hash(E.wave, i, 11));
@@ -2795,9 +2801,13 @@ function renderMorph() {
       gctx.globalAlpha = 1;
     }
 
-    // MAST — offset so the silhouette reads engineered, pistoning while it works
+    // MAST — offset so the silhouette reads engineered, pistoning while it works.
+    // GATED ON 'falling', not on a state name. It used to test `=== 'latched'`, which
+    // nothing assigns -- the descent hands straight to the first wave -- so the mast
+    // never moved and the machine read as inert the whole time it was working. The
+    // health band directly above asks the same question the same way.
     const mx = ebx + U * 0.5;
-    const piston = E.state === 'latched' ? Math.sin(nowT / 175) * U * 0.16 : 0;
+    const piston = E.state !== 'falling' ? Math.sin(nowT / 175) * U * 0.16 : 0;
     gctx.strokeStyle = '#46484e';
     gctx.lineWidth = Math.max(1.5, U * 0.28);
     gctx.beginPath();
