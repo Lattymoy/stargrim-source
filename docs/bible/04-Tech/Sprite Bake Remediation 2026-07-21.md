@@ -13,9 +13,9 @@ source rectangles inside the loaded image, and a canonical public asset URL.
 
 ### Cavern foe loader
 
-`src/dungeon/cavernBodies.js` now shares one in-flight request, retries after failure, validates
-all used roles before publication, loads no extractor image, and retains slabs until the complete
-required set is usable. A behavioral gate covers request sharing, retry, role filtering and
+`src/dungeon/cavernBodies.js` shares one in-flight request, retries after failure, validates every
+used role before publication, loads no extractor image, and retains slabs until the complete
+required set is usable. Behavioral gates cover request sharing, retry, role filtering and
 partial-state rejection.
 
 ### Morph visual cache identity
@@ -26,22 +26,29 @@ remains global and is still unsafe for interleaved owners.
 
 ### Extractor runtime loader prepared
 
-`src/space/extractorSpriteRuntime.js` now owns state/action timing, shared eight-yaw selection,
+`src/space/extractorSpriteRuntime.js` owns state/action timing, shared eight-yaw selection,
 required action and dimension validation, figure-height scaling, image bounds, canonical asset
 resolution, shared in-flight loading, validation before and after decode, atomic publication and
-timed retry. Launch playback now mirrors the full 1.6-second rise.
+timed retry. Launch playback mirrors the full 1.6-second rise.
 
 Behavioral gates cover concurrent request sharing, retry backoff, decoded-image rejection and no
 partial publication. The surface consumer handoff remains open.
 
-### Build renderer pinned and baker isolated
+### Build output provenance
 
-`tools/package-lock.json` pins `@napi-rs/canvas` at the renderer boundary exposed by
-`tools/headlessCanvas.mjs`. `tools/extractor-spritebake.mjs` can bake into an isolated output
-directory against an explicit base manifest instead of mutating committed assets during
-verification.
+The extractor bake now has a pinned and isolated verification path:
 
-This prepares reproducible verification but does not yet prove committed output provenance.
+- `tools/package-lock.json` pins `@napi-rs/canvas`;
+- `tools/headlessCanvas.mjs` is the single renderer boundary;
+- `tools/extractor-spritebake.mjs` supports isolated output and an explicit base manifest;
+- `npm run sprite:setup` performs the clean tools install;
+- `npm run sprite:bake:extractor` is the canonical committed-output bake command;
+- `npm run sprite:verify` requires the Canvas-backed morph parity path and runs the atlas gates;
+- `tools/verify-extractor-bake.mjs` rebakes into a temporary directory;
+- committed extractor metadata and decoded RGBA pixels must match the clean rebake;
+- every generated extractor cell must be nonblank and have no painted edge pixels.
+
+The previous dependency-optional parity and silent stale-asset gaps are closed for the extractor.
 
 ## Still open
 
@@ -51,33 +58,30 @@ This prepares reproducible verification but does not yet prove committed output 
 formula. It must consume `extractorSpriteRuntime.js` and enter the primitive fallback whenever
 fetch, validation, image bounds, cell selection or destination calculation fails.
 
-### 2. Build output provenance
+This is the first remaining implementation root.
 
-The renderer is pinned and the baker is isolated, but the repository still needs one canonical
-clean-rebake command, clean installation in CI, temporary output, committed PNG/manifest drift
-comparison, and mandatory pixel parity.
-
-### 3. Explicit raster selection tokens
+### 2. Explicit raster selection tokens
 
 `lastSelection` remains a module-global side channel between a geometry build and `cellFor()`.
 The cache needs an explicit per-build result token plus a two-owner interleaving gate.
 
-### 4. Paging, residency and device budgets
+### 3. Paging, residency and device budgets
 
 The current morph atlas remains 8.61 MiB uncompressed and is produced synchronously. There are no
 recorded mobile bake-time, hitch, peak-residency, cache-hit CPU or minimum useful hit-rate budgets.
 
-### 5. Population and pixel coverage
+### 4. Full population and pixel coverage
 
-Parity is not mandatory and does not cover every action, weapon, frame and yaw. Procedural
-population clipping, blank-cell and edge-contact gates remain absent.
+Extractor clean-rebake, blank-cell and clipping gates are live. The procedural morph still needs
+all-action, all-weapon, all-frame and all-yaw parity plus seed/class/topology population bounds.
 
 ## Validation performed
 
-Isolated validation now covers extractor action selection, launch timing, scale, deployment URL,
+Focused validation now covers extractor action selection, launch timing, scale, deployment URL,
 required dimensions, image bounds, loader request sharing, retry backoff and atomic publication;
-palette-equivalent cache hits and different-palette isolation; and foe loader request sharing,
-retry, role filtering and no partial publication.
+clean extractor manifest/pixel drift, blank and clipped cells; mandatory Canvas morph parity on
+`sprite:verify`; palette-equivalent cache hits and livery isolation; and foe loader request
+sharing, retry, role filtering and no partial publication.
 
 The extractor runtime suite passes **17/17** focused assertions. GitHub has not reported a
 complete repository CI result for this remediation chain, so this remains isolated validation.
@@ -85,7 +89,7 @@ complete repository CI result for this remediation chain, so this remains isolat
 ## Expansion rule
 
 Do not migrate fleet vessels or another asset category until the surface extractor consumer,
-build provenance, explicit token and device-budget roots are closed. The goal remains:
+explicit token and device-budget roots are closed. The goal remains:
 
 **Every finite visual has a reproducible omnidirectional bake path; only measured, useful pages
 become resident at runtime.**
