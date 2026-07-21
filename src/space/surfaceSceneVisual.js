@@ -6,16 +6,46 @@ import { SurfaceScene as BaseSurfaceScene } from './surfaceScene.js';
 import {
   canTakeOff,
   extractorState,
+  flightDebug,
   getCombatHud,
   inDepositZone,
   isOnFoot,
 } from './surfaceWorld.js';
+import {
+  isSurfaceGroundCloudOccluded,
+  setSurfaceGroundCloudOccluded,
+} from './surfaceGroundVisibility.js';
 import { SURFACE_HUD_CFG } from '../ui/surfaceHud.js';
 import { renderSurfaceActionVisual } from '../ui/surfaceActionVisual.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+function cloudCoverActive(resolved) {
+  const flight = flightDebug();
+  if (!flight || flight.morphS <= 0.5 || flight.floor == null) return false;
+  // Moons are airless. Gas giants have no physical ground objects, but leaving
+  // them enabled here is harmless and keeps their permanent cloud environment.
+  if (resolved && resolved.biome === 'LUNAR') return false;
+  const altitude = flight.cz - flight.floor;
+  const altitudeFade = clamp((altitude - 30) / 40, 0, 1);
+  const morphFade = clamp((flight.morphS - 0.5) / 0.4, 0, 1);
+  return altitudeFade * morphFade > 0.004;
+}
+
 export class SurfaceScene extends BaseSurfaceScene {
+  render(ctx, W, H, game) {
+    // This flag exists only for the duration of the render. Update/proximity logic
+    // still sees the real wrecks and cave mouths, so cloud culling cannot change
+    // collision, interaction, or deterministic placement.
+    const previous = isSurfaceGroundCloudOccluded();
+    setSurfaceGroundCloudOccluded(cloudCoverActive(this._resolved));
+    try {
+      super.render(ctx, W, H, game);
+    } finally {
+      setSurfaceGroundCloudOccluded(previous);
+    }
+  }
+
   _renderHud(ctx, W, H, resolved) {
     super._renderHud(ctx, W, H, resolved);
 
