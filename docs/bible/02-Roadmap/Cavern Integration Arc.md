@@ -1,10 +1,27 @@
 # Cavern Integration Arc
 
-**Status:** OPENED 2026-07-19 (planning, Mac). Takes the prototype-complete walk
-view from the [[Dungeon Combat Arc]] and puts it in the game. Mac's framing
-decision, which this arc is built around:
+**Status:** COMPLETE 2026-07-21. All five phases shipped. You can stand on a
+planet, find a sinkhole, climb down into a cavern that is the same place on every
+visit, fight in it under the surface's own combat, walk through it, and come out
+somewhere else on the planet — and it survives closing the game.
+
+Opened 2026-07-19 (planning, Mac). Took the prototype-complete walk view from the
+[[Dungeon Combat Arc]] and put it in the game. Mac's framing decision, which the
+whole arc is built around:
 
 > "Planet surfaces will be cavern entrances and exits."
+
+| phase | what shipped |
+| --- | --- |
+| **0** | the walk view becomes `CavernScene`: nine extraction slices, seven at 0 bytes against a pinned frame oracle |
+| **A** | mouths as seeded surface features, a cavern from a seed, and entry |
+| **B** | `caveTransition` — the descent, and the climb back out |
+| **C** | the pairing: a cavern is one place with two doors |
+| **D** | persistence — and almost nothing stored |
+
+**Mac's parity call, mid-arc:** *"it all needs to be 1 to 1."* Movement, combat
+and the HUD are the surface's own code rather than a copy of its behaviour —
+`driveFoot`, `combatCore`, `surfaceHud`. See "1 to 1" below.
 
 A cavern is not a separate place you teleport to. It is a hole in a planet's
 ground, entered at a mouth you can see and stand on, and left at another one —
@@ -388,19 +405,62 @@ its exit puts you out somewhere else on the planet.
   Reaching the exit puts you at its partner — which makes a cavern a shortcut
   through terrain, and gives a reason to go through rather than around.
 
-**Open for Mac:** whether every cavern is a through-route, or some are dead ends
-with one mouth. The bake supports both today — a layout with a single free port
-yields an entrance and no exit.
+### Phase C as built
+
+**Symmetry is the whole contract.** Nothing is stored, so both ends must compute
+the same cavern from geography alone — if A's partner is B but B's partner is
+some third mouth, the cavern you walk out of is not the one you walked into.
+
+The rule is **mutual best**: each mouth scores every other within reach and takes
+its favourite, and a pair exists only when the two choose each other. That is
+symmetric for free, where "nearest" or "first found" is not — measured, dropping
+the mutual confirmation produces **60 asymmetric pairings out of 250 mouths**.
+The score prefers DISTANCE, ties broken on the cell index identically from either
+end: a cave that surfaces fifty metres away is a hole, one that surfaces across a
+mountain is a route. Median tunnel **3,200 units**.
+
+`pairSeed` sorts the two cells before hashing, so either end computes the same
+number and finds the same rooms — verified end to end.
+
+The pairing is asked of the WORLD rather than the scene, because it needs the
+planet's placement seed and `mouthSpotOk`: a partner that failed its siting was
+never drawn, and surfacing inside a cliff is worse than a dead end.
+
+**~~Open for Mac~~ — answered by geography.** 56% of mouths pair into through
+routes and 44% are dead ends, decided by where they happen to be rather than by a
+roll. A dead end opens the cavern it always opened (its own `cavernSeed`), so
+nothing about single-mouth caverns changed.
 
 ---
 
 ## Phase D — persistence
 
-On `game`, the way every other scene persists:
+`src/dungeon/cavernProgress.js`, on the shape `createGateState` already uses.
 
-- which mouths the player has found
-- which caverns have been entered, and which of their encounters are cleared
-- the mouth last used, so a save inside a cavern restores where it was
+**The interesting property is NEGATIVE: almost nothing is stored.** Where mouths
+are, what a cavern's rooms look like, which two mouths pair, what biome it wears
+— all of it derives from a planet's seed and a mouth's cell, and storing any of
+it would create a second answer that can disagree with the first. This arc was
+bitten by exactly that four times (a flinch constant, a room size, an entry
+radius, a hub test), so the suite asserts the ABSENCE as firmly as the presence:
+`cavernProgress` names no instances, connectors, rooms, biome, partner or
+openings anywhere. Verified by storing a biome — it fails, by name.
+
+What IS written down is only what the player did:
+
+- **found** — mouths stood at, so a map draws what has been seen and nothing else
+- **cleared** — keyed on the cavern's SEED, which Phase C makes the mouth PAIR
+  decide, so clearing a through route from one end clears it from the other
+- **inside** — the mouth CELL and the seed, never a position: a cell is the same
+  fact on every device and at every scale, where a float is something a later
+  change to placement would silently invalidate
+
+**A session that ends underground resumes underground.** `startRuntime` rebuilds
+the cavern from `inside.seed` and boots into it, which is only possible *because*
+the contents were never saved. An explicit `?start=` still wins.
+
+The sim REPORTS a clear and the scene RECORDS it — the same split the world/scene
+seam uses for entry, and why the sim needs no knowledge of save state at all.
 
 ---
 
@@ -411,6 +471,28 @@ risk, so it should go first even though it is the least visible. A and B togethe
 are the first thing that is actually playable end to end: stand on a planet, walk
 into a hole, and be somewhere else. C is what makes it matter. D is what makes it
 survive a session.
+
+---
+
+## 1 to 1 with the surface
+
+Asked for mid-arc and worth recording as a list, because "the same" turned out to
+mean the same MODULE four separate times:
+
+- **Movement** — `driveFoot` in `src/morph/drive.js`, the surface's own on-foot
+  motion AND gait. Sharing only the top speed was not enough: the cavern ramped,
+  coasted and eased its turn where a person starts, stops and turns instantly.
+- **Combat** — `combatCore` supplies the string, cone, reach, step-in and
+  hitstop; `hitFoe` delegates to `applyHit`; `killFoe` means one thing whatever
+  landed the blow; `bounceInArena` holds the ring; both weapons run off the
+  ship's loadout; the smash gauge charges and spends on the surface's numbers.
+- **The HUD** — `renderSurfaceTopBar`, `renderFloatingStick` and
+  `renderActionButton` from `src/ui/surfaceHud.js`, on `SURFACE_HUD_CFG`.
+
+What each fix exposed is the pattern worth keeping: two constants that happened
+to be equal (`FLINCH_S` and `MELEE_HIT_FLASH`, both 0.18), two damage paths where
+only one finalised a death, a coup that refilled its own gauge because a second
+argument was missed. None of them looked wrong.
 
 ---
 

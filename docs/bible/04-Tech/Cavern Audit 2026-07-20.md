@@ -205,6 +205,38 @@ Mac replaced.** Both updated.
 
 ---
 
+## Fifth pass — 2026-07-21, the arc complete
+
+**Health.** 65/65 suites, build green, all four instruments holding. `check` was
+RED on arrival and not from this work: `cavernBodies.js` was committed
+unformatted by a parallel session's `97a8e272`, so `format:check` failed for
+everyone. Whitespace only (one `drawImage` re-joined onto a line), fixed rather
+than left blocking the gate.
+
+**C12 — four orphaned exports, treated two ways.** `FOOT_DEADZONE` and
+`FOOT_GAIT_EASE` are internal arithmetic inside `driveFoot`; nothing outside can
+use them, and an export nobody reads is a promise of an interface that does not
+exist — un-exported. `PAIR_REACH` and `DIST_FALLOFF` are genuine placement dials
+a harness should share, so the suite now ASSERTS them: the search reaches past
+the shortest tunnel worth digging, and the distance falloff is exactly half at
+`DIST_FALLOFF` by construction. **The difference is whether the reason is real.**
+
+**C13 — a negative assertion over an unguarded slice, the third this arc.**
+`cave-entry`'s "the world does not transition itself" is satisfied by an empty
+string, so a rename of `enteredMouth` would have turned it into an assertion
+about nothing. Guarded, and verified by renaming the function: five checks fail.
+
+**REPORTED, NOT FIXED:** `wreck-render.test.mjs` has the same unguarded pattern
+over a `draw` slice. It is not this arc's, and changing what someone else's test
+verifies is not a courtesy in the way reformatting is.
+
+**D5 — the arc doc had no Phase C or D and was still marked OPEN.** Both written
+up, the arc marked COMPLETE with a phase table, and a "1 to 1 with the surface"
+section added, since "the same" turned out to mean the same MODULE four separate
+times.
+
+---
+
 ## The lesson worth keeping
 
 Three separate defects this session were **invisible to their own tests while the

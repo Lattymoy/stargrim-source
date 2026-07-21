@@ -20,9 +20,12 @@
 // You enter a cave ON FOOT. The cavern draws the walker because that is what you look like
 // down there, but the pace is a person's, and it is this number in both places now.
 export const FOOT_SPEED = 32; // world-u/s at full stick
-export const FOOT_DEADZONE = 0.12; // below this the stick is at rest
+// Not exported: nothing outside driveFoot can use these, and an export nobody reads is a
+// promise of an interface that does not exist. FOOT_SPEED and FOOT_GAIT_RATE are exported
+// because the surface and the cavern both name them; these two are internal arithmetic.
+const FOOT_DEADZONE = 0.12; // below this the stick is at rest
 export const FOOT_GAIT_RATE = 5.4; // rad/s of gait phase while walking
-export const FOOT_GAIT_EASE = 10; // how fast mov/run chase the stick (per second)
+const FOOT_GAIT_EASE = 10; // how fast mov/run chase the stick (per second)
 
 /**
  * ON-FOOT MOVEMENT, shared by the surface and the cavern.

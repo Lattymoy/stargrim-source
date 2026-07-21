@@ -45,6 +45,10 @@ function assert(ok, what, got) {
   assert(/export function enteredMouth\(\)/.test(w), 'entry: the world exposes enteredMouth');
   const fn = w.slice(w.indexOf('export function enteredMouth()'));
   const body = fn.slice(0, fn.indexOf('\n}'));
+  // the slice must EXIST before anything negative is asserted about it: "the world does not
+  // transition itself" is satisfied by an empty string, so a rename of enteredMouth would
+  // turn that check into an assertion about nothing. Three of those shipped green this arc.
+  assert(body.length > 100, 'entry: the enteredMouth body is where the test thinks it is', String(body.length));
   assert(/isOnFoot\(\)/.test(body), 'entry: you walk into a cave, you do not drive into one');
   assert(/nearMouth\(/.test(body), 'entry: it asks about the RIM, not the hole');
   assert(/mouthSpotOk\(/.test(body), 'entry: a mouth the ground rejected cannot be entered');

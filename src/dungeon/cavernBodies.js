@@ -222,17 +222,7 @@ export function createFoeRender({ field, view }) {
               vctx.globalAlpha = alpha;
               vctx.imageSmoothingEnabled = false;
               if (f.hitT > 0) vctx.filter = 'brightness(2.6) saturate(0.4)'; // the flinch flash
-              vctx.drawImage(
-                SPRITES.img[f.kind],
-                cell.x,
-                cell.y,
-                cell.w,
-                cell.h,
-                dx,
-                dy,
-                dw,
-                dh,
-              );
+              vctx.drawImage(SPRITES.img[f.kind], cell.x, cell.y, cell.w, cell.h, dx, dy, dw, dh);
               vctx.restore();
               continue;
             }

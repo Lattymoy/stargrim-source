@@ -19,6 +19,9 @@ import {
   pairSeed,
   cavernFor,
   PAIR_MIN_DIST,
+  PAIR_REACH,
+  DIST_FALLOFF,
+  mouthDistScale,
 } from '../../src/space/caveMouths.js';
 
 let pass = 0,
@@ -251,6 +254,15 @@ function assert(ok, what, got) {
   assert(mismatch === 0, 'pair: and both ends compute the same cavern seed', String(mismatch));
   assert(tooClose === 0, 'pair: no tunnel shorter than PAIR_MIN_DIST -- a hole, not a route');
   assert(paired > 0 && dead > 0, `pair: geography decides -- ${paired} routes, ${dead} dead ends`);
+  // the search reaches far enough to find a partner worth walking to, and no further: a
+  // pairing that scanned the planet would be a different (and much slower) design
+  assert(PAIR_REACH >= 2 && PAIR_REACH <= 5, 'pair: the search is a handful of cells', String(PAIR_REACH));
+  const span = PAIR_REACH * MOUTH_CELL;
+  assert(span > PAIR_MIN_DIST, 'pair: and reaches past the shortest tunnel worth digging', `${span} vs ${PAIR_MIN_DIST}`);
+  // the drawn hole shrinks with range but is TRUE where you stand -- the property that keeps
+  // "the hole you see is the hole you enter" honest at the only moment it matters
+  assert(Math.abs(mouthDistScale({ x: 0, y: 0 }, 0, 0) - 1) < 1e-9, 'pair: full size at the camera');
+  assert(mouthDistScale({ x: DIST_FALLOFF, y: 0 }, 0, 0) === 0.5, 'pair: half size at DIST_FALLOFF, by construction');
 
   // a dead end opens its OWN cavern, which is what cavernSeed has always been
   const lone = all.find((m) => !partnerFor(m, MOUTH_CELL, SEED, null));
