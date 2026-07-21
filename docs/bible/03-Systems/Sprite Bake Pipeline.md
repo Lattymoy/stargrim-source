@@ -1,9 +1,9 @@
 # Sprite Bake Pipeline
 
 **Status:** FOUNDATION PARTIAL — AUDITED 2026-07-21. Shared planning, bounded page layout,
-foe runtime loading, and visual cache identity are live, but expansion is **BLOCKED** pending the
-remaining roots in [[Sprite Bake Pipeline Audit 2026-07-21]] and
-[[Sprite Bake Remediation 2026-07-21]]. Do not migrate another asset category yet.
+explicit morph raster tokens, foe runtime loading, and visual cache identity are live, but
+expansion is **BLOCKED** pending the remaining roots in [[Sprite Bake Pipeline Audit 2026-07-21]]
+and [[Sprite Bake Remediation 2026-07-21]]. Do not migrate another asset category yet.
 
 ## Purpose
 
@@ -94,9 +94,9 @@ rows remaining               13
 Each action frame builds geometry once and rasterizes that immutable face list at all eight
 yaws. The issued/default morph does not currently bake.
 
-The morph plan now carries bounded page metadata and is gated against the actual 35-row action
-set. Raster output remains one 768 × 2940 canvas because it fits one page. Future action growth
-must use physical page canvases rather than allowing that canvas to cross the 4096 limit.
+The morph plan carries bounded page metadata and is gated against the actual 35-row action set.
+Raster output remains one 768 × 2940 canvas because it fits one page. Future action growth must
+use physical page canvases rather than allowing that canvas to cross the 4096 limit.
 
 The bake is synchronous on the main thread. The old `~475 ms` number predates the current
 implementation and must not be treated as its measured cost.
@@ -162,17 +162,17 @@ npm run sprite:verify
 `tools/verify-extractor-bake.mjs` rebakes into a temporary directory, canonicalizes the legacy
 manifest field, compares decoded RGBA pixels rather than PNG compression, and rejects blank or
 edge-clipped cells. `sprite:verify` also requires the Canvas-backed morph parity path; a missing
-renderer is an error rather than a silent skip. Page-boundary, current morph page-budget and page
-residency suites are part of the canonical sprite gate.
+renderer is an error rather than a silent skip. Page-boundary, current morph page-budget, page
+residency and explicit raster-token suites are part of the canonical sprite gate.
 
 A clean tools installation has been exercised locally. An isolated extractor bake produced the
 expected 792 × 2420 atlas with 160 nonblank, unclipped cells. The canonical comparison against the
 committed decoded pixels has not been observed in the connected repository checkout and remains
 an open provenance result.
 
-The deploy workflow now invokes `npm run sprite:verify` before the application build. The
-connector has not reported the push-triggered workflow result, so this is a live gate without an
-observed green result here.
+The deploy workflow invokes `npm run sprite:verify` before the application build. The connector
+has not reported the push-triggered workflow result, so this is a live gate without an observed
+green result here.
 
 ## Geometry and raster agreement
 
@@ -180,18 +180,25 @@ observed green result here.
 `morphRuntimeCache.js` retains:
 
 - the face list used for shadows and live fallback rendering;
-- matching pose anchors for feet, fists, blade, muzzle, boosters and ship emitters.
+- matching pose anchors for feet, fists, blade, muzzle, boosters and ship emitters;
+- an immutable `{ kind, action, frame }` raster token for each cached face list.
 
 Attacks, active gun motion, airborne poses, running, bank, gear, suspension and unsupported
-states fail closed to the live renderer.
+states fail closed to the live renderer and receive no raster token.
 
 Cache scope includes stable visual identity. Two newly-created palette objects with equal colour
 content share a cached frame; the same geometry/topology under a different livery cannot reuse
 face lists whose colours were baked for another owner.
 
-The remaining multi-owner fault is selection transport: the chosen action/frame still travels
-through module-global `lastSelection`. Explicit per-build tokens and an interleaving gate remain
-required before multiple actors can select raster cells safely in one render pass.
+New consumers obtain a token with `tokenForMorphFaces()` and resolve pixels through
+`cellForMorphToken()`. The token is tied to the returned face list, so another actor may build a
+different frame between geometry selection and draw without changing the first actor's result.
+A focused interleaving harness passes **6/6** assertions.
+
+The legacy `morphBake.cellFor()` compatibility path still reads module-global `lastSelection`, and
+`surfaceWorld.js` still uses that path. The token root is therefore implemented and gated but not
+fully adopted. The global compatibility path must be removed after the surface consumer passes its
+face token explicitly.
 
 ## Observability
 
@@ -224,7 +231,10 @@ Hard-coded benchmark helpers are not a performance budget.
 - authored gait phases resolving to the intended frame;
 - real runtime geometry-cache hits;
 - equivalent palette objects sharing one visual cache scope;
-- different palettes never sharing coloured face lists;
+- different palettes never sharing coloured face lists or tokens;
+- immutable per-face raster tokens;
+- two interleaved cached frames resolving independently;
+- wrong-form, unsupported-pose and unmatched-livery token rejection;
 - dynamic combat fallback;
 - packed and explicit manifest storage resolving through one adapter;
 - every committed foe source rectangle remaining unchanged;
@@ -245,7 +255,7 @@ Hard-coded benchmark helpers are not a performance budget.
 - all actions, weapons, frames and yaws in morph pixel parity;
 - procedural seed/class/topology population bounds;
 - extractor surface loader retry and primitive-fallback integration;
-- explicit per-build raster tokens and two-actor cache interleaving;
+- surface adoption of explicit raster tokens and deletion of `lastSelection` compatibility;
 - physical page canvases and consumer adoption of page-local cells;
 - worker-side runtime bake execution;
 - measured mobile bake-time, cache-hit and residency budgets;
@@ -260,7 +270,8 @@ from the current baker. The decoded-pixel gate must run and remain strict.
    explicit figure-height scale, Vite base, retry and guaranteed primitive fallback.
 2. Execute the canonical committed-pixel verification and resolve any drift without weakening the
    gate.
-3. Replace global cache selection with explicit per-build tokens. **Visual identity is done.**
+3. Pass the surface morph face token to `cellForMorphToken()`, then remove the `lastSelection`
+   compatibility path. **Token generation and interleaving gates are done.**
 4. Allocate physical page canvases, move runtime baking off-thread and connect consumers to the
    residency manager.
 5. Measure the current morph on representative mobile devices and set bake, hitch, residency and
