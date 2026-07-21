@@ -107,5 +107,63 @@ ok(
   () => buildsAvoided(600) === 36000,
 );
 
+// ── THE ONE THAT MATTERS ──
+// A bake that draws something plausible but not IDENTICAL is the worst outcome:
+// it looks right in a screenshot and is subtly wrong in motion, and nobody finds
+// it. This renders the live path and the baked cell from the same inputs and
+// demands byte equality. It needs a canvas, so it is skipped where there is none
+// rather than silently passing.
+let canvasMod = null;
+try {
+  canvasMod = await import('canvas');
+} catch {
+  /* no canvas in this environment */
+}
+if (canvasMod) {
+  const { createCanvas } = canvasMod;
+  const { generateMorphSpec } = await import('../../src/morph/morphgen.js');
+  const { buildWalker, makePalette, renderRoverSprite } = await import('../../src/morph/rover.js');
+  const { bakeMorph } = await import('../../src/morph/morphBake.js');
+
+  ok('THE BAKED CELL IS BYTE-IDENTICAL TO THE LIVE RENDER', () => {
+    const spec = generateMorphSpec(12345);
+    const C = makePalette('ALLIANCE');
+    const live = createCanvas(96, 84);
+    const faces = buildWalker(
+      C,
+      { phase: 0, mov: 1, m: 1 },
+      spec.body.bot.dims,
+      spec.body.bot.topo,
+    );
+    renderRoverSprite(live, faces, C, {
+      heading: 0,
+      pitch: 0,
+      roll: 0,
+      susp: null,
+      scale: 1.15,
+      sun: 50,
+      bands: 4,
+      anchorY: Math.round(84 * (27 / 42)),
+    });
+    const out = bakeMorph(
+      { buildWalker, buildShip: () => [], makePalette, renderRoverSprite },
+      spec,
+      (w, h) => createCanvas(w, h),
+    );
+    const a = live.getContext('2d').getImageData(0, 0, 96, 84).data;
+    const b = out.canvas.getContext('2d').getImageData(0, 0, 96, 84).data;
+    let painted = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      if (a[i + 3] > 8) painted++;
+      if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3])
+        return false;
+    }
+    // a blank-vs-blank match would pass trivially; require real content
+    return painted > 100;
+  });
+} else {
+  console.log('  (skipped the byte-identity check: no canvas module here)');
+}
+
 console.log(`morph-bake: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
