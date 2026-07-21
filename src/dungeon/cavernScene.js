@@ -26,6 +26,8 @@ import {
   renderSurfaceTopBar,
   renderFloatingStick,
   renderActionButton,
+  renderSettingsMenu,
+  renderInventoryDropdown,
 } from '../ui/surfaceHud.js';
 import { bakeComposite, ROCK } from './composite.js';
 import { FLOOR } from './modules.js'; // the painted floor depth: one source, the room library's
@@ -40,6 +42,7 @@ import { createPlayerRender } from './cavernPlayer.js';
 import { createCavernSim } from './cavernSim.js';
 import { drawFloater } from '../space/combatFloaters.js';
 import { stepRing, drawRing, makeRing } from '../space/combatRing.js';
+import { playUiTap, playUiOpen, playUiClose } from '../audio/uiAudio.js';
 import { markCleared, leaveCavern } from './cavernProgress.js';
 import { todFor, sunElFor, dayAmtFor } from './cavernDay.js';
 import { GREATSWORD_COMBO, comboAnim, ENEMY_R } from '../space/combatCore.js';
@@ -64,6 +67,14 @@ export class CavernScene extends Scene {
     this._openingInReach = null; // the opening the button would climb
     this._climbing = false; // one transition per climb
     this._ring = makeRing(); // the attack-reach indicator's eased state
+    // the top bar's dropdowns, on the surface's own eases. A cavern had none of this: no way
+    // to open settings, see what you were carrying, or leave the game from underground.
+    this._menuOpen = false;
+    this._menuProg = 0;
+    this._menuItems = null;
+    this._invOpen = false;
+    this._invProg = 0;
+    this._invPending = false;
     this._caveMouth = null; // where that opening sat on screen
     this._tod = null; // null = run the day on the clock; a number pins it
     this._t = 0;
@@ -177,6 +188,20 @@ export class CavernScene extends Scene {
     // picture in render -- the same split every other part of this scene keeps.
     const anim = sim.comboActive ? comboAnim(sim.combo, sim.comboT) : null;
     stepRing(this._ring, sim.combo, anim, ENEMY_R, s);
+
+    // the dropdowns' eases, the surface's rates exactly: the menu tucks away FAST when a
+    // selection has queued the inventory, so the two never render over each other
+    const target = this._menuOpen ? 1 : 0;
+    const menuRate = this._invPending ? s * 24 : s * 12;
+    this._menuProg += (target - this._menuProg) * Math.min(1, menuRate);
+    if (Math.abs(target - this._menuProg) < 0.01) this._menuProg = target;
+    if (this._invPending && this._menuProg <= 0.001) {
+      this._invOpen = true;
+      this._invPending = false;
+    }
+    const itgt = this._invOpen ? 1 : 0;
+    this._invProg += (itgt - this._invProg) * Math.min(1, s * 12);
+    if (Math.abs(itgt - this._invProg) < 0.01) this._invProg = itgt;
 
     // WHAT THE SWEEP DELIVERED goes to the on-person stash, exactly as the surface stows it:
     // glint and cores are the same items in the same list, so loot found underground is loot
@@ -338,6 +363,24 @@ export class CavernScene extends Scene {
       onFoot: true, // you are always on foot down here -- the machine stays at the mouth
       extract: null, // no deposit rings, no wrecks: the slot has nothing to say underground
     });
+
+    if (this._menuProg > 0.001) {
+      const res = renderSettingsMenu(ctx, W, H, cfg, { progress: this._menuProg });
+      this._menuItems = res ? res.items : null;
+    } else {
+      this._menuItems = null;
+    }
+    if (this._invProg > 0.001) {
+      renderInventoryDropdown(ctx, W, H, cfg, {
+        progress: this._invProg,
+        items: (this._game && this._game.surfaceInv) || [],
+      });
+    }
+  }
+
+  /** a menu row was chosen: INVENTORY defers until the menu has closed, as on the surface */
+  _onMenuItem(id) {
+    if (id === 'inventory') this._invPending = true;
   }
 
   /**
@@ -425,6 +468,36 @@ export class CavernScene extends Scene {
     const bx = x * d,
       by = y * d;
     const hit = (r) => r && bx >= r.x && bx <= r.x + r.w && by >= r.y && by <= r.y + r.h;
+    // THE DROPDOWNS GET THE TAP FIRST, in the surface's own order: an open inventory closes
+    // on any tap; an open menu selects a row or closes; the top bar opens the menu. Only then
+    // does the action button, and only then the joystick.
+    if (this._invOpen) {
+      this._invOpen = false;
+      playUiClose();
+      this._hudTouch = id;
+      return;
+    }
+    if (this._menuOpen) {
+      const row = (this._menuItems || []).find(
+        (it) => bx >= it.x && bx <= it.x + it.w && by >= it.y && by <= it.y + it.h,
+      );
+      if (row) {
+        playUiTap();
+        this._onMenuItem(row.id);
+      } else {
+        playUiClose();
+      }
+      this._menuOpen = false;
+      this._hudTouch = id;
+      return;
+    }
+    if (hit(this._barHit)) {
+      this._menuOpen = true;
+      playUiOpen();
+      this._invPending = false; // reopening the menu cancels a deferred inventory open
+      this._hudTouch = id;
+      return;
+    }
     if (hit(this._btnHit)) {
       this._hudTouch = id;
       this.action();

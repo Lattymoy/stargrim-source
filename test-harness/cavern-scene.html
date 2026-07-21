@@ -33,6 +33,8 @@
         },
       };
       const sc = new CavernScene();
+      window.__scene = sc; // probe handles: the smoke test drives the scene directly
+      window.__game = game;
       sc.enter(game, ctx, 270, 480);
       let frames = 0;
       function loop() {

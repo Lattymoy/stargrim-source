@@ -102,6 +102,31 @@ assert(checked > 20, 'contract: the scene actually wires its parts', `${checked}
   );
 }
 
+// ── THE TOP BAR'S DROPDOWNS ──
+// A cavern had no menus at all: no settings, no way to see what you were carrying, no way to
+// leave the game from underground. They are the surface's own modules, on its own eases and
+// its own tap order -- an open inventory closes on any tap, an open menu selects a row or
+// closes, the bar opens the menu, and only then does the action button see the pointer.
+{
+  for (const fn of ['renderSettingsMenu', 'renderInventoryDropdown']) {
+    assert(new RegExp(`\\b${fn}\\b`).test(scene), `menus: the cavern draws ${fn}`);
+    assert(new RegExp(`\\b${fn}\\b`).test(read('src/ui/surfaceHud.js')), `menus: from the shared HUD`);
+  }
+  const pd = scene.slice(scene.indexOf('pointerDown('), scene.indexOf('pointerMove('));
+  assert(pd.length > 200, 'menus: the pointer router is where the test thinks it is');
+  const iInv = pd.indexOf('_invOpen'),
+    iMenu = pd.indexOf('_menuOpen'),
+    iBar = pd.indexOf('_barHit'),
+    iBtn = pd.indexOf('_btnHit'),
+    iJoy = pd.indexOf('this._touchId = id');
+  assert(iInv >= 0 && iMenu >= 0 && iBar >= 0, 'menus: all three are routed');
+  assert(
+    iInv < iMenu && iMenu < iBar && iBar < iBtn && iBtn < iJoy,
+    'menus: in the surface order -- inventory, menu, bar, button, joystick',
+  );
+  assert(/_invPending/.test(scene), 'menus: INVENTORY defers until the menu has closed');
+}
+
 // and the runtime holds it: a scene nothing registers is dead however well it renders
 const runtime = read('src/game/startRuntime.js');
 assert(
