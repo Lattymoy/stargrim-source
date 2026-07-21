@@ -69,6 +69,29 @@ not correlate with what colour it came out.
 
 ---
 
+## The payout was silently voided (found and fixed 2026-07-20)
+
+The loop ran end to end and paid nothing. `surfaceWorld` buffers a survived extraction
+wave into `pendingLoot`, and the scene banks it via `takePendingLoot()`. Both halves of
+that handoff were wrong at once:
+
+- The early return asked only about `glint` and `cores`, so a **material-only payout —
+  exactly what an extraction wave produces — returned `null`** and was dropped.
+- The returned object **omitted `material` and `materialId` entirely**, so the scene's
+  `if (loot.material > 0 && loot.materialId)` could never be true even when glint came
+  along with it.
+
+**The ore still left the ground.** `depositNode.units` was decremented, `depositWorked`
+recorded the take, and `E.mined` advanced — the seam visibly thinned and the player
+received nothing. `raiseDanger` never fired either, since it sits inside the same block,
+so extraction was not ratcheting the danger meter at all.
+
+Nothing failed and no gate went red, because **a producer and a consumer that agree in
+prose and disagree in shape do not announce themselves.** `test-harness/tests/loot-payout.test.mjs`
+now asserts the shape both sides rely on: every field the buffer declares is delivered,
+every field is cleared after being taken (or it pays out every frame), the "nothing
+pending" check considers material, and the scene still reads it.
+
 ## The materials
 
 **One per landable body type**, richest band to thinnest. `gas_giant` is excluded on

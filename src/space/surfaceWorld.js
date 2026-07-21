@@ -6671,10 +6671,26 @@ function bankDrop(d) {
 // surfaceScene drains this each frame into gameState (surfaceWorld owns no gameState). Returns
 // null when empty so the caller can skip; otherwise the swept { glint, cores } and resets.
 function takePendingLoot() {
-  if (!pendingLoot.glint && !pendingLoot.cores) return null;
-  const out = { glint: pendingLoot.glint, cores: pendingLoot.cores };
+  // MATERIAL HAS TO BE IN BOTH HALVES OF THIS. It was in neither: the early return
+  // asked only about glint and cores, so a material-only payout returned null, and the
+  // returned object omitted material even when something else came with it. The scene's
+  // `if (loot.material > 0 && loot.materialId)` could therefore never be true.
+  //
+  // That silently voided the whole extraction loop. surfaceWorld already decremented
+  // depositNode.units, recorded depositWorked and advanced E.mined, so the ore left the
+  // ground and the seam thinned -- it simply never reached the player, and raiseDanger
+  // never fired either because it sits inside the same block.
+  if (!pendingLoot.glint && !pendingLoot.cores && !pendingLoot.material) return null;
+  const out = {
+    glint: pendingLoot.glint,
+    cores: pendingLoot.cores,
+    material: pendingLoot.material || 0,
+    materialId: pendingLoot.materialId || null,
+  };
   pendingLoot.glint = 0;
   pendingLoot.cores = 0;
+  pendingLoot.material = 0;
+  pendingLoot.materialId = null;
   return out;
 }
 export function createSurface(biome, variant, arrival = true) {
