@@ -2,7 +2,10 @@ import {
   OMNI_YAWS,
   cellForOmniAction,
   cellForOmniFrame,
+  cellForOmniManifestAction,
+  cellForOmniManifestFrame,
   planOmniAtlas,
+  validateOmniManifest,
   validateOmniPlan,
   wrapOmniYaw,
 } from '../../src/render/omniSpriteBake.js';
@@ -65,6 +68,62 @@ ok('duplicate action names are rejected', () => {
   } catch {
     return true;
   }
+});
+
+const packedFaction = {
+  atlas: 'foe.png',
+  actions: {
+    walk: {
+      atlasX: 512,
+      atlasY: 728,
+      frameW: 66,
+      frameH: 87,
+      frames: 8,
+      anchorX: 33,
+      anchorY: 70,
+    },
+  },
+};
+const explicitFaction = {
+  atlas: 'extractor.png',
+  actions: {
+    reach: Array.from({ length: 4 }, (_, frame) =>
+      Array.from({ length: OMNI_YAWS }, (_, yaw) => ({
+        x: yaw * 99,
+        y: frame * 121,
+        w: 99,
+        h: 121,
+      })),
+    ),
+  },
+};
+
+ok('packed foe actions resolve through the shared manifest adapter', () => {
+  const cell = cellForOmniManifestFrame(packedFaction, 'walk', 3, 6);
+  return cell.x === 512 + 6 * 66 && cell.y === 728 + 3 * 87 && cell.w === 66 && cell.h === 87;
+});
+ok('explicit extractor cells resolve through the same adapter', () => {
+  const cell = cellForOmniManifestFrame(explicitFaction, 'reach', 2, -1);
+  return cell.x === 7 * 99 && cell.y === 2 * 121 && cell.w === 99 && cell.h === 121;
+});
+ok('manifest action time clamps without crossing actions', () => {
+  const packed = cellForOmniManifestAction(packedFaction, 'walk', 2, 0);
+  const explicit = cellForOmniManifestAction(explicitFaction, 'reach', -1, 0);
+  return packed.y === 728 + 7 * 87 && explicit.y === 0;
+});
+ok('both committed manifest shapes validate under one contract', () => {
+  const errors = validateOmniManifest({
+    angles: OMNI_YAWS,
+    factions: { packed: packedFaction, explicit: explicitFaction },
+  });
+  return errors.length === 0;
+});
+ok('a missing yaw is rejected rather than silently wrapping into a wrong cell', () => {
+  const broken = structuredClone(explicitFaction);
+  broken.actions.reach[1].pop();
+  return validateOmniManifest({ angles: OMNI_YAWS, factions: { broken } }).some((e) =>
+    e.includes('does not contain 8 yaws'),
+  );
 });
 
 console.log(`omni-sprite-bake: ${pass} passed, ${fail} failed`);
