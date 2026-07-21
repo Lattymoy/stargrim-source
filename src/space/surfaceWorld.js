@@ -78,6 +78,7 @@ import {
   nearMouth,
   inMouthHole,
   mouthDistScale,
+  mouthRadius,
   cavernFor,
   MOUTH_CELL,
   HOLE_FRAC,
@@ -3065,6 +3066,90 @@ function renderMorph() {
   //    to ride the terrain the way the ground does, or it floats over relief and
   //    reads as an overlay instead of a place. Same reason the grade ticks and the
   //    stake each sample elevAt at their own footing.
+  // ── CAVE-MOUTH LANDMARKS: the GREEN third of the set (Mac, 2026-07-21). Cyan says a
+  //    fight is waiting, amber says a seam is workable, and green says THERE IS A WAY
+  //    THROUGH -- the only one of the three that is a destination rather than a state of
+  //    the ground you are standing on.
+  //
+  //    Silhouette first, hue second, on the rule the deposit beacon already set: the two
+  //    existing columns are told apart in peripheral vision by SHAPE, and a third that
+  //    differed only in colour would collapse that. So the mouth marker is the only one
+  //    that POINTS DOWN -- a chevron riding the top of a short column, aimed at the
+  //    opening beneath it. Smooth reads as energy, segmented reads as a measure, and an
+  //    arrow reads as a direction, which is what an entrance is.
+  //      height   52 world units, the shortest of the three: a mouth is already a hole in
+  //               the ground you can see, and the beacon only has to say WHICH hole
+  //      cap      a downward chevron, against the encounter's round glow and the seam's
+  //               flat bar
+  //      ring     none. A mouth is an opening, not an area you cross, and a ground ellipse
+  //               around it would claim a boundary that is not there. On foot it gets a
+  //               THRESHOLD ARC instead, drawn across the mouth's own width.
+  if ((lmGround || lmFlight) && !gasGiantMode) {
+    const G = '120,240,150';
+    for (const M of mouthsNear(cam.x, cam.y, MOUTH_CELL, SEED, null, 2)) {
+      const mdx = M.x - cam.x,
+        mdy = M.y - cam.y;
+
+      if (Math.hypot(mdx, mdy) > 1600) continue;
+      const mz = elevAt(M.x, M.y);
+      const mx0 = projX(M.x),
+        my0 = projY(M.y, mz);
+      if (mx0 < -80 || mx0 > BW + 80 || my0 < -80 || my0 > BH + 80) continue;
+      // slower than the encounter's /600 and the seam's /900: a way through is not urgent
+
+      // phase off ci/cj: a mouth has no .key (fields are ci, cj, x, y, face, w,
+      // cavernSeed), and reading one gave NaN -> an alpha of NaN -> a colour string the
+      // canvas rejects outright, leaving the previous strokeStyle and drawing the marker
+      // in the terrain's own brown. Silent: no error, no throw, just the wrong colour.
+      const breathe = 0.5 + 0.5 * Math.sin(nowT / 1100 + ((M.ci * 3 + M.cj) % 5));
+      gctx.save();
+      gctx.globalAlpha = 1; // the pass before this one can leave it low
+      if (lmGround) {
+        // THRESHOLD ARC: a bracket lying across the opening, sampling elevAt at each foot
+        // so it rides the relief the way the event rings do rather than floating over it.
+        const rr = mouthRadius(M);
+        gctx.strokeStyle = 'rgba(' + G + ',' + (0.5 + 0.35 * breathe).toFixed(2) + ')';
+        gctx.lineWidth = 1.6;
+
+        gctx.beginPath();
+        for (let s = 0; s <= 16; s++) {
+          const a = 3.1416 + (s / 16) * 3.1416; // the half facing the player
+          const px = M.x + Math.cos(a) * rr,
+            py = M.y + Math.sin(a) * rr;
+          const [sx, sy] = [projX(px), projY(py, elevAt(px, py))];
+          if (s === 0) gctx.moveTo(sx, sy);
+          else gctx.lineTo(sx, sy);
+        }
+        gctx.stroke();
+      }
+      if (lmFlight) {
+        const h = 52 * T_HS * ZV * (1 + 0.05 * breathe);
+        const tipY = my0 - h;
+        const grad = gctx.createLinearGradient(mx0, my0, mx0, tipY);
+        grad.addColorStop(0, 'rgba(' + G + ',0)');
+        grad.addColorStop(1, 'rgba(' + G + ',' + (0.7 + 0.25 * breathe).toFixed(2) + ')');
+        gctx.strokeStyle = grad;
+        gctx.lineWidth = 2;
+        gctx.beginPath();
+        gctx.moveTo(mx0, my0);
+        gctx.lineTo(mx0, tipY);
+        gctx.stroke();
+        // the chevron, pointing back down the column at the opening
+        const cw = 5 * ZV,
+          ch = 4.5 * ZV;
+        gctx.strokeStyle = 'rgba(' + G + ',' + (0.85 + 0.15 * breathe).toFixed(2) + ')';
+        gctx.lineWidth = 2;
+        gctx.lineJoin = 'miter';
+        gctx.beginPath();
+        gctx.moveTo(mx0 - cw, tipY - ch);
+        gctx.lineTo(mx0, tipY);
+        gctx.lineTo(mx0 + cw, tipY - ch);
+        gctx.stroke();
+      }
+      gctx.restore();
+    }
+  }
+
   if ((lmGround || lmFlight) && !gasGiantMode && depositMaterial) {
     for (const D of depositsNear(cam.x, cam.y, DEPOSIT_CELL, SEED, 2, ZONE_CELL)) {
       const left = depositUnits(D);

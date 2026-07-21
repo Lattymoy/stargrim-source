@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — caverns get the green marker</title>
+    <style>
+      body { background:#0a0805; color:#f7b34d; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; line-height:1.6; padding:1em; }
+      img { max-width:100%; image-rendering:pixelated; border:1px solid #3a2a12; display:block; margin:.4em 0 1.2em; }
+      .pair img { max-width:48%; display:inline-block; margin:0 .5% 1em; }
+      h2 { color:#ffd08a; } code { color:#ffd08a; }
+      .g { color:#78f096; }
+    </style>
+  </head>
+  <body>
+    <h1>Caverns get the green marker (Mac, 2026-07-21)</h1>
+    <p>
+      Mac: "Lets give caverns a green marker. Like how extraction zones and attack zones get
+      their own waypoints."
+    </p>
+
+    <h2>Three landmarks, told apart by shape</h2>
+    <p>
+      The set already had two, and the deposit beacon's own note explains why they differ in
+      <em>silhouette</em> and not only in hue: the two are read in peripheral vision at ship
+      altitude, and colour alone does not survive that. A third that differed only by being
+      green would collapse the distinction rather than extend it.
+    </p>
+    <table>
+      <tr><td>cyan &mdash; a fight is waiting</td><td>solid ring</td><td>84u smooth column, round glow</td></tr>
+      <tr><td>amber &mdash; a seam is workable</td><td>dashed, turning</td><td>62u segmented bars, flat cap</td></tr>
+      <tr><td class="g">green &mdash; there is a way through</td><td class="g">threshold arc</td><td class="g">52u column, downward chevron</td></tr>
+    </table>
+    <p>
+      Green is the only one that is a <strong>destination</strong> rather than a state of the
+      ground you are standing on, so it is the only one that <strong>points down</strong>.
+      Smooth reads as energy, segmented reads as a measure, an arrow reads as a direction &mdash;
+      which is what an entrance is. Shortest of the three at 52 world units, because a mouth is
+      already a hole you can see and the beacon only has to say <em>which</em> hole.
+    </p>
+    <p>
+      No ground ring. A mouth is an opening, not an area you cross, and an ellipse around it
+      would claim a boundary that is not there. On foot it gets a threshold arc across the
+      mouth's own width instead, sampling <code>elevAt</code> at each foot so it rides the
+      relief the way the event rings do.
+    </p>
+
+    <h2>On foot &mdash; the threshold arc</h2>
+    <div class="pair">
+      <img src="mouth-ground.png" alt="the green arc lying across the mouth" />
+      <img src="mouth-ground-2x.png" alt="2x" />
+    </div>
+
+    <h2>In flight &mdash; the column and chevron</h2>
+    <div class="pair">
+      <img src="mouth-flight.png" alt="the green column with a downward chevron" />
+      <img src="mouth-flight-2x.png" alt="2x" />
+    </div>
+
+    <h2>It drew nothing for four passes</h2>
+    <p>
+      Worth recording, because the failure was silent. The marker's alpha is phased off the
+      cell so neighbouring mouths do not breathe in lockstep, and the first version read
+      <code>M.key</code> &mdash; which a mouth does not have. Its fields are
+      <code>ci, cj, x, y, face, w, cavernSeed</code>.
+    </p>
+    <p>
+      <code>M.key % 5</code> gave <code>NaN</code>, which gave an alpha of <code>NaN</code>,
+      which gave <code>rgba(120,240,150,NaN)</code> &mdash; a string the canvas
+      <strong>rejects outright and silently</strong>, keeping whatever
+      <code>strokeStyle</code> was already set. So the arc was drawn every frame, in the
+      terrain's own brown, with no error and no throw. Reading the property straight back
+      after assigning it is what found it: it returned <code>rgba(28, 22, 16, 0.4)</code>.
+    </p>
+    <p>
+      Two other things the capture caught on the way: <code>mouthRadius</code> was used
+      without being imported (a runtime crash the build cannot see, since an undefined
+      identifier is not a build error), and <code>globalAlpha</code> was never reset, which
+      the encounter block does explicitly for the same reason.
+    </p>
+  </body>
+</html>
