@@ -1,6 +1,8 @@
 # Instruments
 
-Probes that measure the running game rather than reasoning about it.
+**Status:** REFERENCE. Probes that measure the running game rather than reasoning about
+it. Distinct from gates: a gate asserts an invariant and belongs in `test:fast`, an
+instrument answers a question and is run by hand when the question comes up.
 
 ## `wreck-sightings.mjs` — is a wreck actually on screen?
 
