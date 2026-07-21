@@ -68,6 +68,7 @@ const FIG_RUN_SPEED = 32; // world-u/s at full stick (tunable feel)
 const FIG_GAIT_RATE = 5.4; // rad/s of gait phase while walking
 import { zonesNear, ZoneRuntime, confineToArena } from './encounterZones.js';
 import { wrecksNear, isBurning, WRECK_CELL } from './wreckSites.js';
+import { mouthsNear, MOUTH_CELL } from './caveMouths.js';
 import { prepareWreck } from '../morph/wreck.js';
 import { generateMorphSpec } from '../morph/morphgen.js';
 import { buildProcBuggy } from '../morph/morphbody.js';
@@ -1186,6 +1187,7 @@ function renderSurface(ctx, w, h, opts) {
   // reads `nowT / 1000`), so handing it over raw would run the bucket at 8000 steps a
   // second: every burning wreck repainting every frame, with the flame cycling 350 times
   // a second. Seconds is the unit this renderer wants.
+  renderCaveMouths(); // the ground opens before anything standing on it is drawn
   renderWreckSites(nowT / 1000); // world props before the player's machine
   renderMorph();
   const _ptMorph = _pp ? _now() : 0;
@@ -1884,6 +1886,83 @@ function getPlayerMorph() {
   return playerSpec;
 }
 let WRECK_PAL = null;
+
+// ── CAVE MOUTHS: the surface end of a cavern (Cavern Integration Arc, Phase A) ───────────
+// Placement is caveMouths' (pure, hash-gated, nothing stored); this owns only the drawing.
+// The treatment is Mac's pick of four on the tuner: a SINKHOLE -- a ring of broken rock
+// around a hole falling inward, which is the one that reads from directly above, and the
+// surface camera often is.
+//
+// Cheap by construction. There is no geometry to build and nothing to cache: a mouth is an
+// ellipse of banded fill and a scatter of rock blocks, both derived from its own cell so they
+// never crawl. That is the whole reason the wreck renderer's three-part cache is not repeated
+// here -- there is nothing expensive to keep.
+const mouthWalkCache = new Map();
+function mouthSpotOk(m) {
+  const key = m.ci + ':' + m.cj;
+  let ok = mouthWalkCache.get(key);
+  if (ok === undefined) {
+    const zc = elevAt(m.x, m.y);
+    const gx = elevAt(m.x + 6, m.y) - elevAt(m.x - 6, m.y);
+    const gy = elevAt(m.x, m.y + 6) - elevAt(m.x, m.y - 6);
+    // the same verdict a wreck gets: no water, no cliff face. A cave mouth under the sea is
+    // not a place you walk into.
+    ok = !(tempAmt > 0 && zc < WATER_LVL + 2) && Math.hypot(gx, gy) < 10;
+    mouthWalkCache.set(key, ok);
+  }
+  return ok;
+}
+
+function renderCaveMouths() {
+  const near = mouthsNear(cam.x, cam.y, MOUTH_CELL, SEED, null, 2);
+  if (!near.length) return;
+  near.sort((a, b) => a.y - b.y); // back to front, like every other world prop
+  const lit = SUN.day; // the daylight fraction the surface is already lit by -- one source
+  for (const m of near) {
+    if (!mouthSpotOk(m)) continue;
+    const gz = elevAt(m.x, m.y);
+    const sx = projX(m.x),
+      sy = projY(m.y, gz);
+    const rx = (m.w / 2) * ZV;
+    if (sx < -rx - 60 || sx > BW + rx + 60 || sy < -80 || sy > BH + 80) continue;
+    const ry = rx * T_CT;
+
+    // THE RING: broken rock thrown up around the hole. Twenty-odd blocks whose size and
+    // wander come from the mouth's own cell, so the same sinkhole is the same rubble on
+    // every visit and on every device.
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2;
+      const j = ((m.ci * 31 + m.cj * 17 + i * 7) % 5) * 0.04;
+      const px = sx + Math.cos(a) * rx * (0.88 + j),
+        py = sy + Math.sin(a) * ry * (0.88 + j);
+      // the far lip catches the light, the near lip is in its own shadow
+      const v = 0.5 + Math.max(0, -Math.sin(a)) * 0.5;
+      const k = 0.35 + 0.65 * lit;
+      gctx.fillStyle = `rgb(${(78 * v * k) | 0},${(70 * v * k) | 0},${(60 * v * k) | 0})`;
+      const sz = (4 + ((m.ci * 13 + i * 5) % 6)) * ZV * 0.5;
+      gctx.fillRect(px - sz / 2, py - sz / 2, sz, sz);
+    }
+
+    // THE HOLE: falling inward in flat bands, so it posterises with the ground rather than
+    // being a smooth vignette laid over it.
+    for (let b = 0; b < 5; b++) {
+      const t = b / 5;
+      const v = 0.42 - t * 0.36;
+      gctx.fillStyle = `rgb(${(26 * v * 4) | 0},${(30 * v * 4) | 0},${(38 * v * 4) | 0})`;
+      gctx.beginPath();
+      gctx.ellipse(
+        sx,
+        sy + t * 2 * ZV,
+        rx * 0.86 * (1 - t * 0.6),
+        ry * 0.86 * (1 - t * 0.6),
+        0,
+        0,
+        Math.PI * 2,
+      );
+      gctx.fill();
+    }
+  }
+}
 
 function wreckSpotOk(w) {
   let ok = wreckWalkCache.get(w.key);
