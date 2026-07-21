@@ -5,6 +5,7 @@ import {
   extractorActionAt,
   extractorCellFor,
   extractorDrawRect,
+  extractorFigureHeightPx,
   publicAssetUrl,
   validateExtractorAtlas,
 } from '../../src/space/extractorSpriteRuntime.js';
@@ -34,6 +35,10 @@ ok('the committed extractor manifest satisfies the runtime contract', () => {
   return errors.length === 0 && !!faction;
 });
 
+ok('the exact committed atlas receives its deterministic figure-height bridge', () => {
+  return extractorFigureHeightPx(manifest.factions.extractor) === 76;
+});
+
 ok('descent switches from folded to reaching at the authored beat', () => {
   const a = extractorActionAt({ state: 'falling', t: 0.5, hp: 100 }, 0);
   const b = extractorActionAt({ state: 'falling', t: 1.2, hp: 100 }, 0);
@@ -58,8 +63,9 @@ ok('runtime cell selection uses the shared omnidirectional adapter', () => {
 ok('figure height, not cell packing, controls world scale', () => {
   const f = manifest.factions.extractor;
   const cell = f.actions.idle[0][0];
+  const figureHeightPx = extractorFigureHeightPx(f);
   const r = extractorDrawRect(f, cell, 100, 200, 0, 0.8, 2);
-  const expected = (f.worldHeight * 0.8 * 2) / f.figureHeightPx;
+  const expected = (f.worldHeight * 0.8 * 2) / figureHeightPx;
   return r && Math.abs(r.scale - expected) < 1e-9 && Math.abs(r.x - (100 - f.originX * expected)) < 1e-9;
 });
 
@@ -75,6 +81,12 @@ ok('out-of-bounds source cells reject the loaded image', () => {
   return validateExtractorAtlas(broken, { width: 792, height: 2299 }).errors.some((e) =>
     e.includes('exceeds atlas bounds'),
   );
+});
+
+ok('unknown legacy metadata is rejected instead of guessed', () => {
+  const broken = structuredClone(manifest);
+  broken.factions.extractor.cellH++;
+  return validateExtractorAtlas(broken).errors.some((e) => e.includes('figureHeightPx must be positive'));
 });
 
 ok('public assets resolve under the Vite deployment base', () => {
