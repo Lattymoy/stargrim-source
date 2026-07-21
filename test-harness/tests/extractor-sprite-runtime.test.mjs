@@ -2,10 +2,13 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
+  EXTRACTOR_RETRY_MS,
+  createExtractorAtlasState,
   extractorActionAt,
   extractorCellFor,
   extractorDrawRect,
   extractorFigureHeightPx,
+  loadExtractorAtlasInto,
   publicAssetUrl,
   validateExtractorAtlas,
 } from '../../src/space/extractorSpriteRuntime.js';
@@ -21,6 +24,20 @@ function ok(name, fn) {
   let result = false;
   try {
     result = fn();
+  } catch {
+    result = false;
+  }
+  if (result) pass++;
+  else {
+    fail++;
+    console.log(`  FAIL ${name}`);
+  }
+}
+
+async function okAsync(name, fn) {
+  let result = false;
+  try {
+    result = await fn();
   } catch {
     result = false;
   }
@@ -59,6 +76,12 @@ ok('missing hp defaults to a healthy idle machine', () => {
   return extractorActionAt({ state: 'idle', t: 0 }, 0).name === 'idle';
 });
 
+ok('launch playback mirrors the full 1.6 second rise', () => {
+  const half = extractorActionAt({ state: 'rising', t: 0.8, hp: 100 }, 0);
+  const done = extractorActionAt({ state: 'rising', t: 1.6, hp: 100 }, 0);
+  return half.name === 'launch' && half.u === 0.5 && done.u === 1;
+});
+
 ok('runtime cell selection uses the shared omnidirectional adapter', () => {
   const f = manifest.factions.extractor;
   const selected = extractorCellFor(f, { state: 'fighting', hp: 100 }, 550, -1, manifest.angles);
@@ -95,6 +118,14 @@ ok('out-of-bounds source cells reject the loaded image', () => {
   );
 });
 
+ok('cell dimensions must match the extractor metadata', () => {
+  const broken = structuredClone(manifest);
+  broken.factions.extractor.actions.idle[0][0].w--;
+  return validateExtractorAtlas(broken).errors.some((e) =>
+    e.includes('does not match cell dimensions'),
+  );
+});
+
 ok('unknown legacy metadata is rejected instead of guessed', () => {
   const broken = structuredClone(manifest);
   broken.factions.extractor.cellH++;
@@ -105,6 +136,98 @@ ok('public assets resolve under the Vite deployment base', () => {
   return (
     publicAssetUrl('foes/stargrim-sprites.json', '/stargrim-source/', 'https://lattymoy.github.io') ===
     'https://lattymoy.github.io/stargrim-source/foes/stargrim-sprites.json'
+  );
+});
+
+await okAsync('validated loads publish atomically and concurrent callers share one request', async () => {
+  const state = createExtractorAtlasState();
+  let fetchCalls = 0;
+  let release;
+  const fetchImpl = () => {
+    fetchCalls++;
+    return new Promise((resolve) => {
+      release = () =>
+        resolve({
+          ok: true,
+          status: 200,
+          json: async () => structuredClone(manifest),
+        });
+    });
+  };
+  let imageUrl = '';
+  const imageLoader = async (url) => {
+    imageUrl = url;
+    return { naturalWidth: EXTRACTOR_ATLAS_SIZE.width, naturalHeight: EXTRACTOR_ATLAS_SIZE.height };
+  };
+  const options = {
+    manifestUrl: 'https://example.test/foes/stargrim-sprites.json',
+    fetchImpl,
+    imageLoader,
+    now: () => 100,
+  };
+  const first = loadExtractorAtlasInto(state, options);
+  const second = loadExtractorAtlasInto(state, options);
+  const shared = first === second;
+  release();
+  const loaded = await first;
+  return (
+    shared &&
+    loaded &&
+    fetchCalls === 1 &&
+    state.ready &&
+    state.m !== manifest.factions.extractor &&
+    state.m.atlas === manifest.factions.extractor.atlas &&
+    imageUrl === 'https://example.test/foes/extractor.png'
+  );
+});
+
+await okAsync('a failed load releases the latch and retries only after the backoff', async () => {
+  const state = createExtractorAtlasState();
+  let clock = 100;
+  let fetchCalls = 0;
+  let failFirst = true;
+  const fetchImpl = async () => {
+    fetchCalls++;
+    if (failFirst) throw new Error('offline');
+    return { ok: true, status: 200, json: async () => structuredClone(manifest) };
+  };
+  const imageLoader = async () => ({
+    naturalWidth: EXTRACTOR_ATLAS_SIZE.width,
+    naturalHeight: EXTRACTOR_ATLAS_SIZE.height,
+  });
+  const options = {
+    manifestUrl: 'https://example.test/foes/stargrim-sprites.json',
+    fetchImpl,
+    imageLoader,
+    now: () => clock,
+  };
+  const first = await loadExtractorAtlasInto(state, options);
+  const held = await loadExtractorAtlasInto(state, options);
+  const backoffHeld = !first && !held && fetchCalls === 1 && state.retryAt === 100 + EXTRACTOR_RETRY_MS;
+  clock = state.retryAt;
+  failFirst = false;
+  const retried = await loadExtractorAtlasInto(state, options);
+  return backoffHeld && retried && fetchCalls === 2 && state.ready && state.inFlight === null;
+});
+
+await okAsync('an invalid decoded image publishes no partial atlas state', async () => {
+  const state = createExtractorAtlasState();
+  const loaded = await loadExtractorAtlasInto(state, {
+    manifestUrl: 'https://example.test/foes/stargrim-sprites.json',
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => structuredClone(manifest),
+    }),
+    imageLoader: async () => ({ naturalWidth: 10, naturalHeight: 10 }),
+    now: () => 100,
+  });
+  return (
+    !loaded &&
+    !state.ready &&
+    state.img === null &&
+    state.m === null &&
+    state.errors.some((e) => e.includes('exceeds atlas bounds'))
   );
 });
 
