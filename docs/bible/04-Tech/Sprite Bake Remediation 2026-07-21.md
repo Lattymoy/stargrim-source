@@ -3,64 +3,45 @@
 **Status:** REFERENCE. Follow-up ledger for [[Sprite Bake Pipeline Audit 2026-07-21]].
 The expansion block remains active until every open root below is closed and measured.
 
-## Closed in this remediation pass
+## Closed or rooted in this remediation chain
 
 ### Runtime manifest requirements
 
 `src/render/omniSpriteBake.js` now distinguishes basic packing validity from runtime usability.
-Runtime consumers can require:
-
-- named actions;
-- finite packed-action anchors;
-- positive timing for looping actions;
-- source rectangles inside the loaded image;
-- a canonical public asset URL under the deployment base.
-
-Coordinate validity alone is no longer treated as a sufficient runtime contract.
+Runtime consumers can require named actions, finite packed-action anchors, positive loop timing,
+source rectangles inside the loaded image, and a canonical public asset URL.
 
 ### Cavern foe loader
 
-The active foe loader in `src/dungeon/cavernBodies.js` now:
-
-- shares one in-flight request across concurrent cavern entries;
-- retries after transient failure;
-- validates the committed eight-yaw contract;
-- validates the actions actually used by each rendered role;
-- validates anchors, loop timing and loaded-image bounds;
-- loads only `husk`, `ravager`, `idol` and `flicker` images;
-- does not load the extractor atlas inside the cavern;
-- publishes no partial manifest or image map;
-- retains slabs until the complete required set is usable.
-
-A behavioral gate covers request de-duplication, retry, partial-state rejection and extractor
-overfetch.
+`src/dungeon/cavernBodies.js` now shares one in-flight request, retries after failure, validates
+all used roles before publication, loads no extractor image, and retains slabs until the complete
+required set is usable. A behavioral gate covers request sharing, retry, role filtering and
+partial-state rejection.
 
 ### Morph visual cache identity
 
-`src/morph/morphRuntimeCache.js` now includes stable palette content in its cache scope. Equivalent
-palette objects share cached coloured faces; different liveries cannot cross even when geometry
-and topology objects are identical.
+`src/morph/morphRuntimeCache.js` includes stable palette content in its cache scope. Equivalent
+palette objects share coloured face lists; different liveries cannot cross. Selection transport
+remains global and is still unsafe for interleaved owners.
 
-This closes visual identity only. Selection transport remains global and is still unsafe for
-interleaved owners.
+### Extractor runtime loader prepared
 
-### Extractor runtime contract prepared
+`src/space/extractorSpriteRuntime.js` now owns state/action timing, shared eight-yaw selection,
+required action and dimension validation, figure-height scaling, image bounds, canonical asset
+resolution, shared in-flight loading, validation before and after decode, atomic publication and
+timed retry. Launch playback now mirrors the full 1.6-second rise.
 
-`src/space/extractorSpriteRuntime.js` now owns:
+Behavioral gates cover concurrent request sharing, retry backoff, decoded-image rejection and no
+partial publication. The surface consumer handoff remains open.
 
-- state/action timing;
-- shared eight-yaw cell selection;
-- required action validation;
-- origin, cell, world-height and figure-height validation;
-- loaded-image bounds;
-- destination scaling from explicit foot-plane-to-head height;
-- deployment-base asset resolution.
+### Build renderer pinned and baker isolated
 
-The extractor baker now writes `figureHeightPx`. The committed atlas predates that field, so one
-exact metadata signature resolves its deterministic 76-pixel figure height until a reproducible
-rebake replaces the legacy manifest.
+`tools/package-lock.json` pins `@napi-rs/canvas` at the renderer boundary exposed by
+`tools/headlessCanvas.mjs`. `tools/extractor-spritebake.mjs` can bake into an isolated output
+directory against an explicit base manifest instead of mutating committed assets during
+verification.
 
-Malformed rows and unknown legacy metadata fail closed.
+This prepares reproducible verification but does not yet prove committed output provenance.
 
 ## Still open
 
@@ -70,13 +51,11 @@ Malformed rows and unknown legacy metadata fail closed.
 formula. It must consume `extractorSpriteRuntime.js` and enter the primitive fallback whenever
 fetch, validation, image bounds, cell selection or destination calculation fails.
 
-This is the first remaining implementation root.
+### 2. Build output provenance
 
-### 2. Reproducible build output
-
-The extractor baker still imports an undeclared Canvas backend. Pixel parity still skips when the
-backend is unavailable. There is no canonical clean-rebake command or committed PNG/manifest byte
-drift gate.
+The renderer is pinned and the baker is isolated, but the repository still needs one canonical
+clean-rebake command, clean installation in CI, temporary output, committed PNG/manifest drift
+comparison, and mandatory pixel parity.
 
 ### 3. Explicit raster selection tokens
 
@@ -95,20 +74,18 @@ population clipping, blank-cell and edge-contact gates remain absent.
 
 ## Validation performed
 
-Local isolated smoke harnesses passed for:
+Isolated validation now covers extractor action selection, launch timing, scale, deployment URL,
+required dimensions, image bounds, loader request sharing, retry backoff and atomic publication;
+palette-equivalent cache hits and different-palette isolation; and foe loader request sharing,
+retry, role filtering and no partial publication.
 
-- extractor action selection, scale, deployment URL and malformed-row handling;
-- palette-equivalent cache hits and different-palette isolation;
-- foe loader request sharing, retry, role filtering and no partial publication;
-- syntax and Prettier formatting of the changed `src/` modules.
-
-GitHub has not reported a complete repository CI result for this remediation chain. The Bible
-therefore records these as isolated validation, not full-suite confirmation.
+The extractor runtime suite passes **17/17** focused assertions. GitHub has not reported a
+complete repository CI result for this remediation chain, so this remains isolated validation.
 
 ## Expansion rule
 
 Do not migrate fleet vessels or another asset category until the surface extractor consumer,
-reproducible bake, explicit token and device-budget roots are closed. The goal remains:
+build provenance, explicit token and device-budget roots are closed. The goal remains:
 
 **Every finite visual has a reproducible omnidirectional bake path; only measured, useful pages
 become resident at runtime.**
