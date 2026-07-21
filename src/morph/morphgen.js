@@ -311,6 +311,37 @@ export const TIERS = {
   EXOTIC: { budget: [4, 7], satX: 1.3, asym: 0.4, flameWild: 1, iridescent: 0.75 },
 };
 export const TIER_IDS = ['NORMAL', 'ALIEN', 'EXOTIC'];
+
+// ── CLASS: the mechanical spine ──────────────────────────────────────────────
+//
+// [[Morph Design]] Q2/Q3: three classes, and CLASS IS THE SINGLE DIAL across the stats.
+// Bantam and Magnum are the common poles -- a real build choice, speed against armour --
+// and Amalgam is the rare middle that escapes the tradeoff, "the hunted reward".
+//
+// SCOPE, stated plainly. Q2 also makes class the COSMETIC envelope ("no dainty Magnum,
+// no tank-like Bantam") and folds the NORMAL/ALIEN/EXOTIC ladder into it entirely. This
+// is only the stat half. `tier` stays where it is, because it currently drives palette
+// hues, flame kind, glow, plasma and the bot's body jitter, so collapsing it repaints
+// every morph in the game. Q2 also carries its own open flag on the visual half -- can
+// the body rolls express light/heavy/balanced at all -- which is a question to answer
+// with measurement before anyone writes the envelope. Until that arc runs, class is the
+// stat dial and tier is the visual DNA, and the bible's "no separate tier axis" is
+// PENDING rather than done.
+export const CLASSES = {
+  // integrity / speed / storage are [min, max] bands, rolled within by seed.
+  // Amalgam is not the average of the poles: Q2 says it has "no speed/armor tradeoff",
+  // so it is good at BOTH, which is what makes it worth hunting.
+  BANTAM: { integrity: [0.18, 0.42], speed: [0.68, 0.95], storage: [0.12, 0.34] },
+  MAGNUM: { integrity: [0.66, 0.94], speed: [0.14, 0.38], storage: [0.6, 0.92] },
+  AMALGAM: { integrity: [0.58, 0.82], speed: [0.56, 0.8], storage: [0.42, 0.66] },
+};
+export const CLASS_IDS = ['BANTAM', 'MAGNUM', 'AMALGAM'];
+// the poles are common, the middle is rare
+const CLASS_ROLL = [
+  ['BANTAM', 45],
+  ['MAGNUM', 45],
+  ['AMALGAM', 10],
+];
 const TIER_ROLL = [
   ['NORMAL', 68],
   ['ALIEN', 26],
@@ -334,6 +365,11 @@ export function starterSpec() {
     name: 'MORPHER',
     archetype: 'STARTER',
     tier: 'NORMAL',
+    // The authored starter is deliberately balanced -- it is the issued machine every run
+    // begins in, so it reads as AMALGAM: no tradeoff, mid storage. Giving it a class here
+    // means nothing downstream has to special-case "the spec with no stats".
+    cls: 'AMALGAM',
+    stats: { integrity: 0.7, speed: 0.68, storage: 0.54 },
     theme: 'ALLIANCE',
     palette: null, // the consumer supplies makePalette('ALLIANCE') -- the authored theme
     fx: {
@@ -415,6 +451,28 @@ export function generateMorphSpec(seed, opts = {}) {
   const r = mulberry(s);
   const tier = opts.tier && TIERS[opts.tier] ? opts.tier : wpick(r, TIER_ROLL);
   const T = TIERS[tier];
+  // Drawn from a SEPARATE stream, not from `r`.
+  //
+  // Taking these from the shared stream shifted every roll after them, so adding a stat
+  // block silently became a different morph for every seed in the game -- the surface
+  // golden moved on three scenarios and caught it. Same shape as the audio-rng fault the
+  // 2026-07-19 audit found: a draw from a shared sequence is not additive, it displaces
+  // everything downstream. A salted stream keeps the existing universe byte-identical.
+  const rc = mulberry((s ^ 0x5c1a5) >>> 0);
+  const cls = opts.cls && CLASSES[opts.cls] ? opts.cls : wpick(rc, CLASS_ROLL);
+  const CB = CLASSES[cls];
+  // Three stats, all from class. Q3: "Class is the single dial across both stats", and
+  // archetype does NOT touch them -- archetype is flavour inside the envelope.
+  //
+  // STORAGE is what a haul comes home in (Q6: "extracting a loaded morph is how a haul
+  // comes home"), and what a CRITICAL wreck spills. Weighted Magnum-high / Bantam-low,
+  // which Q3 calls "a natural fit" while marking it TBD -- so this is the natural
+  // reading, not a settled decision, and it is the one number here worth re-opening.
+  const stats = {
+    integrity: +rf(rc, CB.integrity[0], CB.integrity[1]).toFixed(3),
+    speed: +rf(rc, CB.speed[0], CB.speed[1]).toFixed(3),
+    storage: +rf(rc, CB.storage[0], CB.storage[1]).toFixed(3),
+  };
   const arch = opts.archetype
     ? ARCHETYPES.find((a) => a.id === opts.archetype) || pick(r, ARCHETYPES)
     : pick(r, ARCHETYPES);
@@ -875,7 +933,20 @@ export function generateMorphSpec(seed, opts = {}) {
     fx.flameKind = kind;
   }
 
-  return { seed: s, name, archetype: arch.id, tier, theme, palette: C, fx, shape, details, body };
+  return {
+    seed: s,
+    name,
+    archetype: arch.id,
+    tier,
+    cls,
+    stats,
+    theme,
+    palette: C,
+    fx,
+    shape,
+    details,
+    body,
+  };
 }
 
 // ── anchor scan: read landmark SURFACES off the LIVE face set so details

@@ -97,12 +97,19 @@ rarity. If their FLAVOR (alien = weird/organic, exotic = ultra-rare) is worth
 keeping, it lives on as archetype families or as Amalgam character — not as a
 separate tier axis. Mac OK'd the collapse.)_
 
-**⚠ Integration question (not design — verify later in code):** can the genome's
-existing archetypes + `applyShape` (scale/height/width) + body grammars already
-express distinct light/heavy/balanced silhouettes, or does class-appropriate
-framing require reshaping how `morphbody.js` rolls bodies? Must read the genome's
-body-roll ranges before claiming the class-envelope is cheap. Tracked for the
-integration arc.
+**⚠ Integration question — ANSWERED 2026-07-20, measured over 4,000 seeds.** *Can the
+genome's existing archetypes + `applyShape` + body grammars already express distinct
+light/heavy/balanced silhouettes?*
+
+**Yes — the range is there and nothing needs reshaping.** Pooled across all classes, buggy
+bodies span **1.73x in length (p5 9.8 → p95 17.0)** and **2.04x in height (5.2 → 10.6)**,
+which is ample room to carve three envelopes out of.
+
+**But class currently has zero influence on it.** Mean dimensions by class are effectively
+identical — BANTAM 13.2, MAGNUM 13.3, AMALGAM 13.1 on length, and the same flatness on
+width, height and wheel count. The envelope is available and unused. So the visual half of
+Q2 is the cheap version the note hoped for: it needs class to *bias the existing rolls*,
+not a rewrite of how `morphbody.js` rolls bodies.
 
 ### Stats (Q3 — SETTLED, revised at Q6)
 A morph has **three stats** — still lean:
