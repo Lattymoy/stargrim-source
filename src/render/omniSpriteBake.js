@@ -27,6 +27,12 @@ function validCell(cell) {
   );
 }
 
+export function publicAssetUrl(path, base = '/', origin = 'http://localhost') {
+  const clean = String(path || '').replace(/^\/+/, '');
+  const root = new URL(base || '/', origin);
+  return new URL(clean, root.href.endsWith('/') ? root : `${root.href}/`).href;
+}
+
 export function wrapOmniYaw(yaw, yaws = OMNI_YAWS) {
   positiveInt(yaws, 'yaws');
   return ((Math.round(yaw) % yaws) + yaws) % yaws;
@@ -211,6 +217,74 @@ export function validateOmniManifestFaction(faction, yaws = OMNI_YAWS, label = '
       errors.push(`${path} is not a packed omnidirectional action`);
     }
   }
+  return errors;
+}
+
+export function validateOmniRuntimeFaction(
+  faction,
+  {
+    yaws = OMNI_YAWS,
+    label = 'faction',
+    requiredActions = [],
+    requireAnchors = false,
+    requireLoopTiming = false,
+    imageSize = null,
+  } = {},
+) {
+  const errors = validateOmniManifestFaction(faction, yaws, label);
+  if (!faction || typeof faction !== 'object' || !faction.actions) return errors;
+
+  for (const name of requiredActions) {
+    if (!omniManifestFrameCount(faction.actions[name])) {
+      errors.push(`${label} is missing required action: ${name}`);
+    }
+  }
+
+  const checkBounds = imageSize != null;
+  const imageValid =
+    imageSize &&
+    finite(imageSize.width) &&
+    imageSize.width > 0 &&
+    finite(imageSize.height) &&
+    imageSize.height > 0;
+  if (checkBounds && !imageValid) errors.push(`${label} has invalid image bounds`);
+
+  for (const [name, action] of Object.entries(faction.actions)) {
+    const path = `${label}.${name}`;
+    const frames = omniManifestFrameCount(action);
+    if (!frames) continue;
+
+    if (!Array.isArray(action) && requireAnchors) {
+      if (!finite(action.anchorX) || !finite(action.anchorY)) {
+        errors.push(`${path} has invalid anchors`);
+      }
+    }
+    if (
+      !Array.isArray(action) &&
+      requireLoopTiming &&
+      action.loop &&
+      !(finite(action.loopSec) && action.loopSec > 0)
+    ) {
+      errors.push(`${path} loops without positive loopSec`);
+    }
+
+    if (!imageValid) continue;
+    for (let frame = 0; frame < frames; frame++) {
+      for (let yaw = 0; yaw < yaws; yaw++) {
+        const cell = cellForOmniManifestFrame(faction, name, frame, yaw, yaws);
+        if (!cell) continue;
+        if (
+          cell.x < 0 ||
+          cell.y < 0 ||
+          cell.x + cell.w > imageSize.width ||
+          cell.y + cell.h > imageSize.height
+        ) {
+          errors.push(`${path}[${frame}][${yaw}] exceeds atlas bounds`);
+        }
+      }
+    }
+  }
+
   return errors;
 }
 
