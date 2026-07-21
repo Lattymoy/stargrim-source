@@ -78,6 +78,7 @@ import {
   nearMouth,
   inMouthHole,
   mouthDistScale,
+  cavernFor,
   MOUTH_CELL,
   HOLE_FRAC,
 } from './caveMouths.js';
@@ -2436,6 +2437,16 @@ export function placeAtMouth(x, y, back = 40) {
   cam.y = py;
   onFoot = true; // you climbed out on foot; the machine is where you left it
   return { x: px, y: py };
+}
+
+/**
+ * The cavern a mouth opens, and the mouth you come out of (Cavern Integration Arc, Phase C).
+ * Asked HERE rather than in the scene because the pairing needs two things only this module
+ * has: the planet's placement SEED, and mouthSpotOk -- a partner that failed its siting was
+ * never drawn, and surfacing inside a cliff is worse than a dead end.
+ */
+export function cavernForMouth(m) {
+  return cavernFor(m, MOUTH_CELL, SEED, (x, y) => mouthSpotOk({ x, y, ci: 0, cj: 0 }));
 }
 
 export function mouthScreenPos(m) {

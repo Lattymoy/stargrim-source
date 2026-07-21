@@ -15,6 +15,10 @@ import {
   MOUTH_W_MAX,
   HOLE_FRAC,
   mouthRadius,
+  partnerFor,
+  pairSeed,
+  cavernFor,
+  PAIR_MIN_DIST,
 } from '../../src/space/caveMouths.js';
 
 let pass = 0,
@@ -210,6 +214,62 @@ function assert(ok, what, got) {
     Math.round(mean) + 'u',
   );
   console.log(`  (${found.length} mouths over 160x160 cells, mean nearest-neighbour ${Math.round(mean)}u)`);
+}
+
+// ── THE PAIRING (Cavern Integration Arc, Phase C) ──
+// A cavern connects two surface mouths, and nothing is stored -- so both ends must compute
+// the same place from geography alone. That makes SYMMETRY the whole contract: if A's partner
+// is B, B's partner must be A, or the cavern you walk out of is not the one you walked into.
+{
+  const SEED = 4242;
+  const all = [];
+  for (let i = -40; i < 40; i++)
+    for (let j = -40; j < 40; j++) {
+      const m = mouthForCell(i, j, MOUTH_CELL, SEED);
+      if (m) all.push(m);
+    }
+  assert(all.length > 100, 'pair: the sample has enough mouths to judge', String(all.length));
+
+  let paired = 0,
+    dead = 0,
+    asym = 0,
+    mismatch = 0,
+    tooClose = 0;
+  for (const m of all) {
+    const p = partnerFor(m, MOUTH_CELL, SEED, null);
+    if (!p) {
+      dead++;
+      continue;
+    }
+    paired++;
+    const back = partnerFor(p, MOUTH_CELL, SEED, null);
+    if (!back || back.ci !== m.ci || back.cj !== m.cj) asym++;
+    if (pairSeed(m, p) !== pairSeed(p, m)) mismatch++;
+    if (Math.hypot(p.x - m.x, p.y - m.y) < PAIR_MIN_DIST) tooClose++;
+  }
+  assert(asym === 0, 'pair: MUTUAL -- every partner names its partner back', String(asym));
+  assert(mismatch === 0, 'pair: and both ends compute the same cavern seed', String(mismatch));
+  assert(tooClose === 0, 'pair: no tunnel shorter than PAIR_MIN_DIST -- a hole, not a route');
+  assert(paired > 0 && dead > 0, `pair: geography decides -- ${paired} routes, ${dead} dead ends`);
+
+  // a dead end opens its OWN cavern, which is what cavernSeed has always been
+  const lone = all.find((m) => !partnerFor(m, MOUTH_CELL, SEED, null));
+  if (lone) {
+    const c = cavernFor(lone, MOUTH_CELL, SEED, null);
+    assert(!c.throughRoute && c.partner === null, 'pair: an unpaired mouth is a dead end');
+    assert(c.seed === lone.cavernSeed, 'pair: and opens the cavern it always opened');
+  }
+  // a paired mouth opens the one BETWEEN them, not its own
+  const duo = all.find((m) => partnerFor(m, MOUTH_CELL, SEED, null));
+  if (duo) {
+    const c = cavernFor(duo, MOUTH_CELL, SEED, null);
+    assert(c.throughRoute && c.partner, 'pair: a paired mouth is a through route');
+    assert(c.seed !== duo.cavernSeed, 'pair: opening the cavern between them, not its own');
+    assert(
+      c.seed === cavernFor(c.partner, MOUTH_CELL, SEED, null).seed,
+      'pair: the same cavern from the far end',
+    );
+  }
 }
 
 console.log(`\ncave-mouths: ${pass} passed, ${fail} failed`);

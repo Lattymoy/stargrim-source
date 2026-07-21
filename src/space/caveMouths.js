@@ -152,6 +152,79 @@ export function atMouth(mouth, px, py) {
   return distSqTo(mouth, px, py) <= r * r;
 }
 
+/**
+ * THE PARTNER (Cavern Integration Arc, Phase C).
+ *
+ * Mac's framing: a cavern connects two surface mouths, so its exit puts you somewhere else on
+ * the planet. That only works if both ends agree about which cavern they are, and nothing is
+ * stored -- so the pairing has to be SYMMETRIC by construction, computable from either end.
+ *
+ * The rule is MUTUAL BEST. Each mouth scores every other mouth within reach and takes its
+ * favourite; a pair exists only when the two choose each other. That is symmetric for free --
+ * "A's favourite is B and B's favourite is A" reads the same from either side -- where any
+ * rule of the form "nearest" or "first found" is not: B's nearest is often some third mouth,
+ * and then the cavern you walk out of is not the one you walked into.
+ *
+ * The score prefers DISTANCE. A cave that comes out fifty metres away is a hole; one that
+ * comes out across a mountain is a route, and a route is the reason to go through rather than
+ * around. Ties break on the cell index, which is stable everywhere.
+ *
+ * A mouth with no mutual partner is a DEAD END -- a single-mouth cavern. That answers the
+ * question the arc left open (whether every cavern is a through-route) with geography rather
+ * than a roll: most mouths pair, some do not, and which is which is a fact about the planet.
+ */
+export function partnerFor(mouth, cs, seed, walkable, reach = PAIR_REACH) {
+  const best = (m) => {
+    let pick = null,
+      score = -Infinity;
+    for (const o of mouthsNear(m.x, m.y, cs, seed, walkable, reach)) {
+      if (o.ci === m.ci && o.cj === m.cj) continue;
+      const d = Math.sqrt(distSqTo(o, m.x, m.y));
+      if (d < PAIR_MIN_DIST) continue; // too close to be worth a tunnel
+      // farther is better; the cell index breaks a tie the same way from either end
+      const sc = d * 1000 + ((o.ci * 31 + o.cj) % 1000);
+      if (sc > score) {
+        score = sc;
+        pick = o;
+      }
+    }
+    return pick;
+  };
+  const mine = best(mouth);
+  if (!mine) return null;
+  const theirs = best(mine);
+  if (!theirs || theirs.ci !== mouth.ci || theirs.cj !== mouth.cj) return null;
+  return mine;
+}
+
+/**
+ * The seed of the cavern BETWEEN two mouths. Order-independent by construction: the two cells
+ * are sorted before hashing, so walking in from either end computes the same number and finds
+ * the same place. A cave is a place, not a roll.
+ */
+export function pairSeed(a, b) {
+  const A = [a.ci, a.cj],
+    B = [b.ci, b.cj];
+  const [p, q] = A[0] < B[0] || (A[0] === B[0] && A[1] <= B[1]) ? [A, B] : [B, A];
+  let h = (p[0] * 374761393 + p[1] * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
+  h = (h + q[0] * 2246822519 + q[1] * 3266489917) | 0;
+  h = Math.imul(h ^ (h >>> 15), 2654435761) | 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+/**
+ * The cavern a mouth opens: its seed, and the mouth you come out of. A paired mouth opens the
+ * cavern between the two; an unpaired one opens its own dead end, which is what `cavernSeed`
+ * has always been.
+ */
+export function cavernFor(mouth, cs, seed, walkable) {
+  const partner = partnerFor(mouth, cs, seed, walkable);
+  return partner
+    ? { seed: pairSeed(mouth, partner), partner, throughRoute: true }
+    : { seed: mouth.cavernSeed, partner: null, throughRoute: false };
+}
+
 // ── tunables (exported so the scene + harness share one source of truth) ──
 // The cell is larger than the wreck cell (520) and the gate tighter than its
 // 0.05, for the reason in the header: a mouth is a door out of the scene, and a
@@ -167,6 +240,11 @@ export const MOUTH_W_MAX = 130; // and the wide
 // The renderer takes this same constant, which is the point: one number for what you see and
 // what you can walk into.
 export const HOLE_FRAC = 0.86;
+// the pairing's own reach, in CELLS, and the shortest tunnel worth digging. Reach 3 at cell
+// 900 searches ~5,400 units around a mouth -- far enough that a partner is a journey, near
+// enough that the search is a handful of cells rather than a planet.
+export const PAIR_REACH = 3;
+export const PAIR_MIN_DIST = 1200;
 // how far past the rim the interact prompt reaches: you stand at the edge, not in it
 export const REACH_PAD = 22;
 // how the drawn hole shrinks with distance. The surface's projection is ORTHOGRAPHIC -- projX

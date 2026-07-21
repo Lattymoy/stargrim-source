@@ -48,6 +48,7 @@ import {
   enteredMouth,
   mouthScreenPos,
   placeAtMouth,
+  cavernForMouth,
   recallExtractor,
   nextExtractionWave,
   extractorState,
@@ -388,7 +389,10 @@ export class SurfaceScene extends Scene {
     const mouth = this._mouthInReach;
     if (mouth && !this._descending) {
       this._descending = true;
-      const lay = layoutFromSeed(mouth.cavernSeed);
+      // PHASE C: the cavern is the one BETWEEN this mouth and its partner, so walking in
+      // from either end finds the same place. An unpaired mouth opens its own dead end.
+      const cav = cavernForMouth(mouth);
+      const lay = layoutFromSeed(cav.seed);
       const biome = biomeForRolls(lay.biomeRoll, lay.variantRoll);
       if (this._game) {
         this._game.cavern = {
@@ -398,7 +402,11 @@ export class SurfaceScene extends Scene {
           biome,
         };
         // where to put the player back when they climb out again
+        // where each end comes out: the entrance returns you here, the exit at the partner
         this._game.cavernReturn = { x: mouth.x, y: mouth.y, w: mouth.w };
+        this._game.cavernExit = cav.partner
+          ? { x: cav.partner.x, y: cav.partner.y, w: cav.partner.w }
+          : null; // a dead end: both openings come back to the mouth you entered
       }
       // the mouth's screen position, captured NOW: the transition opens from where the
       // sinkhole actually is, and by the time the Runtime asks the camera may have moved.

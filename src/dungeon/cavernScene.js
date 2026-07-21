@@ -309,9 +309,15 @@ export class CavernScene extends Scene {
       y: overlay.projY(o.y, field.hfAt(o.x, o.y)),
       r: Math.max(12, o.w * 0.4),
     };
+    // WHICH END YOU CLIMB OUT OF DECIDES WHERE YOU SURFACE (Phase C). The entrance returns
+    // you to the mouth you came in by; the EXIT puts you out at its partner, which is what
+    // makes a cavern a route through terrain rather than a pocket. A dead end has no partner,
+    // and both of its openings come back to the one mouth.
+    const g = this._game;
+    if (g && o.kind === 'exit' && g.cavernExit) g.cavernReturn = g.cavernExit;
     this.requestTransition({
       to: 'surface',
-      location: { ...(this._game && this._game.location) },
+      location: { ...(g && g.location) },
       effect: 'cave',
     });
   }

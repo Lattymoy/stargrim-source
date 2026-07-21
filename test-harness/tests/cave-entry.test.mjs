@@ -58,7 +58,13 @@ function assert(ok, what, got) {
 {
   const sc = read('src/space/surfaceScene.js');
   assert(/enteredMouth/.test(sc), 'entry: the scene polls the world');
-  assert(/layoutFromSeed\(mouth\.cavernSeed\)/.test(sc), "entry: the cavern comes from THAT mouth's seed");
+  // PHASE C changed this: the cavern is the one BETWEEN a mouth and its partner, so both
+  // ends open the same place. The seed comes from the pairing, and the pairing is asked of
+  // the WORLD -- it needs the planet's placement seed and the siting test, and a partner that
+  // failed its siting was never drawn.
+  assert(/cavernForMouth\(mouth\)/.test(sc), 'entry: the cavern comes from the PAIRING');
+  assert(/layoutFromSeed\(cav\.seed\)/.test(sc), "entry: built from the pair's seed");
+  assert(/cavernExit/.test(sc), 'entry: and the far mouth is remembered for the exit');
   assert(/to: 'cavern'/.test(sc), 'entry: it transitions to the cavern scene');
   assert(/cavernReturn/.test(sc), 'entry: it remembers where to put the player back');
   assert(/biomeForRolls\(/.test(sc), 'entry: the biome is rolled from the same seed as the rooms');
