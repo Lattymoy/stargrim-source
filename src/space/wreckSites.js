@@ -21,6 +21,8 @@
 // piloted, and becomes yours if you extract with it. So a rolled morph reaches
 // the player's hands without anyone redesigning the hero buggy.
 
+import { isSurfaceGroundCloudOccluded } from './surfaceGroundVisibility.js';
+
 // A wreck candidate, fully determined by its cell and the run seed.
 // cs = cell size (world units). seed = the run/world seed.
 // Returns null when the cell's hash gate is closed (most cells).
@@ -95,6 +97,9 @@ export function wreckForCell(ci, cj, cs, seed) {
 // visible long before the hull resolves, so sites have to be known about from
 // much further out than the point at which they can be interacted with.
 export function wrecksNear(wx, wy, cs, seed, walkable, reach = 2) {
+  // Render-scoped cloud culling only. Placement and proximity calls outside the
+  // scene's render retain the complete deterministic wreck set.
+  if (isSurfaceGroundCloudOccluded()) return [];
   const ci0 = Math.floor(wx / cs);
   const cj0 = Math.floor(wy / cs);
   const out = [];
