@@ -13,6 +13,7 @@
 // (dist >= ZONE_R_MAX)". That is the wrong invariant -- ZONE_R_MAX is one radius, and
 // disjointness is about the sum of two. The rule held and the zones overlapped anyway,
 // which is why this gate tests the property rather than the tunables that produce it.
+import { mouthForCell, MOUTH_CELL, MOUTH_CHANCE } from '../../src/space/caveMouths.js';
 import {
   zoneForCell,
   depositForCell,
@@ -187,6 +188,35 @@ ok('with no zones, every seam survives untouched', () => {
   for (let i = -20; i < 20; i++)
     for (let j = -20; j < 20; j++) if (depositForCell(i, j, DEPOSIT_CELL, SEEDS[0], 0)) n++;
   return n > 300;
+});
+
+// ── a cavern must be findable ───────────────────────────────────────────────
+// Mac, 2026-07-21: "I dont see any caverns spawning." At MOUTH_CHANCE 0.035 the lattice
+// put a mouth every ~4,811u -- 5.7x rarer than a seam and 9x rarer than a fight -- while
+// the green landmark only carries 1,600u. From 3,000 random standing points the nearest
+// mouth averaged 2,433u and a marker was visible from 30% of the map.
+//
+// Spacing is cell / sqrt(chance), so this asserts the PROPERTY rather than the number: a
+// cavern stays the rarest of the three landmarks, and is still met.
+const mouthSpacing = MOUTH_CELL / Math.sqrt(MOUTH_CHANCE);
+ok('a cavern is rarer than a seam, which is rarer than a fight', () => {
+  const seam = DEPOSIT_CELL / Math.sqrt(0.55); // DEPOSIT_CHANCE
+  const fight = ZONE_CELL / Math.sqrt(0.8); // ZONE_CHANCE
+  return mouthSpacing > seam && seam > fight;
+});
+ok('but a cavern is still met: within twice the marker reach', () => {
+  const MARKER_REACH = 1600; // the distance the green landmark carries, surfaceWorld
+  if (mouthSpacing > MARKER_REACH * 2)
+    console.log(
+      `       mouths sit ${Math.round(mouthSpacing)}u apart against a ${MARKER_REACH}u marker`,
+    );
+  return mouthSpacing <= MARKER_REACH * 2;
+});
+ok('the lattice actually produces them', () => {
+  let n = 0;
+  for (let i = -30; i < 30; i++)
+    for (let j = -30; j < 30; j++) if (mouthForCell(i, j, MOUTH_CELL, 1)) n++;
+  return n > 200;
 });
 
 console.log(`zone-spacing: ${pass} passed, ${fail} failed`);

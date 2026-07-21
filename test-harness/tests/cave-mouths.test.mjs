@@ -59,7 +59,11 @@ function assert(ok, what, got) {
     else if (a && b && a.x !== b.x) differ++;
     else held++;
   }
-  assert(differ > 0, 'mouths: a different seed rolls a different planet', `${differ} of 200 differ`);
+  assert(
+    differ > 0,
+    'mouths: a different seed rolls a different planet',
+    `${differ} of 200 differ`,
+  );
   void held;
 }
 
@@ -158,10 +162,7 @@ function assert(ok, what, got) {
   // RENDERER drew the hole at one size and atMouth accepted you at another, in two different
   // files, so the check has to span them -- surfaceWorld must scale its ellipse by the very
   // constant this module tests against.
-  const world = readFileSync(
-    new URL('../../src/space/surfaceWorld.js', import.meta.url),
-    'utf8',
-  );
+  const world = readFileSync(new URL('../../src/space/surfaceWorld.js', import.meta.url), 'utf8');
   const hStart = world.indexOf('function renderCaveMouths()'); // exact: a prefix match
   // would have found renderCaveMouthsX too, which is how the first version of this guard
   // failed to fire when the rename it was written for was reintroduced
@@ -171,15 +172,16 @@ function assert(ok, what, got) {
   // ("carries no copy of the number") passes over an empty string, so without this a rename
   // of renderCaveMouths would turn it into an assertion about nothing -- which is exactly how
   // two checks shipped green today while proving nothing at all.
-  assert(holeBody.length > 200, 'mouths: the renderer body is where the test thinks it is', String(holeBody.length));
+  assert(
+    holeBody.length > 200,
+    'mouths: the renderer body is where the test thinks it is',
+    String(holeBody.length),
+  );
   assert(
     /HOLE_FRAC/.test(holeBody),
     'mouths: the RENDERER sizes its hole by HOLE_FRAC, the same constant entry uses',
   );
-  assert(
-    !/\b0\.86\b/.test(holeBody),
-    'mouths: and does not carry its own copy of that number',
-  );
+  assert(!/\b0\.86\b/.test(holeBody), 'mouths: and does not carry its own copy of that number');
 
   const wide = { x: 0, y: 0, w: 130 },
     narrow = { x: 0, y: 0, w: 70 };
@@ -211,12 +213,22 @@ function assert(ok, what, got) {
     sum += Math.sqrt(bd);
   }
   const mean = sum / found.length;
+  // BOUND LOWERED 2026-07-21 (Mac: "I dont see any caverns spawning"). This said 2500,
+  // and the rate that satisfied it put a mouth every ~4,811u against a green landmark
+  // that only carries 1,600 -- from 3,000 random standing points the nearest mouth
+  // averaged 2,433u away and a marker was visible from 30% of the map. The property
+  // worth keeping is that a cavern is the RAREST of the three landmarks, not a specific
+  // thousand: seams sit ~836u apart and fights ~537u, so 1,200 keeps mouths comfortably
+  // the sparsest while leaving them findable. zone-spacing.test.mjs asserts the ordering
+  // against the other two directly, which is the version that cannot drift.
   assert(
-    mean > 2500,
-    'mouths: mean spacing to the nearest other mouth is thousands of units',
+    mean > 1200,
+    'mouths: still the sparsest of the three landmarks by a clear margin',
     Math.round(mean) + 'u',
   );
-  console.log(`  (${found.length} mouths over 160x160 cells, mean nearest-neighbour ${Math.round(mean)}u)`);
+  console.log(
+    `  (${found.length} mouths over 160x160 cells, mean nearest-neighbour ${Math.round(mean)}u)`,
+  );
 }
 
 // ── THE PAIRING (Cavern Integration Arc, Phase C) ──
@@ -256,13 +268,27 @@ function assert(ok, what, got) {
   assert(paired > 0 && dead > 0, `pair: geography decides -- ${paired} routes, ${dead} dead ends`);
   // the search reaches far enough to find a partner worth walking to, and no further: a
   // pairing that scanned the planet would be a different (and much slower) design
-  assert(PAIR_REACH >= 2 && PAIR_REACH <= 5, 'pair: the search is a handful of cells', String(PAIR_REACH));
+  assert(
+    PAIR_REACH >= 2 && PAIR_REACH <= 5,
+    'pair: the search is a handful of cells',
+    String(PAIR_REACH),
+  );
   const span = PAIR_REACH * MOUTH_CELL;
-  assert(span > PAIR_MIN_DIST, 'pair: and reaches past the shortest tunnel worth digging', `${span} vs ${PAIR_MIN_DIST}`);
+  assert(
+    span > PAIR_MIN_DIST,
+    'pair: and reaches past the shortest tunnel worth digging',
+    `${span} vs ${PAIR_MIN_DIST}`,
+  );
   // the drawn hole shrinks with range but is TRUE where you stand -- the property that keeps
   // "the hole you see is the hole you enter" honest at the only moment it matters
-  assert(Math.abs(mouthDistScale({ x: 0, y: 0 }, 0, 0) - 1) < 1e-9, 'pair: full size at the camera');
-  assert(mouthDistScale({ x: DIST_FALLOFF, y: 0 }, 0, 0) === 0.5, 'pair: half size at DIST_FALLOFF, by construction');
+  assert(
+    Math.abs(mouthDistScale({ x: 0, y: 0 }, 0, 0) - 1) < 1e-9,
+    'pair: full size at the camera',
+  );
+  assert(
+    mouthDistScale({ x: DIST_FALLOFF, y: 0 }, 0, 0) === 0.5,
+    'pair: half size at DIST_FALLOFF, by construction',
+  );
 
   // a dead end opens its OWN cavern, which is what cavernSeed has always been
   const lone = all.find((m) => !partnerFor(m, MOUTH_CELL, SEED, null));

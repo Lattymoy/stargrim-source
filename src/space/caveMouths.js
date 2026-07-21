@@ -231,7 +231,15 @@ export function cavernFor(mouth, cs, seed, walkable) {
 // pair of them is a route. At 0.035 / cell 900 the mean spacing between mouths
 // is on the order of ten thousand units -- minutes of driving -- so finding one
 // is an event and finding its partner is a journey.
-export const MOUTH_CHANCE = 0.035; // fraction of cells holding a mouth
+// Mac, 2026-07-21: "I dont see any caverns spawning." At 0.035 the lattice put a mouth
+// every ~4,811 world units -- 5.7x rarer than a seam (836u) and 9x rarer than a fight
+// (537u) -- while the green landmark only carries 1,600u. Measured from 3,000 random
+// standing points, the nearest mouth averaged 2,433u away, a marker was visible from just
+// 30% of the map, and the worst corner was 8,357u from anything. A cavern is a whole other
+// place and should stay the rarest of the three, but not so rare it is never met.
+// 0.12 puts a mouth every ~2,598u: still 3x rarer than a seam, and inside the marker's
+// own reach from most of the ground.
+export const MOUTH_CHANCE = 0.12; // fraction of cells holding a mouth
 export const MOUTH_CELL = 900; // world units per cell
 export const MOUTH_JITTER = 0.6; // wander inside the cell
 export const MOUTH_W_MIN = 70; // world units across, the narrow end

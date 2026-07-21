@@ -85,11 +85,7 @@ export function planOmniAtlasPages(
   actions,
   cellW,
   cellH,
-  {
-    yaws = OMNI_YAWS,
-    maxPageWidth = OMNI_PAGE_LIMIT,
-    maxPageHeight = OMNI_PAGE_LIMIT,
-  } = {},
+  { yaws = OMNI_YAWS, maxPageWidth = OMNI_PAGE_LIMIT, maxPageHeight = OMNI_PAGE_LIMIT } = {},
 ) {
   positiveInt(maxPageWidth, 'maxPageWidth');
   positiveInt(maxPageHeight, 'maxPageHeight');
@@ -264,7 +260,8 @@ export function validateOmniPlan(plan) {
       if (page.height !== page.rowCount * plan.cellH || page.height > plan.maxPageHeight) {
         errors.push(`page height exceeds plan: ${index}`);
       }
-      if (page.cells !== page.rowCount * plan.yaws) errors.push(`page cell count mismatch: ${index}`);
+      if (page.cells !== page.rowCount * plan.yaws)
+        errors.push(`page cell count mismatch: ${index}`);
       coveredRows += page.rowCount;
     }
     if (coveredRows !== plan.rows.length) errors.push('paged rows do not cover the atlas');
