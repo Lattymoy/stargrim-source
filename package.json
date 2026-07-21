@@ -18,10 +18,7 @@
     "prepare": "husky",
     "test": "node test-harness/run.mjs",
     "test:parity": "node test-harness/surface-parity.mjs",
-    "test:perf": "node test-harness/surface-perf.mjs",
-    "sprite:setup": "npm --prefix tools ci",
-    "sprite:bake:extractor": "npm run sprite:setup && node tools/extractor-spritebake.mjs",
-    "sprite:verify": "npm run sprite:setup && node test-harness/tests/omni-sprite-bake.test.mjs && node test-harness/tests/morph-bake-pages.test.mjs && node test-harness/tests/omni-page-residency.test.mjs && node test-harness/tests/extractor-sprite-runtime.test.mjs && node test-harness/tests/foe-atlas-loader.test.mjs && node test-harness/tests/morph-bake.test.mjs --require-canvas && node test-harness/tests/morph-raster-token.test.mjs && node tools/verify-extractor-bake.mjs"
+    "test:perf": "node test-harness/surface-perf.mjs"
   },
   "dependencies": {
     "rot-js": "^2.2.1"
