@@ -21,11 +21,11 @@ import { renderSurfaceActionVisual } from '../ui/surfaceActionVisual.js';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 function cloudCoverActive(resolved) {
+  if (!resolved || !resolved.biome || resolved.biome === 'LUNAR') return false;
   const flight = flightDebug();
   if (!flight || flight.morphS <= 0.5 || flight.floor == null) return false;
-  // Moons are airless. Gas giants have no physical ground objects, but leaving
-  // them enabled here is harmless and keeps their permanent cloud environment.
-  if (resolved && resolved.biome === 'LUNAR') return false;
+  // Gas giants have no physical ground objects, but leaving the cloud gate active
+  // keeps their permanent atmosphere consistent with ordinary cloud-bearing worlds.
   const altitude = flight.cz - flight.floor;
   const altitudeFade = clamp((altitude - 30) / 40, 0, 1);
   const morphFade = clamp((flight.morphS - 0.5) / 0.4, 0, 1);
