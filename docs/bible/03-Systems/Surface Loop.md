@@ -547,29 +547,33 @@ sample's `relY`, so the identical-`relY` run at the bottom of a column _is_ the 
 exactly. A colour run cannot tell a smear apart from flat ground that legitimately renders one
 colour — reading it that way gave 12 false regressions on the first pass.
 
-### Spawn rate (cut hard, 2026-07-19 — Mac)
+### Spawn rate (cut, then corrected — Mac)
 
-Tuned against **how long you drive between finds**, not against a density figure, because
-the density figure hid the problem.
+Tuned against **how long you drive between finds**, but the first cut used the wrong
+version of that number and overshot badly enough that Mac reported: *"I don't see any
+wreckages on the surface anymore."*
 
-| | chance | cell | mean spacing | units driven per find | seconds at rover top speed |
+| | chance | cell | spacing | any find | **spottable** |
 | --- | --- | --- | --- | --- | --- |
 | first pass | 0.14 | 460 | 1,228 | — | never on screen |
-| second | 0.14 | 260 | 695 | 1,257 | **8** |
-| now | 0.05 | 520 | 2,326 | 14,083 | **94** |
+| second | 0.14 | 260 | 695 | 8s | 25s — scenery |
+| overshoot | 0.05 | 520 | 2,326 | 94s | **285s — invisible** |
+| **now** | **0.09** | **430** | **1,433** | **36s** | **108s** |
 
-The 260 correction fixed one fault and created another. At 460 a wreck could never be on
-screen at all; at 260 one crossed the view every eight seconds of driving, which reads as
-terrain dressing rather than a find. 520 with a 0.05 gate puts mean spacing at four times
-an arena's (~533), so coming across one is an event.
+**The metric was real but not the one the player experiences.** "A wreck crosses the view"
+counts every site — and **67% of them are cold**. A HUSK or a downed hulk sitting on the
+ground is small and unlit; what makes a wreck findable at range is the **plume**, and only
+the CRITICAL third carries one. So the governing figure is `seconds per find / 0.33`, and
+at 0.05/520 that was **4.7 minutes of driving** between wrecks you could actually spot.
 
-**Rarity applies to stumbling over one, not to seeing one.** `wrecksNear` runs `reach = 2`,
-so a CRITICAL site's plume draws from up to two cells out. Smoke on the horizon is still a
-lead you can choose to follow — the cut makes that choice matter rather than removing it.
+This is the same shape as the [[Codebase Audit 2026-07-20]] lesson about measuring the
+spec instead of the geometry: a number that is correct, that answers a slightly different
+question than the one being asked.
 
-Both golden combat scenarios still contain a visible wreck at the new rate (checked by
-disabling wreck rendering and confirming the hashes fall back to their pre-wreck values),
-so the scenario coverage survives the cut.
+At 0.09/430 mean spacing is nearly three times an arena's (~533), so a wreck stays an
+event without the map reading as empty between them. `wrecksNear` still runs `reach = 2`,
+so a burning site announces itself from up to two cells out and remains a lead you choose
+to follow.
 
 **Still to come:** S3, the proximity interaction and the loot/enter split per state.
 

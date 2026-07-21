@@ -140,15 +140,25 @@ export function isBurning(site) {
 }
 
 // ── tunables (exported so the scene + harness share one source of truth) ──
-// Mac, 2026-07-19: cut hard. At 0.14 / cell 260 the mean spacing was 695 units and a
-// wreck crossed the view every ~1,257 units driven -- about EIGHT SECONDS at the rover's
-// top speed of 150. That is scenery, not a find. At 0.05 / cell 520 it is ~14,000 units,
-// or a minute and a half of driving, and the spacing is 2,326.
+// Mac, 2026-07-19 then corrected 2026-07-20. At 0.14 / cell 260 a wreck crossed the view
+// every eight seconds of driving, which is scenery rather than a find. The first cut went
+// to 0.05 / 520 and overshot badly -- Mac: "I don't see any wreckages on the surface
+// anymore."
 //
-// A burning one still announces itself from much further out: wrecksNear runs reach = 2,
-// so a CRITICAL site's plume draws from up to two cells away. Rarity applies to stumbling
-// over one, not to spotting smoke on the horizon and choosing to go and look.
-export const WRECK_CHANCE = 0.05; // fraction of cells holding a wreck
+// THE NUMBER I TUNED ON WAS THE WRONG ONE. "A wreck crosses the view" counts every site,
+// but 67% of them are cold. A HUSK or a CRITICAL hulk sitting on the ground is small and
+// unlit; what makes a wreck findable at range is the PLUME, and only the CRITICAL third
+// carries one. So the figure that governs discovery is:
+//
+//   seconds per find / 0.33
+//
+//   0.14 / 260     8s any  ->   25s spottable    scenery
+//   0.05 / 520    94s any  ->  285s spottable    4.7 MINUTES. invisible.
+//   0.09 / 430    36s any  ->  108s spottable    a find you can actually find
+//
+// This is the same shape as measuring the spec instead of the geometry: the metric was
+// real, it just was not the one the player experiences.
+export const WRECK_CHANCE = 0.09; // fraction of cells holding a wreck
 // Named WRECK_JITTER, not CELL_JITTER. encounterZones already exports CELL_JITTER at
 // 0.3, and two modules exporting one name at two values makes every reference to it in
 // the bible ambiguous -- there is no way to write "CELL_JITTER is 0.3" and have it stay
@@ -158,10 +168,10 @@ export const WRECK_JITTER = 0.55; // wander inside the cell; wrecks may sit clos
 // by ZV (1.25), so a 480-wide render sees about 384 world units across. The first
 // value here was 460, which put mean spacing at 1,228 units -- a wreck could never
 // be on screen, and the golden proved it by holding 16/16 when the renderer landed.
-// 260 was the first correction, but it only moved the problem: a wreck every eight
-// seconds of driving still reads as terrain dressing. 520 with a 0.05 gate puts mean
-// spacing at 2,326 -- four times an arena's ~533 -- so finding one is an event.
-export const WRECK_CELL = 520;
+// 260 read as terrain dressing; 520 read as an empty world. 430 with a 0.09 gate puts
+// mean spacing at 1,433 -- nearly three times an arena's ~533 -- so a wreck stays an
+// event without the map feeling barren between them.
+export const WRECK_CELL = 430;
 
 // state shares, summing to 1. Husks carry the distribution; a functional find is
 // the tail, because it is effectively a free morph.
