@@ -535,13 +535,39 @@ mean the same MODULE four separate times:
   hitstop; `hitFoe` delegates to `applyHit`; `killFoe` means one thing whatever
   landed the blow; `bounceInArena` holds the ring; both weapons run off the
   ship's loadout; the smash gauge charges and spends on the surface's numbers.
-- **The HUD** — `renderSurfaceTopBar`, `renderFloatingStick` and
-  `renderActionButton` from `src/ui/surfaceHud.js`, on `SURFACE_HUD_CFG`.
+- **The HUD** — `renderSurfaceTopBar`, `renderFloatingStick`,
+  `renderActionButton`, and the `renderSettingsMenu` / `renderInventoryDropdown`
+  dropdowns, all from `src/ui/surfaceHud.js` on `SURFACE_HUD_CFG`. The pointer
+  order is the load-bearing part: inventory, menu, bar, button, joystick — the
+  joystick claims the whole canvas, so anything after it never sees a tap.
+- **Loot** — `src/space/combatDrops.js`: a kill drops glint (rare core), the blob
+  falls and settles, and a cleared room VACUUMS it to the player. The cavern paid
+  nothing at all until this — the prototype's fights never did, and Phase 0
+  carried the silence across.
+- **Death** — HP gone means DOWNED, on the surface's rule: a 1.4s freeze, then the
+  seal lifts, the bodies go, and the unswept loot and the on-person stash are
+  lost. It had been a harness convenience that refilled you to 100 in place.
+- **Feedback** — damage floaters (`combatFloaters.js`), the attack-reach ring
+  (`combatRing.js`, tracking the LIVE step so nothing inside it is whiffed at),
+  camera shake on the same events, the weapon pose (the machine had been
+  hardcoded to the greatsword), and the full combat-audio cue set with the music
+  building as the wave thins.
+
+**That is the twelve.** Movement, combat mechanics, HUD, loot, death, shake,
+floaters, the reach ring, the weapon pose, audio, the menus — and a real BUG
+underneath: 20% of every fight spawned outside the ring the player is clamped in,
+because the arena was sized after its candidates were chosen.
 
 What each fix exposed is the pattern worth keeping: two constants that happened
-to be equal (`FLINCH_S` and `MELEE_HIT_FLASH`, both 0.18), two damage paths where
-only one finalised a death, a coup that refilled its own gauge because a second
-argument was missed. None of them looked wrong.
+to be equal (`FLINCH_S` and `MELEE_HIT_FLASH`, both 0.18), then two that had
+DRIFTED and nobody saw (`VAC_DUR` 0.6 on the surface against 0.55 in the module I
+had just written to unify it); two damage paths where only one finalised a death;
+a coup that refilled its own gauge because a second argument was missed; a bot
+swinging an invisible sword because its weapon was a literal. None looked wrong.
+
+**What is NOT parity, and remains:** the loop has never been driven end to end in
+a browser — walk to a sinkhole, press the button, fight, cross, climb out the far
+side. Every seam is guarded by a test; the feel is a playtest.
 
 ---
 

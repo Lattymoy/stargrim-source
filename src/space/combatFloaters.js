@@ -12,11 +12,11 @@
 // is shared is the part that must not drift: how long one lives, how fast it rises, and how
 // it fades out.
 
-export const FLOAT_LIFE = 0.7; // seconds a damage number lives
-export const FLOAT_RISE = 34; // world-u/s it climbs
-export const FLOAT_FADE = 1.6; // >1 holds full opacity, then drops away late
+const FLOAT_LIFE = 0.7; // seconds a damage number lives
+const FLOAT_RISE = 34; // world-u/s it climbs
+const FLOAT_FADE = 1.6; // >1 holds full opacity, then drops away late
 
-export const DMG_COLOUR = '255,236,196'; // a hit you landed
+const DMG_COLOUR = '255,236,196'; // a hit you landed -- the default, internal to makeFloater
 export const HURT_COLOUR = '255,120,90'; // a hit you took
 export const CRIT_COLOUR = '247,179,77'; // the coup, and anything worth a bigger number
 

@@ -237,6 +237,41 @@ times.
 
 ---
 
+## Sixth pass — 2026-07-21, after the twelve parity items
+
+**Health.** 72/72 suites, gates green, all four instruments holding.
+
+**C14 — the extraction that reintroduced the drift it was meant to remove.**
+`combatDrops.js` was written to give the surface and the cavern ONE sweep. It
+shipped with `VAC_DUR` 0.55 and `VAC_EASE` 1.7 against the surface's live 0.6 and
+1.6 — I invented three numbers while copying four. Worse, the surface never
+switched to the shared stepper: `updateDrops` was extracted and then not called,
+so the surface kept its own inline loop and the two ran at different durations.
+The module now carries the surface's actual values and the surface imports them,
+so there is one duration; the deeper fix (the surface calling `updateDrops`) is
+flagged, not done, because its loop is entangled with `bankDrop` and the draw.
+This is the sharpest instance yet of the arc's recurring bug: a SECOND copy of a
+derivable fact, created by the very commit meant to prevent it.
+
+**C15 — five orphaned exports, un-exported.** `DROP_GRAVITY`, `FLOAT_LIFE`,
+`FLOAT_RISE`, `FLOAT_FADE`, `DMG_COLOUR` are internal to their own modules —
+constants only their own functions read. `HURT_COLOUR` and `CRIT_COLOUR` stay
+exported because the sim names them. The distinction is the same as always: an
+export nobody reads is a promise of an interface that does not exist.
+
+**D6 — the parity section listed three items; there were twelve.** It predated
+loot, death, shake, floaters, the ring, the weapon pose, audio and the menus.
+Rewritten to the full list, with the arena bug named and the one thing that is
+NOT parity — the untested end-to-end loop — stated plainly.
+
+**Still open, and not mine:** `wreck-render.test.mjs` carries an unguarded
+negative-over-slice assertion (a `draw` slice with no length check), and three
+times this session a shared gate was left red on main by a parallel session
+(unformatted `cavernBodies`, a readonly-array typecheck, an untyped options bag).
+Each was a one-line fix taken so the gate carried information again.
+
+---
+
 ## The lesson worth keeping
 
 Three separate defects this session were **invisible to their own tests while the

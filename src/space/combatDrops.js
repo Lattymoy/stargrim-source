@@ -20,9 +20,13 @@
 
 export const GLINT_PER_KILL = 8; // glint blob value per enemy kill (Economy & Loot)
 export const CORE_DROP_CHANCE = 0.08; // chance a kill also drops a Warp Core
-export const DROP_GRAVITY = 150; // world-u/s^2 on a falling blob
-export const VAC_DUR = 0.55; // seconds for the sweep to reach the player
-export const VAC_EASE = 1.7; // >1 eases IN: it hangs, then rushes
+const DROP_GRAVITY = 150; // world-u/s^2 on a falling blob
+// These ARE the surface's numbers, not new ones. The first extraction wrote 0.55 and 1.7
+// against the surface's live 0.6 and 1.6 -- a divergence in the exact physics the module was
+// meant to unify, and the 2026-07-21 audit's own finding. The surface imports them now, so
+// there is one sweep, at one duration, and it is the one the shipped game runs.
+export const VAC_DUR = 0.6; // seconds for the sweep to reach the player
+export const VAC_EASE = 1.6; // >1 eases IN: it hangs, then rushes
 export const VAC_ZPEAK = 26; // how high the sweep arcs on its way
 export const VAC_ARC = 1.0; // sideways bow of the curve (0 = a straight line)
 

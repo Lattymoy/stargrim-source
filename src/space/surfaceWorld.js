@@ -152,6 +152,7 @@ import {
 } from './combatCore.js';
 import { dropsForKill } from './combatDrops.js';
 import { drawFloater } from './combatFloaters.js';
+import { VAC_DUR, VAC_EASE, VAC_ZPEAK, VAC_ARC } from './combatDrops.js';
 import { stepRing, drawRing, makeRing } from './combatRing.js';
 
 // biome -> active terrain feature (the surface-view PLANETS mapping)
@@ -765,10 +766,8 @@ const floaters = []; // floating damage numbers (world-space): { x, y, z, vy, ag
 const slashes = []; // swing-arc crescents (world-space): { x, y, face, arc, range, age, life, heavy }
 const drops = []; // combat loot on the ground (world-space): { x, y, z, kind:'glint'|'core', amt, age, vx, vy, vz, vac, vt, sx, sy, sz, cx, cy }
 // (GLINT_PER_KILL and CORE_DROP_CHANCE moved with the drop model into combatDrops.js)
-const VAC_DUR = 0.6; // vacuum collect duration (s) -- the wave-clear pull to the player
-const VAC_ARC = 1.0; // perpendicular bow of the curved vacuum path (0 = straight)
-const VAC_EASE = 1.6; // vacuum ease exponent (>1 accelerates into the player)
-const VAC_ZPEAK = 26; // mid-flight z lift for a floaty arc
+// the sweep's constants come from combatDrops now -- the same numbers the cavern sweeps at,
+// so the two cannot drift (they had, until the 2026-07-21 audit: 0.6/1.6 here, 0.55/1.7 there)
 // loot swept by the vacuum, drained into gameState by surfaceScene. `material` /
 // `materialId` carry an extraction payout, which does NOT come off an enemy -- it
 // comes out of the ground, so a worked-out seam yields nothing however many waves
