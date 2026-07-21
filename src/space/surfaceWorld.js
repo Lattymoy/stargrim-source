@@ -395,6 +395,86 @@ let cdRing = -1; // seconds since the last countdown tick, <0 = none
 let wallStrike = 0; // decaying flash where the player last hit the wall
 let wallStrikeAng = 0;
 
+// ── THE BAKED EXTRACTOR ────────────────────────────────────────────────────
+// The machine ships as a pre-rendered atlas (tools/extractor-spritebake.mjs), so
+// the runtime does nothing but drawImage -- no voxel maths in the browser. The
+// canvas-primitive version stays as the FALLBACK: on a cold load, or if the atlas
+// is missing, the extractor must still be visible rather than absent.
+const EXA = { img: null, m: null, ready: false, tried: false };
+
+function loadExtractorAtlas() {
+  if (EXA.tried || typeof window === 'undefined') return;
+  EXA.tried = true;
+  const bases = ['./foes', '/foes', '../public/foes'];
+  (async () => {
+    for (const base of bases) {
+      try {
+        const r = await fetch(base + '/stargrim-sprites.json');
+        if (!r.ok) continue;
+        const man = await r.json();
+        const f = man.factions && man.factions.extractor;
+        if (!f) continue;
+        await new Promise((res, rej) => {
+          const im = new Image();
+          im.onload = () => {
+            EXA.img = im;
+            res();
+          };
+          im.onerror = rej;
+          im.src = base + '/' + f.atlas;
+        });
+        EXA.m = f;
+        EXA.ready = true;
+        return;
+      } catch {
+        /* try the next base */
+      }
+    }
+  })();
+}
+
+/**
+ * The atlas cell for the machine's current state. Loops ride the wall clock;
+ * one-shots ride progress through the state, so a descent that takes 1.6s plays
+ * its reach frames across exactly that.
+ */
+function extractorCell(E) {
+  const A = EXA.m && EXA.m.actions;
+  if (!A) return null;
+  let name = 'idle',
+    u = 0;
+  if (E.state === 'falling') {
+    // folded most of the way down, reaching for the last third
+    const k = Math.min(1, E.t / 1.6);
+    if (k < 0.62) {
+      name = 'descend';
+      u = 0;
+    } else {
+      name = 'reach';
+      u = (k - 0.62) / 0.38;
+    }
+  } else if (E.state === 'rising') {
+    // the code calls this 'rising'; the prototype called it 'launching' and I
+    // reached for the prototype's word, so the launch animation would never have
+    // played. The gate caught it.
+    name = 'launch';
+    u = Math.min(1, E.t / 1.4);
+  } else if (E.hp <= 20) {
+    name = 'dying';
+    u = (nowT / 700) % 1;
+  } else if (E.hp < 100) {
+    name = 'hurt';
+    u = 1 - Math.max(0, (E.hp - 20) / 80); // deeper into the action as it is chewed
+  } else if (E.state === 'fighting' || E.state === 'between') {
+    name = 'work';
+    u = (nowT / 1100) % 1; // the mast stroke, on the wall clock
+  }
+  const frames = A[name] || A.idle;
+  if (!frames || !frames.length) return null;
+  const fi = Math.max(0, Math.min(frames.length - 1, Math.floor(u * frames.length)));
+  return frames[fi];
+}
+
 // What a wave walks toward. The extractor once it is DOWN (falling does not
 // count -- nothing to defend until it lands), otherwise the player.
 function extractionTargetX() {
@@ -433,6 +513,7 @@ export function placeExtractor() {
   const d = depositUnderPlayer();
   if (!d) return false;
   depositNode = { ...d, units: depositUnits(d), material: depositMaterial };
+  loadExtractorAtlas(); // first moment the machine can be needed
   // Wave count scales 1..5 with the seam at YIELD_PER_WAVE a wave. Measured
   // against the real deposit bands: at a higher yield the whole range collapses
   // and nearly every seam becomes a single wave.
@@ -503,6 +584,29 @@ function stepExtractor(dt) {
   if (!extractor) return;
   const E = extractor;
   E.t += dt;
+  // HEAD TRACKING lives in the step, not the renderer. The flat version computed
+  // it while drawing, which was fine for primitives and useless for a sprite: the
+  // baked yaw has to be a piece of STATE the frame can read, or the machine faces
+  // one direction forever.
+  {
+    let best = null,
+      bd = 1e9;
+    for (const e of enemies) {
+      if (e.dead) continue;
+      const d = Math.hypot(e.x - E.x, e.y - E.y);
+      if (d < bd) {
+        bd = d;
+        best = e;
+      }
+    }
+    const want = best ? Math.atan2(best.y - E.y, best.x - E.x) : E.headYaw || 0;
+    // ease, so it SWEEPS onto a target rather than snapping -- a turret that snaps
+    // reads as a cursor, one that sweeps reads as a machine
+    let dA = want - (E.headYaw || 0);
+    while (dA > Math.PI) dA -= 6.283;
+    while (dA < -Math.PI) dA += 6.283;
+    E.headYaw = (E.headYaw || 0) + dA * Math.min(1, dt * 3.4);
+  }
   if (E.state === 'countdown') {
     const was = cdDigit(E.cd);
     E.cd += dt;
@@ -3002,7 +3106,37 @@ function renderMorph() {
   //    industry as the mothership: the chassis is grey steel and amber is a
   //    LIGHTING colour on it, never paint. Three legs, not four -- three reads as
   //    landed, four reads as furniture. See [[Extraction Visual Design]].
-  if (extractor && !gasGiantMode) {
+  if (extractor && !gasGiantMode && EXA.ready) {
+    // ── BAKED SPRITE PATH ──
+    // 8 yaws; the heading is the machine's facing relative to the camera, which
+    // for a fixed-yaw surface camera is just its head angle.
+    const E = extractor;
+    const cell = extractorCell(E);
+    if (cell) {
+      const [ebx, eby] = w2sG(E.x, E.y);
+      const lift = 150 * T_HS * ZV * E.z;
+      const yawI = ((Math.round((E.headYaw || 0) / (Math.PI / 4)) % 8) + 8) % 8;
+      const c = cell[yawI] || cell[0];
+      // worldHeight maps model units to world units, so the machine is the size it
+      // was authored at rather than a pixel guess
+      const sc =
+        ((EXA.m.worldHeight || 44) * T_HS * ZV) / (EXA.m.cellH - 2 * (EXA.m.originY || 0) || c.h);
+      const dw = c.w * Math.max(0.5, sc * 0.55);
+      const dh = c.h * Math.max(0.5, sc * 0.55);
+      const ox = (EXA.m.originX || c.w / 2) / c.w;
+      const oy = (EXA.m.originY || c.h) / c.h;
+      gctx.drawImage(EXA.img, c.x, c.y, c.w, c.h, ebx - dw * ox, eby - lift - dh * oy, dw, dh);
+      // the ground shadow is NOT baked -- it belongs to the terrain, not the model
+      gctx.fillStyle = `rgba(0,0,0,${(0.45 * (1 - E.z * 0.55)).toFixed(2)})`;
+      gctx.globalCompositeOperation = 'multiply';
+      gctx.beginPath();
+      gctx.ellipse(ebx, eby, dw * 0.3 * (1 - E.z * 0.5), dw * 0.12 * (1 - E.z * 0.5), 0, 0, 6.283);
+      gctx.fill();
+      gctx.globalCompositeOperation = 'source-over';
+    }
+  } else if (extractor && !gasGiantMode) {
+    // ── FALLBACK: the canvas-primitive machine, drawn when the atlas has not
+    //    loaded. Absent is worse than plain, and a cold load must still show it.
     const E = extractor;
     const [ebx, eby] = w2sG(E.x, E.y);
     const U = 5.5 * ZV; // one machine unit, in screen px at this zoom
