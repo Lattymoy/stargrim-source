@@ -5956,7 +5956,12 @@ export function createSurface(biome, variant, arrival = true) {
       const nx = () => (h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0) / 4294967296;
       const band = DEPOSIT_BAND[mat] || [4, 12];
       const ang = nx() * 6.283;
-      const dist = 260 + nx() * 340; // a walk from the landing point, not on top of it
+      // MEASURED, not guessed: a phone buffer at ZV 1.25-1.45 shows only ~124-172
+      // world units either side of the rover. At the old 260-600 the node sat two
+      // to three screens away in a random direction with nothing pointing at it,
+      // so it read as "never spawns". 110-250 puts the ring's near edge on screen
+      // from the landing point, or one short drive away.
+      const dist = 110 + nx() * 140;
       depositNode = {
         x: Math.cos(ang) * dist,
         y: Math.sin(ang) * dist,
