@@ -58,17 +58,15 @@ export function extractorActionAt(machine, nowMs = 0) {
 
   if (machine.state === 'falling') {
     const k = Math.min(1, Math.max(0, Number(machine.t) || 0) / 1.6);
-    return k < 0.62
-      ? { name: 'descend', u: 0 }
-      : { name: 'reach', u: (k - 0.62) / 0.38 };
+    return k < 0.62 ? { name: 'descend', u: 0 } : { name: 'reach', u: (k - 0.62) / 0.38 };
   }
   if (machine.state === 'rising') {
     return { name: 'launch', u: Math.min(1, Math.max(0, Number(machine.t) || 0) / 1.4) };
   }
-  if ((Number(machine.hp) || 0) <= 20) return { name: 'dying', u: (nowMs / 700) % 1 };
-  if ((Number(machine.hp) || 0) < 100) {
-    return { name: 'hurt', u: 1 - Math.max(0, ((Number(machine.hp) || 0) - 20) / 80) };
-  }
+  const rawHp = Number(machine.hp);
+  const hp = Number.isFinite(rawHp) ? rawHp : 100;
+  if (hp <= 20) return { name: 'dying', u: (nowMs / 700) % 1 };
+  if (hp < 100) return { name: 'hurt', u: 1 - Math.max(0, (hp - 20) / 80) };
   if (machine.state === 'fighting' || machine.state === 'between') {
     return { name: 'work', u: (nowMs / 1100) % 1 };
   }
@@ -84,7 +82,8 @@ export function extractorCellFor(faction, machine, nowMs, yaw, yaws = OMNI_YAWS)
 /** Validate the extractor's runtime metadata and, once loaded, its image bounds. */
 export function validateExtractorAtlas(manifest, imageSize = null) {
   const errors = [];
-  if (!manifest || typeof manifest !== 'object') return { errors: ['manifest is missing'], faction: null };
+  if (!manifest || typeof manifest !== 'object')
+    return { errors: ['manifest is missing'], faction: null };
 
   const yaws = manifest.angles;
   if (yaws !== OMNI_YAWS) errors.push(`extractor requires ${OMNI_YAWS} yaws`);
@@ -115,8 +114,10 @@ export function validateExtractorAtlas(manifest, imageSize = null) {
     for (const [name, action] of Object.entries(faction.actions || {})) {
       if (!Array.isArray(action)) continue;
       for (let frame = 0; frame < action.length; frame++) {
-        for (let yaw = 0; yaw < action[frame].length; yaw++) {
-          const cell = action[frame][yaw];
+        const row = action[frame];
+        if (!Array.isArray(row)) continue;
+        for (let yaw = 0; yaw < row.length; yaw++) {
+          const cell = row[yaw];
           if (
             !cell ||
             cell.x < 0 ||
