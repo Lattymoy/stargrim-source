@@ -18,11 +18,18 @@ used role before publication, loads no extractor image, and retains slabs until 
 required set is usable. Behavioral gates cover request sharing, retry, role filtering and
 partial-state rejection.
 
-### Morph visual cache identity
+### Morph visual cache identity and raster tokens
 
 `src/morph/morphRuntimeCache.js` includes stable palette content in its cache scope. Equivalent
-palette objects share coloured face lists; different liveries cannot cross. Selection transport
-remains global and is still unsafe for interleaved owners.
+palette objects share coloured face lists; different liveries cannot cross.
+
+Cached face lists now carry immutable `{ kind, action, frame }` tokens. New consumers read them
+through `tokenForMorphFaces()` and select pixels through `cellForMorphToken()`. A later actor build
+cannot overwrite an earlier actor's frame choice. A focused interleaving harness passes **6/6**
+assertions, including wrong-form, unsupported-pose and unmatched-livery rejection.
+
+The old `morphBake.cellFor()` path still reads `lastSelection` for the existing surface consumer.
+Token generation is rooted; compatibility removal remains open.
 
 ### Extractor runtime loader prepared
 
@@ -58,7 +65,7 @@ has not returned the push-triggered run result, so the gate is live but not obse
 
 ### Bounded page planning
 
-`planOmniAtlasPages()` now splits global action rows into bounded physical texture pages while
+`planOmniAtlasPages()` splits global action rows into bounded physical texture pages while
 preserving the original contiguous action/frame order. Page-local selection carries an explicit
 page index, and malformed page metadata fails validation.
 
@@ -102,10 +109,11 @@ Run the canonical `npm run sprite:verify` in a repository checkout and record it
 manifest/RGBA result. Any reported drift must be resolved by rooting the baker or intentionally
 regenerating and reviewing the committed atlas; the gate may not be weakened to accept drift.
 
-### 3. Explicit raster selection tokens
+### 3. Surface token adoption and compatibility removal
 
-`lastSelection` remains a module-global side channel between a geometry build and `cellFor()`.
-The cache needs an explicit per-build result token plus a two-owner interleaving gate.
+The explicit token path exists and is interleaving-safe. `surfaceWorld.js` must pass the token for
+its `liveFaces` into `cellForMorphToken()`. After that consumer is gated, `lastSelection` and the
+ambient `morphBake.cellFor()` compatibility path must be deleted.
 
 ### 4. Physical page resources, worker bake and device budgets
 
@@ -125,9 +133,10 @@ all-weapon, all-frame and all-yaw parity plus seed/class/topology population bou
 
 Focused local validation covers extractor action selection, launch timing, scale, deployment URL,
 required dimensions, image bounds, loader request sharing, retry backoff and atomic publication;
-palette-equivalent cache hits and livery isolation; foe loader request sharing, retry, role
-filtering and no partial publication; clean tools installation; a generated extractor atlas with
-160 nonblank, unclipped cells; and **11/11** page-residency assertions.
+palette-equivalent cache hits and livery isolation; **6/6** explicit raster-token assertions; foe
+loader request sharing, retry, role filtering and no partial publication; clean tools installation;
+a generated extractor atlas with 160 nonblank, unclipped cells; and **11/11** page-residency
+assertions.
 
 The extractor runtime suite passes **17/17** focused assertions. GitHub has not reported a
 complete repository CI result or the canonical committed-pixel verification result for this
@@ -136,8 +145,8 @@ remediation chain.
 ## Expansion rule
 
 Do not migrate fleet vessels or another asset category until the surface extractor consumer,
-build provenance result, explicit token, physical page integration and measured device-budget
-roots are closed. The goal remains:
+build provenance result, surface token adoption, physical page integration and measured
+device-budget roots are closed. The goal remains:
 
 **Every finite visual has a reproducible omnidirectional bake path; only measured, useful pages
 become resident at runtime.**
