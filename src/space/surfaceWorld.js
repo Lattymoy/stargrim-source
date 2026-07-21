@@ -29,6 +29,7 @@ import {
 } from '../morph/rover.js';
 import { WALKER_DRIVE } from '../morph/drive.js';
 import { MATERIAL_BY_TYPE, DEPOSIT_BAND } from '../inventory/materials.js';
+import { depositsNear, DEPOSIT_CELL } from './encounterZones.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
 import { GAS_RAMPS } from './celestial/palette.js';
 import {
@@ -356,9 +357,14 @@ const BIOME_TO_CELESTIAL = {
 };
 
 const zoneRt = new ZoneRuntime(); // tracks zones idle/sealed/cleared — one fight sealed at a time
-// The body's deposit node, or null where the type carries no material. Seeded per
-// body from the same seed the terrain uses, so the seam sits in the same place
-// every visit without any save state. Set in the surface init alongside the zones.
+// The material THIS BODY carries, or null where its type carries none.
+let depositMaterial = null;
+// Units already taken out of each deposit cell, keyed by cell key. Deposits are
+// NOT finite per planet -- the danger meter is what ends a stay, and a second
+// limiter would fight it -- so a world always has another seam. The INDIVIDUAL
+// seam is finite and this is what remembers that.
+const depositWorked = new Map();
+// The seam the player is currently standing in or working, resolved per frame.
 let depositNode = null;
 // The extractor, once placed. null until the player arms a node.
 //   state: 'falling' -> 'fighting' <-> 'between'   (it never leaves 'between' except by
@@ -367,16 +373,35 @@ let depositNode = null;
 let extractor = null;
 const YIELD_PER_WAVE = 3; // units a survived wave pulls out of the seam
 
+/** Units left in a deposit cell, given its roll and the body's material. */
+function depositUnits(d) {
+  if (!depositMaterial) return 0;
+  const band = DEPOSIT_BAND[depositMaterial] || [4, 12];
+  const total = band[0] + Math.round((band[1] - band[0]) * d.roll);
+  return Math.max(0, total - (depositWorked.get(d.key) || 0));
+}
+
+/** The deposit the player is standing in, or null. Resolved per call. */
+function depositUnderPlayer() {
+  if (!depositMaterial || gasGiantMode) return null;
+  for (const d of depositsNear(buggy.x, buggy.y, DEPOSIT_CELL, SEED, 1)) {
+    if (Math.hypot(buggy.x - d.x, buggy.y - d.y) <= d.radius && depositUnits(d) > 0) return d;
+  }
+  return null;
+}
+
 /** Is the player standing in an armed-able deposit ring? */
 export function inDepositZone() {
-  if (!depositNode || gasGiantMode || extractor) return false;
-  if (depositNode.units <= 0) return false;
-  return Math.hypot(buggy.x - depositNode.x, buggy.y - depositNode.y) <= depositNode.radius;
+  if (extractor) return false;
+  return !!depositUnderPlayer();
 }
 
 /** Drop the extractor onto the seam. Called by the surface action button. */
 export function placeExtractor() {
-  if (!inDepositZone()) return false;
+  if (extractor) return false;
+  const d = depositUnderPlayer();
+  if (!d) return false;
+  depositNode = { ...d, units: depositUnits(d), material: depositMaterial };
   // Wave count scales 1..5 with the seam at YIELD_PER_WAVE a wave. Measured
   // against the real deposit bands: at a higher yield the whole range collapses
   // and nearly every seam becomes a single wave.
@@ -2602,109 +2627,111 @@ function renderMorph() {
   //    to ride the terrain the way the ground does, or it floats over relief and
   //    reads as an overlay instead of a place. Same reason the grade ticks and the
   //    stake each sample elevAt at their own footing.
-  if ((lmGround || lmFlight) && !gasGiantMode && depositNode) {
-    const D = depositNode; // { x, y, radius, units, spent }
-    const dx0 = D.x - cam.x,
-      dy0 = D.y - cam.y;
-    if (Math.hypot(dx0, dy0) < 1400) {
-      const breathe = 0.5 + 0.5 * Math.sin(nowT / 900); // slower than the encounter's /600
-      gctx.save();
+  if ((lmGround || lmFlight) && !gasGiantMode && depositMaterial) {
+    for (const D of depositsNear(cam.x, cam.y, DEPOSIT_CELL, SEED, 2)) {
+      const left = depositUnits(D);
+      const dx0 = D.x - cam.x,
+        dy0 = D.y - cam.y;
+      if (Math.hypot(dx0, dy0) < 1600) {
+        const breathe = 0.5 + 0.5 * Math.sin(nowT / 900); // slower than the encounter's /600
+        gctx.save();
 
-      // ── THE BEACON: the airborne marker, amber counterpart to the cyan
-      //    encounter column. Deliberately DIFFERENT in silhouette, not just in
-      //    hue, so the two are told apart in peripheral vision at ship altitude:
-      //      lower      62 world units against the encounter's 84 -- a seam is not
-      //                 a threat and should not shout as loudly
-      //      SEGMENTED  three stacked bars with dark gaps, where the encounter
-      //                 column is one smooth gradient. Smooth reads as energy;
-      //                 segmented reads as a MEASURE, which is what a seam is.
-      //      flat cap   a horizontal bar, not a round glow -- a survey mark
-      if (lmFlight) {
-        const [bxp, byp] = w2sG(D.x, D.y);
-        const h = 62 * T_HS * ZV * (1 + 0.05 * breathe);
-        const w = 2.2 * ZV;
-        for (let seg = 0; seg < 3; seg++) {
-          const y0 = byp - (h * (seg + 1)) / 3 + h * 0.035;
-          const y1 = byp - (h * seg) / 3;
-          const a = (0.34 + seg * 0.2) * (0.72 + 0.28 * breathe);
-          const g2 = gctx.createLinearGradient(bxp, y1, bxp, y0);
-          g2.addColorStop(0, `rgba(247,179,77,${(a * 0.35).toFixed(2)})`);
-          g2.addColorStop(1, `rgba(247,179,77,${a.toFixed(2)})`);
-          gctx.fillStyle = g2;
-          gctx.fillRect(bxp - w / 2, y0, w, y1 - y0);
+        // ── THE BEACON: the airborne marker, amber counterpart to the cyan
+        //    encounter column. Deliberately DIFFERENT in silhouette, not just in
+        //    hue, so the two are told apart in peripheral vision at ship altitude:
+        //      lower      62 world units against the encounter's 84 -- a seam is not
+        //                 a threat and should not shout as loudly
+        //      SEGMENTED  three stacked bars with dark gaps, where the encounter
+        //                 column is one smooth gradient. Smooth reads as energy;
+        //                 segmented reads as a MEASURE, which is what a seam is.
+        //      flat cap   a horizontal bar, not a round glow -- a survey mark
+        if (lmFlight) {
+          const [bxp, byp] = w2sG(D.x, D.y);
+          const h = 62 * T_HS * ZV * (1 + 0.05 * breathe);
+          const w = 2.2 * ZV;
+          for (let seg = 0; seg < 3; seg++) {
+            const y0 = byp - (h * (seg + 1)) / 3 + h * 0.035;
+            const y1 = byp - (h * seg) / 3;
+            const a = (0.34 + seg * 0.2) * (0.72 + 0.28 * breathe);
+            const g2 = gctx.createLinearGradient(bxp, y1, bxp, y0);
+            g2.addColorStop(0, `rgba(247,179,77,${(a * 0.35).toFixed(2)})`);
+            g2.addColorStop(1, `rgba(247,179,77,${a.toFixed(2)})`);
+            gctx.fillStyle = g2;
+            gctx.fillRect(bxp - w / 2, y0, w, y1 - y0);
+          }
+          // flat cap, wider than the column
+          const capY = byp - h;
+          gctx.fillStyle = `rgba(255,214,150,${(0.7 + 0.3 * breathe).toFixed(2)})`;
+          gctx.fillRect(bxp - w * 1.9, capY, w * 3.8, Math.max(1.5, 1.6 * ZV));
+          gctx.globalAlpha = 0.22 + 0.14 * breathe;
+          gctx.fillStyle = '#f7b34d';
+          gctx.fillRect(bxp - w * 3.2, capY - 1.5 * ZV, w * 6.4, Math.max(3, 4.5 * ZV));
+          gctx.globalAlpha = 1;
         }
-        // flat cap, wider than the column
-        const capY = byp - h;
-        gctx.fillStyle = `rgba(255,214,150,${(0.7 + 0.3 * breathe).toFixed(2)})`;
-        gctx.fillRect(bxp - w * 1.9, capY, w * 3.8, Math.max(1.5, 1.6 * ZV));
-        gctx.globalAlpha = 0.22 + 0.14 * breathe;
-        gctx.fillStyle = '#f7b34d';
-        gctx.fillRect(bxp - w * 3.2, capY - 1.5 * ZV, w * 6.4, Math.max(3, 4.5 * ZV));
-        gctx.globalAlpha = 1;
-      }
 
-      // the ground marks are for on-foot / grounded only; from the air the beacon
-      // is the whole story. NOT an early return -- this block sits inside the main
-      // render pass, and returning here would skip the rover, the enemies and
-      // everything else drawn below it.
-      if (lmGround) {
-        // the ring, riding the ground
-        const SEGS = 48;
-        gctx.strokeStyle = `rgba(247,179,77,${(0.3 + 0.18 * breathe).toFixed(2)})`;
-        gctx.lineWidth = 1.5;
-        gctx.setLineDash([9, 7]);
-        // turns faster as the player closes: the site grows alert without a word
-        const near = Math.max(0, 1 - Math.hypot(buggy.x - D.x, buggy.y - D.y) / D.radius);
-        gctx.lineDashOffset = -(nowT / (26 - 20 * near)) * 0.5;
-        gctx.beginPath();
-        for (let i = 0; i <= SEGS; i++) {
-          const a = (i / SEGS) * 6.283;
-          const wxp = D.x + Math.cos(a) * D.radius;
-          const wyp = D.y + Math.sin(a) * D.radius;
-          const [sx, sy] = w2sG(wxp, wyp);
-          if (i === 0) gctx.moveTo(sx, sy);
-          else gctx.lineTo(sx, sy);
-        }
-        gctx.stroke();
-        gctx.setLineDash([]);
-
-        // GRADE FIELD: one tick per unit left, golden-angle scattered so it never
-        // bands, each standing on its own patch of ground. It EMPTIES as the seam
-        // is worked, which is the only readout of richness the player needs.
-        const ticks = Math.min(24, D.units | 0);
-        gctx.strokeStyle = `rgba(247,179,77,${(0.34 + 0.12 * breathe).toFixed(2)})`;
-        gctx.lineWidth = 1.5;
-        for (let i = 0; i < ticks; i++) {
-          const a = i * 2.399;
-          const rad = Math.sqrt((i + 0.5) / 24) * D.radius * 0.82;
-          const wxp = D.x + Math.cos(a) * rad;
-          const wyp = D.y + Math.sin(a) * rad;
-          const [sx, sy] = w2sG(wxp, wyp);
+        // the ground marks are for on-foot / grounded only; from the air the beacon
+        // is the whole story. NOT an early return -- this block sits inside the main
+        // render pass, and returning here would skip the rover, the enemies and
+        // everything else drawn below it.
+        if (lmGround) {
+          // the ring, riding the ground
+          const SEGS = 48;
+          gctx.strokeStyle = `rgba(247,179,77,${(0.3 + 0.18 * breathe).toFixed(2)})`;
+          gctx.lineWidth = 1.5;
+          gctx.setLineDash([9, 7]);
+          // turns faster as the player closes: the site grows alert without a word
+          const near = Math.max(0, 1 - Math.hypot(buggy.x - D.x, buggy.y - D.y) / D.radius);
+          gctx.lineDashOffset = -(nowT / (26 - 20 * near)) * 0.5;
           gctx.beginPath();
-          gctx.moveTo(sx, sy);
-          gctx.lineTo(sx, sy - 5 * T_HS * ZV);
+          for (let i = 0; i <= SEGS; i++) {
+            const a = (i / SEGS) * 6.283;
+            const wxp = D.x + Math.cos(a) * D.radius;
+            const wyp = D.y + Math.sin(a) * D.radius;
+            const [sx, sy] = w2sG(wxp, wyp);
+            if (i === 0) gctx.moveTo(sx, sy);
+            else gctx.lineTo(sx, sy);
+          }
+          gctx.stroke();
+          gctx.setLineDash([]);
+
+          // GRADE FIELD: one tick per unit left, golden-angle scattered so it never
+          // bands, each standing on its own patch of ground. It EMPTIES as the seam
+          // is worked, which is the only readout of richness the player needs.
+          const ticks = Math.min(24, left | 0);
+          gctx.strokeStyle = `rgba(247,179,77,${(0.34 + 0.12 * breathe).toFixed(2)})`;
+          gctx.lineWidth = 1.5;
+          for (let i = 0; i < ticks; i++) {
+            const a = i * 2.399;
+            const rad = Math.sqrt((i + 0.5) / 24) * D.radius * 0.82;
+            const wxp = D.x + Math.cos(a) * rad;
+            const wyp = D.y + Math.sin(a) * rad;
+            const [sx, sy] = w2sG(wxp, wyp);
+            gctx.beginPath();
+            gctx.moveTo(sx, sy);
+            gctx.lineTo(sx, sy - 5 * T_HS * ZV);
+            gctx.stroke();
+          }
+
+          // SURVEY STAKE: a physical object, no glow, standing on the terrain. It
+          // PERSISTS after the seam is spent -- bare ground with a stake in it is the
+          // surface's cheapest and best "I have been here" landmark.
+          const [stx, sty] = w2sG(D.x, D.y);
+          const sh = 11 * T_HS * ZV;
+          gctx.strokeStyle = '#696c72';
+          gctx.lineWidth = 2;
+          gctx.beginPath();
+          gctx.moveTo(stx, sty);
+          gctx.lineTo(stx, sty - sh);
+          gctx.stroke();
+          gctx.strokeStyle = 'rgba(247,179,77,0.7)';
+          gctx.lineWidth = 1.5;
+          gctx.beginPath();
+          gctx.moveTo(stx - 4 * ZV, sty - sh * 0.78);
+          gctx.lineTo(stx + 4 * ZV, sty - sh * 0.78);
           gctx.stroke();
         }
-
-        // SURVEY STAKE: a physical object, no glow, standing on the terrain. It
-        // PERSISTS after the seam is spent -- bare ground with a stake in it is the
-        // surface's cheapest and best "I have been here" landmark.
-        const [stx, sty] = w2sG(D.x, D.y);
-        const sh = 11 * T_HS * ZV;
-        gctx.strokeStyle = '#696c72';
-        gctx.lineWidth = 2;
-        gctx.beginPath();
-        gctx.moveTo(stx, sty);
-        gctx.lineTo(stx, sty - sh);
-        gctx.stroke();
-        gctx.strokeStyle = 'rgba(247,179,77,0.7)';
-        gctx.lineWidth = 1.5;
-        gctx.beginPath();
-        gctx.moveTo(stx - 4 * ZV, sty - sh * 0.78);
-        gctx.lineTo(stx + 4 * ZV, sty - sh * 0.78);
-        gctx.stroke();
+        gctx.restore();
       }
-      gctx.restore();
     }
   }
 
@@ -5587,6 +5614,7 @@ function updateMorph(dt, joy) {
         const got = Math.min(YIELD_PER_WAVE, depositNode ? depositNode.units : 0);
         if (got > 0 && depositNode) {
           depositNode.units -= got; // the grade field visibly thins
+          depositWorked.set(depositNode.key, (depositWorked.get(depositNode.key) || 0) + got);
           E.mined += got;
           pendingLoot.material = (pendingLoot.material || 0) + got;
           pendingLoot.materialId = depositNode.material;
@@ -6257,36 +6285,18 @@ export function createSurface(biome, variant, arrival = true) {
     applyVariant(variant);
     surf = surfaceProfile(feature, variant);
   }
-  // ── seed this body's DEPOSIT NODE ──
+  // ── what this body CARRIES ──
   // createSurface receives the BIOME, not the planetType, so the material map is
   // reversed here rather than plumbing a new argument through every caller.
-  // Position and size come off the same biome+variant hash the clouds use, so the
-  // seam sits in the same place every visit with no save state.
+  // The body records only its MATERIAL; the seams themselves live on a lattice
+  // (depositsNear) exactly as encounter zones do, so a planet is never mined out.
+  // The danger meter is what ends a stay -- a second limiter would fight it.
   {
     const key = BIOME_TO_CELESTIAL[String(biome)];
     const mat = key ? MATERIAL_BY_TYPE[key] : null;
-    if (!mat || gas) {
-      depositNode = null;
-    } else {
-      let h = Math.imul(cloudSeed ^ 0x9e3779b9, 2246822519) >>> 0;
-      const nx = () => (h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0) / 4294967296;
-      const band = DEPOSIT_BAND[mat] || [4, 12];
-      const ang = nx() * 6.283;
-      // MEASURED, not guessed: a phone buffer at ZV 1.25-1.45 shows only ~124-172
-      // world units either side of the rover. At the old 260-600 the node sat two
-      // to three screens away in a random direction with nothing pointing at it,
-      // so it read as "never spawns". 110-250 puts the ring's near edge on screen
-      // from the landing point, or one short drive away.
-      const dist = 110 + nx() * 140;
-      depositNode = {
-        x: Math.cos(ang) * dist,
-        y: Math.sin(ang) * dist,
-        radius: 150,
-        units: band[0] + Math.floor(nx() * (band[1] - band[0] + 1)),
-        material: mat,
-        spent: false,
-      };
-    }
+    depositMaterial = gas ? null : mat || null;
+    depositWorked.clear();
+    depositNode = null;
   }
   resetMorphState(); // seed the rover at the landing point (boot state) for this surface
   if (gas) {

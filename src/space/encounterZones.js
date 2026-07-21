@@ -126,3 +126,52 @@ function hashi(i, j, s) {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
+
+// ─────────────────────────────────────────────────────────────
+// DEPOSIT CELLS — the same lattice, a different verb.
+//
+// Deposits are NOT finite per planet. The DANGER METER is what ends a stay, and
+// two limiters doing one job fight each other: if the rock also ran out, a
+// planet would have a hard ceiling on what it is worth and the meter would
+// rarely be the thing that moved you on. So a world always has another seam.
+// The INDIVIDUAL seam is still finite -- you work it out and walk to the next --
+// but the planet is not.
+//
+// A coarser lattice than encounters (bigger cells, lower gate) so seams are
+// something you travel between rather than trip over, and so an amber marker
+// stays meaningful next to the cyan ones.
+// ─────────────────────────────────────────────────────────────
+export const DEPOSIT_CELL = 620; // world units per deposit cell
+export const DEPOSIT_CHANCE = 0.55; // fraction of cells holding a seam
+export const DEPOSIT_R = 150; // ring radius
+
+/** The deposit in a cell, or null when the cell's gate is closed. */
+export function depositForCell(ci, cj, cs, seed) {
+  const g = hashi(ci, cj, seed ^ 0x7d02);
+  if (g > DEPOSIT_CHANCE) return null;
+  const jx = hashi(ci, cj, seed ^ 0x13) - 0.5;
+  const jy = hashi(ci, cj, seed ^ 0x2f) - 0.5;
+  return {
+    ci,
+    cj,
+    x: (ci + 0.5 + jx * CELL_JITTER) * cs,
+    y: (cj + 0.5 + jy * CELL_JITTER) * cs,
+    radius: DEPOSIT_R,
+    roll: hashi(ci, cj, seed ^ 0x41), // 0..1, sizes the seam against the band
+    key: ci * 73856093 + cj * 19349663,
+  };
+}
+
+/** Every deposit whose cell falls near a world point. */
+export function depositsNear(wx, wy, cs, seed, reach = 1) {
+  const ci0 = Math.floor(wx / cs);
+  const cj0 = Math.floor(wy / cs);
+  const out = [];
+  for (let di = -reach; di <= reach; di++) {
+    for (let dj = -reach; dj <= reach; dj++) {
+      const d = depositForCell(ci0 + di, cj0 + dj, cs, seed);
+      if (d) out.push(d);
+    }
+  }
+  return out;
+}
