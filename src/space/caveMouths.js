@@ -121,6 +121,26 @@ export function nearestMouth(mouths, px, py) {
 export function mouthRadius(mouth) {
   return (mouth.w * 0.5 * HOLE_FRAC) / 1;
 }
+/**
+ * Is this world point INSIDE the hole -- the part you cannot stand on? A sinkhole is a hole:
+ * you walk up to its rim and stop, you do not stroll across it (Mac 2026-07-21: footsteps
+ * "shouldnt shoe up on the caverns or be able to be walked on"). Entry is the interact
+ * button now, so nothing needs to walk in.
+ */
+export function inMouthHole(mouth, px, py) {
+  const r = mouthRadius(mouth);
+  return distSqTo(mouth, px, py) < r * r;
+}
+
+/**
+ * Close enough to USE it. Wider than the hole itself, because you stand at the rim and press
+ * interact rather than standing in a hole you cannot stand in.
+ */
+export function nearMouth(mouth, px, py) {
+  const r = mouthRadius(mouth) + REACH_PAD;
+  return distSqTo(mouth, px, py) <= r * r;
+}
+
 export function atMouth(mouth, px, py) {
   const r = mouthRadius(mouth);
   return distSqTo(mouth, px, py) <= r * r;
@@ -141,3 +161,16 @@ export const MOUTH_W_MAX = 130; // and the wide
 // The renderer takes this same constant, which is the point: one number for what you see and
 // what you can walk into.
 export const HOLE_FRAC = 0.86;
+// how far past the rim the interact prompt reaches: you stand at the edge, not in it
+export const REACH_PAD = 22;
+// how the drawn hole shrinks with distance. The surface's projection is ORTHOGRAPHIC -- projX
+// carries no depth term, so nothing on it scales and a wreck 500 units off is the size of one
+// at 50. A hole in the ground reads wrong that way (Mac: "the caverns are the same size
+// regardless of distance"), so the sinkhole takes a falloff of its own. It is 1 at the
+// camera's own position, which is what keeps the hole you SEE the hole you can USE at the
+// moment it matters.
+export const DIST_FALLOFF = 1400;
+export function mouthDistScale(mouth, camX, camY) {
+  const d = Math.hypot(mouth.x - camX, mouth.y - camY);
+  return 1 / (1 + d / DIST_FALLOFF);
+}

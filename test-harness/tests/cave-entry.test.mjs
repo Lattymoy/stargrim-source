@@ -13,7 +13,16 @@
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mouthForCell, atMouth, mouthRadius, MOUTH_CELL } from '../../src/space/caveMouths.js';
+import {
+  mouthForCell,
+  atMouth,
+  nearMouth,
+  inMouthHole,
+  mouthRadius,
+  mouthDistScale,
+  MOUTH_CELL,
+  REACH_PAD,
+} from '../../src/space/caveMouths.js';
 import { layoutFromSeed } from '../../src/dungeon/cavernLayout.js';
 import { biomeForRolls } from '../../src/dungeon/cavernBiomes.js';
 import { bakeComposite } from '../../src/dungeon/composite.js';
@@ -37,7 +46,7 @@ function assert(ok, what, got) {
   const fn = w.slice(w.indexOf('export function enteredMouth()'));
   const body = fn.slice(0, fn.indexOf('\n}'));
   assert(/isOnFoot\(\)/.test(body), 'entry: you walk into a cave, you do not drive into one');
-  assert(/atMouth\(/.test(body), 'entry: it uses the shared radius, not its own number');
+  assert(/nearMouth\(/.test(body), 'entry: it asks about the RIM, not the hole');
   assert(/mouthSpotOk\(/.test(body), 'entry: a mouth the ground rejected cannot be entered');
   assert(
     !/requestTransition|setScene/.test(body),
@@ -71,6 +80,46 @@ function assert(ok, what, got) {
     if (comp.GW > 0 && comp.openings.length && biome.rgb && biome.rgb.length) built++;
   }
   assert(built === seeds.length, 'entry: every mouth opens a cavern that bakes and is coloured', `${built}/${seeds.length}`);
+}
+
+// ── A SINKHOLE IS A HOLE (Mac 2026-07-21) ──
+// You cannot walk over one, and the interact button is what takes you down. Three separate
+// facts, so three separate checks: the hole blocks, the rim is reachable, and the drawing
+// shrinks with distance while staying true at the spot you are standing on.
+{
+  const m = { x: 0, y: 0, w: 100 };
+  const r = mouthRadius(m);
+  assert(inMouthHole(m, 0, 0), 'hole: the centre cannot be stood on');
+  assert(inMouthHole(m, r - 2, 0), 'hole: just inside the rim cannot be stood on');
+  assert(!inMouthHole(m, r + 2, 0), 'hole: the rim itself can');
+  assert(nearMouth(m, r + REACH_PAD - 2, 0), 'reach: standing at the rim can interact');
+  assert(!nearMouth(m, r + REACH_PAD + 4, 0), 'reach: and a step further out cannot');
+  assert(
+    nearMouth(m, r + 1, 0) && !inMouthHole(m, r + 1, 0),
+    'reach: there is somewhere to STAND that can interact -- the two are not the same ring',
+  );
+
+  const world = readFileSync(new URL('../../src/space/surfaceWorld.js', import.meta.url), 'utf8');
+  assert(/inCaveHole\(/.test(world), 'hole: the surface blocks movement into one');
+  // Anchor on a phrase unique to the ON-FOOT movement site. Two earlier attempts read an
+  // empty slice and passed vacuously: 'tgtMov' occurs before the site as well, and so does
+  // 'shallow water wades' -- an assertion over an empty string proves nothing at all.
+  const wStart = world.indexOf('a sinkhole is a HOLE');
+  const walkLine = wStart < 0 ? '' : world.slice(wStart, wStart + 400);
+  assert(wStart >= 0, 'hole: the on-foot movement site is where the test thinks it is');
+  assert(
+    /inCaveHole\(fnx, buggy\.y\)/.test(walkLine) && /inCaveHole\(buggy\.x, fny\)/.test(walkLine),
+    'hole: blocked PER AXIS, so you slide along the rim instead of sticking to it',
+  );
+
+  // the drawing shrinks with range, and is exact where you stand
+  assert(Math.abs(mouthDistScale(m, 0, 0) - 1) < 1e-9, 'distance: full size at the camera');
+  assert(mouthDistScale(m, 900, 0) < 0.8, 'distance: smaller a screen away');
+  assert(
+    mouthDistScale(m, 4000, 0) < mouthDistScale(m, 900, 0),
+    'distance: and smaller again further off',
+  );
+  assert(/mouthDistScale\(/.test(world), 'distance: the renderer applies it');
 }
 
 // ── the radius is the HOLE, at whatever width the mouth rolled ──

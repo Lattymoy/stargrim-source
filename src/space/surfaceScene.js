@@ -83,6 +83,10 @@ export class SurfaceScene extends Scene {
   constructor() {
     super('surface');
     this._resolved = null; // { systemSeed, bodyId, body, biome, variantIdx, variant }
+    this._ctx = null; // the render context, kept so caveContext can snapshot the frame
+    this._caveMouth = null; // where the entered mouth sat on screen, for the transition
+    this._mouthInReach = null; // the mouth the interact button would descend into
+    this._descending = false; // one transition per entry
     this._t = 0; // scene clock (seconds) — terrain/morph animation hangs off this next
     // floating joystick: drag anywhere on the canvas to drive (ported from the prototype)
     this._joy = { x: 0, y: 0 };
@@ -167,6 +171,7 @@ export class SurfaceScene extends Scene {
 
   // ── Scene lifecycle ──
   enter(game, ctx, W, H) {
+    this._ctx = ctx;
     this._game = game;
     this._t = 0;
     this._touchId = null;
@@ -209,6 +214,19 @@ export class SurfaceScene extends Scene {
     this._hudClaimed.clear();
     this._joy.x = 0;
     this._joy.y = 0;
+  }
+
+  /**
+   * What the cave transition opens from: the frame being left, and where the mouth is in it.
+   * The Runtime asks BEFORE teardown, and the position is captured at the moment of entry
+   * rather than recomputed here -- by then the camera may already have moved off it.
+   */
+  caveContext(W, H) {
+    const snap = document.createElement('canvas');
+    snap.width = W;
+    snap.height = H;
+    if (this._ctx) snap.getContext('2d').drawImage(this._ctx.canvas, 0, 0, W, H);
+    return { backdrop: snap, mouth: this._caveMouth || { x: W / 2, y: H * 0.55, r: 40 } };
   }
 
   update(dt) {
@@ -268,7 +286,16 @@ export class SurfaceScene extends Scene {
     // change scene is the scene's. A mouth carries the seed of the cavern behind it, so
     // the same hillside is the same place every time -- and layoutFromSeed turns that
     // number into rooms without anything being stored between visits.
-    const mouth = enteredMouth();
+    // the mouth in reach, if any: the BUTTON acts on it (Mac 2026-07-21, "use the interact
+    // button for entering if within distance"). Walking in used to fire this automatically,
+    // which meant a rule nobody could see -- in the rover it silently did nothing.
+    this._mouthInReach = enteredMouth();
+    void 0;
+  }
+
+  /** the interact button's cave job: descend into the mouth being stood at */
+  _enterCaveMouth() {
+    const mouth = this._mouthInReach;
     if (mouth && !this._descending) {
       this._descending = true;
       const lay = layoutFromSeed(mouth.cavernSeed);

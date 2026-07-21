@@ -41,6 +41,7 @@ import {
   renderDescent,
   descentDone,
 } from '../space/descentTransition.js';
+import { startCave, tickCave, renderCave, caveDone } from '../space/caveTransition.js';
 import { startAscent, tickAscent, renderAscent, ascentDone } from '../space/ascentTransition.js';
 import {
   onScene as setAmbienceScene,
@@ -131,6 +132,7 @@ export class Runtime {
     let warpCtx = null;
     let warpFromHud = null;
     let landCtx = null;
+    let caveCtx = null;
     let ascentFrom = null; // the surface exit frame, snapshot for the ascent's blast (phase 1)
     if (opts.effect === 'fade' && prev) {
       const snap = document.createElement('canvas');
@@ -142,6 +144,20 @@ export class Runtime {
       // the launch: capture the parked vessel frame + the ship's screen pose + the
       // orbited body's screen position, so the pod fires from where the ship is.
       landCtx = prev.landContext(this.W, this.H);
+    } else if (opts.effect === 'cave' && prev) {
+      // WALKING INTO A HOLE (Cavern Integration Arc, Phase B). The outgoing scene hands over
+      // where on screen the mouth is -- it drew it, so it knows -- and the frame it is
+      // leaving. Entry used to ask for 'descent', whose branch needs a landContext the
+      // surface has never had, so it fell through and the swap was an instant CUT.
+      caveCtx = prev.caveContext ? prev.caveContext(this.W, this.H) : null;
+      if (!caveCtx) {
+        const snap = document.createElement('canvas');
+        snap.width = this.W;
+        snap.height = this.H;
+        snap.getContext('2d').drawImage(this.canvas, 0, 0, this.W, this.H);
+        // no context: fall back to the frame's centre rather than to no transition at all
+        caveCtx = { backdrop: snap, mouth: { x: this.W / 2, y: this.H * 0.55, r: 40 } };
+      }
     } else if (opts.effect === 'ascent') {
       // the return: snapshot the surface exit frame now (it flares white in the blast); the
       // vessel frame + dock/body positions come from the destination scene after it mounts.
@@ -231,6 +247,23 @@ export class Runtime {
         },
       });
       this._warpModule = true;
+    }
+
+    if (caveCtx) {
+      // the cavern's first frame, rendered now so the aperture opens onto the real thing
+      if (!this._caveDest) this._caveDest = document.createElement('canvas');
+      this._caveDest.width = this.W;
+      this._caveDest.height = this.H;
+      next.render(this._caveDest.getContext('2d'), this.W, this.H, this.game);
+      startCave({
+        backdrop: caveCtx.backdrop,
+        mouth: caveCtx.mouth,
+        toFrame: this._caveDest,
+        outward: !!caveCtx.outward,
+        viewW: this.W,
+        viewH: this.H,
+      });
+      this._caveModule = true;
     }
 
     if (landCtx) {
@@ -379,6 +412,14 @@ export class Runtime {
 
     // Descent launch (module-driven): owns the frame through the pod-fire + flash,
     // then reveals the surface arrival frame; the surface plays on once released.
+    // The cave: the world outside the mouth going dark, then the cavern opening through it.
+    if (this._caveModule) {
+      tickCave(dt);
+      renderCave(this.ctx, this.W, this.H);
+      if (caveDone()) this._caveModule = false;
+      return;
+    }
+
     if (this._descentModule) {
       tickDescent(dt);
       renderDescent(this.ctx, this.W, this.H);

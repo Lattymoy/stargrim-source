@@ -72,7 +72,14 @@ const FIG_RUN_SPEED = FOOT_SPEED;
 const FIG_GAIT_RATE = 5.4; // rad/s of gait phase while walking
 import { zonesNear, ZoneRuntime, confineToArena } from './encounterZones.js';
 import { wrecksNear, isBurning, WRECK_CELL } from './wreckSites.js';
-import { mouthsNear, atMouth, MOUTH_CELL, HOLE_FRAC } from './caveMouths.js';
+import {
+  mouthsNear,
+  nearMouth,
+  inMouthHole,
+  mouthDistScale,
+  MOUTH_CELL,
+  HOLE_FRAC,
+} from './caveMouths.js';
 import { prepareWreck } from '../morph/wreck.js';
 import { generateMorphSpec } from '../morph/morphgen.js';
 import { buildProcBuggy } from '../morph/morphbody.js';
@@ -1956,8 +1963,10 @@ function driveFigure(dt, joy) {
     const speed = mag * FIG_RUN_SPEED;
     const fnx = buggy.x + Math.cos(dir) * speed * dt;
     const fny = buggy.y + Math.sin(dir) * speed * dt;
-    if (!inDeepWater(fnx, buggy.y)) buggy.x = fnx; // shallow water wades, deep ocean walls off
-    if (!inDeepWater(buggy.x, fny)) buggy.y = fny;
+    // shallow water wades and deep ocean walls off -- and a sinkhole is a HOLE: you walk to
+    // its rim and stop. Entry is the interact button, so nothing needs to walk in.
+    if (!inDeepWater(fnx, buggy.y) && !inCaveHole(fnx, buggy.y)) buggy.x = fnx;
+    if (!inDeepWater(buggy.x, fny) && !inCaveHole(buggy.x, fny)) buggy.y = fny;
     tgtMov = Math.min(1, mag * 1.4);
     tgtRun = mag > 0.6 ? Math.min(1, (mag - 0.6) / 0.3) : 0;
   }
@@ -2222,6 +2231,25 @@ function mouthSpotOk(m) {
 // shape for a hole in the ground, and the cavern's own player is the WALKER (m: 1, pinned).
 // Requiring the player to be out of the rover also means the entry radius can stay small
 // without a vehicle skidding through it at 150 units a second.
+// Is this point inside a cave mouth's hole? The rover is blocked too: a machine does not
+// drive over a sinkhole any more than a person walks over one.
+function inCaveHole(x, y) {
+  const near = mouthsNear(x, y, MOUTH_CELL, SEED, null, 1);
+  for (const m of near) {
+    if (!mouthSpotOk(m)) continue; // a mouth the ground rejected was never drawn
+    if (inMouthHole(m, x, y)) return true;
+  }
+  return false;
+}
+
+// Where a mouth sits ON SCREEN, for the cave transition to open from. The surface drew that
+// sinkhole, so it is the only thing that knows -- and a transition that recomputes a
+// projection is one that can disagree with the picture it is leaving.
+export function mouthScreenPos(m) {
+  const gz = elevAt(m.x, m.y);
+  return { x: projX(m.x), y: projY(m.y, gz), r: Math.max(12, m.w * 0.5 * HOLE_FRAC * ZV) };
+}
+
 export function enteredMouth() {
   if (!isOnFoot()) return null;
   // on foot, driveFigure moves `buggy` -- the parked machine is drawn at parkX/parkY and
@@ -2231,7 +2259,7 @@ export function enteredMouth() {
   const near = mouthsNear(px, py, MOUTH_CELL, SEED, null, 1);
   for (const m of near) {
     if (!mouthSpotOk(m)) continue; // a mouth the ground rejected was never drawn
-    if (atMouth(m, px, py)) return m;
+    if (nearMouth(m, px, py)) return m; // at the RIM: you cannot stand in the hole itself
   }
   return null;
 }
@@ -2246,7 +2274,11 @@ function renderCaveMouths() {
     const gz = elevAt(m.x, m.y);
     const sx = projX(m.x),
       sy = projY(m.y, gz);
-    const rx = (m.w / 2) * ZV;
+    // SCALED BY DISTANCE. The surface's projection is orthographic, so nothing on it shrinks
+    // with range -- fine for terrain, wrong for a hole in the ground. 1 at the camera's own
+    // position, so what you can USE is what you can SEE at the moment you stand there.
+    const ds = mouthDistScale(m, cam.x, cam.y);
+    const rx = (m.w / 2) * ZV * ds;
     if (sx < -rx - 60 || sx > BW + rx + 60 || sy < -80 || sy > BH + 80) continue;
     const ry = rx * T_CT;
 
