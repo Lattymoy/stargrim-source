@@ -155,12 +155,7 @@ function facesFor(deps, row, C, bot, ship) {
     const m = (row.frame / 5) * 0.5;
     return {
       kind: 'walker',
-      faces: deps.buildWalker(
-        C,
-        { phase: 0, mov: 0, m, t: 0 },
-        bot && bot.dims,
-        bot && bot.topo,
-      ),
+      faces: deps.buildWalker(C, { phase: 0, mov: 0, m, t: 0 }, bot && bot.dims, bot && bot.topo),
     };
   }
 

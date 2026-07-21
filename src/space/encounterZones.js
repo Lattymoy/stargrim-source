@@ -25,13 +25,38 @@ function cellCentre(ci, cj, cs, seed) {
   return [(ci + 0.5 + jx * CELL_JITTER) * cs, (cj + 0.5 + jy * CELL_JITTER) * cs];
 }
 
+// ZONE PLACEMENT IS CACHED for the same reason seam placement is: zonesNear runs every
+// frame from three call sites, and the answer for a cell cannot change within a surface.
+// The separation clamp costs eight neighbour-centre evaluations per zone, which took the
+// reach-8 confine lookup from 14 us to 109 us -- correct, and eight times the price of a
+// constant. Cleared beside the seam cache on surface change.
+const _zoneCache = new Map();
+let _zoneCacheKey = '';
+
+/** Drop every cached zone and seam. Called on surface change. */
+export function clearZoneCaches() {
+  _zoneCache.clear();
+  _zoneCacheKey = '';
+  clearDepositCache();
+}
+
 // A zone candidate, fully determined by its cell and the run seed.
 // cs = cell size (world units). seed = the run/world seed.
 // Returns null when the cell's hash gate is closed (most cells).
 export function zoneForCell(ci, cj, cs, seed) {
+  const ck = seed + ':' + cs;
+  if (ck !== _zoneCacheKey) {
+    _zoneCache.clear();
+    _zoneCacheKey = ck;
+  }
+  const k = ci * 73856093 + cj * 19349663;
+  if (_zoneCache.has(k)) return _zoneCache.get(k);
   // gate: only ZONE_CHANCE of cells hold an encounter
   const g = hashi(ci, cj, seed ^ 0x5a17);
-  if (g > ZONE_CHANCE) return null;
+  if (g > ZONE_CHANCE) {
+    _zoneCache.set(k, null);
+    return null;
+  }
   // jitter the centre inside the cell so zones never sit on a lattice
   const [x, y] = cellCentre(ci, cj, cs, seed);
   // radius + wave size scale with a per-zone roll (tougher zones are bigger)
@@ -66,7 +91,9 @@ export function zoneForCell(ci, cj, cs, seed) {
   const rf = (radius - ZONE_R_MIN) / (ZONE_R_MAX - ZONE_R_MIN);
   const wave =
     ZONE_WAVE_MIN + Math.round((ZONE_WAVE_MAX - ZONE_WAVE_MIN) * Math.max(0, Math.min(1, rf)));
-  return { ci, cj, x, y, radius, wave, key: ci * 73856093 + cj * 19349663 };
+  const zone = { ci, cj, x, y, radius, wave, key: k };
+  _zoneCache.set(k, zone);
+  return zone;
 }
 
 // Every zone whose cell falls in the neighbourhood of a world point. Used by
@@ -187,9 +214,43 @@ export const DEPOSIT_CHANCE = 0.55; // fraction of cells holding a seam
 export const DEPOSIT_R = 150; // ring radius
 
 /** The deposit in a cell, or null when the cell's gate is closed. */
+// SEAM PLACEMENT IS CACHED because depositsNear runs EVERY FRAME, twice, and the answer
+// for a cell never changes within a surface -- it is a pure function of the cell, the
+// seed and the zone lattice. Uncached, the zone-avoidance search below costs 150+
+// zoneForCell evaluations per cell plus a peer scan that recurses into nine neighbours,
+// which measured 1585 us/call at reach 1 and 3922 us at reach 2, against 29 us and 0.7 us
+// before it existed. That is a third of a 60fps frame spent recomputing a constant.
+// The seed/lattice key below is a backstop, not the real invalidation: surfaceWorld's
+// SEED is a CONSTANT, so without an explicit clear this map would never drop an entry and
+// would grow for every cell the player ever drove past, across every surface in a session.
+// clearDepositCache() is called on surface change, beside zoneWalkCache.clear().
+const _depCache = new Map();
+let _depCacheKey = '';
+/** Drop every cached seam. Called on surface change. */
+export function clearDepositCache() {
+  _depCache.clear();
+  _depCacheKey = '';
+}
+function _depCacheFor(seed, zoneCell) {
+  const k = seed + ':' + zoneCell;
+  if (k !== _depCacheKey) {
+    _depCache.clear();
+    _depCacheKey = k;
+  }
+  return _depCache;
+}
+
 export function depositForCell(ci, cj, cs, seed, zoneCell = 0, peers = true) {
+  // only the peers=true form is cached: the peers=false form is the recursion's inner
+  // call and caching it would store a position that has not finished being decided
+  const cache = peers ? _depCacheFor(seed, zoneCell) : null;
+  const ck = peers ? ci * 73856093 + cj * 19349663 : 0;
+  if (cache && cache.has(ck)) return cache.get(ck);
   const g = hashi(ci, cj, seed ^ 0x7d02);
-  if (g > DEPOSIT_CHANCE) return null;
+  if (g > DEPOSIT_CHANCE) {
+    if (cache) cache.set(ck, null);
+    return null;
+  }
   const jx = hashi(ci, cj, seed ^ 0x13) - 0.5;
   const jy = hashi(ci, cj, seed ^ 0x2f) - 0.5;
   let x = (ci + 0.5 + jx * CELL_JITTER) * cs;
@@ -230,7 +291,10 @@ export function depositForCell(ci, cj, cs, seed, zoneCell = 0, peers = true) {
         y = hit.y + (dy / d) * out;
       }
     }
-    if (!clear) return null;
+    if (!clear) {
+      if (cache) cache.set(ck, null);
+      return null;
+    }
     // Pushing a seam off a zone can push it onto another seam. Yield to the lower key so
     // the two never both move for the same collision, and test against the neighbour's
     // FINAL position -- computed here with the peer check off, which bounds the recursion
@@ -243,12 +307,15 @@ export function depositForCell(ci, cj, cs, seed, zoneCell = 0, peers = true) {
           if (di === 0 && dj === 0) continue;
           const o = depositForCell(ci + di, cj + dj, cs, seed, zoneCell, false);
           if (!o || o.key >= key) continue;
-          if (Math.hypot(o.x - x, o.y - y) < 2 * DEPOSIT_R) return null;
+          if (Math.hypot(o.x - x, o.y - y) < 2 * DEPOSIT_R) {
+            if (cache) cache.set(ck, null);
+            return null;
+          }
         }
       }
     }
   }
-  return {
+  const out = {
     ci,
     cj,
     x,
@@ -257,6 +324,8 @@ export function depositForCell(ci, cj, cs, seed, zoneCell = 0, peers = true) {
     roll: hashi(ci, cj, seed ^ 0x41), // 0..1, sizes the seam against the band
     key: ci * 73856093 + cj * 19349663,
   };
+  if (cache) cache.set(ck, out);
+  return out;
 }
 
 /** Every deposit whose cell falls near a world point. */

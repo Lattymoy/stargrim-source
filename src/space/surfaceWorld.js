@@ -29,7 +29,7 @@ import {
 } from '../morph/rover.js';
 import { WALKER_DRIVE, driveFoot } from '../morph/drive.js';
 import { MATERIAL_BY_TYPE, DEPOSIT_BAND } from '../inventory/materials.js';
-import { depositsNear, DEPOSIT_CELL } from './encounterZones.js';
+import { depositsNear, DEPOSIT_CELL, clearZoneCaches } from './encounterZones.js';
 import { drawText } from '../ui/pixelText.js';
 import { bakeMorph, cellFor } from '../morph/morphBake.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
@@ -6556,7 +6556,8 @@ function resetMorphState() {
   ringR = 0;
   ringArc = 0.35;
   zoneRt.states.clear();
-  zoneWalkCache.clear(); // terrain (hence fightable verdict) changes with the surface
+  zoneWalkCache.clear(); // terrain (hence fightable verdict) changes
+  clearZoneCaches(); // zone + seam placement are cached per cell and never expire on their own with the surface
   zoneRt.active = null;
   hitstopT = 0;
   combatCamW = 0;

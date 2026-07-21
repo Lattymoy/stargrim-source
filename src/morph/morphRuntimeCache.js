@@ -59,7 +59,7 @@ export function restorePoseState(target, snapshot) {
 
 function phaseFrame(phase, frames) {
   const tau = Math.PI * 2;
-  const u = (((phase || 0) % tau) + tau) % tau / tau;
+  const u = ((((phase || 0) % tau) + tau) % tau) / tau;
   return Math.min(frames - 1, Math.floor(u * frames));
 }
 
@@ -118,11 +118,7 @@ export function classifyMorphGeometry(kind, pose) {
 
   if (kind === 'ship') {
     const s = pose.s == null ? 1 : pose.s;
-    if (
-      s < 0.995 ||
-      Math.abs(pose.gear || 0) > 0.02 ||
-      Math.abs(pose.bank || 0) > 0.02
-    ) {
+    if (s < 0.995 || Math.abs(pose.gear || 0) > 0.02 || Math.abs(pose.bank || 0) > 0.02) {
       return null;
     }
     const thrust = Math.max(0, Math.min(1, pose.thrust || 0));
