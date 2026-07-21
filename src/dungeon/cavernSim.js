@@ -45,6 +45,7 @@ import {
   ENEMY_R,
 } from '../space/combatCore.js';
 import { confineToArena } from '../space/encounterZones.js';
+import { dropsForKill, updateDrops, startVacuum } from '../space/combatDrops.js';
 import { componentAt } from './encounters.js';
 import { makeFoe, updateFoe, updateShot, hitFoe, killFoe } from './foes.js';
 import { findDungeonPath, dungeonNavWalkable, WALK_T } from './dungeonNav.js';
@@ -99,6 +100,8 @@ export function createCavernSim({ field, combo, onHint = (_text) => {}, onCleare
     weapon: 'greatsword', // 'greatsword' | 'heavybolt'
     combo: GREATSWORD_COMBO,
     bolts: [], // heavy-bolt rounds in flight
+    drops: [], // loot on the ground: what a kill leaves, swept up when the fight ends
+    banked: [], // what the sweep has delivered, for the scene to stow
     setWeapon(w) {
       if (S.weapon === w) return;
       S.weapon = w;
@@ -125,6 +128,8 @@ export function createCavernSim({ field, combo, onHint = (_text) => {}, onCleare
       S.foes.length = 0;
       S.shots.length = 0;
       S.bolts.length = 0;
+      S.drops.length = 0;
+      S.banked.length = 0;
       S.smash = 0;
       S.wantSmash = false;
     },
@@ -272,8 +277,10 @@ export function createCavernSim({ field, combo, onHint = (_text) => {}, onCleare
             if (!inStrikeCone(ex, ey, w.range + ENEMY_R, S.combatFace, w.arc)) continue;
             const dd = Math.hypot(ex, ey) || 1;
             // a kill charges the gauge, whatever landed it -- blade, bolt or coup
-            if (hitFoe(f, w.dmg, ex / dd, ey / dd, w.knock))
+            if (hitFoe(f, w.dmg, ex / dd, ey / dd, w.knock)) {
               S.smash = addSmash(S.smash, SMASH_PER_KILL);
+              for (const d of dropsForKill(f.x, f.y)) S.drops.push(d);
+            }
             S.hitstopT = hitstopFor(w);
           }
         }
@@ -293,7 +300,10 @@ export function createCavernSim({ field, combo, onHint = (_text) => {}, onCleare
     // whatever landed the blow. Without it a bolted body took damage past zero, was knocked
     // across the room and kept fighting -- melee got the bookkeeping, bolts never did.
     for (const im of boltOut.impacts)
-      if (killFoe(im.target)) S.smash = addSmash(S.smash, SMASH_PER_KILL);
+      if (killFoe(im.target)) {
+        S.smash = addSmash(S.smash, SMASH_PER_KILL);
+        for (const d of dropsForKill(im.target.x, im.target.y)) S.drops.push(d);
+      }
 
     // ── THE COUP (the surface's own finisher) ────────────────────────────────────────
     // Spent only on a full gauge, and only out of a flash already running -- the same three
@@ -315,11 +325,14 @@ export function createCavernSim({ field, combo, onHint = (_text) => {}, onCleare
         // NO CHARGE from a coup's own kills -- the surface passes killEnemy(e, false) here
         // for exactly this reason: a finisher that refilled its own gauge off the bodies it
         // made would hand back a fraction of itself every time it fired.
-        killFoe(f);
+        // the coup drops loot like any other kill; it just does not recharge its own gauge
+        if (killFoe(f)) for (const d of dropsForKill(f.x, f.y)) S.drops.push(d);
       }
     }
     if (S.smashFlash > 0) S.smashFlash -= dt;
     S.wantSmash = false;
+    // the loot on the ground: it falls, settles and bobs, and the sweep delivers it
+    for (const d of updateDrops(S.drops, dt, S.player.x, S.player.y)) S.banked.push(d);
     // THE GAIT IS THE SURFACE'S TOO. driveFoot computes mov, run and phase from the same
     // numbers the surface walks on, so this reads them rather than running a second model --
     // it had its own ease (0.047s) and its own phase rate against the surface's 5.4 rad/s,
@@ -450,6 +463,9 @@ export function createCavernSim({ field, combo, onHint = (_text) => {}, onCleare
       } else if (r === 'cleared') {
         S.enc = null;
         onHint('CLEARED -- the seal lifts.');
+        // THE ARENA SWEEPS. Walking a cleared room picking blobs up is a chore; the sweep
+        // is what makes the same loot read as a reward, and is why the curve bows.
+        startVacuum(S.drops, S.player.x, S.player.y);
         onCleared(); // the scene writes it down; the sim knows nothing of save state
       }
     }

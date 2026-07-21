@@ -148,6 +148,7 @@ import {
   BOLT_SPEED,
   SMASH_PER_KILL,
 } from './combatCore.js';
+import { dropsForKill } from './combatDrops.js';
 
 // biome -> active terrain feature (the surface-view PLANETS mapping)
 const BIOME_FEATURE = {
@@ -759,8 +760,7 @@ const sparks = []; // combat hit / bounce particles (screen-space): { x, y, vx, 
 const floaters = []; // floating damage numbers (world-space): { x, y, z, vy, age, life, text, c, big }
 const slashes = []; // swing-arc crescents (world-space): { x, y, face, arc, range, age, life, heavy }
 const drops = []; // combat loot on the ground (world-space): { x, y, z, kind:'glint'|'core', amt, age, vx, vy, vz, vac, vt, sx, sy, sz, cx, cy }
-const GLINT_PER_KILL = 8; // glint blob value per enemy kill (tunable; see Economy & Loot)
-const CORE_DROP_CHANCE = 0.08; // chance an enemy kill also drops a Warp Core (rare; tunable)
+// (GLINT_PER_KILL and CORE_DROP_CHANCE moved with the drop model into combatDrops.js)
 const VAC_DUR = 0.6; // vacuum collect duration (s) -- the wave-clear pull to the player
 const VAC_ARC = 1.0; // perpendicular bow of the curved vacuum path (0 = straight)
 const VAC_EASE = 1.6; // vacuum ease exponent (>1 accelerates into the player)
@@ -6768,31 +6768,10 @@ function requestSmash() {
 }
 // loot: an enemy kill drops a Glint blob (always) + a Warp Core (rare roll). Drops pop off the
 // body and settle on the ground; the arena clear vacuums them to the player (see updateMorph).
-function makeDrop(x, y, kind, amt) {
-  const a = Math.random() * Math.PI * 2;
-  const s = 12 + Math.random() * 10;
-  return {
-    x,
-    y,
-    z: 6 + Math.random() * 4,
-    kind,
-    amt,
-    age: 0,
-    vx: Math.cos(a) * s,
-    vy: Math.sin(a) * s,
-    vz: 38 + Math.random() * 28,
-    vac: false,
-    vt: 0,
-    sx: 0,
-    sy: 0,
-    sz: 0,
-    cx: 0,
-    cy: 0,
-  };
-}
+// (makeDrop moved to src/space/combatDrops.js so the cavern drops the same loot the same
+// way -- see that module for why it was missing underground at all.)
 function spawnDrop(x, y) {
-  drops.push(makeDrop(x, y, 'glint', GLINT_PER_KILL));
-  if (Math.random() < CORE_DROP_CHANCE) drops.push(makeDrop(x, y, 'core', 1));
+  for (const d of dropsForKill(x, y)) drops.push(d);
 }
 // the shared kill consequence: mark dead, charge the smash meter, drop loot. The site-specific
 // pinball launch stays at each call site (it differs per kill type).

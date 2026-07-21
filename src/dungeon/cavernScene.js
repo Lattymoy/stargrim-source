@@ -167,6 +167,21 @@ export class CavernScene extends Scene {
     sim.t = this._t;
     sim.step(step, mx, my);
 
+    // WHAT THE SWEEP DELIVERED goes to the on-person stash, exactly as the surface stows it:
+    // glint and cores are the same items in the same list, so loot found underground is loot
+    // when you climb out. The sim hands it over and forgets it -- it has no idea what a stash
+    // is, which is the same split it has with save state.
+    if (sim.banked.length && this._game) {
+      const inv = (this._game.surfaceInv ||= []);
+      for (const d of sim.banked) {
+        const id = d.kind === 'core' ? 'warpcore' : 'glint';
+        const row = inv.find((r) => r.id === id);
+        if (row) row.qty += d.amt;
+        else inv.push({ id, qty: d.amt });
+      }
+      sim.banked.length = 0;
+    }
+
     // ── STANDING AT AN OPENING ──────────────────────────────────────────────────────
     // The same shape the surface uses for its mouths: proximity, not collision. You cannot
     // walk THROUGH one -- the wall is solid, the opening is painted on it -- so the only way
