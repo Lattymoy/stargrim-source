@@ -38,6 +38,7 @@ import { createCavernOverlay } from './cavernOverlay.js';
 import { createFoeRender, loadFoeAtlas } from './cavernBodies.js';
 import { createPlayerRender } from './cavernPlayer.js';
 import { createCavernSim } from './cavernSim.js';
+import { drawFloater } from '../space/combatFloaters.js';
 import { markCleared, leaveCavern } from './cavernProgress.js';
 import { todFor, sunElFor, dayAmtFor } from './cavernDay.js';
 import { GREATSWORD_COMBO } from '../space/combatCore.js';
@@ -255,6 +256,11 @@ export class CavernScene extends Scene {
     overlay.drawArena(ctx);
     bodies.draw(ctx);
     morph.draw(ctx);
+    // THE NUMBERS. The model is shared (src/space/combatFloaters.js); the projection is this
+    // scene's, because the surface has its own camera and the cavern has the march's.
+    for (const f of sim.floaters) {
+      drawFloater(ctx, f, overlay.projX(f.x), overlay.projY(f.y, field.hfAt(f.x, f.y)) - f.z);
+    }
     this._renderHud(ctx, W, H);
     void W;
     void H;

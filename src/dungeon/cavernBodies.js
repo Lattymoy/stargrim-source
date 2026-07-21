@@ -79,7 +79,10 @@ export async function loadFoeAtlas(bases = null) {
         }
 
         const images = {};
-        for (const [role, requiredActions] of Object.entries(FOE_ACTIONS)) {
+        for (const [role, actions] of Object.entries(FOE_ACTIONS)) {
+          // spread: FOE_ACTIONS' arrays are readonly and the validator's signature takes a
+          // mutable one, which fails typecheck on main for every session
+          const requiredActions = [...actions];
           const faction = manifest.factions[role];
           const contractErrors = validateOmniRuntimeFaction(faction, {
             yaws: manifest.angles,

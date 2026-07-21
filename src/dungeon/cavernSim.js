@@ -46,6 +46,7 @@ import {
 } from '../space/combatCore.js';
 import { confineToArena } from '../space/encounterZones.js';
 import { dropsForKill, updateDrops, startVacuum } from '../space/combatDrops.js';
+import { makeFloater, updateFloaters, HURT_COLOUR, CRIT_COLOUR } from '../space/combatFloaters.js';
 import { componentAt } from './encounters.js';
 import { makeFoe, updateFoe, updateShot, hitFoe, killFoe } from './foes.js';
 import { findDungeonPath, dungeonNavWalkable, WALK_T } from './dungeonNav.js';
@@ -114,6 +115,7 @@ export function createCavernSim({
     weapon: 'greatsword', // 'greatsword' | 'heavybolt'
     combo: GREATSWORD_COMBO,
     bolts: [], // heavy-bolt rounds in flight
+    floaters: [], // damage numbers rising off struck bodies
     drops: [], // loot on the ground: what a kill leaves, swept up when the fight ends
     banked: [], // what the sweep has delivered, for the scene to stow
     setWeapon(w) {
@@ -144,6 +146,7 @@ export function createCavernSim({
       S.bolts.length = 0;
       S.drops.length = 0;
       S.banked.length = 0;
+      S.floaters.length = 0;
       S.smash = 0;
       S.wantSmash = false;
     },
@@ -297,6 +300,7 @@ export function createCavernSim({
             }
             S.hitstopT = hitstopFor(w);
             S.shake = Math.min(4, S.shake + 0.6); // a landed blow rocks the frame
+            S.floaters.push(makeFloater(f.x, f.y, (f.z || 0) + 14, w.dmg));
           }
         }
       } else {
@@ -314,6 +318,10 @@ export function createCavernSim({
     // applyHit writes the hp; killFoe is what DEATH means to this roster and must run
     // whatever landed the blow. Without it a bolted body took damage past zero, was knocked
     // across the room and kept fighting -- melee got the bookkeeping, bolts never did.
+    for (const im of boltOut.impacts) {
+      const t = im.target;
+      S.floaters.push(makeFloater(t.x, t.y, (t.z || 0) + 14, im.bolt.dmg));
+    }
     for (const im of boltOut.impacts)
       if (killFoe(im.target)) {
         S.smash = addSmash(S.smash, SMASH_PER_KILL);
@@ -342,6 +350,7 @@ export function createCavernSim({
         // for exactly this reason: a finisher that refilled its own gauge off the bodies it
         // made would hand back a fraction of itself every time it fired.
         // the coup drops loot like any other kill; it just does not recharge its own gauge
+        S.floaters.push(makeFloater(f.x, f.y, (f.z || 0) + 16, 130, CRIT_COLOUR, true));
         if (killFoe(f)) for (const d of dropsForKill(f.x, f.y)) S.drops.push(d);
       }
     }
@@ -349,6 +358,7 @@ export function createCavernSim({
     S.wantSmash = false;
     // the loot on the ground: it falls, settles and bobs, and the sweep delivers it
     for (const d of updateDrops(S.drops, dt, S.player.x, S.player.y)) S.banked.push(d);
+    updateFloaters(S.floaters, dt);
     // THE GAIT IS THE SURFACE'S TOO. driveFoot computes mov, run and phase from the same
     // numbers the surface walks on, so this reads them rather than running a second model --
     // it had its own ease (0.047s) and its own phase rate against the surface's 5.4 rad/s,
@@ -376,6 +386,8 @@ export function createCavernSim({
   function onPlayerHit(dmg, knock, nx, ny) {
     S.hp -= dmg;
     S.hpFlash = 1;
+    S.shake = Math.min(4, S.shake + 0.8); // taking one rocks the frame too
+    S.floaters.push(makeFloater(S.player.x, S.player.y, 22, dmg, HURT_COLOUR));
     // knock along the hit normal, wall + gate aware (the slammer's player-knock pattern)
     const free = (x, y) => field.walkable(x, y);
     const kx = S.player.x + nx * knock * 0.08,

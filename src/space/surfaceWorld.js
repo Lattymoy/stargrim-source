@@ -150,6 +150,7 @@ import {
   SMASH_PER_KILL,
 } from './combatCore.js';
 import { dropsForKill } from './combatDrops.js';
+import { drawFloater } from './combatFloaters.js';
 
 // biome -> active terrain feature (the surface-view PLANETS mapping)
 const BIOME_FEATURE = {
@@ -4592,20 +4593,12 @@ function renderMorph() {
         floaters.splice(i, 1);
         continue;
       }
-      const k = f.age / f.life;
-      f.z += f.vy * dtReal; // rise
+      f.z += f.vy * dtReal; // rise (the fade fraction now lives in floaterAlpha)
       const fx = projX(f.x),
         fy = projY(f.y, elevAt(f.x, f.y)) - f.z * ZV;
-      gctx.save();
-      gctx.globalAlpha = Math.min(1, (1 - k) * 1.6);
-      gctx.font = (f.big ? 'bold 20px' : 'bold 14px') + ' monospace';
-      gctx.textAlign = 'center';
-      gctx.lineWidth = 3;
-      gctx.strokeStyle = 'rgba(6,10,16,0.9)';
-      gctx.strokeText(f.text, fx, fy);
-      gctx.fillStyle = 'rgb(' + f.c + ')';
-      gctx.fillText(f.text, fx, fy);
-      gctx.restore();
+      // the style is shared with the cavern (src/space/combatFloaters.js): a heavy dark
+      // stroke under the fill, so a number stays legible over any ground beneath it
+      drawFloater(gctx, f, fx, fy);
     }
     // LOOT DROPS: pop off the body + settle on the ground, then (after the wave clears) vacuum
     //   toward the player. Glint = amber fleck, Core = cyan singularity orb. Placeholder art --
