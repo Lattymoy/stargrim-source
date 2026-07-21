@@ -20,10 +20,10 @@
 // WRITES: public/foes/extractor.png + merges into stargrim-sprites.json
 // ─────────────────────────────────────────────────────────────
 
-import { writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createCanvas } from 'canvas';
+import { createCanvas } from './headlessCanvas.mjs';
 import { buildExtractor, exFaces } from '../src/vessel/extractorModel.js';
 import {
   OMNI_YAWS,
@@ -155,7 +155,13 @@ function measure(scale) {
   return { mnx, mny, mxx, mxy };
 }
 
-function bake() {
+export function bakeExtractor({
+  outDir = OUT_DIR,
+  baseManifestPath = resolve(OUT_DIR, 'stargrim-sprites.json'),
+  quiet = false,
+} = {}) {
+  mkdirSync(outDir, { recursive: true });
+
   // figHeightPx 64 in the foe manifest is the FIGURE height; the extractor is a
   // machine roughly 2.5x a person. Its runtime scale is driven by the explicit
   // baked foot-to-head projection below, never by cell padding or the ground anchor.
@@ -200,13 +206,14 @@ function bake() {
     actions[row.action].push(cells);
   }
 
-  writeFileSync(resolve(OUT_DIR, 'extractor.png'), canvas.toBuffer('image/png'));
+  const atlasPath = resolve(outDir, 'extractor.png');
+  writeFileSync(atlasPath, canvas.toBuffer('image/png'));
 
   // merge into the shared manifest rather than writing a second one, so the
   // runtime keeps ONE loader
-  const mPath = resolve(OUT_DIR, 'stargrim-sprites.json');
-  const m = existsSync(mPath)
-    ? JSON.parse(readFileSync(mPath, 'utf8'))
+  const manifestPath = resolve(outDir, 'stargrim-sprites.json');
+  const m = existsSync(baseManifestPath)
+    ? JSON.parse(readFileSync(baseManifestPath, 'utf8'))
     : { angles: plan.yaws, factions: {} };
   m.angles = plan.yaws;
   m.factions = m.factions || {};
@@ -222,15 +229,21 @@ function bake() {
     originY: Math.round(originY),
     actions,
   };
-  writeFileSync(mPath, JSON.stringify(m, null, 1));
+  writeFileSync(manifestPath, JSON.stringify(m, null, 1));
 
-  console.log(`extractor.png  ${plan.width}x${plan.height}  cell ${cellW}x${cellH}`);
-  console.log(
-    `  ${actionNames.length} actions, ${plan.rows.length} frames, ${plan.yaws} yaws = ${plan.cells} cells`,
-  );
-  console.log(`  origin (${Math.round(originX)},${Math.round(originY)}) inside the cell`);
-  console.log(`  figure height ${figureHeightPx}px = ${WORLD_HEIGHT} world units`);
-  for (const n of actionNames) console.log(`  ${n.padEnd(9)} ${ACTIONS[n].length} frame(s)`);
+  if (!quiet) {
+    console.log(`extractor.png  ${plan.width}x${plan.height}  cell ${cellW}x${cellH}`);
+    console.log(
+      `  ${actionNames.length} actions, ${plan.rows.length} frames, ${plan.yaws} yaws = ${plan.cells} cells`,
+    );
+    console.log(`  origin (${Math.round(originX)},${Math.round(originY)}) inside the cell`);
+    console.log(`  figure height ${figureHeightPx}px = ${WORLD_HEIGHT} world units`);
+    for (const n of actionNames) console.log(`  ${n.padEnd(9)} ${ACTIONS[n].length} frame(s)`);
+  }
+
+  return { atlasPath, manifestPath, faction: m.factions.extractor, plan };
 }
 
-bake();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  bakeExtractor();
+}
