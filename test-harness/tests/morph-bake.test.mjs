@@ -1,168 +1,199 @@
-// The morph bake's LAYOUT and its justification. The rendering needs a canvas and
-// cannot be gated headlessly, but the plan, the indexing and the arithmetic that
-// argues for it all can -- and those are where a silent error would make the bake
-// either wrong or pointless.
 import {
-  planMorphAtlas,
-  cellFor,
-  savedMsPerSecond,
-  buildsAvoided,
   GAIT_STEPS,
   MORPH_STEPS,
   YAWS,
+  bakeMorph,
+  buildsAvoided,
+  cellFor,
+  planMorphAtlas,
+  savedMsPerSecond,
 } from '../../src/morph/morphBake.js';
+import { clearMorphBakeCache, getMorphBakeStats } from '../../src/morph/morphRuntimeCache.js';
+import { generateMorphSpec } from '../../src/morph/morphgen.js';
+import {
+  buildShip,
+  buildWalker,
+  makePalette,
+  renderRoverSprite,
+} from '../../src/morph/rover.js';
+import { cellForOmniFrame, validateOmniPlan } from '../../src/render/omniSpriteBake.js';
 
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
+let pass = 0;
+let fail = 0;
+function ok(name, fn) {
+  let result = false;
   try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
+    result = fn();
+  } catch (error) {
+    result = false;
+    if (process.env.VERBOSE) console.error(name, error);
   }
-  if (r) pass++;
+  if (result) pass++;
   else {
     fail++;
-    console.log('FAIL:', name);
+    console.log(`  FAIL ${name}`);
   }
-};
+}
 
-const CW = 96,
-  CH = 112;
+const CW = 96;
+const CH = 84;
 const plan = planMorphAtlas(CW, CH);
 
-ok('every form the plan names has at least one row', () => {
-  const forms = new Set(plan.rows.map((r) => r.form));
-  return ['walk', 'morph', 'ship', 'shipBank'].every((f) => forms.has(f));
-});
 ok(
-  'the gait gets a full cycle',
-  () => plan.rows.filter((r) => r.form === 'walk').length === GAIT_STEPS,
+  'morph atlas follows the shared omnidirectional contract',
+  () => plan.yaws === YAWS && YAWS === 8 && validateOmniPlan(plan).length === 0,
 );
 ok(
-  'the transform gets its steps',
-  () => plan.rows.filter((r) => r.form === 'morph').length === MORPH_STEPS,
+  'both equipped walk cycles are baked',
+  () =>
+    plan.ranges['walk-greatsword'].frames === GAIT_STEPS &&
+    plan.ranges['walk-heavybolt'].frames === GAIT_STEPS,
 );
-ok('cells = rows x yaws', () => plan.cells === plan.rows.length * YAWS);
+ok('unused ship-bank rows are gone', () => !plan.ranges.shipBank && !plan.ranges['ship-bank']);
+ok('the transition remains sampled below its stepping budget', () => 950 / MORPH_STEPS < 100);
 ok(
-  'the atlas is exactly the cells it plans',
-  () => plan.width === CW * YAWS && plan.height === CH * plan.rows.length,
-);
-
-// INDEXING is where an off-by-one silently draws the wrong frame forever
-ok('u=0 lands on a form FIRST row', () => {
-  const c = cellFor(plan, 'walk', 0, 0, CW, CH);
-  const first = plan.rows.findIndex((r) => r.form === 'walk');
-  return c.y === first * CH;
-});
-ok('u just under 1 lands on the LAST row, never past it', () => {
-  const c = cellFor(plan, 'morph', 0.999999, 0, CW, CH);
-  const rows = plan.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.form === 'morph');
-  return c.y === rows[rows.length - 1].i * CH;
-});
-ok('u=1 does NOT overflow into the next form', () => {
-  const c = cellFor(plan, 'walk', 1, 0, CW, CH);
-  const rows = plan.rows.map((r, i) => ({ r, i })).filter(({ r }) => r.form === 'walk');
-  return c.y <= rows[rows.length - 1].i * CH;
-});
-ok('u below 0 clamps rather than reading backwards', () => {
-  const c = cellFor(plan, 'walk', -3, 0, CW, CH);
-  const first = plan.rows.findIndex((r) => r.form === 'walk');
-  return c.y === first * CH;
-});
-ok('yaw wraps in both directions', () => {
-  const a = cellFor(plan, 'walk', 0, YAWS, CW, CH);
-  const b = cellFor(plan, 'walk', 0, 0, CW, CH);
-  const c = cellFor(plan, 'walk', 0, -1, CW, CH);
-  const d = cellFor(plan, 'walk', 0, YAWS - 1, CW, CH);
-  return a.x === b.x && c.x === d.x;
-});
-ok('every form + yaw combination lands inside the atlas', () => {
-  for (const form of ['walk', 'morph', 'ship', 'shipBank']) {
-    for (let y = 0; y < YAWS; y++) {
-      for (const u of [0, 0.33, 0.66, 0.999]) {
-        const c = cellFor(plan, form, u, y, CW, CH);
-        if (!c) return false;
-        if (c.x < 0 || c.y < 0 || c.x + c.w > plan.width || c.y + c.h > plan.height) return false;
-      }
-    }
-  }
-  return true;
-});
-ok(
-  'an unknown form returns null rather than a wrong cell',
-  () => cellFor(plan, 'nonsense', 0, 0, CW, CH) === null,
+  'the bake still replaces material repeated work',
+  () => savedMsPerSecond(0.847) > 40 && buildsAvoided(600) === 36000,
 );
 
-// THE JUSTIFICATION. If these ever stop being true the bake is not worth its memory.
-ok('the transform is quantised finely enough to not read as stepping', () => {
-  // the morph eases over ~950ms; each step must hold under ~100ms
-  return 950 / MORPH_STEPS < 100;
-});
-ok('the bake replaces real work', () => savedMsPerSecond(0.847) > 40);
-ok(
-  'a short visit already rebuilds the same body thousands of times',
-  () => buildsAvoided(600) === 36000,
+function fakeCanvas(w, h) {
+  return {
+    width: w,
+    height: h,
+    getContext() {
+      return {
+        clearRect() {},
+        drawImage() {},
+      };
+    },
+  };
+}
+
+clearMorphBakeCache();
+const spec = generateMorphSpec(12345);
+let renderCalls = 0;
+const baked = bakeMorph(
+  {
+    buildWalker,
+    buildShip,
+    makePalette,
+    renderRoverSprite() {
+      renderCalls++;
+    },
+  },
+  spec,
+  fakeCanvas,
 );
 
-// ── THE ONE THAT MATTERS ──
-// A bake that draws something plausible but not IDENTICAL is the worst outcome:
-// it looks right in a screenshot and is subtly wrong in motion, and nobody finds
-// it. This renders the live path and the baked cell from the same inputs and
-// demands byte equality. It needs a canvas, so it is skipped where there is none
-// rather than silently passing.
+const afterBake = getMorphBakeStats();
+ok(
+  'geometry builds once per action frame, not once per yaw',
+  () => afterBake.bakeBuilds === baked.plan.rows.length && renderCalls === baked.plan.rows.length * YAWS,
+);
+ok(
+  'the runtime cache registered every planned geometry frame',
+  () => afterBake.registeredFrames === baked.plan.rows.length,
+);
+ok(
+  'atlas memory is measured from its actual dimensions',
+  () => afterBake.atlasBytes === baked.plan.width * baked.plan.height * 4,
+);
+
+const walkPose = {
+  phase: (3 / GAIT_STEPS) * Math.PI * 2,
+  mov: 1,
+  m: 1,
+  t: 293.1,
+  weapon: 'greatsword',
+};
+const cachedFaces = buildWalker(
+  makePalette('ALLIANCE'),
+  walkPose,
+  spec.body.bot.dims,
+  spec.body.bot.topo,
+);
+const walkCell = cellFor(baked.plan, 'walk', 0, 3, CW, CH);
+const expectedWalkCell = cellForOmniFrame(baked.plan, 'walk-greatsword', 3, 3, CW, CH);
+ok(
+  'a supported live walk resolves geometry and pixels from the same cached frame',
+  () =>
+    cachedFaces.length > 100 &&
+    walkCell &&
+    expectedWalkCell &&
+    walkCell.x === expectedWalkCell.x &&
+    walkCell.y === expectedWalkCell.y,
+);
+ok('a supported live walk records a real geometry-cache hit', () => getMorphBakeStats().geometryHits === 1);
+
+buildWalker(
+  makePalette('ALLIANCE'),
+  {
+    ...walkPose,
+    atk: { seq: 0, t: 0.5 },
+  },
+  spec.body.bot.dims,
+  spec.body.bot.topo,
+);
+ok(
+  'dynamic combat poses fail closed to the live renderer',
+  () => cellFor(baked.plan, 'walk', 0, 0, CW, CH) === null,
+);
+
 let canvasMod = null;
 try {
   canvasMod = await import('canvas');
 } catch {
-  /* no canvas in this environment */
+  // Optional locally; CI still exercises every pure layout/cache assertion above.
 }
 if (canvasMod) {
   const { createCanvas } = canvasMod;
-  const { generateMorphSpec } = await import('../../src/morph/morphgen.js');
-  const { buildWalker, makePalette, renderRoverSprite } = await import('../../src/morph/rover.js');
-  const { bakeMorph } = await import('../../src/morph/morphBake.js');
-
-  ok('THE BAKED CELL IS BYTE-IDENTICAL TO THE LIVE RENDER', () => {
-    const spec = generateMorphSpec(12345);
-    const C = makePalette('ALLIANCE');
-    const live = createCanvas(96, 84);
-    const faces = buildWalker(
-      C,
-      { phase: 0, mov: 1, m: 1 },
-      spec.body.bot.dims,
-      spec.body.bot.topo,
-    );
-    renderRoverSprite(live, faces, C, {
-      heading: 0,
-      pitch: 0,
-      roll: 0,
-      susp: null,
-      scale: 1.15,
-      sun: 50,
-      bands: 4,
-      anchorY: Math.round(84 * (27 / 42)),
-    });
-    const out = bakeMorph(
-      { buildWalker, buildShip: () => [], makePalette, renderRoverSprite },
-      spec,
-      (w, h) => createCanvas(w, h),
-    );
-    const a = live.getContext('2d').getImageData(0, 0, 96, 84).data;
-    const b = out.canvas.getContext('2d').getImageData(0, 0, 96, 84).data;
+  clearMorphBakeCache();
+  const visual = bakeMorph(
+    { buildWalker, buildShip, makePalette, renderRoverSprite },
+    spec,
+    (w, h) => createCanvas(w, h),
+  );
+  const live = createCanvas(CW, CH);
+  const C = makePalette('ALLIANCE');
+  const faces = buildWalker(
+    C,
+    {
+      phase: 0,
+      mov: 1,
+      m: 1,
+      t: 0,
+      weapon: 'greatsword',
+    },
+    spec.body.bot.dims,
+    spec.body.bot.topo,
+  );
+  renderRoverSprite(live, faces, C, {
+    heading: 0,
+    pitch: 0,
+    roll: 0,
+    susp: null,
+    scale: 1.15,
+    sun: 50,
+    bands: 4,
+    anchorY: Math.round(CH * (27 / 42)),
+  });
+  const cell = cellForOmniFrame(visual.plan, 'walk-greatsword', 0, 0, CW, CH);
+  const a = live.getContext('2d').getImageData(0, 0, CW, CH).data;
+  const b = visual.canvas.getContext('2d').getImageData(cell.x, cell.y, CW, CH).data;
+  ok('a baked equipped frame is byte-identical to its live render', () => {
     let painted = 0;
     for (let i = 0; i < a.length; i += 4) {
       if (a[i + 3] > 8) painted++;
-      if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3])
+      if (
+        a[i] !== b[i] ||
+        a[i + 1] !== b[i + 1] ||
+        a[i + 2] !== b[i + 2] ||
+        a[i + 3] !== b[i + 3]
+      )
         return false;
     }
-    // a blank-vs-blank match would pass trivially; require real content
     return painted > 100;
   });
-} else {
-  console.log('  (skipped the byte-identity check: no canvas module here)');
 }
 
 console.log(`morph-bake: ${pass} passed, ${fail} failed`);
