@@ -1,13 +1,30 @@
 // Shared atlas planning for omnidirectional pixel-art bakes.
 //
-// This module owns layout and indexing only. Model-specific bakers provide poses
-// and renderers, while every asset shares one yaw order and one cell contract.
+// This module owns layout, indexing and manifest validation only. Model-specific
+// bakers provide poses and renderers, while every asset shares one yaw order and
+// one cell-selection contract.
 
 export const OMNI_YAWS = 8;
 
 function positiveInt(value, name) {
   if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer`);
   return value;
+}
+
+function finite(value) {
+  return Number.isFinite(value);
+}
+
+function validCell(cell) {
+  return (
+    cell &&
+    finite(cell.x) &&
+    finite(cell.y) &&
+    finite(cell.w) &&
+    finite(cell.h) &&
+    cell.w > 0 &&
+    cell.h > 0
+  );
 }
 
 export function wrapOmniYaw(yaw, yaws = OMNI_YAWS) {
@@ -55,7 +72,7 @@ export function planOmniAtlas(actions, cellW, cellH, yaws = OMNI_YAWS) {
 export function cellForOmniFrame(plan, action, frame, yaw, cellW = plan.cellW, cellH = plan.cellH) {
   const range = plan && plan.ranges && plan.ranges[action];
   if (!range) return null;
-  const fi = Math.max(0, Math.min(range.frames - 1, Math.floor(frame)));
+  const fi = Math.max(0, Math.min(range.frames - 1, Number.isFinite(frame) ? Math.floor(frame) : 0));
   return {
     x: wrapOmniYaw(yaw, plan.yaws) * cellW,
     y: (range.firstRow + fi) * cellH,
@@ -69,6 +86,61 @@ export function cellForOmniAction(plan, action, u, yaw, cellW = plan.cellW, cell
   if (!range) return null;
   const clamped = Math.max(0, Math.min(0.999999, Number.isFinite(u) ? u : 0));
   return cellForOmniFrame(plan, action, Math.floor(clamped * range.frames), yaw, cellW, cellH);
+}
+
+/**
+ * Number of animation frames described by one manifest action. The shared
+ * runtime accepts both committed foe atlases (packed descriptors) and the
+ * extractor's older nested-cell arrays while the build outputs converge.
+ */
+export function omniManifestFrameCount(action) {
+  if (Array.isArray(action)) return action.length;
+  return action && Number.isInteger(action.frames) && action.frames > 0 ? action.frames : 0;
+}
+
+/**
+ * Resolve one source rectangle from an existing atlas manifest without changing
+ * its packing. Packed actions use atlasX/Y + frame dimensions. Legacy grid
+ * actions store an explicit cell for each frame/yaw. Both return the same cell
+ * shape and yaw order.
+ */
+export function cellForOmniManifestFrame(faction, actionName, frame, yaw, yaws = OMNI_YAWS) {
+  const action = faction && faction.actions && faction.actions[actionName];
+  const frames = omniManifestFrameCount(action);
+  if (!frames) return null;
+  const fi = Math.max(0, Math.min(frames - 1, Number.isFinite(frame) ? Math.floor(frame) : 0));
+  const yi = wrapOmniYaw(yaw, yaws);
+
+  if (Array.isArray(action)) {
+    const row = action[fi];
+    const cell = Array.isArray(row) ? row[yi] : null;
+    return validCell(cell) ? { x: cell.x, y: cell.y, w: cell.w, h: cell.h } : null;
+  }
+
+  if (
+    !finite(action.atlasX) ||
+    !finite(action.atlasY) ||
+    !finite(action.frameW) ||
+    !finite(action.frameH) ||
+    action.frameW <= 0 ||
+    action.frameH <= 0
+  ) {
+    return null;
+  }
+  return {
+    x: action.atlasX + yi * action.frameW,
+    y: action.atlasY + fi * action.frameH,
+    w: action.frameW,
+    h: action.frameH,
+  };
+}
+
+export function cellForOmniManifestAction(faction, actionName, u, yaw, yaws = OMNI_YAWS) {
+  const action = faction && faction.actions && faction.actions[actionName];
+  const frames = omniManifestFrameCount(action);
+  if (!frames) return null;
+  const clamped = Math.max(0, Math.min(0.999999, Number.isFinite(u) ? u : 0));
+  return cellForOmniManifestFrame(faction, actionName, Math.floor(clamped * frames), yaw, yaws);
 }
 
 export function validateOmniPlan(plan) {
@@ -90,6 +162,66 @@ export function validateOmniPlan(plan) {
     ) {
       errors.push(`non-contiguous action range: ${action}`);
     }
+  }
+  return errors;
+}
+
+export function validateOmniManifestFaction(faction, yaws = OMNI_YAWS, label = 'faction') {
+  const errors = [];
+  if (!faction || typeof faction !== 'object') return [`${label} is missing`];
+  if (typeof faction.atlas !== 'string' || !faction.atlas) errors.push(`${label} has no atlas`);
+  if (!faction.actions || typeof faction.actions !== 'object') {
+    errors.push(`${label} has no actions`);
+    return errors;
+  }
+
+  const actions = Object.entries(faction.actions);
+  if (!actions.length) errors.push(`${label} has no actions`);
+  for (const [name, action] of actions) {
+    const path = `${label}.${name}`;
+    const frames = omniManifestFrameCount(action);
+    if (!frames) {
+      errors.push(`${path} has no frames`);
+      continue;
+    }
+    if (Array.isArray(action)) {
+      for (let frame = 0; frame < action.length; frame++) {
+        const row = action[frame];
+        if (!Array.isArray(row) || row.length !== yaws) {
+          errors.push(`${path}[${frame}] does not contain ${yaws} yaws`);
+          continue;
+        }
+        for (let yaw = 0; yaw < row.length; yaw++) {
+          if (!validCell(row[yaw])) errors.push(`${path}[${frame}][${yaw}] is not a valid cell`);
+        }
+      }
+      continue;
+    }
+    if (
+      !finite(action.atlasX) ||
+      !finite(action.atlasY) ||
+      !finite(action.frameW) ||
+      !finite(action.frameH) ||
+      action.frameW <= 0 ||
+      action.frameH <= 0
+    ) {
+      errors.push(`${path} is not a packed omnidirectional action`);
+    }
+  }
+  return errors;
+}
+
+export function validateOmniManifest(manifest) {
+  const errors = [];
+  if (!manifest || typeof manifest !== 'object') return ['manifest is missing'];
+  const yaws = Number.isInteger(manifest.angles) && manifest.angles > 0 ? manifest.angles : 0;
+  if (!yaws) errors.push('manifest has an invalid angle count');
+  if (!manifest.factions || typeof manifest.factions !== 'object') {
+    errors.push('manifest has no factions');
+    return errors;
+  }
+  for (const [name, faction] of Object.entries(manifest.factions)) {
+    errors.push(...validateOmniManifestFaction(faction, yaws || OMNI_YAWS, `factions.${name}`));
   }
   return errors;
 }
