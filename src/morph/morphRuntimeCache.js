@@ -60,7 +60,14 @@ export function restorePoseState(target, snapshot) {
 function phaseFrame(phase, frames) {
   const tau = Math.PI * 2;
   const u = ((((phase || 0) % tau) + tau) % tau) / tau;
-  return Math.min(frames - 1, Math.floor(u * frames));
+  const scaled = u * frames;
+  const nearest = Math.round(scaled);
+  // Authored bake phases are exact frame/frames multiples, but reconstructing
+  // them through PI can land one ulp below the integer (3 becomes 2.999999...).
+  // Snap only numerical near-integers; real time just below a boundary stays in
+  // the previous frame.
+  const frame = Math.abs(scaled - nearest) < 1e-9 ? nearest : Math.floor(scaled);
+  return ((frame % frames) + frames) % frames;
 }
 
 function nearestFrame(value, first, last, frames) {
