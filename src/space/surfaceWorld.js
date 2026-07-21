@@ -30,6 +30,7 @@ import {
 import { WALKER_DRIVE, FOOT_SPEED } from '../morph/drive.js';
 import { MATERIAL_BY_TYPE, DEPOSIT_BAND } from '../inventory/materials.js';
 import { depositsNear, DEPOSIT_CELL } from './encounterZones.js';
+import { drawText } from '../ui/pixelText.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
 import { GAS_RAMPS } from './celestial/palette.js';
 import {
@@ -374,6 +375,17 @@ let depositNode = null;
 //   t: seconds in the current state; z: 1 at the drop, 0 once down
 let extractor = null;
 const YIELD_PER_WAVE = 3; // units a survived wave pulls out of the seam
+// Countdown timings are the WARP's own (warpTransition TUNE: labelHold 760, tick
+// 640, digits 3..1, pulseDepth 0.26, pulseRate 11). A wave spooling up reads as
+// the same machine as a warp spooling up -- same grammar, different verb -- so the
+// beat is already familiar the first time it appears.
+const CD_LABEL = 0.76,
+  CD_TICK = 0.64;
+const CD_TOTAL = CD_LABEL + CD_TICK * 3;
+const cdDigit = (t) => (t < CD_LABEL ? 4 : Math.max(0, 3 - Math.floor((t - CD_LABEL) / CD_TICK)));
+let cdRing = -1; // seconds since the last countdown tick, <0 = none
+let wallStrike = 0; // decaying flash where the player last hit the wall
+let wallStrikeAng = 0;
 
 // What a wave walks toward. The extractor once it is DOWN (falling does not
 // count -- nothing to defend until it lands), otherwise the player.
@@ -472,6 +484,14 @@ function stepExtractor(dt) {
   if (!extractor) return;
   const E = extractor;
   E.t += dt;
+  if (E.state === 'countdown') {
+    const was = cdDigit(E.cd);
+    E.cd += dt;
+    if (cdDigit(E.cd) !== was) cdRing = 0; // each tick throws a ring
+    if (E.cd >= CD_TOTAL) commitExtractionWave();
+    return;
+  }
+  if (cdRing >= 0) cdRing = cdRing < 1 ? cdRing + dt : -1;
   if (E.state === 'falling') {
     // eases as it slows onto the deposit — 1.6s, matching the prototype
     const k = Math.min(1, E.t / 1.6);
@@ -530,6 +550,15 @@ function startExtractionWave() {
   const E = extractor;
   if (!E) return;
   E.wave += 1;
+  E.state = 'countdown';
+  E.cd = 0;
+  cdRing = -1;
+}
+
+/** The countdown has run out: seal the deposit and send the wave in. */
+function commitExtractionWave() {
+  const E = extractor;
+  if (!E) return;
   E.state = 'fighting';
   // the wave grows with how deep into the seam you are. COMPUTED BEFORE THE ARENA,
   // because arena.wave is the wave's SIZE -- the encounter path spawns sealed.wave
@@ -610,6 +639,72 @@ const bladeTrail = []; // greatsword blade-smear ribbon (screen-space): { tx, ty
 const impactFlashes = []; // hot pops where a round lands (world-space): { x, y, z, age, life }
 const eventMarkers = []; // glowing-tip telegraph beacons (world-space): { x, y, color, age, life, peakH }
 // spawn a glowing-tip beacon at a world point — signals a combat event (an incoming telegraph attack)
+/**
+ * Draw a world event's ring. See the EVENT RING note in the render pass.
+ * @param {CanvasRenderingContext2D} g
+ * @param {number} wx world x  @param {number} wy world y
+ * @param {number} radius world units
+ * @param {{ rgb: string, state?: 'idle'|'sealed', pulse?: number, dash?: number[],
+ *           dashOffset?: number, seal?: number, strikeAng?: number, strike?: number }} o
+ */
+function drawEventRing(g, wx, wy, radius, o) {
+  const cx = projX(wx);
+  const cy = projY(wy, elevAt(wx, wy));
+  const rx = radius * ZV;
+  const ry = rx * T_CT;
+  const pulse = o.pulse != null ? o.pulse : 1;
+  const rgb = o.rgb;
+
+  if (o.state === 'sealed') {
+    // a WALL: three layers, additive, exactly as the encounter wall is built --
+    // outer stroke, an inner at 0.97, and a faint containment fill
+    const k = o.seal != null ? o.seal : 1;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.strokeStyle = `rgba(${rgb},${(0.5 * pulse * k).toFixed(3)})`;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.ellipse(cx, cy, rx * k, ry * k, 0, 0, 6.283);
+    g.stroke();
+    g.strokeStyle = `rgba(255,255,255,${(0.22 * pulse * k).toFixed(3)})`;
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.ellipse(cx, cy, rx * 0.97 * k, ry * 0.97 * k, 0, 0, 6.283);
+    g.stroke();
+    g.globalAlpha = 0.06 * pulse * k;
+    g.fillStyle = `rgb(${rgb})`;
+    g.beginPath();
+    g.ellipse(cx, cy, rx * k, ry * k, 0, 0, 6.283);
+    g.fill();
+    g.globalAlpha = 1;
+    // the strike flash: what makes a wall feel like a surface rather than a drawing
+    if (o.strike > 0) {
+      g.globalAlpha = o.strike * 0.9;
+      g.strokeStyle = `rgba(${rgb},1)`;
+      g.lineWidth = 7;
+      g.beginPath();
+      g.ellipse(cx, cy, rx, ry, 0, o.strikeAng - 0.35, o.strikeAng + 0.35);
+      g.stroke();
+      g.globalAlpha = 1;
+    }
+    g.restore();
+    return { cx, cy, rx, ry };
+  }
+
+  // a BOUNDARY: one quiet stroke. Dashed reads permeable; solid reads watched.
+  g.strokeStyle = `rgba(${rgb},${(0.3 + 0.18 * pulse).toFixed(3)})`;
+  g.lineWidth = 1.5;
+  if (o.dash) {
+    g.setLineDash(o.dash);
+    g.lineDashOffset = o.dashOffset || 0;
+  }
+  g.beginPath();
+  g.ellipse(cx, cy, rx, ry, 0, 0, 6.283);
+  g.stroke();
+  g.setLineDash([]);
+  return { cx, cy, rx, ry };
+}
+
 function spawnEventMarker(x, y, color, life = 0.75, peakH = 30) {
   eventMarkers.push({ x, y, color, age: 0, life, peakH });
 }
@@ -2589,13 +2684,14 @@ function renderMorph() {
       const pulse = 0.5 + 0.5 * Math.sin(nowT / 600 + (z.key % 7));
       gctx.save();
       if (lmGround) {
-        // the holo bounds ring: a quiet cyan ellipse breathing at the arena's true radius
-        gctx.globalAlpha = 0.3 + 0.18 * pulse;
-        gctx.strokeStyle = '#7de8f3';
-        gctx.lineWidth = 1.5;
-        gctx.beginPath();
-        gctx.ellipse(zx, zy, rx, ry, 0, 0, 6.283);
-        gctx.stroke();
+        // the holo bounds ring — the SHARED event ring. Solid where a deposit's is
+        // dashed: an encounter boundary is watched, a deposit boundary is open.
+        gctx.globalAlpha = 1;
+        drawEventRing(gctx, z.x, z.y, z.radius, {
+          rgb: '125,232,243',
+          state: 'idle',
+          pulse,
+        });
       }
       if (lmFlight) {
         // the BEACON: a tall tapered column + glowing tip at the centre, sized in world units so it
@@ -2685,25 +2781,17 @@ function renderMorph() {
         // render pass, and returning here would skip the rover, the enemies and
         // everything else drawn below it.
         if (lmGround) {
-          // the ring, riding the ground
-          const SEGS = 48;
-          gctx.strokeStyle = `rgba(247,179,77,${(0.3 + 0.18 * breathe).toFixed(2)})`;
-          gctx.lineWidth = 1.5;
-          gctx.setLineDash([9, 7]);
-          // turns faster as the player closes: the site grows alert without a word
-          const near = Math.max(0, 1 - Math.hypot(buggy.x - D.x, buggy.y - D.y) / D.radius);
-          gctx.lineDashOffset = -(nowT / (26 - 20 * near)) * 0.5;
-          gctx.beginPath();
-          for (let i = 0; i <= SEGS; i++) {
-            const a = (i / SEGS) * 6.283;
-            const wxp = D.x + Math.cos(a) * D.radius;
-            const wyp = D.y + Math.sin(a) * D.radius;
-            const [sx, sy] = w2sG(wxp, wyp);
-            if (i === 0) gctx.moveTo(sx, sy);
-            else gctx.lineTo(sx, sy);
-          }
-          gctx.stroke();
-          gctx.setLineDash([]);
+          // the ring — the SHARED event ring, so a deposit and an encounter are the
+          // same shape and differ only in colour. Dashed and slowly turning: dashed
+          // reads permeable, which is the amber contract.
+          const nearK = Math.max(0, 1 - Math.hypot(buggy.x - D.x, buggy.y - D.y) / D.radius);
+          drawEventRing(gctx, D.x, D.y, D.radius, {
+            rgb: '247,179,77',
+            state: 'idle',
+            pulse: breathe,
+            dash: [9, 7],
+            dashOffset: -(nowT / (26 - 20 * nearK)) * 0.5,
+          });
 
           // GRADE FIELD: one tick per unit left, golden-angle scattered so it never
           // bands, each standing on its own patch of ground. It EMPTIES as the seam
@@ -2744,6 +2832,91 @@ function renderMorph() {
         gctx.restore();
       }
     }
+  }
+
+  // ── THE EVENT RING ─────────────────────────────────────────────────────────
+  //    ONE ring for every world event, so a new event type never invents its own
+  //    circle. An encounter, a deposit, and anything added later all call this and
+  //    differ only in COLOUR and STATE -- which is the point: the player learns one
+  //    shape and reads the colour to know what it is.
+  //
+  //    A perfect projected ellipse, not a terrain-following polyline. The polyline
+  //    rode relief accurately and read WRONG next to the encounter rings, which are
+  //    ellipses; matching the established shape matters more than the extra
+  //    accuracy, and two circle conventions on one screen is worse than either.
+  //
+  //    `state`: 'idle' (a boundary you may cross) | 'sealed' (a wall).
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  // ── THE WAVE COUNTDOWN ─────────────────────────────────────────────────────
+  //    The warp countdown's grammar, moved onto the world: label flickers in and
+  //    holds, then 3-2-1 with a scale pop per tick and a ring leaving the machine.
+  //    Anchored OVER THE EXTRACTOR rather than centred on screen, so the count
+  //    belongs to the machine instead of to the frame -- and each ring reaches
+  //    further than the last, so the THIRD arrives at the boundary as the wall
+  //    goes up. The countdown physically builds the thing that traps you.
+  if (extractor && extractor.state === 'countdown' && !gasGiantMode) {
+    const E = extractor;
+    const [cx0, cy0] = w2sG(E.x, E.y);
+    const cy0h = cy0 - 46 * T_HS * ZV;
+    const t = E.cd;
+    gctx.save();
+    gctx.textAlign = 'center';
+    if (t < CD_LABEL) {
+      const k = Math.min(1, t / 0.2);
+      const flick = t < 0.12 ? (Math.random() > 0.3 ? 1 : 0.35) : 1;
+      gctx.globalAlpha = k * flick * 0.9;
+      drawText(gctx, `WAVE ${E.wave} INBOUND`, cx0, cy0h, {
+        scale: Math.max(1, Math.round(ZV)),
+        color: 'rgba(247,179,77,1)',
+        align: 'center',
+        baseline: 'bottom',
+        tracking: 2,
+      });
+    } else {
+      const d = cdDigit(t);
+      if (d >= 1) {
+        const local = ((t - CD_LABEL) % CD_TICK) / CD_TICK;
+        const pop = 1 + 0.26 * Math.exp(-local * 6) * Math.cos(local * 11); // pulseDepth / pulseRate
+        const fade = local < 0.85 ? 1 : 1 - (local - 0.85) / 0.15;
+        gctx.globalAlpha = 0.85;
+        drawText(gctx, `WAVE ${E.wave} / ${E.waves}`, cx0, cy0h - 12 * ZV, {
+          scale: Math.max(1, Math.round(ZV)),
+          color: 'rgba(247,179,77,0.85)',
+          align: 'center',
+          baseline: 'bottom',
+          tracking: 2,
+        });
+        gctx.globalAlpha = 0.9 * fade;
+        drawText(gctx, String(d), cx0, cy0h, {
+          scale: Math.max(2, Math.round(ZV * 3.4 * pop)),
+          color: 'rgba(255,214,150,1)',
+          align: 'center',
+          baseline: 'bottom',
+          tracking: 0,
+        });
+      }
+    }
+    gctx.globalAlpha = 1;
+    gctx.restore();
+  }
+  // each tick's ring reaches further; the third lands on the boundary
+  if (extractor && cdRing >= 0 && cdRing < 0.9 && !gasGiantMode) {
+    const E = extractor;
+    const [rx0, ry0] = w2sG(E.x, E.y);
+    const k = cdRing / 0.9;
+    const step = 3 - cdDigit(E.cd || 0);
+    const reach = (depositNode ? depositNode.radius : 150) * ZV * (0.45 + 0.28 * Math.max(0, step));
+    const rad = 10 * ZV + reach * k;
+    gctx.save();
+    gctx.globalCompositeOperation = 'lighter';
+    gctx.globalAlpha = (1 - k) * 0.5;
+    gctx.strokeStyle = 'rgba(247,179,77,1)';
+    gctx.lineWidth = 3;
+    gctx.beginPath();
+    gctx.ellipse(rx0, ry0, rad, rad * T_CT, 0, 0, 6.283);
+    gctx.stroke();
+    gctx.restore();
   }
 
   // ── THE EXTRACTOR ──────────────────────────────────────────────────────────
@@ -4027,30 +4200,21 @@ function renderMorph() {
   //    (the tilt squashes y) with a pulsing double line + a faint containment fill, so the
   //    boundary reads solid. Snaps in over ~0.4s on seal. (proto 4860-4886) ──
   if (arena) {
-    const pulse = 0.6 + 0.4 * Math.sin(nowT / 120);
-    const seal = Math.min(1, arena.sealT / 0.4); // snap-in on seal
-    const rx = arena.radius * ZV * seal;
-    const ry = arena.radius * ZV * T_CT * seal;
-    const cxp = projX(arena.x);
-    const cyp = projY(arena.y, elevAt(arena.x, arena.y));
-    gctx.save();
-    gctx.globalCompositeOperation = 'lighter';
-    gctx.strokeStyle = `rgba(120,232,243,${(0.5 * pulse).toFixed(2)})`;
-    gctx.lineWidth = 3;
-    gctx.beginPath();
-    gctx.ellipse(cxp, cyp, rx, ry, 0, 0, 6.283);
-    gctx.stroke();
-    gctx.strokeStyle = `rgba(180,250,255,${(0.3 * pulse).toFixed(2)})`;
-    gctx.lineWidth = 1.5;
-    gctx.beginPath();
-    gctx.ellipse(cxp, cyp, rx * 0.97, ry * 0.97, 0, 0, 6.283);
-    gctx.stroke();
-    gctx.globalAlpha = 0.06 * pulse; // faint containment fill
-    gctx.fillStyle = '#7de8f3';
-    gctx.beginPath();
-    gctx.ellipse(cxp, cyp, rx, ry, 0, 0, 6.283);
-    gctx.fill();
-    gctx.restore();
+    // THE SHARED EVENT RING, sealed. An EXTRACTION wall is amber and RISES over
+    // 0.6s; an encounter wall is cyan and SNAPS over 0.4s. Same construction, and
+    // the difference is authorship: you were not ambushed, you raised it.
+    const mine = !!extractor;
+    const pulse = 0.6 + 0.4 * Math.sin(nowT / (mine ? 180 : 120));
+    const raw = Math.min(1, arena.sealT / (mine ? 0.6 : 0.4));
+    const seal = mine ? raw * raw * (3 - 2 * raw) : raw; // amber eases up, cyan snaps
+    drawEventRing(gctx, arena.x, arena.y, arena.radius, {
+      rgb: mine ? '247,179,77' : '120,232,243',
+      state: 'sealed',
+      pulse,
+      seal,
+      strike: wallStrike,
+      strikeAng: wallStrikeAng,
+    });
   }
   // ── coup-de-grace screen flash + the SMASH meter readout. The HP bar, the enemies-left count,
   //    and the on-canvas button glow land with the win/lose HUD. (proto 4895-4960) ──
@@ -4332,6 +4496,9 @@ function drawCombatEnemies(back) {
 //    mech/ship/walker morphs are later slices.
 function updateMorph(dt, joy) {
   stepExtractor(dt);
+  // decays HERE, not in stepExtractor: that returns early with no extractor, so an
+  // encounter wall's strike flash would have stuck on full forever after one hit
+  if (wallStrike > 0) wallStrike = Math.max(0, wallStrike - dt / 0.35);
   if (dt > 0.05) dt = 0.05; // clamp a long frame (tab-switch) so the step stays stable
   // Keep the field ring resident around the player, leading along the velocity vector so
   // ground arrives before it is looked at. buggy carries the position in BOTH modes --
@@ -4912,6 +5079,10 @@ function updateMorph(dt, joy) {
     if (pcf.hit) {
       buggy.x = pcf.x;
       buggy.y = pcf.y;
+      // flash the wall at the contact arc -- it is what makes a boundary feel like
+      // a surface rather than a drawing
+      wallStrike = 1;
+      wallStrikeAng = Math.atan2((buggy.y - arena.y) * T_CT, buggy.x - arena.x);
       const vn = buggy.vx * -pcf.nx + buggy.vy * -pcf.ny;
       if (vn > 0) {
         buggy.vx -= -pcf.nx * vn;
