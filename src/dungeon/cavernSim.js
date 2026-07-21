@@ -32,6 +32,7 @@ import {
   turnToward,
   stepInAdvance,
   hitstopFor,
+  bounceInArena,
   STOP_SPEED,
   ENEMY_R,
 } from '../space/combatCore.js';
@@ -271,11 +272,13 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
       findPath: (a, b) => findDungeonPath(W.nav, a, b),
       repathS: 0.5,
       // the enemies obey the same confinement the player does: the arena, not gates
+      // the enemies obey the same confinement the player does -- padded by ENEMY_R, so a
+      // body stops with its edge at the ring rather than its centre
       walkable: (x, y) =>
         field.walkable(x, y) &&
         (!S.enc ||
           !S.enc.arena ||
-          Math.hypot(x - S.enc.arena.x, y - S.enc.arena.y) <= S.enc.arena.radius),
+          Math.hypot(x - S.enc.arena.x, y - S.enc.arena.y) <= S.enc.arena.radius - ENEMY_R),
       navWalkable: (x, y) => dungeonNavWalkable(W.nav, x, y),
       shotBlocked,
       spawnShot: (s) => S.shots.push(s),
@@ -285,6 +288,24 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
       fading = 0;
     for (const f of S.foes) {
       updateFoe(f, ctx);
+      // ── THE RING IS A WALL FOR THEM TOO, and it BOUNCES (the surface's own behaviour).
+      // The walkable clause below refuses a step outside the arena, which holds a foe that
+      // WALKS -- but a corpse carries the blow it died to and simply stopped dead against
+      // the ring, and a living body straddled it because nothing accounted for its width.
+      // bounceInArena is what the surface applies to its own pinballing enemies: pushed back
+      // to radius - ENEMY_R, with the outward part of its motion reflected.
+      if (S.enc && S.enc.arena) {
+        const a = S.enc.arena;
+        const bo = bounceInArena(f.x, f.y, f.kx || 0, f.ky || 0, a.x, a.y, a.radius, 0.55, ENEMY_R);
+        if (bo.hit) {
+          f.x = bo.x;
+          f.y = bo.y;
+          if (f.kx || f.ky) {
+            f.kx = bo.vx;
+            f.ky = bo.vy;
+          }
+        }
+      }
       if (f.dead) {
         if (f.fade > 0 && (!W.zone.active || f.waveI === W.zone.waveI)) fading++;
         continue;

@@ -216,6 +216,24 @@ const chf = buildDungeonNav(comp, { x: 0, y: 0 });
       `arena: the confinement holds against a random walk (enc ${e.id})`,
       `${worst.toFixed(1)} vs ${e.arena.radius}`
     );
+    // THE FIGHT MUST BE REACHABLE. The arena is a hard clamp on the player, so a spawn
+    // outside it is an enemy that cannot be fought and a wave that cannot be cleared.
+    // Measured before this was enforced: 102 of 518 spawns across eight caverns -- 20%, up
+    // to 136 units past the ring -- because the arena was computed AFTER the candidate
+    // spawn points had already been chosen from the whole component.
+    for (const w of e.waves)
+      for (const sp of w.spawns) {
+        const d2 = Math.hypot(sp.x - e.arena.x, sp.y - e.arena.y);
+        assert(
+          d2 <= e.arena.radius,
+          `arena: every spawn is inside the ring the player is locked in (enc ${e.id})`,
+          `${d2.toFixed(0)} vs ${e.arena.radius}`,
+        );
+      }
+    assert(
+      e.waves.every((w) => w.spawns.length > 0),
+      `arena: and no wave was emptied to achieve it (enc ${e.id})`,
+    );
   }
 }
 

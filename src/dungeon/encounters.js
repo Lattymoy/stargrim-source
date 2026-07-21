@@ -86,6 +86,40 @@ export function rollEncounters(comp, chf, seed, opts = {}) {
       }
       if (!nearDoor) cand.push(x, y);
     }
+    // ── THE FIGHT HAPPENS INSIDE THE RING ────────────────────────────────────────────
+    // The arena is computed from the component and clamped into the surface's own ZONE_R
+    // band, and the candidates above come from the WHOLE component -- so any component
+    // wider than that band spawned enemies where the player, who is hard-clamped to the
+    // radius, could never reach them. Measured across eight caverns: 102 of 518 spawn
+    // points, 20%, up to 136 units beyond the ring. A wave could land entirely out of
+    // reach and the seal would never lift.
+    //
+    // So the arena is decided HERE, before the candidates are filtered by it, and it GROWS
+    // to hold them if the band leaves too few -- an oversized ring beats an unreachable
+    // enemy, and both beat a fight that cannot end.
+    const halfSpan = Math.max(
+      (c.bbox.x1 - c.bbox.x0 + 1) * CELL * 0.5,
+      (c.bbox.y1 - c.bbox.y0 + 1) * CELL * 0.5,
+    );
+    let radius = Math.max(ZONE_R_MIN, Math.min(ZONE_R_MAX, halfSpan));
+    const inRing = (r) => {
+      let n = 0;
+      for (let i = 0; i < cand.length; i += 2) {
+        const dx = cand[i] - c.anchor.x,
+          dy = cand[i + 1] - c.anchor.y;
+        if (dx * dx + dy * dy <= r * r) n += 2;
+      }
+      return n;
+    };
+    // enough room to place the biggest wave without stacking: SPAWN_MAX points, spaced
+    while (inRing(radius) / 2 < SPAWN_MAX * 2 && radius < halfSpan)
+      radius = Math.min(halfSpan, radius * 1.25);
+    const rr = radius * radius;
+    for (let i = cand.length - 2; i >= 0; i -= 2) {
+      const dx = cand[i] - c.anchor.x,
+        dy = cand[i + 1] - c.anchor.y;
+      if (dx * dx + dy * dy > rr) cand.splice(i, 2);
+    }
     const nWaves = WAVES_MIN + Math.floor(rnd() * (WAVES_MAX - WAVES_MIN + 1));
     const waves = [];
     for (let w = 0; w < nWaves; w++) {
@@ -145,11 +179,8 @@ export function rollEncounters(comp, chf, seed, opts = {}) {
       // miss, one clean visual. The dungeon takes the same model, from the same module so the
       // two cannot drift: the arena is centred on the component, sized to it, and clamped into
       // the surface's own ZONE_R band so a dungeon fight is the same size as a surface one.
-      const half = Math.max(
-        (c.bbox.x1 - c.bbox.x0 + 1) * CELL * 0.5,
-        (c.bbox.y1 - c.bbox.y0 + 1) * CELL * 0.5,
-      );
-      const radius = Math.max(ZONE_R_MIN, Math.min(ZONE_R_MAX, half));
+      // the radius decided above, which the spawns were filtered against -- recomputing it
+      // here is how they came apart in the first place
       encounters.push({
         id: c.id,
         anchor: c.anchor,
