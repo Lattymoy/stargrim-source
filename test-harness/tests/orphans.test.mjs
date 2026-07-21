@@ -23,14 +23,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(dirname(here));
 
 const KNOWN = {
-  'src/vessel/extractorModel.js':
-    'BUILD-TIME ONLY (2026-07-20). The extractor voxel body, consumed by ' +
-    'tools/extractor-spritebake.mjs to produce public/foes/extractor.png. It lives ' +
-    'in src/ rather than tools/ because it is authored against the fleet material ' +
-    'ramps and belongs beside vessel.js, but nothing in the RUNTIME imports it and ' +
-    'nothing should -- the whole point of baking is that no voxel maths ships to the ' +
-    'browser (THE PERFORMANCE LAW). Drop this entry if the surface ever renders the ' +
-    'model live instead of the atlas, which would mean the bake was abandoned.',
+  // src/vessel/extractorModel.js WAS here, described as BUILD-TIME ONLY. It is not
+  // unreachable: tools/extractor-spritebake.mjs imports it, and tools/ is now a root of
+  // the walk (see below). The reasoning in that entry was sound -- no voxel maths ships
+  // to the browser -- but a written excuse and a missing root are different fixes for
+  // the same red, and only one of them keeps working when the next model lands.
   'src/starfarer/synth.js':
     'Shelved in-tree per [[Sound]] / [[abandoned-explorations]] — the procedural ' +
     'combat-voice experiment, superseded by the baked combat audio. Kept deliberately.',
