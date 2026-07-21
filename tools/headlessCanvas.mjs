@@ -1,1 +1,1 @@
-export { createCanvas, ImageData } from '@napi-rs/canvas';
+export { createCanvas, ImageData, loadImage } from '@napi-rs/canvas';
