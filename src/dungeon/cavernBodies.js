@@ -11,6 +11,12 @@
 // Covered by the oracle's FOES frame -- one of each kind spawned into a frozen world -- which
 // is judged against the terrain frame as a control: the pixels that differ between them ARE
 // the bodies. If this stops drawing, that count collapses.
+import {
+  OMNI_YAWS,
+  cellForOmniManifestFrame,
+  validateOmniManifest,
+  wrapOmniYaw,
+} from '../render/omniSpriteBake.js';
 import { PIX, ZV, T_HS } from './cavernTerrain.js';
 
 export const SPRITES = { manifest: null, img: {}, ready: false };
@@ -28,7 +34,12 @@ export async function loadFoeAtlas(bases) {
     try {
       const r = await fetch(base + '/stargrim-sprites.json');
       if (!r.ok) continue;
-      SPRITES.manifest = await r.json();
+      const manifest = await r.json();
+      const manifestErrors = validateOmniManifest(manifest);
+      if (manifestErrors.length) {
+        throw new Error(`invalid foe sprite manifest: ${manifestErrors.join('; ')}`);
+      }
+      SPRITES.manifest = manifest;
       const roles = Object.keys(SPRITES.manifest.factions);
       await Promise.all(
         roles.map(
@@ -187,37 +198,43 @@ export function createFoeRender({ field, view }) {
             if (act.loop)
               fi = Math.floor(((R.t % act.loopSec) / act.loopSec) * act.frames) % act.frames;
             else fi = Math.min(act.frames - 1, Math.floor((anim.u ?? 0) * act.frames));
-            // angle: heading -> the bake's 8 yaw views (calibration offset below)
-            const oct =
-              ((Math.round((-(f.heading ?? 0) + Math.PI / 2) / (Math.PI / 4)) % 8) + 8) % 8;
-            const S = (FOE_HEIGHT_U * T_HS * ZV) / fac.actions.idle.frameH; // idle ref height -> stargrim scale
-            const gz = field.hfAt(f.x, f.y) + (f.kind === 'husk' ? f.z || 0 : 0);
-            const gx = view.projX(f.x),
-              gy = view.projY(f.y, gz);
-            const dw = act.frameW * S,
-              dh = act.frameH * S;
-            // grid-coherent: the sprite's placement floors to the PIX grid so bodies
-            // step with the ground, never slide against it
-            const dx = Math.floor((gx - act.anchorX * S) / PIX) * PIX,
-              dy = Math.floor((gy - act.anchorY * S) / PIX) * PIX;
-            const alpha = f.dead ? Math.max(0, f.fade / 0.4) : 1;
-            vctx.save();
-            vctx.globalAlpha = alpha;
-            vctx.imageSmoothingEnabled = false;
-            if (f.hitT > 0) vctx.filter = 'brightness(2.6) saturate(0.4)'; // the flinch flash
-            vctx.drawImage(
-              SPRITES.img[f.kind],
-              act.atlasX + oct * act.frameW,
-              act.atlasY + fi * act.frameH,
-              act.frameW,
-              act.frameH,
-              dx,
-              dy,
-              dw,
-              dh,
+            // angle: heading -> the bake's yaw views (calibration offset below)
+            const yaws = SPRITES.manifest.angles || OMNI_YAWS;
+            const oct = wrapOmniYaw(
+              Math.round((-(f.heading ?? 0) + Math.PI / 2) / ((Math.PI * 2) / yaws)),
+              yaws,
             );
-            vctx.restore();
-            continue;
+            const cell = cellForOmniManifestFrame(fac, anim.name, fi, oct, yaws);
+            if (cell) {
+              const S = (FOE_HEIGHT_U * T_HS * ZV) / fac.actions.idle.frameH; // idle ref height -> stargrim scale
+              const gz = field.hfAt(f.x, f.y) + (f.kind === 'husk' ? f.z || 0 : 0);
+              const gx = view.projX(f.x),
+                gy = view.projY(f.y, gz);
+              const dw = cell.w * S,
+                dh = cell.h * S;
+              // grid-coherent: the sprite's placement floors to the PIX grid so bodies
+              // step with the ground, never slide against it
+              const dx = Math.floor((gx - act.anchorX * S) / PIX) * PIX,
+                dy = Math.floor((gy - act.anchorY * S) / PIX) * PIX;
+              const alpha = f.dead ? Math.max(0, f.fade / 0.4) : 1;
+              vctx.save();
+              vctx.globalAlpha = alpha;
+              vctx.imageSmoothingEnabled = false;
+              if (f.hitT > 0) vctx.filter = 'brightness(2.6) saturate(0.4)'; // the flinch flash
+              vctx.drawImage(
+                SPRITES.img[f.kind],
+                cell.x,
+                cell.y,
+                cell.w,
+                cell.h,
+                dx,
+                dy,
+                dw,
+                dh,
+              );
+              vctx.restore();
+              continue;
+            }
           }
         }
         if (f.phased) continue; // no sprite path: the flicker mid-cycle stays unseen
