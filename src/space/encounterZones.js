@@ -1,3 +1,4 @@
+import { mouthForCell, mouthRadius, MOUTH_CELL } from './caveMouths.js';
 // ── ENCOUNTER ZONES: procedural combat arenas over the limitless surface.
 //
 // The overworld is an infinite chunked plane. Encounter zones are placed the
@@ -96,6 +97,29 @@ export function zoneForCell(ci, cj, cs, seed) {
       if (half < cap) cap = half;
     }
   }
+  // A FIGHT YIELDS TO A CAVERN BY SHRINKING. The clamp above already caps the radius at
+  // half the distance to the nearest neighbouring fight; a mouth caps it at the whole
+  // distance, because a mouth is not going to move to meet it halfway. Costs nothing that
+  // was not already being spent -- the radius was a clamped value before this line.
+  const mouthGap = mouthReachNear(x, y, seed, ZONE_R_MAX);
+  if (mouthGap < 0) {
+    // the cell centre is inside the mouth itself: there is no fight to be had here
+    _zoneCache.set(k, null);
+    return null;
+  }
+  // ...but a fight squeezed under its tuned minimum is not a smaller fight, it is a speck.
+  // Measured without this: 16 to 26 zones a seed came out between 1 and 31 units, which
+  // would seal an arena narrower than the player standing in it. A cavern sitting that
+  // close simply takes the ground, and the fight is dropped. Cheap -- roughly 20 of 1,600.
+  //
+  // Note this floor applies ONLY to the mouth clamp. The neighbour clamp above is still
+  // allowed below ZONE_R_MIN, because there it means "the cell is tight", which is a
+  // legitimate small arena rather than a fight with a hole in the middle of it.
+  if (mouthGap > 0 && mouthGap < ZONE_R_MIN) {
+    _zoneCache.set(k, null);
+    return null;
+  }
+  if (mouthGap > 0 && mouthGap < cap) cap = mouthGap;
   const radius = Math.min(ZONE_R_MIN + (ZONE_R_MAX - ZONE_R_MIN) * r, cap);
   // THE WAVE RIDES THE RADIUS IT ACTUALLY GOT, not the roll. Bigger arenas carry bigger
   // waves -- that pairing is the point -- and reading the roll would put a seven-strong
@@ -207,6 +231,39 @@ export const ZONE_R_MAX = 200;
 export const ZONE_WAVE_MIN = 3;
 export const ZONE_WAVE_MAX = 7;
 
+// ── CAVERNS WIN (Mac, 2026-07-21: "ensuring nothing overlaps"). A strict priority runs
+// through this file, and it is an ordering by SCARCITY, not by importance-in-the-fiction:
+//
+//     a cavern  >  a fight  >  a seam
+//
+// A cavern is the rarest thing on the map and the only one that is a whole other place, so
+// it is placed freely and the other two work around it. A fight is next: it yields to a
+// cavern by SHRINKING, which costs nothing because its radius already clamps against its
+// own neighbours. A seam yields last, by MOVING, which it already does around fights.
+// The order is strict and acyclic, so no two things can both be waiting on the other.
+//
+// Cavern-to-cavern needs nothing: mouths sit ~2,598u apart with a radius of at most 56,
+// and the measurement across 8,100 cells agrees -- zero.
+
+/** How far a mouth near (x, y) reaches, or 0. Mouth cells are wide, so the scan is small. */
+function mouthReachNear(x, y, seed, want) {
+  const ci = Math.floor(x / MOUTH_CELL),
+    cj = Math.floor(y / MOUTH_CELL);
+  // a mouth can only matter within its own radius plus whatever is asking
+  const reach = Math.ceil((want + 60) / MOUTH_CELL) + 1;
+  let worst = 0;
+  for (let di = -reach; di <= reach; di++) {
+    for (let dj = -reach; dj <= reach; dj++) {
+      const m = mouthForCell(ci + di, cj + dj, MOUTH_CELL, seed);
+      if (!m) continue;
+      const gap = Math.hypot(m.x - x, m.y - y) - mouthRadius(m);
+      if (gap < 0) return -1; // the point is INSIDE the mouth
+      if (worst === 0 || gap < worst) worst = gap;
+    }
+  }
+  return worst;
+}
+
 // ── DRY GROUND (Mac, 2026-07-21: "ensuring nothing overlaps/spawns on water/liquid") ──
 // These modules are PURE -- they know a lattice and a hash, not a planet -- so the terrain
 // test is injected rather than imported. surfaceWorld hands in a predicate built from
@@ -316,6 +373,26 @@ export function depositForCell(ci, cj, cs, seed, zoneCell = 0, peers = true) {
           if (pen > deepest) {
             deepest = pen;
             hit = z;
+          }
+        }
+      }
+      // A SEAM YIELDS TO A CAVERN THE SAME WAY IT YIELDS TO A FIGHT -- by moving. It is
+      // last in the priority, so it dodges both, and a mouth is checked in the same pass
+      // as the fights so one push settles whichever is deepest rather than bouncing the
+      // seam between the two.
+      {
+        const mci = Math.floor(x / MOUTH_CELL),
+          mcj = Math.floor(y / MOUTH_CELL);
+        const mr = Math.ceil((DEPOSIT_R + 60) / MOUTH_CELL) + 1;
+        for (let di = -mr; di <= mr; di++) {
+          for (let dj = -mr; dj <= mr; dj++) {
+            const m = mouthForCell(mci + di, mcj + dj, MOUTH_CELL, seed);
+            if (!m) continue;
+            const pen = mouthRadius(m) + DEPOSIT_R - Math.hypot(m.x - x, m.y - y);
+            if (pen > deepest) {
+              deepest = pen;
+              hit = { x: m.x, y: m.y, radius: mouthRadius(m) };
+            }
           }
         }
       }

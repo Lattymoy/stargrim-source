@@ -15,6 +15,7 @@
 // which is why this gate tests the property rather than the tunables that produce it.
 import {
   mouthForCell,
+  mouthRadius,
   MOUTH_CELL,
   MOUTH_CHANCE,
   setMouthDryTest,
@@ -31,6 +32,7 @@ import {
   DEPOSIT_CHANCE,
   ZONE_CHANCE,
   setDryTest,
+  clearZoneCaches,
 } from '../../src/space/encounterZones.js';
 
 let pass = 0;
@@ -274,6 +276,77 @@ ok('the lattice actually produces them', () => {
   setDryTest(null);
   setMouthDryTest(null);
 }
+
+// ── CAVERNS WIN: nothing overlaps a cave mouth ──────────────────────────────
+// Mac, 2026-07-21: "ensuring nothing overlaps". A strict scarcity priority runs through
+// placement -- cavern > fight > seam -- so a fight shrinks off a mouth and a seam moves
+// off one, the same yields they already make to each other. Before: 25 fight/cavern and
+// 36 seam/cavern overlaps out of ~1,600 fights and ~2,000 seams.
+for (const seed of SEEDS.slice(0, 3)) {
+  const mouths = [];
+  for (let i = -40; i < 40; i++)
+    for (let j = -40; j < 40; j++) {
+      const m = mouthForCell(i, j, MOUTH_CELL, seed);
+      if (m) mouths.push({ x: m.x, y: m.y, r: mouthRadius(m) });
+    }
+  ok(`seed ${seed}: no fight overlaps a cave mouth`, () => {
+    const zones = zonesFor(seed);
+    let bad = 0;
+    for (const z of zones)
+      for (const m of mouths) if (Math.hypot(z.x - m.x, z.y - m.y) < z.radius + m.r - 1e-6) bad++;
+    if (bad) console.log(`       ${bad} fight/cavern overlaps across ${zones.length} fights`);
+    return bad === 0 && mouths.length > 40;
+  });
+  ok(`seed ${seed}: no seam overlaps a cave mouth`, () => {
+    const deps = [];
+    for (let i = -30; i < 30; i++)
+      for (let j = -30; j < 30; j++) {
+        const d = depositForCell(i, j, DEPOSIT_CELL, seed, ZONE_CELL);
+        if (d) deps.push(d);
+      }
+    let bad = 0;
+    for (const d of deps)
+      for (const m of mouths) if (Math.hypot(d.x - m.x, d.y - m.y) < d.radius + m.r - 1e-6) bad++;
+    if (bad) console.log(`       ${bad} seam/cavern overlaps across ${deps.length} seams`);
+    return bad === 0;
+  });
+}
+
+// A fight the priority squeezes under its tuned minimum is dropped, not kept as a speck:
+// a mouth clamp below ZONE_R_MIN means "there is no room for a fight here", where the same
+// value from the NEIGHBOUR clamp just means a tight cell. So every surviving fight is
+// still a real arena.
+ok('no fight survives below its tuned minimum radius', () => {
+  for (const seed of SEEDS) {
+    const small = zonesFor(seed).filter((z) => z.radius < ZONE_R_MIN - 1e-6);
+    if (small.length) {
+      console.log(`       seed ${seed}: ${small.length} fights below ${ZONE_R_MIN}`);
+      return false;
+    }
+  }
+  return true;
+});
+
+// The priority reads only pure functions of position, never cache state, so the answer
+// for a cell cannot depend on which cells were queried first. This is what makes "a
+// cavern moved onto a fight" resolve the same whoever asks.
+ok('the priority is order-independent', () => {
+  clearZoneCaches();
+  const fwd = [];
+  for (let i = -15; i < 15; i++)
+    for (let j = -15; j < 15; j++) {
+      const z = zoneForCell(i, j, ZONE_CELL, 1);
+      fwd.push(z ? z.radius.toFixed(4) : 'x');
+    }
+  clearZoneCaches();
+  const rev = [];
+  for (let i = 14; i >= -15; i--)
+    for (let j = 14; j >= -15; j--) {
+      const z = zoneForCell(i, j, ZONE_CELL, 1);
+      rev.unshift(z ? z.radius.toFixed(4) : 'x');
+    }
+  return fwd.join(',') === rev.join(',');
+});
 
 console.log(`zone-spacing: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
