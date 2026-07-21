@@ -15,8 +15,37 @@ export const EXTRACTOR_REQUIRED_ACTIONS = Object.freeze([
   'launch',
 ]);
 
+// The one committed atlas predates figureHeightPx. Its value is deterministic
+// from the baker that produced it: WORLD_HEIGHT 44 * HEIGHT_K 0.86 * SCALE 2.
+// New bakes write the value explicitly; this exact-signature bridge can be
+// removed after the committed PNG/manifest are regenerated under the declared
+// canvas dependency.
+const LEGACY_EXTRACTOR = Object.freeze({
+  worldHeight: 44,
+  cellW: 99,
+  cellH: 121,
+  originX: 49,
+  originY: 91,
+  figureHeightPx: 76,
+});
+
 function finitePositive(value) {
   return Number.isFinite(value) && value > 0;
+}
+
+export function extractorFigureHeightPx(faction) {
+  if (finitePositive(faction && faction.figureHeightPx)) return faction.figureHeightPx;
+  if (
+    faction &&
+    faction.worldHeight === LEGACY_EXTRACTOR.worldHeight &&
+    faction.cellW === LEGACY_EXTRACTOR.cellW &&
+    faction.cellH === LEGACY_EXTRACTOR.cellH &&
+    faction.originX === LEGACY_EXTRACTOR.originX &&
+    faction.originY === LEGACY_EXTRACTOR.originY
+  ) {
+    return LEGACY_EXTRACTOR.figureHeightPx;
+  }
+  return 0;
 }
 
 /**
@@ -63,8 +92,11 @@ export function validateExtractorAtlas(manifest, imageSize = null) {
   errors.push(...validateOmniManifestFaction(faction, yaws || OMNI_YAWS, 'factions.extractor'));
   if (!faction) return { errors, faction: null };
 
-  for (const key of ['worldHeight', 'figureHeightPx', 'cellW', 'cellH']) {
+  for (const key of ['worldHeight', 'cellW', 'cellH']) {
     if (!finitePositive(faction[key])) errors.push(`factions.extractor.${key} must be positive`);
+  }
+  if (!extractorFigureHeightPx(faction)) {
+    errors.push('factions.extractor.figureHeightPx must be positive');
   }
   if (!Number.isFinite(faction.originX) || faction.originX < 0 || faction.originX > faction.cellW) {
     errors.push('factions.extractor.originX is outside the cell');
@@ -109,7 +141,8 @@ export function validateExtractorAtlas(manifest, imageSize = null) {
  */
 export function extractorDrawRect(faction, cell, groundX, groundY, lift, tiltScale, zoom) {
   if (!faction || !cell) return null;
-  const scale = (faction.worldHeight * tiltScale * zoom) / faction.figureHeightPx;
+  const figureHeightPx = extractorFigureHeightPx(faction);
+  const scale = (faction.worldHeight * tiltScale * zoom) / figureHeightPx;
   if (!finitePositive(scale)) return null;
   return {
     x: groundX - faction.originX * scale,
