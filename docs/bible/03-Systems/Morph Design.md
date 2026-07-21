@@ -579,3 +579,61 @@ an explicit `confirmed`**. A player can spend a whole run acquiring a machine; l
 to an unprompted call is unrecoverable for them and invisible in a test that only walks
 the happy path, so the refusal is gated directly — an unconfirmed claim on a full roster
 must leave the roster byte-identical, not merely fail.
+
+---
+
+## S3: standing at a wreck (2026-07-20)
+
+**The world answers what is in reach; the scene decides what to do.** `wreckInReach()`
+mirrors `enteredMouth()` exactly, including the two rules that matter:
+
+- **On foot only.** Q6's design, not a convenience: a swap means climbing out and crossing
+  open ground *"extremely fragile, one hit"*. Looting is held to the same rule so a wreck
+  is never something hoovered up in passing.
+- **The button, not the walk.** A rule that fires by walking is a rule nobody can see —
+  the cave mouth learned this the hard way, where it silently did nothing in the rover.
+
+It returns the **nearest** qualifying site, not the first. Two can overlap in reach, and
+acting on whichever the cell walk happened to yield first would make the control
+unpredictable exactly where the player is being asked to choose.
+
+### The three branches
+
+| state | the button | what you get |
+| --- | --- | --- |
+| FUNCTIONAL | TAKE IT | the **machine**, through the roster |
+| CRITICAL | RECOVER CARGO | salvage **plus the hold** — `stats.storage` becomes a pile |
+| HUSK | SALVAGE | scrap, and the least of it |
+
+`src/space/wreckYield.js` is pure and deterministic in the site seed, like placement:
+nothing is stored, and the same wreck offers the same pile until it is taken. Composition
+carries the story, not just quantity — a husk gives what nobody bothered to strip; a
+critical wreck gives what a working machine had aboard.
+
+**The spill is where Storage stops being a number on a sheet.** It scales with the wrecked
+machine's own `stats.storage`, so a downed Magnum is worth crossing the map for and a
+downed Bantam is not — measured, Magnum spills 1.5x a Bantam. The **body** decides what was
+in the hold, so a wreck is never a way around the materials ladder: a rich world's wreck
+carries the rich material rather than being a shortcut to it from a poor one.
+
+### Precedence
+
+The wreck branch sits above the default morph toggle, on the same reasoning as the deposit
+ring: it is the rarer, more deliberate act, and you crossed open ground on foot to be here.
+Without it the default fires instead — and on foot that means climbing back into your own
+machine, the exact opposite of what standing beside a derelict asks for.
+
+The prompt rides the **extraction label slot**. The two share one control and can never be
+live together (one needs a deposit ring underfoot, the other a derelict in reach), and the
+alternative is a second text line competing for the same few pixels. **The state is the
+prompt**, because the state is the promise Q6 makes.
+
+### Not yet wired
+
+- **The full-roster confirmation.** `claimOutcome()` reports it and `_wreckConfirm` is
+  set, but nothing renders it and nothing calls `_confirmWreckClaim()`. Until that modal
+  exists, claiming with two morphs already held does nothing rather than doing something
+  destructive — which is the right way round to leave it, but it is a gap.
+- **`_enterCaveMouth()` has no caller either**, so the cave and wreck jobs cannot yet be
+  ordered against each other. If both are ever in reach at once, one has to win, and that
+  is a design call.

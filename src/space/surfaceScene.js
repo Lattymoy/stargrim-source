@@ -38,6 +38,10 @@ import {
   requestSmash,
   getCombatHud,
   takePendingLoot,
+  wreckInReach,
+  lootWreck,
+  wreckFloater,
+  setPlayerMorph,
   isOnFoot,
   inDepositZone,
   placeExtractor,
@@ -74,6 +78,8 @@ import {
   playUiOpen,
   playUiClose,
 } from '../audio/uiAudio.js';
+import { createRoster, hangarCapacity, claimOutcome, claim } from '../game/morphRoster.js';
+import { generateMorphSpec } from '../morph/morphgen.js';
 
 const ACTION_DRAG_HOLD_MS = 100;
 const ACTION_DRAG_MIN_PX = 34;
@@ -87,6 +93,8 @@ export class SurfaceScene extends Scene {
     this._ctx = null; // the render context, kept so caveContext can snapshot the frame
     this._caveMouth = null; // where the entered mouth sat on screen, for the transition
     this._mouthInReach = null; // the mouth the interact button would descend into
+    this._wreckInReach = null; // the wreck site the interact button would act on
+    this._wreckConfirm = null; // pending "this costs you the morph you are driving" prompt
     this._descending = false; // one transition per entry
     this._t = 0; // scene clock (seconds) — terrain/morph animation hangs off this next
     // floating joystick: drag anywhere on the canvas to drive (ported from the prototype)
@@ -242,6 +250,8 @@ export class SurfaceScene extends Scene {
         const inv = this._game.surfaceInv || (this._game.surfaceInv = []);
         if (loot.glint) addStack(inv, 'glint', loot.glint);
         if (loot.cores) addStack(inv, 'warpcore', loot.cores);
+        // whole stacks: wreck salvage arrives as items, not as a running count
+        if (loot.stacks) for (const st of loot.stacks) addStack(inv, st.id, st.qty);
         // MATERIAL now comes from the EXTRACTOR, not from clearing any wave --
         // surfaceWorld pays out on a survived extraction wave and reports it here.
         // Ore comes out of the ground, so a worked-out seam yields nothing however
@@ -291,7 +301,74 @@ export class SurfaceScene extends Scene {
     // button for entering if within distance"). Walking in used to fire this automatically,
     // which meant a rule nobody could see -- in the rover it silently did nothing.
     this._mouthInReach = enteredMouth();
+    // A wreck in reach, resolved the same way and on the same terms: on foot, at the
+    // site, acted on by the BUTTON rather than by walking. See _onActionButton for why
+    // it takes precedence over climbing back into your own machine.
+    this._wreckInReach = wreckInReach();
     void 0;
+  }
+
+  /**
+   * The interact button's WRECK job. Q6 splits a site three ways and so does this.
+   *
+   * Returns true if it consumed the press, so the caller can fall through to the normal
+   * morph toggle when there is nothing here to act on.
+   */
+  _actOnWreck() {
+    const site = this._wreckInReach;
+    if (!site || !this._game) return false;
+    const spec = generateMorphSpec(site.morphSeed);
+
+    // ── FUNCTIONAL: you take the MACHINE ────────────────────────────────────
+    if (site.state === 'FUNCTIONAL') {
+      const roster = this._game.morphs || (this._game.morphs = createRoster());
+      const cap = hangarCapacity((this._game.ship && this._game.ship.hangarLevel) || 0);
+      const outcome = claimOutcome(roster, cap);
+      if (outcome.needsConfirm) {
+        // A FULL ROSTER DOES NOT BLOCK THE CLAIM, IT PRICES IT -- and the price is the
+        // machine being driven. That has to be asked, not assumed: a player can spend a
+        // run acquiring a morph, and losing it to a button press they did not read is
+        // unrecoverable. claim() refuses without `confirmed` for the same reason.
+        this._wreckConfirm = { site, spec, forfeits: outcome.forfeits, cap };
+        playUiOpen();
+        return true;
+      }
+      const res = claim(roster, spec, cap, false);
+      if (res.ok) {
+        setPlayerMorph(spec);
+        wreckFloater(site, 'CLAIMED', '150,220,255');
+      }
+      return true;
+    }
+
+    // ── CRITICAL and HUSK: you take what is left ────────────────────────────
+    // celestialKey is the body TYPE (moon / barren / scorched / ice / temperate), which
+    // is what decides the material a hold was carrying. Resolve it rather than defaulting
+    // to {}: a wreck on a body with no material spills nothing, and that should be
+    // because the body has none, not because the lookup missed.
+    // The `|| {}` fallback typed this as {} and lost celestialKey. _resolveBody always
+    // returns the shape, so let it.
+    const r = this._resolved || this._resolveBody(this._game);
+    const y = lootWreck(site, spec, (r && r.celestialKey) || null);
+    if (!y) return true; // already stripped; the press is still consumed
+    // The two read differently on purpose. A husk gives you scrap. A critical wreck
+    // gives you what it was CARRYING, which is where stats.storage stops being a number
+    // on a sheet and becomes a pile on the ground.
+    if (y.spill > 0) wreckFloater(site, `+${y.spill} CARGO`, '247,179,77');
+    else wreckFloater(site, 'SALVAGED', '200,200,210');
+    return true;
+  }
+
+  /** Confirmed: take the found machine and leave the one being driven behind. */
+  _confirmWreckClaim() {
+    const c = this._wreckConfirm;
+    this._wreckConfirm = null;
+    if (!c || !this._game) return;
+    const res = claim(this._game.morphs, c.spec, c.cap, true);
+    if (res.ok) {
+      setPlayerMorph(c.spec);
+      wreckFloater(c.site, 'CLAIMED', '150,220,255');
+    }
   }
 
   /** the interact button's cave job: descend into the mouth being stood at */
@@ -597,15 +674,26 @@ export class SurfaceScene extends Scene {
       // between waves the button pushes on; the DRAG recalls. A gesture hidden on a
       // control that already does something else would never be found, so it is
       // stated whenever it is available.
-      extract: exs
-        ? exs.state === 'between'
-          ? exs.wave >= exs.waves
-            ? 'SEAM SPENT — DRAG TO RECALL'
-            : `WAVE ${exs.wave}/${exs.waves} — DRAG TO RECALL`
-          : null
-        : isOnFoot() && inDepositZone()
-          ? 'ACTIVATE EXTRACTION'
-          : null,
+      // The wreck prompt rides the extraction label slot. They share one control and can
+      // never be live together -- one needs a deposit ring underfoot, the other a
+      // derelict within reach -- and the alternative is a second text line competing for
+      // the same few pixels. The state IS the prompt, because the state is the promise:
+      // Q6 makes reading it on approach the decision the player is being asked to make.
+      extract: this._wreckInReach
+        ? this._wreckInReach.state === 'FUNCTIONAL'
+          ? 'FUNCTIONAL MORPH — TAKE IT'
+          : this._wreckInReach.state === 'CRITICAL'
+            ? 'BURNING WRECK — RECOVER CARGO'
+            : 'HUSK — SALVAGE'
+        : exs
+          ? exs.state === 'between'
+            ? exs.wave >= exs.waves
+              ? 'SEAM SPENT — DRAG TO RECALL'
+              : `WAVE ${exs.wave}/${exs.waves} — DRAG TO RECALL`
+            : null
+          : isOnFoot() && inDepositZone()
+            ? 'ACTIVATE EXTRACTION'
+            : null,
     });
 
     if (this._menuProg > 0.001) {
@@ -651,6 +739,12 @@ export class SurfaceScene extends Scene {
       else nextExtractionWave();
       return;
     }
+    // Standing at a wreck, on foot, the button acts on the WRECK. Same precedence
+    // reasoning as the deposit ring above: it is the rarer, more deliberate act, and you
+    // crossed open ground on foot to be here. Without this the default below would fire
+    // instead, which on foot means climbing back into your own machine -- the exact
+    // opposite of what standing next to a derelict asks for.
+    if (this._wreckInReach && this._actOnWreck()) return;
     // out of combat: the morph <-> on-foot toggle (exit the suit / climb back in)
     if (isOnFoot()) enterMorph();
     else exitMorph();

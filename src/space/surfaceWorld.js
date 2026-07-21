@@ -82,6 +82,7 @@ import {
 } from './caveMouths.js';
 import { prepareWreck } from '../morph/wreck.js';
 import { generateMorphSpec } from '../morph/morphgen.js';
+import { wreckYield } from './wreckYield.js';
 import { buildProcBuggy } from '../morph/morphbody.js';
 import {
   SUN,
@@ -766,7 +767,9 @@ const VAC_ZPEAK = 26; // mid-flight z lift for a floaty arc
 // `materialId` carry an extraction payout, which does NOT come off an enemy -- it
 // comes out of the ground, so a worked-out seam yields nothing however many waves
 // are cleared on it.
-const pendingLoot = { glint: 0, cores: 0, material: 0, materialId: null };
+// `stacks` carries item drops that are not the glint/core/material channels -- wreck
+// salvage, which arrives as whole stacks rather than as a running count.
+const pendingLoot = { glint: 0, cores: 0, material: 0, materialId: null, stacks: [] };
 const bladeTrail = []; // greatsword blade-smear ribbon (screen-space): { tx, ty, bx, by, g, age }
 const impactFlashes = []; // hot pops where a round lands (world-space): { x, y, z, age, life }
 const eventMarkers = []; // glowing-tip telegraph beacons (world-space): { x, y, color, age, life, peakH }
@@ -2391,6 +2394,80 @@ export function enteredMouth() {
     if (nearMouth(m, px, py)) return m; // at the RIM: you cannot stand in the hole itself
   }
   return null;
+}
+
+// ── STANDING AT A WRECK ──────────────────────────────────────────────────────
+//
+// Mirrors enteredMouth: the WORLD answers what is in reach and the SCENE decides what to
+// do about it. Same reasoning as the cave mouth -- entry is a button press, not something
+// that fires by walking, because a rule nobody can see is a rule that silently does
+// nothing in the wrong mode.
+//
+// ON FOOT ONLY, and that is Q6's design rather than a convenience: a swap means climbing
+// out of your machine and crossing open ground on foot, "extremely fragile, one hit".
+// Looting is held to the same rule so a wreck is never something you hoover up in
+// passing.
+export const WRECK_REACH = 26; // world units from the site's centre
+
+export function wreckInReach() {
+  if (!isOnFoot()) return null;
+  const px = buggy.x,
+    py = buggy.y;
+  const near = wrecksNear(px, py, WRECK_CELL, SEED, null, 1);
+  let best = null;
+  let bestD = WRECK_REACH * WRECK_REACH;
+  for (const w of near) {
+    if (!wreckSpotOk(w)) continue; // a site the ground rejected was never drawn
+    if (lootedSites.has(w.key)) continue; // already stripped
+    const d = (w.x - px) * (w.x - px) + (w.y - py) * (w.y - py);
+    // NEAREST, not first. Two sites can overlap in reach, and acting on whichever the
+    // cell walk happened to yield first would make the button unpredictable exactly
+    // where the player is being asked to make a choice.
+    if (d < bestD) {
+      bestD = d;
+      best = w;
+    }
+  }
+  return best;
+}
+
+// Sites stripped this excursion. Kept in memory only: placement stays pure in (cell,
+// seed), so nothing about a site is stored -- this is the one fact that cannot be
+// derived, and it lives exactly as long as the visit does.
+const lootedSites = new Set();
+
+export function isWreckLooted(key) {
+  return lootedSites.has(key);
+}
+
+// A world-space text pop, so the world can say what just happened where it happened
+// rather than the scene guessing. Wreck loot needs this: "you recovered its cargo" and
+// "you found some scrap" are different events and should not read the same.
+export function wreckFloater(site, txt, colour) {
+  floaters.push({
+    x: site.x,
+    y: site.y,
+    z: 20,
+    vy: -30,
+    life: 1.1,
+    age: 0,
+    txt,
+    c: colour || '247,179,77',
+  });
+}
+
+/** Take a site's contents into the pending-loot buffer. Returns what was taken. */
+export function lootWreck(site, spec, bodyType) {
+  if (!site || lootedSites.has(site.key)) return null;
+  const y = wreckYield(site, spec, bodyType);
+  if (!y.stacks.length && !y.spill) return null;
+  lootedSites.add(site.key);
+  for (const st of y.stacks) pendingLoot.stacks.push({ id: st.id, qty: st.qty });
+  if (y.spill > 0 && y.materialId) {
+    pendingLoot.material = (pendingLoot.material || 0) + y.spill;
+    pendingLoot.materialId = y.materialId;
+  }
+  return y;
 }
 
 function renderCaveMouths() {
@@ -6680,17 +6757,25 @@ function takePendingLoot() {
   // depositNode.units, recorded depositWorked and advanced E.mined, so the ore left the
   // ground and the seam thinned -- it simply never reached the player, and raiseDanger
   // never fired either because it sits inside the same block.
-  if (!pendingLoot.glint && !pendingLoot.cores && !pendingLoot.material) return null;
+  if (
+    !pendingLoot.glint &&
+    !pendingLoot.cores &&
+    !pendingLoot.material &&
+    !pendingLoot.stacks.length
+  )
+    return null;
   const out = {
     glint: pendingLoot.glint,
     cores: pendingLoot.cores,
     material: pendingLoot.material || 0,
     materialId: pendingLoot.materialId || null,
+    stacks: pendingLoot.stacks.slice(),
   };
   pendingLoot.glint = 0;
   pendingLoot.cores = 0;
   pendingLoot.material = 0;
   pendingLoot.materialId = null;
+  pendingLoot.stacks.length = 0;
   return out;
 }
 export function createSurface(biome, variant, arrival = true) {
