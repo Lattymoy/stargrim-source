@@ -1,0 +1,143 @@
+// ENCOUNTER ZONE SEPARATION. Run: node test-harness/tests/zone-spacing.test.mjs
+//
+// Mac, 2026-07-21: "accurately spacing out the combat zones so there's no overlap.
+// Currently any zone can overlap one another, causing issues."
+//
+// They did, always. Zone centres jitter inside a cell, so orthogonal neighbours sit
+// cs*(1 - CELL_JITTER) apart -- 224 world units at the old cell size of 320. Two circles
+// are disjoint only when their centres are at least r1 + r2 apart, and two MINIMUM zones
+// need 260. Every adjacent pair overlapped; two maximum ones (needing 400) overlapped by
+// up to 145u. Measured over a 6400-cell block: 1005 of 9367 neighbour pairs.
+//
+// The comment on CELL_JITTER asserted the cap kept "adjacent zones never stack
+// (dist >= ZONE_R_MAX)". That is the wrong invariant -- ZONE_R_MAX is one radius, and
+// disjointness is about the sum of two. The rule held and the zones overlapped anyway,
+// which is why this gate tests the property rather than the tunables that produce it.
+import {
+  zoneForCell,
+  ZONE_R_MIN,
+  ZONE_R_MAX,
+  CELL_JITTER,
+} from '../../src/space/encounterZones.js';
+
+let pass = 0;
+let fail = 0;
+function ok(name, fn) {
+  let r = false;
+  let err = null;
+  try {
+    r = fn();
+  } catch (e) {
+    err = e;
+  }
+  if (r === true) pass++;
+  else {
+    fail++;
+    console.log(`  FAIL ${name}${err ? ' -- ' + err.message : ''}`);
+  }
+}
+
+// the shipped cell size. Kept here rather than imported because surfaceWorld is
+// browser-coupled; the drift guard below is what keeps the two honest.
+const ZONE_CELL = 480;
+const SEEDS = [12345, 777, 2026, 99991, 31337];
+const SPAN = 40; // cells each way -- 6400 candidate cells per seed
+
+function zonesFor(seed, cs = ZONE_CELL) {
+  const out = [];
+  for (let i = -SPAN; i < SPAN; i++) {
+    for (let j = -SPAN; j < SPAN; j++) {
+      const z = zoneForCell(i, j, cs, seed);
+      if (z) out.push(z);
+    }
+  }
+  return out;
+}
+
+// Only cells within two of each other can possibly reach: the widest a zone can be is
+// ZONE_R_MAX, so two centres more than 2*ZONE_R_MAX + the jitter apart cannot touch.
+function worstOverlap(zones) {
+  let worst = -Infinity;
+  for (let a = 0; a < zones.length; a++) {
+    for (let b = a + 1; b < zones.length; b++) {
+      const A = zones[a],
+        B = zones[b];
+      if (Math.abs(A.ci - B.ci) > 2 || Math.abs(A.cj - B.cj) > 2) continue;
+      const gap = Math.hypot(A.x - B.x, A.y - B.y) - (A.radius + B.radius);
+      if (-gap > worst) worst = -gap;
+    }
+  }
+  return worst; // positive means overlapping by that much
+}
+
+for (const seed of SEEDS) {
+  ok(`seed ${seed}: no two zones overlap`, () => {
+    const z = zonesFor(seed);
+    if (z.length < 1000) throw new Error(`only ${z.length} zones — the gate would be vacuous`);
+    const w = worstOverlap(z);
+    if (w > 0) console.log(`       worst overlap ${w.toFixed(1)}u across ${z.length} zones`);
+    return w <= 1e-6;
+  });
+}
+
+// The radii are what the fight feels like and Mac tuned them; the clamp is meant to be
+// insurance on a rare tight pair, not the thing that decides how big an arena is. If a
+// retune makes it the main event, the range collapses and this fails.
+ok('the tuned radius range still appears in the world', () => {
+  const rs = zonesFor(SEEDS[0]).map((z) => z.radius);
+  const lo = Math.min(...rs),
+    hi = Math.max(...rs);
+  // 1u of slack at the top: the roll is hashi() in [0, 1), so the largest zone approaches
+  // ZONE_R_MAX without ever landing on it
+  if (lo < ZONE_R_MIN - 1e-6 || hi < ZONE_R_MAX - 1) {
+    console.log(
+      `       range is ${lo.toFixed(0)}-${hi.toFixed(0)}, tuned is ${ZONE_R_MIN}-${ZONE_R_MAX}`,
+    );
+    return false;
+  }
+  return true;
+});
+
+ok('the clamp trims few zones, and none below the tuned minimum', () => {
+  const z = zonesFor(SEEDS[0]);
+  const below = z.filter((q) => q.radius < ZONE_R_MIN - 1e-6);
+  if (below.length) console.log(`       ${below.length} zones clamped below ${ZONE_R_MIN}`);
+  return below.length === 0;
+});
+
+// The separation is geometric, so it must hold whatever cell size the scene passes.
+ok('separation holds at any cell size, not just the shipped one', () => {
+  for (const cs of [240, 320, 480, 700]) {
+    const z = zonesFor(SEEDS[0], cs);
+    if (worstOverlap(z) > 1e-6) {
+      console.log(`       overlaps at cs=${cs}`);
+      return false;
+    }
+  }
+  return true;
+});
+
+// The gate hard-codes ZONE_CELL because surfaceWorld cannot be imported here. This is
+// what stops that copy going stale, which is the fault the 2026-07-21 audit found in the
+// extraction gate: a reimplementation checking itself.
+{
+  const { readFileSync } = await import('fs');
+  const { fileURLToPath } = await import('url');
+  const { dirname, join } = await import('path');
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const src = readFileSync(join(root, 'src', 'space', 'surfaceWorld.js'), 'utf8');
+  ok('ZONE_CELL here IS the one surfaceWorld passes', () => {
+    const m = /const ZONE_CELL = (\d+)/.exec(src);
+    if (!m) return false;
+    if (Number(m[1]) !== ZONE_CELL)
+      console.log(`       surfaceWorld says ${m[1]}, this gate says ${ZONE_CELL}`);
+    return Number(m[1]) === ZONE_CELL;
+  });
+  ok('CELL_JITTER no longer claims an invariant it does not hold', () => {
+    const zs = readFileSync(join(root, 'src', 'space', 'encounterZones.js'), 'utf8');
+    return !/CELL_JITTER[^\n]*dist >= ZONE_R_MAX/.test(zs);
+  });
+}
+
+console.log(`zone-spacing: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

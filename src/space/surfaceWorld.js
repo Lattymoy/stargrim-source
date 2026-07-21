@@ -356,7 +356,7 @@ let camShakeAmp = 0; // footstep/seal shake amplitude; decays fast, resampled pe
 let camKickX = 0, // directional strike punch ALONG the cut (springs back); rides dtReal
   camKickY = 0;
 const SEED = 1; // zone-placement seed (surfaceWorld's terrain is deterministic; fixed for now)
-const ZONE_CELL = 320; // world units per zone cell (proto 484)
+const ZONE_CELL = 480; // world units per zone cell (was 320; see ZONE_CHANCE in encounterZones.js)
 // biome -> celestial type, the inverse of CELESTIAL_TO_BIOME, so the surface can
 // ask what material it is standing on without a new argument through its callers.
 const BIOME_TO_CELESTIAL = {

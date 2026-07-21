@@ -39,6 +39,13 @@ function assert(cond, name, detail = '') {
 
 const CS = 320;
 const SEED = 1337;
+// the module's own hash, copied so the rolled radius can be recomputed here. It is three
+// lines and pure; the alternative is exporting an internal to satisfy a gate.
+function hashi(i, j, s) {
+  let h = (i | 0) * 374761393 + (j | 0) * 668265263 + (s | 0) * 144124211;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
 
 // ── 1. placement determinism + gate rate ──
 {
@@ -97,7 +104,15 @@ const SEED = 1337;
         cyBase = (cj + 0.5) * CS;
       const maxOff = 0.5 * CELL_JITTER * CS + 1e-6;
       if (Math.abs(z.x - cxBase) > maxOff || Math.abs(z.y - cyBase) > maxOff) inCell = false;
-      if (z.radius < ZONE_R_MIN - 1e-6 || z.radius > ZONE_R_MAX + 1e-6) rBand = false;
+      // CONTRACT CHANGED 2026-07-21 (Mac: "no overlap"). The radius is now the ROLL
+      // CLAMPED to half the distance to the nearest neighbouring cell centre, so at a
+      // cell too small to seat two tuned arenas it can fall below ZONE_R_MIN -- a
+      // smaller ring beats an overlapping one. CS here is 320, the OLD cell size, which
+      // is exactly such a cell; the shipped 480 never clamps below the minimum, and
+      // zone-spacing.test.mjs asserts that separately. What still holds unconditionally
+      // is the ceiling, and that the clamp only ever takes size away.
+      const rolled = ZONE_R_MIN + (ZONE_R_MAX - ZONE_R_MIN) * hashi(ci, cj, SEED ^ 0x3b);
+      if (z.radius > ZONE_R_MAX + 1e-6 || z.radius > rolled + 1e-6) rBand = false;
       if (z.wave < ZONE_WAVE_MIN || z.wave > ZONE_WAVE_MAX) wBand = false;
       // bigger zones carry bigger waves (both ride the same roll)
       const rFrac = (z.radius - ZONE_R_MIN) / (ZONE_R_MAX - ZONE_R_MIN);
