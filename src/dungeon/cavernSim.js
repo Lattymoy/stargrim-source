@@ -33,6 +33,8 @@ import {
   stepInAdvance,
   hitstopFor,
   bounceInArena,
+  addSmash,
+  SMASH_PER_KILL,
   spawnBolt,
   updateBolts,
   GREATSWORD_COMBO,
@@ -82,6 +84,15 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
     // THE WEAPON, exactly as the surface holds it: a name, the combo string that tracks it,
     // and the rounds in flight. setPlayerWeapon swaps the string and drops any half-run
     // combo; setWeapon does the same, because a blade string cannot finish as a bolt string.
+    // THE SMASH METER, as the surface holds it: charged by kills, spent on the coup. The
+    // button sets `wantSmash` and the step consumes it, so a tap during hitstop is not lost
+    // and a held button does not fire twice.
+    smash: 0, // 0..1
+    wantSmash: false,
+    smashFlash: 0, // the screen-clearing flash, for the scene to draw
+    requestSmash() {
+      S.wantSmash = true;
+    },
     weapon: 'greatsword', // 'greatsword' | 'heavybolt'
     combo: GREATSWORD_COMBO,
     bolts: [], // heavy-bolt rounds in flight
@@ -111,6 +122,8 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
       S.foes.length = 0;
       S.shots.length = 0;
       S.bolts.length = 0;
+      S.smash = 0;
+      S.wantSmash = false;
     },
     place(x, y) {
       S.player.x = x;
@@ -255,7 +268,9 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
             // never slashed-at and missed (the surface's own dead-shell fix)
             if (!inStrikeCone(ex, ey, w.range + ENEMY_R, S.combatFace, w.arc)) continue;
             const dd = Math.hypot(ex, ey) || 1;
-            hitFoe(f, w.dmg, ex / dd, ey / dd, w.knock);
+            // a kill charges the gauge, whatever landed it -- blade, bolt or coup
+            if (hitFoe(f, w.dmg, ex / dd, ey / dd, w.knock))
+              S.smash = addSmash(S.smash, SMASH_PER_KILL);
             S.hitstopT = hitstopFor(w);
           }
         }
@@ -274,7 +289,34 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
     // applyHit writes the hp; killFoe is what DEATH means to this roster and must run
     // whatever landed the blow. Without it a bolted body took damage past zero, was knocked
     // across the room and kept fighting -- melee got the bookkeeping, bolts never did.
-    for (const im of boltOut.impacts) killFoe(im.target);
+    for (const im of boltOut.impacts)
+      if (killFoe(im.target)) S.smash = addSmash(S.smash, SMASH_PER_KILL);
+
+    // ── THE COUP (the surface's own finisher) ────────────────────────────────────────
+    // Spent only on a full gauge, and only out of a flash already running -- the same three
+    // conditions the surface checks. Everything still standing takes 130 and is launched
+    // outward at 380, which is what clears a room you are pinned in.
+    if (S.wantSmash && S.smash >= 1 && S.smashFlash <= 0) {
+      S.smash = 0;
+      S.smashFlash = 0.55;
+      S.hitstopT = 0.12;
+      for (const f of S.foes) {
+        if (f.dead || f.phased) continue;
+        const ex = f.x - S.player.x,
+          ey = f.y - S.player.y;
+        const dd = Math.hypot(ex, ey) || 1;
+        f.hp -= 130;
+        f.hitT = 0.3;
+        f.vx += (ex / dd) * 380;
+        f.vy += (ey / dd) * 380;
+        // NO CHARGE from a coup's own kills -- the surface passes killEnemy(e, false) here
+        // for exactly this reason: a finisher that refilled its own gauge off the bodies it
+        // made would hand back a fraction of itself every time it fired.
+        killFoe(f);
+      }
+    }
+    if (S.smashFlash > 0) S.smashFlash -= dt;
+    S.wantSmash = false;
     // THE GAIT IS THE SURFACE'S TOO. driveFoot computes mov, run and phase from the same
     // numbers the surface walks on, so this reads them rather than running a second model --
     // it had its own ease (0.047s) and its own phase rate against the surface's 5.4 rad/s,

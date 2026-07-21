@@ -31,7 +31,8 @@ import {
   updateShot,
   killFoe,
 } from '../../src/dungeon/foes.js';
-import { MELEE_HIT_FLASH } from '../../src/space/combatCore.js';
+import { MELEE_HIT_FLASH, GREATSWORD_COMBO, SMASH_PER_KILL } from '../../src/space/combatCore.js';
+import { createCavernSim } from '../../src/dungeon/cavernSim.js';
 import { allOf } from '../lib/harness.mjs';
 
 let passed = 0;
@@ -745,6 +746,51 @@ if (failed > 0) process.exit(1);
   const alive = makeFoe(0, 0, 'husk', 0);
   assert(!killFoe(alive), 'foes: a living body is not killed by the bookkeeping alone');
   assert(!alive.dead, 'foes: and stays alive');
+}
+
+
+// ── THE SMASH METER AND THE COUP (Mac 2026-07-21: 1 to 1 with the surface) ──
+// Charged by kills whatever landed them, spent on a finisher that clears the room. The
+// surface's three conditions: the button was pressed, the gauge is FULL, and no flash is
+// already running -- so a tap during hitstop is not lost and a held button cannot fire twice.
+{
+  const mk = () => {
+    const s = createCavernSim({ field: { walkable: () => true, hfAt: () => -13 }, combo: GREATSWORD_COMBO });
+    s.setWorld({ comp: null, nav: null, encRoll: null, zone: { active: false, takeSpawn: () => null, waveI: 0 } });
+    s.place(0, 0);
+    return s;
+  };
+  const s = mk();
+  assert(s.smash === 0, 'smash: the gauge starts empty');
+  s.requestSmash();
+  s.step(0.016, 0, 0);
+  assert(s.smashFlash === 0, 'smash: an empty gauge fires nothing');
+
+  s.smash = 1;
+  const f = makeFoe(40, 0, 'husk', 0);
+  s.foes.push(f);
+  s.requestSmash();
+  s.step(0.016, 0, 0);
+  assert(s.smashFlash > 0, 'smash: a full gauge fires');
+  assert(s.smash === 0, 'smash: and spends it');
+  assert(f.dead, 'smash: everything standing goes down');
+  assert(Math.abs(Math.hypot(f.vx, f.vy) - 380) < 1, 'smash: launched at the surface speed', String(Math.hypot(f.vx, f.vy).toFixed(0)));
+
+  // a second tap while the flash runs must not fire again
+  const before = s.smashFlash;
+  s.smash = 1;
+  s.requestSmash();
+  s.step(0.016, 0, 0);
+  assert(s.smash === 1, 'smash: it will not fire twice through one flash');
+  void before;
+
+  // the gauge charges on a kill, at the surface's rate
+  const t = mk();
+  const g = makeFoe(30, 0, 'husk', 0);
+  t.foes.push(g);
+  for (let i = 0; i < 300 && !g.dead; i++) t.step(0.016, 0, 0);
+  assert(g.dead, 'smash: the husk dies to the string');
+  assert(Math.abs(t.smash - SMASH_PER_KILL) < 1e-9, 'smash: one kill charges SMASH_PER_KILL', String(t.smash));
 }
 
 console.log(`\ndungeon-foes: ${passed} passed, ${failed} failed`);

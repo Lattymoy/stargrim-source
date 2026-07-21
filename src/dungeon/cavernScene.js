@@ -198,6 +198,24 @@ export class CavernScene extends Scene {
     this._w = null;
   }
 
+  /**
+   * The action button. In a sealed fight it is the charged COUP, exactly as it is on the
+   * surface -- there the button becomes the ability the moment combat starts, and the same
+   * gauge decides whether anything happens.
+   */
+  action() {
+    if (!this._built) return;
+    const { sim } = this._w;
+    if (sim.enc) sim.requestSmash();
+  }
+
+  /** what a HUD needs to draw the gauge: the surface's getCombatHud, in miniature */
+  combatHud() {
+    if (!this._built) return { inCombat: false, hp: 100, smash: 0, weapon: 'greatsword' };
+    const { sim } = this._w;
+    return { inCombat: !!sim.enc, hp: sim.hp, smash: sim.smash, weapon: sim.weapon };
+  }
+
   // ── input the runtime forwards ──
   keyInput(type, code) {
     this._keys[code] = type === 'down';
