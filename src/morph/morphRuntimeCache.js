@@ -7,6 +7,7 @@
 const entries = new Map();
 const managedScopes = new Set();
 const objectIds = new WeakMap();
+const visualKeys = new WeakMap();
 let nextObjectId = 1;
 let bakeDepth = 0;
 let lastFresh = null;
@@ -34,12 +35,39 @@ function objectId(value) {
   return String(id);
 }
 
-function scopeKey(kind, dims, topo) {
-  return `${kind}:${objectId(dims)}:${objectId(topo)}`;
+function stableVisual(value) {
+  if (Array.isArray(value)) return value.map(stableVisual);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const key of Object.keys(value).sort()) out[key] = stableVisual(value[key]);
+    return out;
+  }
+  if (Number.isFinite(value)) return value;
+  if (typeof value === 'string' || typeof value === 'boolean' || value == null) return value;
+  return String(value);
 }
 
-function entryKey(kind, dims, topo, action, frame) {
-  return `${scopeKey(kind, dims, topo)}:${action}:${frame}`;
+// Cached face lists already contain palette colours. Object identity is not enough:
+// makePalette() legitimately returns a new object with the same colours, while two
+// owners may share geometry/topology and wear different colours. Content identity
+// lets equivalent palettes share and prevents unlike palettes from crossing.
+function visualKey(value) {
+  if (value == null) return 'none';
+  if (typeof value !== 'object' && typeof value !== 'function') return String(value);
+  let key = visualKeys.get(value);
+  if (!key) {
+    key = JSON.stringify(stableVisual(value));
+    visualKeys.set(value, key);
+  }
+  return key;
+}
+
+function scopeKey(kind, dims, topo, visual) {
+  return `${kind}:${objectId(dims)}:${objectId(topo)}:${visualKey(visual)}`;
+}
+
+function entryKey(kind, dims, topo, visual, action, frame) {
+  return `${scopeKey(kind, dims, topo, visual)}:${action}:${frame}`;
 }
 
 export function clonePoseState(value) {
@@ -153,16 +181,16 @@ export function endMorphBake() {
   if (bakeDepth === 0) lastFresh = null;
 }
 
-export function resolveMorphGeometry(kind, pose, dims, topo) {
+export function resolveMorphGeometry(kind, pose, dims, topo, visual) {
   if (bakeDepth > 0) return null;
   const selection = classifyMorphGeometry(kind, pose);
-  const scope = scopeKey(kind, dims, topo);
+  const scope = scopeKey(kind, dims, topo, visual);
   if (!selection || !managedScopes.has(scope)) {
     lastSelection = null;
     return null;
   }
 
-  const hit = entries.get(entryKey(kind, dims, topo, selection.action, selection.frame));
+  const hit = entries.get(entryKey(kind, dims, topo, visual, selection.action, selection.frame));
   if (!hit) {
     lastSelection = null;
     stats.geometryBuilds++;
@@ -174,23 +202,24 @@ export function resolveMorphGeometry(kind, pose, dims, topo) {
   return hit;
 }
 
-export function recordFreshMorphGeometry(kind, pose, dims, topo, faces, poseState) {
+export function recordFreshMorphGeometry(kind, pose, dims, topo, visual, faces, poseState) {
   lastFresh = {
     kind,
     dims,
     topo,
+    visual,
     faces,
     pose: clonePoseState(pose),
     poseState: clonePoseState(poseState),
   };
   if (bakeDepth > 0) stats.bakeBuilds++;
-  else if (managedScopes.has(scopeKey(kind, dims, topo))) stats.geometryBuilds++;
+  else if (managedScopes.has(scopeKey(kind, dims, topo, visual))) stats.geometryBuilds++;
 }
 
 export function registerLastMorphGeometry(action, frame) {
   const fresh = lastFresh;
   if (!fresh) return false;
-  const key = entryKey(fresh.kind, fresh.dims, fresh.topo, action, frame);
+  const key = entryKey(fresh.kind, fresh.dims, fresh.topo, fresh.visual, action, frame);
   if (!entries.has(key)) stats.registeredFrames++;
   entries.set(key, {
     faces: fresh.faces,
@@ -199,7 +228,7 @@ export function registerLastMorphGeometry(action, frame) {
     action,
     frame,
   });
-  managedScopes.add(scopeKey(fresh.kind, fresh.dims, fresh.topo));
+  managedScopes.add(scopeKey(fresh.kind, fresh.dims, fresh.topo, fresh.visual));
   return true;
 }
 
