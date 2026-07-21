@@ -1,16 +1,26 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createCanvas, loadImage } from './headlessCanvas.mjs';
 import { bakeExtractor } from './extractor-spritebake.mjs';
 
-const ROOT = resolve(import.meta.dirname, '..');
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(HERE, '..');
 const COMMITTED_DIR = resolve(ROOT, 'public/foes');
 const COMMITTED_MANIFEST = resolve(COMMITTED_DIR, 'stargrim-sprites.json');
 const LEGACY_FIGURE_HEIGHT = 76;
 
+function stable(value) {
+  if (Array.isArray(value)) return value.map(stable);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, stable(value[key])]));
+  }
+  return value;
+}
+
 function sameJson(a, b) {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return JSON.stringify(stable(a)) === JSON.stringify(stable(b));
 }
 
 function normalizedExtractor(faction) {
