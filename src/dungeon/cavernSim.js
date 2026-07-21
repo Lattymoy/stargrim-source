@@ -45,6 +45,14 @@ import {
   ENEMY_R,
 } from '../space/combatCore.js';
 import { confineToArena } from '../space/encounterZones.js';
+import {
+  enemyHit,
+  weaponSwing,
+  playerHit,
+  playerCoup,
+  setCombatActive,
+} from '../audio/combatAudio.js';
+import { startCombatMusic, stopCombatMusic, setCombatIntensity } from '../audio/combatMusic.js';
 import { dropsForKill, updateDrops, startVacuum } from '../space/combatDrops.js';
 import { makeFloater, updateFloaters, HURT_COLOUR, CRIT_COLOUR } from '../space/combatFloaters.js';
 import { componentAt } from './encounters.js';
@@ -82,6 +90,11 @@ export function createCavernSim({
 }) {
   void combo; // the WEAPON decides the string now; setWeapon swaps both together
   const W = { comp: null, nav: null, encRoll: null, zone: null }; // replaced on a rebake
+  // WHERE A SOUND IS, left to right. The surface asks panFromScreenX with a projected x; the
+  // sim has no projection, so it works from the world offset to the camera over the view's own
+  // half-width -- the same -1..1 the audio bus wants, arrived at without a renderer.
+  const VIEW_HALF_W = 102; // world units either side of centre (RW / ZV / 2)
+  const panFor = (wx) => Math.max(-1, Math.min(1, (wx - S.camX) / VIEW_HALF_W));
   const S = {
     // the walking state driveFoot mutates: position, facing, and the gait it drives
     player: { x: 0, y: 0, heading: 0, mov: 0, run: 0, phase: 0 },
@@ -94,6 +107,7 @@ export function createCavernSim({
     defeatT: 0, // > 0 while DOWNED: freezes the fight, then releases
     defeatFlash: 0, // the red knockout wash, for the scene to draw
     shake: 0, // camera shake amplitude, on the surface's scale (capped at 4)
+    waveSize: 0, // how many the current wave spawned, for the music's build
     shakeX: 0, // the per-frame sample the camera adds -- the scene reads this one
     gunAim: 0, // the cannon's raise: eased toward 1 in a fight, back to low ready out of it
     hpFlash: 0,
@@ -255,6 +269,7 @@ export function createCavernSim({
         }
         // strikes whose contact instant crossed this frame
         for (const w of strikesInWindow(S.combo, S.comboPrevT, S.comboT)) {
+          if (S.weapon !== 'heavybolt') weaponSwing('melee', w.heavy); // the swing whoosh
           // ── HEAVYBOLT FIRES, IT DOES NOT SWING (the surface's own branch) ──────────
           // A bolt step spawns a round instead of resolving a cone: it takes the nearest
           // mark inside the cone and LEADS it by the round's time of flight, so a moving
@@ -283,6 +298,7 @@ export function createCavernSim({
               dx = ax / al;
               dy = ay / al;
             }
+            weaponSwing('gun', w.lob); // the muzzle report + the duck
             S.bolts.push(spawnBolt(S.player.x, S.player.y, dx, dy, w));
             continue;
           }
@@ -301,6 +317,7 @@ export function createCavernSim({
             }
             S.hitstopT = hitstopFor(w);
             S.shake = Math.min(4, S.shake + 0.6); // a landed blow rocks the frame
+            enemyHit(panFor(f.x), w.heavy ? 1.4 : 1, 'plasma');
             S.floaters.push(makeFloater(f.x, f.y, (f.z || 0) + 14, w.dmg));
           }
         }
@@ -322,6 +339,7 @@ export function createCavernSim({
     for (const im of boltOut.impacts) {
       const t = im.target;
       S.floaters.push(makeFloater(t.x, t.y, (t.z || 0) + 14, im.bolt.dmg));
+      enemyHit(panFor(t.x), 1, 'bolt'); // a slug connected
     }
     for (const im of boltOut.impacts)
       if (killFoe(im.target)) {
@@ -338,6 +356,7 @@ export function createCavernSim({
       S.smashFlash = 0.55;
       S.hitstopT = 0.12;
       S.shake = 4; // the coup hits the whole room
+      playerCoup();
       for (const f of S.foes) {
         if (f.dead || f.phased) continue;
         const ex = f.x - S.player.x,
@@ -357,6 +376,13 @@ export function createCavernSim({
     }
     if (S.smashFlash > 0) S.smashFlash -= dt;
     S.wantSmash = false;
+    // THE MUSIC BUILDS AS THE WAVE THINS, on the surface's own curve: the fewer left
+    // standing, the harder it drives. Reported from the sim because it is the sim that knows
+    // how many are up.
+    if (S.enc && S.waveSize > 0) {
+      const alive = S.foes.filter((f) => !f.dead).length;
+      setCombatIntensity(0.5 + 0.45 * (1 - alive / S.waveSize));
+    }
     // the loot on the ground: it falls, settles and bobs, and the sweep delivers it
     for (const d of updateDrops(S.drops, dt, S.player.x, S.player.y)) S.banked.push(d);
     updateFloaters(S.floaters, dt);
@@ -390,6 +416,7 @@ export function createCavernSim({
     S.hp -= dmg;
     S.hpFlash = 1;
     S.shake = Math.min(4, S.shake + 0.8); // taking one rocks the frame too
+    playerHit();
     S.floaters.push(makeFloater(S.player.x, S.player.y, 22, dmg, HURT_COLOUR));
     // knock along the hit normal, wall + gate aware (the slammer's player-knock pattern)
     const free = (x, y) => field.walkable(x, y);
@@ -433,6 +460,8 @@ export function createCavernSim({
         S.comboActive = false;
         S.hp = 100;
         S.downs++;
+        setCombatActive(false); // fight lost -- cut any ringing enemy voices
+        stopCombatMusic();
         onDowned(); // the scene empties the stash, as the surface does
       }
       return; // the fight is frozen while it runs
@@ -446,6 +475,8 @@ export function createCavernSim({
         const s = W.zone.takeSpawn();
         if (s) spawnWave(s);
         S.shake = Math.min(4, S.shake + 2.2); // the seal SLAMS in
+        setCombatActive(true); // pre-warm the enemy audio bus as the fight seals
+        startCombatMusic(); // the driving loop takes over, exactly as it does above
         onHint('SEALED -- wave 1/' + enc.waves.length);
       }
     }
@@ -529,6 +560,8 @@ export function createCavernSim({
         // THE ARENA SWEEPS. Walking a cleared room picking blobs up is a chore; the sweep
         // is what makes the same loot read as a reward, and is why the curve bows.
         startVacuum(S.drops, S.player.x, S.player.y);
+        setCombatActive(false);
+        stopCombatMusic(); // the seal lifts, so the cavern's own quiet returns
         onCleared(); // the scene writes it down; the sim knows nothing of save state
       }
     }
