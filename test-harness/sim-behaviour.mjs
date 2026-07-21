@@ -67,16 +67,20 @@ const curve = await p.evaluate(async () => {
 const held = curve.slice(2, 8),
   released = curve.slice(8);
 const top = Math.max(...held);
-const ramped = curve[0] < top * 0.75;
+// A PERSON, NOT A VEHICLE. The cavern used to drive with the morph's accel and friction, so
+// the first sample was well under the cap and the last kept coasting. driveFoot is instant
+// on both ends -- the surface's own on-foot motion -- so the first sample IS the cap and the
+// release is a dead stop.
+const instant = curve[0] > top * 0.75;
 // The cavern drives at the surface's ON FOOT pace, not the morph's 54: you walk into a cave.
 // Asserted against FOOT_SPEED itself rather than a literal, with a band, because this samples
 // wall-clock distance over 100ms windows and that jitters -- 30.6 one run, 34.7 the next. The
 // band is wide enough for the sampling and far too narrow for the morph's 54.
 const capped = top > FOOT_SPEED * 0.8 && top < FOOT_SPEED * 1.25;
-const decayed = released[released.length - 1] < 8;
+const decayed = released[released.length - 1] < 3; // a person stops, they do not coast
 console.log('  drive u/s:', curve.join(' '));
 console.log(
-  `  ramps in: ${ramped} | caps at the foot pace ${FOOT_SPEED}: ${capped} (${top}) | decays on release: ${decayed}`,
+  `  instant off the mark: ${instant} | caps at the foot pace ${FOOT_SPEED}: ${capped} (${top}) | stops dead: ${decayed}`,
 );
 
 // 2. THE STRING: stand in reach of a foe and it swings itself -- no button anywhere
@@ -90,7 +94,7 @@ const after = await p.evaluate(() => window.__lb.state().foes.filter((f) => !f.d
 const killed = after === 0;
 console.log(`  string: husk hp ${before} -> ${killed ? 'dead' : 'alive'} after 2.6s in reach`);
 
-const ok = ramped && capped && decayed && killed && errs.length === 0;
+const ok = instant && capped && decayed && killed && errs.length === 0;
 console.log(ok ? '\n  the sim behaves' : '\n  THE SIM REGRESSED', errs[0] || '');
 await b.close();
 process.exit(ok ? 0 : 1);

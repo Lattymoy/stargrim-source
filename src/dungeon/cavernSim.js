@@ -22,7 +22,7 @@
 // where the sim's prose is all "player" and "foes" and "the zone ladder". This pass
 // substitutes on code only, and leaves the functions as declarations so no brace surgery is
 // needed either.)
-import { driveWalker, WALKER_DRIVE, FOOT_SPEED } from '../morph/drive.js';
+import { driveFoot } from '../morph/drive.js';
 import {
   comboAnim,
   comboReach,
@@ -41,17 +41,12 @@ import { makeFoe, updateFoe, updateShot, hitFoe } from './foes.js';
 import { findDungeonPath, dungeonNavWalkable, WALK_T } from './dungeonNav.js';
 
 export const CAM_BACK = 120; // the follow distance behind the player
-// THE CAVERN MOVES AT A PERSON'S PACE. driveWalker's accel, friction and turn stay -- they
-// are what makes the machine feel like a machine -- but its top speed is the surface's ON
-// FOOT speed, because that is what you are when you walk into a cave.
-//
-// Measured across each scene's own view: at the morph's 54 a dungeon screen was crossed in
-// 3.79s against the surface's 7.20s on foot -- 1.90x faster underground. At 32 it is 6.39s
-// against 7.20s. The speed is now IDENTICAL by construction (one constant, imported); the
-// remaining 13% is that this view shows less world than the surface's -- 205 units across
-// against 230 -- which is a projection difference, not a pace one, and is what enlarging the
-// rooms answers.
-const CAVERN_DRIVE = { ...WALKER_DRIVE, MAX: FOOT_SPEED };
+// THE CAVERN MOVES AS THE SURFACE DOES, from the same function. Sharing only the top speed
+// was not enough -- a screen was crossed in 6.39s against the surface's 7.20s, but the START
+// and the STOP and the TURN were a vehicle's, not a person's. driveFoot is the whole motion.
+// The residual difference in crossing time is that this view shows 205 world units across
+// against the surface's 230, which is a projection difference rather than a pace one, and is
+// what the enlarged rooms answer.
 const CAM_TAU = 0.11; // seconds; the surface walker's 0.14-per-frame retention at 60fps
 
 /**
@@ -63,7 +58,8 @@ const CAM_TAU = 0.11; // seconds; the surface walker's 0.14-per-frame retention 
 export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
   const W = { comp: null, nav: null, encRoll: null, zone: null }; // replaced on a rebake
   const S = {
-    player: { x: 0, y: 0, vx: 0, vy: 0, heading: 0 },
+    // the walking state driveFoot mutates: position, facing, and the gait it drives
+    player: { x: 0, y: 0, heading: 0, mov: 0, run: 0, phase: 0 },
     foes: [],
     shots: [],
     enc: null, // the sealed encounter, or null
@@ -81,8 +77,9 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
     comboGraceT: 0,
     combatFace: 0,
     hitstopT: 0,
-    figPhase: 0, // the gait the morph reads
+    figPhase: 0, // the gait the morph reads -- driveFoot's own, so it matches the surface
     figMov: 0,
+    figRun: 0,
     figHeading: 0,
     setWorld(w) {
       W.comp = w.comp;
@@ -96,9 +93,8 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
     place(x, y) {
       S.player.x = x;
       S.player.y = y;
-      // a teleport that leaves the machine running keeps sliding afterwards
-      S.player.vx = 0;
-      S.player.vy = 0;
+      // (no velocity to clear: driveFoot has none. A person stops when they stop, which is
+      // why a teleport used to need this and no longer does.)
       S.camX = x;
       S.camY = y + CAM_BACK;
     },
@@ -124,14 +120,12 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
     // its own turn rate -- so the same machine handled like a different machine depending
     // on which scene it stood in. driveWalker is that drive, from src/morph/drive.js, and
     // the surface imports its numbers from the same module now.
-    const speedNow = driveWalker(
-      S.player,
-      mx,
-      my,
-      dt,
-      (x, y) => field.walkable(x, y),
-      CAVERN_DRIVE,
-    );
+    // THE SAME MOTION THE SURFACE WALKS ON. It used to be driveWalker -- the MORPH's drive,
+    // capped at the foot speed -- which agreed with the surface on a top speed of 32 and on
+    // nothing else: it ramped over ~200ms, coasted on release and eased its turn at 18, where
+    // a person starts, stops and turns instantly. Same ceiling, different machine. driveFoot
+    // IS the surface's on-foot motion, gait and all.
+    const speedNow = driveFoot(S.player, mx, my, dt, (x, y) => field.walkable(x, y));
     // THE ARENA CONFINES, exactly as it does on the surface: a hard clamp to the seal's
     // radius, applied after the move. No gates, no doors, nothing to leak through.
     if (S.enc && S.enc.arena) {
@@ -217,13 +211,15 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
         S.comboT = S.comboPrevT = 0;
       }
     }
-    // the gait reads the machine's own SPEED now, not the stick -- the surface feeds
-    // `mov` the same way, so a walker that is still accelerating still walks like one
-    const speed = Math.min(1, speedNow / CAVERN_DRIVE.MAX);
-    const g = 1 - Math.exp(-dt / 0.047); // the gait's own ease, in time (was 0.3/frame)
-    S.figMov += (speed - S.figMov) * g;
-    if (S.figMov > 0.02) S.figPhase += (0.18 + 0.55 * S.figMov) * 60 * dt;
-    S.figHeading = S.player.heading; // eased by the drive, not snapped to the stick
+    // THE GAIT IS THE SURFACE'S TOO. driveFoot computes mov, run and phase from the same
+    // numbers the surface walks on, so this reads them rather than running a second model --
+    // it had its own ease (0.047s) and its own phase rate against the surface's 5.4 rad/s,
+    // which is two different walks at one speed.
+    S.figMov = S.player.mov;
+    S.figRun = S.player.run;
+    S.figPhase = S.player.phase;
+    S.figHeading = S.player.heading;
+    void speedNow;
     // THE GATE BAND FADES (Mac 2026-07-19: "they should fade in and out"). One eased
     // scalar in time: it rises when a component seals and falls when it releases, and the
     // doors are held through the fade-out so the band can leave rather than vanish.

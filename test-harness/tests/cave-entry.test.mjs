@@ -101,15 +101,24 @@ function assert(ok, what, got) {
 
   const world = readFileSync(new URL('../../src/space/surfaceWorld.js', import.meta.url), 'utf8');
   assert(/inCaveHole\(/.test(world), 'hole: the surface blocks movement into one');
-  // Anchor on a phrase unique to the ON-FOOT movement site. Two earlier attempts read an
-  // empty slice and passed vacuously: 'tgtMov' occurs before the site as well, and so does
-  // 'shallow water wades' -- an assertion over an empty string proves nothing at all.
+  // The surface hands its blocking test to the SHARED movement function, so the property
+  // lives in two places now and both are checked: the surface must include the hole in what
+  // it forbids, and driveFoot must apply that test per axis. (The old assertion read the
+  // surface's own per-axis lines, which moved into driveFoot when the motion was shared.)
   const wStart = world.indexOf('a sinkhole is a HOLE');
   const walkLine = wStart < 0 ? '' : world.slice(wStart, wStart + 400);
   assert(wStart >= 0, 'hole: the on-foot movement site is where the test thinks it is');
   assert(
-    /inCaveHole\(fnx, buggy\.y\)/.test(walkLine) && /inCaveHole\(buggy\.x, fny\)/.test(walkLine),
-    'hole: blocked PER AXIS, so you slide along the rim instead of sticking to it',
+    /inCaveHole\(x, y\)/.test(walkLine) && /inDeepWater\(x, y\)/.test(walkLine),
+    'hole: the surface forbids standing in one, alongside deep water',
+  );
+  const drive = readFileSync(new URL('../../src/morph/drive.js', import.meta.url), 'utf8');
+  const dStart = drive.indexOf('export function driveFoot');
+  const dBody = dStart < 0 ? '' : drive.slice(dStart, drive.indexOf('\n}', dStart));
+  assert(dBody.length > 200, 'hole: driveFoot is where the test thinks it is', String(dBody.length));
+  assert(
+    /free\(nx, st\.y\)/.test(dBody) && /free\(st\.x, ny\)/.test(dBody),
+    'hole: and the shared motion applies it PER AXIS, so you slide along a rim',
   );
 
   // the drawing shrinks with range, and is exact where you stand

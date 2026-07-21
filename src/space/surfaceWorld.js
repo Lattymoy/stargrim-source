@@ -27,7 +27,7 @@ import {
   roverRotate,
   ROVER,
 } from '../morph/rover.js';
-import { WALKER_DRIVE, FOOT_SPEED } from '../morph/drive.js';
+import { WALKER_DRIVE, driveFoot } from '../morph/drive.js';
 import { MATERIAL_BY_TYPE, DEPOSIT_BAND } from '../inventory/materials.js';
 import { depositsNear, DEPOSIT_CELL } from './encounterZones.js';
 import { drawText } from '../ui/pixelText.js';
@@ -68,8 +68,8 @@ let figMov = 0, // eased gait intensity 0..1 (on foot)
   figRun = 0; // eased run blend 0..1
 // the on-foot pace comes from src/morph/drive.js now: the cavern moves at it too, and two
 // copies of a pace is a pace that drifts
-const FIG_RUN_SPEED = FOOT_SPEED;
-const FIG_GAIT_RATE = 5.4; // rad/s of gait phase while walking
+// (FIG_RUN_SPEED and FIG_GAIT_RATE went into src/morph/drive.js with the motion they
+// described -- FOOT_SPEED and FOOT_GAIT_RATE -- so the cavern moves on the same numbers.)
 import { zonesNear, ZoneRuntime, confineToArena } from './encounterZones.js';
 import { wrecksNear, isBurning, WRECK_CELL } from './wreckSites.js';
 import {
@@ -1973,28 +1973,32 @@ function occluded(sx, sy, relY, baseH) {
 // ── on-foot drive: the joystick walks / runs the figure (no morph physics);
 //    it faces its travel and the gait turns over with speed.
 function driveFigure(dt, joy) {
-  const jx = (joy && joy.x) || 0,
-    jy = (joy && joy.y) || 0;
-  const mag = Math.min(1, Math.hypot(jx, jy));
-  let tgtMov = 0,
-    tgtRun = 0;
-  if (mag > 0.12) {
-    const dir = Math.atan2(jy, jx);
-    buggy.heading = dir;
-    const speed = mag * FIG_RUN_SPEED;
-    const fnx = buggy.x + Math.cos(dir) * speed * dt;
-    const fny = buggy.y + Math.sin(dir) * speed * dt;
-    // shallow water wades and deep ocean walls off -- and a sinkhole is a HOLE: you walk to
-    // its rim and stop. Entry is the interact button, so nothing needs to walk in.
-    if (!inDeepWater(fnx, buggy.y) && !inCaveHole(fnx, buggy.y)) buggy.x = fnx;
-    if (!inDeepWater(buggy.x, fny) && !inCaveHole(buggy.x, fny)) buggy.y = fny;
-    tgtMov = Math.min(1, mag * 1.4);
-    tgtRun = mag > 0.6 ? Math.min(1, (mag - 0.6) / 0.3) : 0;
-  }
-  const k = Math.min(1, dt * 10);
-  figMov += (tgtMov - figMov) * k;
-  figRun += (tgtRun - figRun) * k;
-  if (figMov > 0.01) figPhase += dt * FIG_GAIT_RATE * (1 + 1.5 * figRun);
+  // THE MOTION IS SHARED (src/morph/drive.js). It lived here, and the cavern drove with the
+  // MORPH's driveWalker instead -- so the two agreed on a top speed and on nothing else. One
+  // function now, so a person moves the same underground as above.
+  // shallow water wades and deep ocean walls off, and a sinkhole is a HOLE: you walk to its
+  // rim and stop. Entry is the interact button, so nothing needs to walk in.
+  const st = {
+    x: buggy.x,
+    y: buggy.y,
+    heading: buggy.heading,
+    mov: figMov,
+    run: figRun,
+    phase: figPhase,
+  };
+  driveFoot(
+    st,
+    (joy && joy.x) || 0,
+    (joy && joy.y) || 0,
+    dt,
+    (x, y) => !inDeepWater(x, y) && !inCaveHole(x, y),
+  );
+  buggy.x = st.x;
+  buggy.y = st.y;
+  buggy.heading = st.heading;
+  figMov = st.mov;
+  figRun = st.run;
+  figPhase = st.phase;
   // camera tracks the figure (the morph's own follow is skipped on foot)
   cam.x += (buggy.x - cam.x) * Math.min(1, dt * 8);
   cam.y += (buggy.y - cam.y) * Math.min(1, dt * 8);

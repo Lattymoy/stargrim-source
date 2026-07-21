@@ -20,6 +20,50 @@
 // You enter a cave ON FOOT. The cavern draws the walker because that is what you look like
 // down there, but the pace is a person's, and it is this number in both places now.
 export const FOOT_SPEED = 32; // world-u/s at full stick
+export const FOOT_DEADZONE = 0.12; // below this the stick is at rest
+export const FOOT_GAIT_RATE = 5.4; // rad/s of gait phase while walking
+export const FOOT_GAIT_EASE = 10; // how fast mov/run chase the stick (per second)
+
+/**
+ * ON-FOOT MOVEMENT, shared by the surface and the cavern.
+ *
+ * It was surfaceWorld's driveFigure, and the cavern drove with driveWalker instead -- so the
+ * two agreed on a top speed of 32 and on nothing else. A person on the surface starts, stops
+ * and turns INSTANTLY; the cavern's walker ramped over ~200ms, coasted on release and eased
+ * its turn at 18. Same ceiling, different machine, which is not what 1-to-1 means (Mac
+ * 2026-07-21: "yes, it all needs to be 1 to 1").
+ *
+ * A person is not a vehicle: there is no acceleration and no momentum here deliberately, and
+ * partial stick is partial speed. `st` carries { x, y, heading, mov, run, phase } and is
+ * mutated in place; `free` answers whether a point can be stood on and is applied PER AXIS so
+ * you slide along a wall rather than sticking to it. Returns the speed actually travelled,
+ * which is what a camera or a sprite reads.
+ */
+export function driveFoot(st, jx, jy, dt, free) {
+  const mag = Math.min(1, Math.hypot(jx || 0, jy || 0));
+  let tgtMov = 0,
+    tgtRun = 0,
+    moved = 0;
+  if (mag > FOOT_DEADZONE) {
+    const dir = Math.atan2(jy, jx);
+    st.heading = dir; // instant: a person turns on the spot
+    const speed = mag * FOOT_SPEED;
+    const nx = st.x + Math.cos(dir) * speed * dt,
+      ny = st.y + Math.sin(dir) * speed * dt;
+    const x0 = st.x,
+      y0 = st.y;
+    if (!free || free(nx, st.y)) st.x = nx;
+    if (!free || free(st.x, ny)) st.y = ny;
+    moved = Math.hypot(st.x - x0, st.y - y0) / (dt || 1);
+    tgtMov = Math.min(1, mag * 1.4);
+    tgtRun = mag > 0.6 ? Math.min(1, (mag - 0.6) / 0.3) : 0;
+  }
+  const k = Math.min(1, dt * FOOT_GAIT_EASE);
+  st.mov = (st.mov || 0) + (tgtMov - (st.mov || 0)) * k;
+  st.run = (st.run || 0) + (tgtRun - (st.run || 0)) * k;
+  if (st.mov > 0.01) st.phase = (st.phase || 0) + dt * FOOT_GAIT_RATE * (1 + 1.5 * st.run);
+  return moved;
+}
 
 export const WALKER_DRIVE = {
   ACCEL: 460, // world units per second per second
