@@ -95,6 +95,7 @@ export function createCavernSim({
     defeatFlash: 0, // the red knockout wash, for the scene to draw
     shake: 0, // camera shake amplitude, on the surface's scale (capped at 4)
     shakeX: 0, // the per-frame sample the camera adds -- the scene reads this one
+    gunAim: 0, // the cannon's raise: eased toward 1 in a fight, back to low ready out of it
     hpFlash: 0,
     camX: 0,
     camY: 0,
@@ -359,6 +360,8 @@ export function createCavernSim({
     // the loot on the ground: it falls, settles and bobs, and the sweep delivers it
     for (const d of updateDrops(S.drops, dt, S.player.x, S.player.y)) S.banked.push(d);
     updateFloaters(S.floaters, dt);
+    // the cannon comes up in a fight and settles back out of one, at the surface's rate
+    S.gunAim += ((S.enc && S.weapon === 'heavybolt' ? 1 : 0) - S.gunAim) * Math.min(1, dt * 6);
     // THE GAIT IS THE SURFACE'S TOO. driveFoot computes mov, run and phase from the same
     // numbers the surface walks on, so this reads them rather than running a second model --
     // it had its own ease (0.047s) and its own phase rate against the surface's 5.4 rad/s,

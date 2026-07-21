@@ -37,6 +37,8 @@ export function createPlayerRender({ field, view, combo }) {
     figHeading: 0,
     comboActive: false,
     comboT: 0,
+    weapon: 'greatsword', // what the machine is holding
+    gunAim: 0, // the cannon's raise, 0..1: low ready out of combat, levelled in a fight
     t: 0,
     draw(vctx) {
       if (!botBuf) {
@@ -62,8 +64,22 @@ export function createPlayerRender({ field, view, combo }) {
         m: 1,
         t: P.t,
         run: Math.max(0, Math.min(1, (P.figMov - 0.55) / 0.45)),
-        weapon: 'greatsword',
-        ...(animNow && !animNow.idle ? { atk: animNow } : {}),
+        // THE MACHINE CARRIES WHAT IT IS ARMED WITH. This was hardcoded to the greatsword,
+        // so equipping the heavybolt underground left the bot swinging an invisible sword.
+        weapon: P.weapon,
+        // and it POSES with it, as the surface does: the sword's swing sequence, or the
+        // cannon's aim raise -- low ready out of a fight, levelled in one -- with a fire beat
+        // on the step that shoots. The rest beat reports idle, so it settles back to carry.
+        ...(P.weapon === 'heavybolt'
+          ? {
+              gun:
+                animNow && !animNow.idle
+                  ? { aim: P.gunAim, [animNow.step.lob ? 'lob' : 'fire']: { t: animNow.at } }
+                  : { aim: P.gunAim },
+            }
+          : animNow && !animNow.idle
+            ? { atk: animNow }
+            : {}),
       });
       const bc = botBuf.getContext('2d');
       bc.clearRect(0, 0, botBuf.width, botBuf.height);

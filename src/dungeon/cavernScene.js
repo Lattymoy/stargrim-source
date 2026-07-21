@@ -254,6 +254,8 @@ export class CavernScene extends Scene {
     morph.figHeading = sim.figHeading;
     morph.comboActive = sim.comboActive;
     morph.comboT = sim.comboT;
+    morph.weapon = sim.weapon;
+    morph.gunAim = sim.gunAim;
     morph.t = this._t;
 
     // the shake rides the CAMERA, not the drawing: the whole frame moves together, which is

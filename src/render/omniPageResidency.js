@@ -15,6 +15,9 @@ function validKey(key) {
   return typeof key === 'string' || typeof key === 'number';
 }
 
+/**
+ * @param {{ maxBytes?: number }} [o]
+ */
 export function createOmniPageResidency({ maxBytes } = {}) {
   let budget = positiveBytes(maxBytes, 'maxBytes');
   let clock = 0;
