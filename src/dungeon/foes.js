@@ -551,13 +551,22 @@ export function hitFoe(f, dmg = 1, nx = 0, ny = 0, knock = 0) {
   // the surface's too. What stays here is the roster's own bookkeeping, which the surface has
   // no equivalent of: the phased guard above, and the death state below.
   applyHit(f, { dmg, knock }, nx, ny, FLINCH_S, true);
-  if (f.hp <= 0) {
-    f.dead = true;
-    // a mid-flight kill drops the locked telegraph with the body
-    f.tele = null;
-    f.atk = 'idle';
-    f.z = 0;
-    return true;
-  }
-  return false;
+  return killFoe(f);
+}
+
+/**
+ * What DEATH means to this roster, in one place. applyHit writes the hp and the knock -- it is
+ * combatCore's, and shared -- but the bookkeeping around a dying body is the dungeon's own,
+ * and it must run whatever killed it. It did not: melee went through hitFoe and got it, while
+ * a heavy-bolt round went through updateBolts -> applyHit and never did, so a bolted foe took
+ * damage past zero, was knocked across the room, and kept fighting with negative hp.
+ * @returns {boolean} whether this call is the one that killed it
+ */
+export function killFoe(f) {
+  if (f.dead || f.hp > 0) return false;
+  f.dead = true;
+  f.tele = null; // a mid-flight kill drops the locked telegraph with the body
+  f.atk = 'idle';
+  f.z = 0;
+  return true;
 }

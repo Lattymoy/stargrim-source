@@ -29,6 +29,7 @@ import {
   losClear,
   laneEnd,
   updateShot,
+  killFoe,
 } from '../../src/dungeon/foes.js';
 import { MELEE_HIT_FLASH } from '../../src/space/combatCore.js';
 import { allOf } from '../lib/harness.mjs';
@@ -692,7 +693,6 @@ const mkRavCtx = (player, dt, over = {}) => {
   assert(run(30) === run(120), 'flicker: 30fps and 120fps walk the same timeline');
 }
 
-console.log(`\ndungeon-foes: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
 
 // ── THE DAMAGE MODEL IS THE SURFACE'S (Mac 2026-07-21: "it all needs to be 1 to 1") ──
@@ -727,3 +727,24 @@ if (failed > 0) process.exit(1);
   hitFoe(phased, 1, 1, 0, 40);
   assert(phased.hp === hp0, 'foes: a phased body takes nothing -- the flicker law survives');
 }
+
+// ── BOTH WEAPONS, AND A KILL IS A KILL WHATEVER LANDED IT ──
+// The heavybolt was not wired underground at all. Wiring it exposed a split: applyHit writes
+// the hp, but what DEATH means to this roster lived inside hitFoe -- so a bolted body took
+// damage past zero, was knocked across the room, and kept fighting. killFoe is that
+// bookkeeping, and both paths call it.
+{
+  const bolted = makeFoe(0, 0, 'husk', 0);
+  bolted.hp = 0; // as applyHit would leave it
+  assert(!bolted.dead, 'foes: hp at zero is not yet death -- the bookkeeping has to run');
+  assert(killFoe(bolted), 'foes: killFoe finalises it');
+  assert(bolted.dead && bolted.tele === null && bolted.atk === 'idle',
+    'foes: and drops the telegraph with the body, whatever landed the blow');
+  assert(!killFoe(bolted), 'foes: killing a corpse twice does nothing');
+
+  const alive = makeFoe(0, 0, 'husk', 0);
+  assert(!killFoe(alive), 'foes: a living body is not killed by the bookkeeping alone');
+  assert(!alive.dead, 'foes: and stays alive');
+}
+
+console.log(`\ndungeon-foes: ${passed} passed, ${failed} failed`);

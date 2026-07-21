@@ -33,12 +33,18 @@ import {
   stepInAdvance,
   hitstopFor,
   bounceInArena,
+  spawnBolt,
+  updateBolts,
+  GREATSWORD_COMBO,
+  HEAVYBOLT_COMBO,
+  BOLT_SPEED,
+  BOLT_HITSTOP,
   STOP_SPEED,
   ENEMY_R,
 } from '../space/combatCore.js';
 import { confineToArena } from '../space/encounterZones.js';
 import { componentAt } from './encounters.js';
-import { makeFoe, updateFoe, updateShot, hitFoe } from './foes.js';
+import { makeFoe, updateFoe, updateShot, hitFoe, killFoe } from './foes.js';
 import { findDungeonPath, dungeonNavWalkable, WALK_T } from './dungeonNav.js';
 
 export const CAM_BACK = 120; // the follow distance behind the player
@@ -57,6 +63,7 @@ const CAM_TAU = 0.11; // seconds; the surface walker's 0.14-per-frame retention 
  * @param {(text: string) => void} [o.onHint]  narration, if the caller wants it
  */
 export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
+  void combo; // the WEAPON decides the string now; setWeapon swaps both together
   const W = { comp: null, nav: null, encRoll: null, zone: null }; // replaced on a rebake
   const S = {
     // the walking state driveFoot mutates: position, facing, and the gait it drives
@@ -72,6 +79,19 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
     camY: 0,
     t: 0,
     lastT: 0,
+    // THE WEAPON, exactly as the surface holds it: a name, the combo string that tracks it,
+    // and the rounds in flight. setPlayerWeapon swaps the string and drops any half-run
+    // combo; setWeapon does the same, because a blade string cannot finish as a bolt string.
+    weapon: 'greatsword', // 'greatsword' | 'heavybolt'
+    combo: GREATSWORD_COMBO,
+    bolts: [], // heavy-bolt rounds in flight
+    setWeapon(w) {
+      if (S.weapon === w) return;
+      S.weapon = w;
+      S.combo = w === 'heavybolt' ? HEAVYBOLT_COMBO : GREATSWORD_COMBO;
+      S.comboActive = false;
+      S.comboT = 0;
+    },
     comboActive: false, // the greatsword string's own clock
     comboT: 0,
     comboPrevT: 0,
@@ -90,6 +110,7 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
       S.enc = null;
       S.foes.length = 0;
       S.shots.length = 0;
+      S.bolts.length = 0;
     },
     place(x, y) {
       S.player.x = x;
@@ -157,14 +178,14 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
           nearestE = f;
         }
       }
-      const inReach = !!nearestE && Math.sqrt(nearD) < comboReach(combo);
+      const inReach = !!nearestE && Math.sqrt(nearD) < comboReach(S.combo);
       const holdString = holdsString({
         stopped,
         blocked: false,
         inReach,
         active: S.comboActive,
         graceT: S.comboGraceT,
-        grace: combo.grace,
+        grace: S.combo.grace,
       });
       if (holdString) {
         if (!S.comboActive) {
@@ -176,7 +197,7 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
         S.comboGraceT = inReach ? 0 : S.comboGraceT + dt;
         S.comboPrevT = S.comboT;
         S.comboT += dt;
-        const animNow = comboAnim(combo, S.comboT);
+        const animNow = comboAnim(S.combo, S.comboT);
         if (nearestE) {
           S.combatFace = Math.atan2(nearestE.y - S.player.y, nearestE.x - S.player.x);
           // the sword's weightier body turn (the surface's 12; the cannon's 30 is not here)
@@ -194,7 +215,38 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
           }
         }
         // strikes whose contact instant crossed this frame
-        for (const w of strikesInWindow(combo, S.comboPrevT, S.comboT)) {
+        for (const w of strikesInWindow(S.combo, S.comboPrevT, S.comboT)) {
+          // ── HEAVYBOLT FIRES, IT DOES NOT SWING (the surface's own branch) ──────────
+          // A bolt step spawns a round instead of resolving a cone: it takes the nearest
+          // mark inside the cone and LEADS it by the round's time of flight, so a moving
+          // body is aimed where it will be. Straight ahead when there is no mark.
+          if (S.weapon === 'heavybolt') {
+            let mark = null,
+              md = 1e9;
+            for (const f of S.foes) {
+              if (f.dead || f.phased) continue;
+              const ex = f.x - S.player.x,
+                ey = f.y - S.player.y;
+              if (!inStrikeCone(ex, ey, w.range, S.combatFace, w.arc)) continue;
+              const dd = ex * ex + ey * ey;
+              if (dd < md) {
+                md = dd;
+                mark = f;
+              }
+            }
+            let dx = Math.cos(S.combatFace),
+              dy = Math.sin(S.combatFace);
+            if (mark) {
+              const tof = Math.sqrt(md) / BOLT_SPEED;
+              const ax = mark.x + (mark.vx || 0) * tof - S.player.x,
+                ay = mark.y + (mark.vy || 0) * tof - S.player.y;
+              const al = Math.hypot(ax, ay) || 1;
+              dx = ax / al;
+              dy = ay / al;
+            }
+            S.bolts.push(spawnBolt(S.player.x, S.player.y, dx, dy, w));
+            continue;
+          }
           for (const f of S.foes) {
             if (f.dead || f.phased) continue;
             const ex = f.x - S.player.x,
@@ -212,6 +264,17 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
         S.comboT = S.comboPrevT = 0;
       }
     }
+    // ── THE ROUNDS IN FLIGHT ───────────────────────────────────────────────────────────
+    // In the STEP, not the fight update: that returns early without an active zone, so a
+    // round fired as a wave ended would hang in the air forever. A round does not wait.
+    // updateBolts is combatCore's single resolution -- it flies, hits the first body in its
+    // path and applies damage through applyHit, knockOnlyOnKill as the surface passes.
+    const boltOut = updateBolts(S.bolts, dt, S.foes, (t) => t.phased, true);
+    if (boltOut.impacts.length) S.hitstopT = Math.max(S.hitstopT, BOLT_HITSTOP);
+    // applyHit writes the hp; killFoe is what DEATH means to this roster and must run
+    // whatever landed the blow. Without it a bolted body took damage past zero, was knocked
+    // across the room and kept fighting -- melee got the bookkeeping, bolts never did.
+    for (const im of boltOut.impacts) killFoe(im.target);
     // THE GAIT IS THE SURFACE'S TOO. driveFoot computes mov, run and phase from the same
     // numbers the surface walks on, so this reads them rather than running a second model --
     // it had its own ease (0.047s) and its own phase rate against the surface's 5.4 rad/s,

@@ -78,6 +78,9 @@ export class CavernScene extends Scene {
     const morph = createPlayerRender({ field, view: overlay, combo: GREATSWORD_COMBO });
     const sim = createCavernSim({ field, combo: GREATSWORD_COMBO });
     sim.setWorld({ comp, nav, encRoll: roll, zone: new DungeonZoneRuntime(roll.encounters) });
+    // the weapon is the SHIP'S, seeded exactly as SurfaceScene seeds it -- you carry what you
+    // carry, and walking into a hole does not change your loadout
+    sim.setWeapon((game && game.ship && game.ship.weapon) || 'greatsword');
     sim.place(spec.instances[0].x, spec.instances[0].y);
 
     // the foe atlas is fetched once, from wherever this build is served
