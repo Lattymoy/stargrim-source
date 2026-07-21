@@ -150,6 +150,32 @@ ok(
 );
 ok('a supported live walk records a real geometry-cache hit', () => getMorphBakeStats().geometryHits === 1);
 
+const beforeOtherPalette = getMorphBakeStats();
+buildWalker(
+  makePalette('SPECTRE'),
+  walkPose,
+  spec.body.bot.dims,
+  spec.body.bot.topo,
+);
+const afterOtherPalette = getMorphBakeStats();
+ok(
+  'the same geometry under a different palette cannot reuse coloured faces',
+  () =>
+    afterOtherPalette.geometryHits === beforeOtherPalette.geometryHits &&
+    afterOtherPalette.geometryBuilds === beforeOtherPalette.geometryBuilds,
+);
+
+buildWalker(
+  makePalette('ALLIANCE'),
+  walkPose,
+  spec.body.bot.dims,
+  spec.body.bot.topo,
+);
+ok(
+  'equivalent palette objects resolve the same visual cache scope',
+  () => getMorphBakeStats().geometryHits === afterOtherPalette.geometryHits + 1,
+);
+
 buildWalker(
   makePalette('ALLIANCE'),
   {
