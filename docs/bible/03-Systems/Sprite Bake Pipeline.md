@@ -69,7 +69,7 @@ implementation and must not be treated as its measured cost.
 ### Existing foe atlases
 
 Committed foe atlases use packed action descriptors. `cavernBodies.js` resolves their source
-rectangles through `cellForOmniManifestFrame()` and now owns one canonical load lifecycle:
+rectangles through `cellForOmniManifestFrame()` and owns one canonical load lifecycle:
 
 - the Vite deployment base resolves the primary public asset path;
 - concurrent cavern entries share one in-flight promise;
@@ -86,7 +86,7 @@ The active foe runtime no longer accepts a coordinate-valid but unusable manifes
 ### Extractor
 
 The extractor baker consumes `OMNI_YAWS`, `planOmniAtlas()` and `cellForOmniFrame()`.
-New bakes also write `figureHeightPx`: the baked foot-plane-to-head projection used to convert
+New bakes write `figureHeightPx`: the baked foot-plane-to-head projection used to convert
 `worldHeight` into screen scale. Cell height and ground-anchor position are packing metadata and
 may not be substituted for figure height.
 
@@ -98,16 +98,41 @@ may not be substituted for figure height.
 - origin, cell, world-height and figure-height metadata;
 - every source cell remaining inside the loaded PNG;
 - destination rectangle calculation from explicit figure height;
-- public asset URLs under the shared deployment-base resolver.
+- public asset URLs under the shared deployment-base resolver;
+- one shared in-flight load;
+- validation before and after image decode;
+- atomic publication and timed retry.
 
 The committed extractor predates `figureHeightPx`. One exact-signature compatibility bridge
 resolves its deterministic 76-pixel figure height; any other missing metadata fails closed. The
-bridge must be removed after a reproducible rebake updates the committed manifest.
+bridge must be removed after an intentional reviewed rebake updates the committed manifest.
 
 **The surface consumer is still not wired to this module.** `surfaceWorld.js` continues to use
 its private selector, one-shot loader and invalid scale formula. The contract and gates are
 ready; the category remains blocked until the consumer uses them and its primitive fallback is
-selected whenever loading, validation, image bounds or cell selection fail.
+selected whenever loading, validation, image bounds, cell selection or destination calculation
+fails.
+
+## Build verification
+
+The build renderer is isolated under `tools/` and pinned by its own lockfile. The canonical
+commands are:
+
+```
+npm run sprite:setup
+npm run sprite:bake:extractor
+npm run sprite:verify
+```
+
+`tools/verify-extractor-bake.mjs` rebakes into a temporary directory, canonicalizes the legacy
+manifest field, compares decoded RGBA pixels rather than PNG compression, and rejects blank or
+edge-clipped cells. `sprite:verify` also requires the Canvas-backed morph parity path; a missing
+renderer is an error rather than a silent skip.
+
+A clean tools installation has been exercised locally. An isolated extractor bake produced the
+expected 792 × 2420 atlas with 160 nonblank, unclipped cells. The canonical comparison against the
+committed decoded pixels has not been observed in the connected repository checkout and remains
+an open provenance result.
 
 ## Geometry and raster agreement
 
@@ -160,29 +185,31 @@ Hard-coded benchmark helpers are not a performance budget.
 - every committed extractor cell matching the shared row plan;
 - extractor state/action mapping, required actions and PNG bounds;
 - extractor figure-height scale and deployment-base asset URL resolution;
+- extractor load de-duplication, validation, atomic publication and retry;
 - malformed extractor rows failing closed without crashing validation;
-- one optional live-vs-baked pixel comparison.
+- a pinned headless renderer and canonical verification commands;
+- mandatory Canvas availability when the canonical morph parity command runs;
+- generated extractor blank-cell and edge-clipping checks.
 
 ## Gates still required
 
-- declared and mandatory headless canvas dependency;
-- canonical clean-rebake command;
-- committed PNG/manifest drift comparison;
-- blank-cell and clipped-edge detection;
-- all actions, weapons, frames and yaws in pixel parity;
+- an observed clean committed extractor manifest/RGBA result from `npm run sprite:verify`;
+- all actions, weapons, frames and yaws in morph pixel parity;
 - procedural seed/class/topology population bounds;
 - extractor surface loader retry and primitive-fallback integration;
 - explicit per-build raster tokens and two-actor cache interleaving;
-- current mobile bake-time, cache-hit and residency budgets.
+- current mobile bake-time, cache-hit and residency budgets;
+- atlas paging and eviction before the action set exceeds device limits.
 
-A missing canvas backend currently skips pixel parity rather than failing. Coordinate gates do
-not prove that committed PNG pixels came from the current baker.
+Coordinate and generated-cell gates do not by themselves prove that the committed PNG pixels came
+from the current baker. The decoded-pixel gate must run and remain strict.
 
 ## Required order
 
 1. Wire `surfaceWorld.js` to the extractor runtime contract: validated load, shared selection,
    explicit figure-height scale, Vite base, retry and guaranteed primitive fallback.
-2. Make bakes reproducible from a clean install and enforce clean-rebake drift.
+2. Execute the canonical committed-pixel verification and resolve any drift without weakening the
+   gate.
 3. Replace global cache selection with explicit per-build tokens. **Visual identity is done.**
 4. Add atlas pages, worker execution, residency limits and eviction.
 5. Measure the current morph on representative mobile devices and record the budgets.
