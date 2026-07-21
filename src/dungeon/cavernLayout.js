@@ -14,9 +14,20 @@ import { CELL } from './composite.js';
 import { genModuleRoom, MODULES } from './modules.js';
 import { mulberry32 } from './modules.js';
 
-// placement, in world units
-const JINK = 130, // how far the spine wanders off centre
-  GAP = 100; // clearance between rooms
+// ── SIZE (Mac 2026-07-21: "we also need to enlarge dungeons to account for this") ────────
+// The cavern moves at a person's pace now -- 32 u/s, the surface's own on-foot speed -- and
+// at that pace a 44-cell room is 264 world units, 1.29 of the view's width, crossed in 8.3
+// seconds. A room barely wider than the screen reads as a diorama: you see all of it at once
+// and walk through it before it becomes a place.
+//
+// 66 cells is 396 units, just under TWO screens, and 12.4 seconds end to end. You cannot see
+// the whole of it from the doorway, which is what makes it a room rather than a tableau. The
+// spacing scales with it -- bigger rooms with the old gaps would sit closer in proportion
+// than they did, and the spine's wander has to grow or a wider room swallows the jink.
+const ROOM_CELLS = 66; // the room library's own size, in grid cells
+const SIZE_SCALE = ROOM_CELLS / 44; // everything placed scales with the rooms it places
+const JINK = Math.round(130 * SIZE_SCALE), // how far the spine wanders off centre
+  GAP = Math.round(100 * SIZE_SCALE); // clearance between rooms
 const JINK_PATTERN = [0, 1, -0.85, 0.6, -0.4, 0.3, -0.55, 0.45];
 // The room library's own seed. Exported because the prototype's editor seeds its starter set
 // from it too: if the two drifted, the tuning surface would be arranging different rooms than
@@ -47,7 +58,7 @@ function overlapInst(cx, cy, blk, inst, m) {
  */
 export function roomPool(libSeed = LIB_SEED) {
   return MODULES.map((kind, i) => ({
-    ...genModuleRoom(kind, 44, 0.4, undefined, (libSeed >>> 0 || 1) * 977 + i),
+    ...genModuleRoom(kind, ROOM_CELLS, 0.4, undefined, (libSeed >>> 0 || 1) * 977 + i),
     name: kind,
   }));
 }

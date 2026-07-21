@@ -1,6 +1,7 @@
 // The sim's own verification. The frame oracle pins a static camera, so a broken drive or a
 // dead combo photographs identically -- these two facts are what actually cover slice 9.
 import { chromium } from 'playwright';
+import { FOOT_SPEED } from '../src/morph/drive.js';
 const b = await chromium.launch({ args: ['--no-sandbox'] });
 const p = await b.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
 const errs = [];
@@ -67,11 +68,15 @@ const held = curve.slice(2, 8),
   released = curve.slice(8);
 const top = Math.max(...held);
 const ramped = curve[0] < top * 0.75;
-const capped = top > 40 && top < 60;
+// The cavern drives at the surface's ON FOOT pace, not the morph's 54: you walk into a cave.
+// Asserted against FOOT_SPEED itself rather than a literal, with a band, because this samples
+// wall-clock distance over 100ms windows and that jitters -- 30.6 one run, 34.7 the next. The
+// band is wide enough for the sampling and far too narrow for the morph's 54.
+const capped = top > FOOT_SPEED * 0.8 && top < FOOT_SPEED * 1.25;
 const decayed = released[released.length - 1] < 8;
 console.log('  drive u/s:', curve.join(' '));
 console.log(
-  `  ramps in: ${ramped} | caps near WALKER_DRIVE.MAX: ${capped} (${top}) | decays on release: ${decayed}`,
+  `  ramps in: ${ramped} | caps at the foot pace ${FOOT_SPEED}: ${capped} (${top}) | decays on release: ${decayed}`,
 );
 
 // 2. THE STRING: stand in reach of a foe and it swings itself -- no button anywhere

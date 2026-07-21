@@ -22,7 +22,7 @@
 // where the sim's prose is all "player" and "foes" and "the zone ladder". This pass
 // substitutes on code only, and leaves the functions as declarations so no brace surgery is
 // needed either.)
-import { driveWalker, WALKER_DRIVE } from '../morph/drive.js';
+import { driveWalker, WALKER_DRIVE, FOOT_SPEED } from '../morph/drive.js';
 import {
   comboAnim,
   comboReach,
@@ -41,6 +41,11 @@ import { makeFoe, updateFoe, updateShot, hitFoe } from './foes.js';
 import { findDungeonPath, dungeonNavWalkable, WALK_T } from './dungeonNav.js';
 
 export const CAM_BACK = 120; // the follow distance behind the player
+// THE CAVERN MOVES AT A PERSON'S PACE. driveWalker's accel, friction and turn stay -- they
+// are what makes the machine feel like a machine -- but its top speed is the surface's ON
+// FOOT speed, because that is what you are when you walk into a cave. At the morph's 54 the
+// dungeon crossed a screen 1.49x faster than the ground above it.
+const CAVERN_DRIVE = { ...WALKER_DRIVE, MAX: FOOT_SPEED };
 const CAM_TAU = 0.11; // seconds; the surface walker's 0.14-per-frame retention at 60fps
 
 /**
@@ -113,7 +118,14 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
     // its own turn rate -- so the same machine handled like a different machine depending
     // on which scene it stood in. driveWalker is that drive, from src/morph/drive.js, and
     // the surface imports its numbers from the same module now.
-    const speedNow = driveWalker(S.player, mx, my, dt, (x, y) => field.walkable(x, y));
+    const speedNow = driveWalker(
+      S.player,
+      mx,
+      my,
+      dt,
+      (x, y) => field.walkable(x, y),
+      CAVERN_DRIVE,
+    );
     // THE ARENA CONFINES, exactly as it does on the surface: a hard clamp to the seal's
     // radius, applied after the move. No gates, no doors, nothing to leak through.
     if (S.enc && S.enc.arena) {
@@ -201,7 +213,7 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
     }
     // the gait reads the machine's own SPEED now, not the stick -- the surface feeds
     // `mov` the same way, so a walker that is still accelerating still walks like one
-    const speed = Math.min(1, speedNow / WALKER_DRIVE.MAX);
+    const speed = Math.min(1, speedNow / CAVERN_DRIVE.MAX);
     const g = 1 - Math.exp(-dt / 0.047); // the gait's own ease, in time (was 0.3/frame)
     S.figMov += (speed - S.figMov) * g;
     if (S.figMov > 0.02) S.figPhase += (0.18 + 0.55 * S.figMov) * 60 * dt;

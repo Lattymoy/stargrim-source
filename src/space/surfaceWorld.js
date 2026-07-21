@@ -27,7 +27,7 @@ import {
   roverRotate,
   ROVER,
 } from '../morph/rover.js';
-import { WALKER_DRIVE } from '../morph/drive.js';
+import { WALKER_DRIVE, FOOT_SPEED } from '../morph/drive.js';
 import { MATERIAL_BY_TYPE, DEPOSIT_BAND } from '../inventory/materials.js';
 import { depositsNear, DEPOSIT_CELL } from './encounterZones.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
@@ -65,7 +65,9 @@ const FIG_PX = 20; // on-foot figure blit height (locked with Mac)
 let figMov = 0, // eased gait intensity 0..1 (on foot)
   figPhase = 0, // gait cycle phase
   figRun = 0; // eased run blend 0..1
-const FIG_RUN_SPEED = 32; // world-u/s at full stick (tunable feel)
+// the on-foot pace comes from src/morph/drive.js now: the cavern moves at it too, and two
+// copies of a pace is a pace that drifts
+const FIG_RUN_SPEED = FOOT_SPEED;
 const FIG_GAIT_RATE = 5.4; // rad/s of gait phase while walking
 import { zonesNear, ZoneRuntime, confineToArena } from './encounterZones.js';
 import { wrecksNear, isBurning, WRECK_CELL } from './wreckSites.js';
