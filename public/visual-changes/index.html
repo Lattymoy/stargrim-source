@@ -38,6 +38,20 @@
 <h1>VISUAL CHANGES</h1>
 <ul>
   <li>
+    <a href="near-clip-warp/index.html"
+      >SURFACE - the near clip must clear the ground it lands on</a
+    >
+    <small
+      >Tall terrain behind the camera warped the bottom of the screen. The march started
+      every column at a near clip derived for ground at CAMERA HEIGHT, so anything more
+      than ~7u taller put the first sample above the last row and the span fill painted
+      that one sample down to the bottom edge -- median 58 and max 93 of 478 rows beside a
+      120u cone, against 0 on a plain. The start now walks back until the ground there
+      projects at or below the last row, so the hillside is drawn instead of smeared.
+      Level ground pays one field probe per column and is byte-identical.</small
+    >
+  </li>
+  <li>
     <a href="galaxy-redesign/universe-sprites/index.html"
       >GALAXY REDESIGN - universe sprites (de-pixelate, drop dots + black-hole sprite)</a
     >

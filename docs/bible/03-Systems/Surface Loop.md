@@ -505,6 +505,48 @@ would have run the bucket at **8,000 steps a second** (every burning wreck repai
 every frame) with the flame cycling 350 times a second. The lava/foam clock in the same
 file already reads `nowT / 1000`; this now matches it.
 
+### The near clip must clear the ground it lands on (2026-07-20, Mac reported)
+
+Mac: _"With large tall structures (volcano in this shot) it warps."_ Bottom of the screen.
+
+Not a distortion — **one sample stretched**. `rasterTerrain` starts every column's march at
+`NEARr`, the `relY` whose projection lands on the last row. That value is derived for a
+surface at **camera height**, plus a flat 14-unit margin. Ground standing `dh` above the
+camera projects `T_HS / T_CT` ≈ **2.06 world-units further back per unit of height**, so 14
+units of margin only covers `dh ≤ 6.8`. Past that the column's _first_ march sample already
+lands above the last row — and the span fill paints that one sample's colour over every row
+beneath it. Measured beside a 120u cone: median **58** and max **93 of 478 rows**, across 215
+of 220 columns. A plain measures 0.
+
+The start now **walks back** in 32-unit steps until the ground there projects at or below the
+last row, and the march begins from beneath the frame, so the hillside gets drawn rather than
+smeared. Worst first span across the five biomes: 82 → 10 rows.
+
+**The analytic correction is deliberately not used.** `(TBH - sY) / CTs` is exact only for
+constant height; on a cone flank it leaps straight over the clearing band and keeps climbing,
+which left up to 15 rows of residual smear. A fixed backstep cannot skip the band.
+
+A clearing start **always exists** — brute-scanned at 4 units across the cone sweep, 0 columns
+without one. The reach is capped at 320, taken from the worst local rise any field produces
+within 500 units: SCORCHED's cone at 121u = 250u of reach, the largest of the five.
+`test-harness/tests/near-clip.test.mjs` re-derives that bound each run, so a field that grows
+a taller structure fails there instead of quietly bringing the smear back.
+
+**What it costs.** Level ground pays one field probe per column: march sample count +0%, wall
+clock within noise, output byte-identical. A column with something tall behind it pays
++14–23% samples, and about two thirds of those are terrain being _drawn_ that used to be flat
+fill. The search overhead is at its analytic optimum — extra work per firing column is
+`ext/DR + DR/2`, minimised at `DR = √(2·ext)` ≈ 21, and 32 costs 23 against that best of 21.
+
+Three of the sixteen parity scenarios moved (ROVER/drive, ROVER/liquid, COMBAT/sealed) and
+every changed pixel is in the bottom rows — 18, 4 and 2 of 320. SCORCHED/drive did not move.
+Gallery: `public/visual-changes/near-clip-warp/`.
+
+**The measurement is off `depthBuf`, not the pixels.** Every row of a span carries that
+sample's `relY`, so the identical-`relY` run at the bottom of a column _is_ the first span,
+exactly. A colour run cannot tell a smear apart from flat ground that legitimately renders one
+colour — reading it that way gave 12 false regressions on the first pass.
+
 ### Spawn rate (cut hard, 2026-07-19 — Mac)
 
 Tuned against **how long you drive between finds**, not against a density figure, because

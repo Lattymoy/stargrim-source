@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — the near clip must clear the ground it lands on</title>
+    <style>
+      body { background:#0a0805; color:#f7b34d; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; line-height:1.6; padding:1em; }
+      img { max-width:100%; image-rendering:pixelated; border:1px solid #3a2a12; display:block; margin:.4em 0 1.2em; }
+      .pair img { max-width:48%; display:inline-block; margin:0 .5% 1em; }
+      h2 { color:#ffd08a; } code { color:#ffd08a; }
+      table { border-collapse:collapse; margin:.6em 0 1.4em; }
+      td, th { border:1px solid #3a2a12; padding:3px 10px; text-align:right; }
+      th:first-child, td:first-child { text-align:left; }
+    </style>
+  </head>
+  <body>
+    <h1>The near clip must clear the ground it lands on (Mac 2026-07-20)</h1>
+    <p>Mac: "With large tall structures (volcano in this shot) it warps." Bottom of the screen.</p>
+
+    <h2>What it was</h2>
+    <p>
+      The terrain march starts each column at <code>NEARr</code>, the <code>relY</code> whose
+      projection lands on the last row &mdash; derived for a surface at <em>camera height</em>,
+      plus a flat 14-unit margin. Ground standing <code>dh</code> above the camera projects
+      <code>T_HS / T_CT</code> &asymp; 2.06 world-units further back per unit of height, so 14
+      units of margin only covers <code>dh &le; 6.8</code>.
+    </p>
+    <p>
+      Past that the column's <strong>first</strong> march sample already lands above the last
+      row &mdash; and the span fill paints that one sample's colour over every row beneath it.
+      Beside a 120-unit cone, the bottom of every column was a single flat run: median 58 and
+      max 93 of 478 rows, where a plain measures 0. That is the warp: not a distortion, one
+      sample stretched.
+    </p>
+
+    <h2>What it is now</h2>
+    <p>
+      The start <strong>walks back</strong> until the ground there projects at or below the last
+      row, so the march begins beneath the frame and the hillside is drawn instead of smeared.
+      The analytic correction <code>(TBH - sY) / CTs</code> is deliberately not used: it is exact
+      only for constant height, and on a cone flank it leaps straight over the clearing band and
+      keeps climbing. A fixed 32-unit backstep cannot skip it.
+    </p>
+    <p>
+      A clearing start always exists &mdash; brute-scanned at 4 units across the cone sweep, 0
+      columns without one. The reach is capped at 320, from the worst local rise any field
+      produces within 500 units: SCORCHED's cone at 121 = 250 units of reach, the largest of the
+      five biomes.
+    </p>
+
+    <h2>SCORCHED, camera on the apron of a 120u cone</h2>
+    <p>Rows painted by ONE march sample: median 58 &rarr; 1, worst 93 &rarr; 10.</p>
+    <div class="pair">
+      <img src="cone-before.png" alt="before: the bottom of the frame is a flat vertical smear" />
+      <img src="cone-after.png" alt="after: the hillside is drawn to the bottom edge" />
+    </div>
+    <h2>The bottom band, 4&times;</h2>
+    <div class="pair">
+      <img src="cone-before-4x.png" alt="before: flat vertical bars" />
+      <img src="cone-after-4x.png" alt="after: terrain" />
+    </div>
+
+    <h2>Live: ROVER/drive, the parity scenario the fix moved</h2>
+    <p>
+      Of the sixteen parity scenarios, three moved &mdash; ROVER/drive, ROVER/liquid and
+      COMBAT/sealed &mdash; and every changed pixel is in the bottom rows: 18, 4 and 2 of 320.
+      SCORCHED/drive did not move at all. Nothing else in any frame changed.
+    </p>
+    <div class="pair">
+      <img src="rover-before.png" alt="before" />
+      <img src="rover-after.png" alt="after" />
+    </div>
+    <h2>Its last 26 rows, 4&times;</h2>
+    <div class="pair">
+      <img src="rover-before-4x.png" alt="before" />
+      <img src="rover-after-4x.png" alt="after" />
+    </div>
+
+    <h2>The measurement</h2>
+    <p>Rows painted by the first accepted sample, worst column / mean, across all five biomes:</p>
+    <table>
+      <tr><th>camera</th><th>before worst</th><th>before mean</th><th>after worst</th><th>after mean</th></tr>
+      <tr><td>craters / tall</td><td>41</td><td>35.9</td><td>3</td><td>1.2</td></tr>
+      <tr><td>peaks / tall</td><td>71</td><td>52.1</td><td>1</td><td>1.0</td></tr>
+      <tr><td>ice / tall</td><td>12</td><td>8.0</td><td>10</td><td>1.6</td></tr>
+      <tr><td>lava / tall</td><td>82</td><td>48.0</td><td>2</td><td>1.3</td></tr>
+      <tr><td>temp / tall</td><td>73</td><td>58.3</td><td>2</td><td>1.1</td></tr>
+      <tr><td>level ground (30 cameras)</td><td>8</td><td>1.4</td><td>5</td><td>1.1</td></tr>
+    </table>
+    <p>
+      Twelve columns out of 7,700 came out worse, by at most 2 rows &mdash; step phase against the
+      crossing, not a return of the smear. No camera's worst or mean got worse.
+    </p>
+
+    <h2>Cost</h2>
+    <p>
+      Level ground pays one extra field probe per column and nothing else: march sample count
+      +0%, wall clock within noise. A column with something tall behind it pays +14&ndash;23%
+      samples, and roughly two thirds of those are terrain being <em>drawn</em> that used to be
+      flat smear. The search overhead is at its analytic optimum: the extra work per firing
+      column is <code>ext/DR + DR/2</code>, minimised at <code>DR = &radic;(2&middot;ext)</code>
+      &asymp; 21, and 32 costs 23 against that best of 21. Timed on the live-field path (no chunk
+      cache, the worst case), SCORCHED tall went 83.0 &rarr; 97.3 ms and VERDANT tall 101 &rarr;
+      121 ms, tracking the sample count exactly.
+    </p>
+  </body>
+</html>

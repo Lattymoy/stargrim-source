@@ -765,6 +765,24 @@ export function rasterTerrain(ctx) {
     CTs = (T_CT / RS) * ZV,
     HS = (T_HS / RS) * ZV;
   const NEARr = (BH - HORIZON) / (T_CT * ZV) + 14;
+  // THE NEAR CLIP MUST CLEAR THE GROUND IT LANDS ON (Mac 2026-07-20: "with large tall
+  // structures it warps"). NEARr is the relY whose projection lands on the LAST ROW when
+  // the surface sits at camera height -- it is derived for dh = 0, with a flat 14u margin.
+  // Ground standing dh above the camera projects HS/CTs = T_HS/T_CT = ~2.06 world-units
+  // further back per unit of height, so 14u of margin only covers dh <= 6.8u. Anything
+  // genuinely tall behind the rover puts a column's FIRST march sample above the last row,
+  // and the span fill paints that ONE sample's colour over every row beneath it: measured
+  // beside a 120u cone, the bottom of every column was a single flat run -- median 58,
+  // max 93 of 478 rows, where a plain measures 0. That is the warp.
+  // So the start WALKS BACK until the ground there projects at or below the last row. The
+  // analytic correction (TBH - sY)/CTs is deliberately not used: it is exact only for
+  // constant height, and on a cone flank it leaps straight over the clearing band and
+  // keeps climbing. A fixed backstep cannot skip that band. A clearing start always exists
+  // (brute-scanned at 4u across the cone sweep: 0 columns without one), and the reach is
+  // bounded by the worst local rise any field produces within 500u -- SCORCHED's cone at
+  // 121u = 250u of reach, the largest of the five -- rounded up to 320.
+  const NEAR_DR = 32,
+    NEAR_MAXEXT = 320;
   const FARr = -HORIZON / (T_CT * ZV) - 120 / ZV;
   const FOGINV = 1 / -FARr;
   const e = 2.2;
@@ -772,7 +790,20 @@ export function rasterTerrain(ctx) {
     const wx = cam.x + camShX + ((sx - TBW / 2) * RS) / ZV;
     let yhigh = TBH;
     let step = 2.0;
-    const _p0y = cam.y + NEARr + step;
+    // one probe on level ground (it clears immediately and nearR stays NEARr, so the
+    // frame is byte-identical there); only a column with something tall behind it pays
+    // for more, and only as far back as that thing is tall.
+    let nearR = NEARr;
+    for (let ext = 0; ; ext += NEAR_DR) {
+      const _py0 = cam.y + nearR;
+      const _c0 = _grid !== null ? chunkFor(wx, _py0) : _pinned;
+      const _gz = _c0 !== null && sampleChunk(_c0, wx, _py0, _cs) ? _cs.wz : elevAt(wx, _py0);
+      const _gs = tempAmt > 0 && _gz < WATER_LVL ? WATER_LVL : _gz;
+      if (HORs + nearR * CTs - (_gs - camZ - camVert) * HS >= TBH) break;
+      if (ext >= NEAR_MAXEXT) break;
+      nearR += NEAR_DR;
+    }
+    const _p0y = cam.y + nearR + step;
     // THE COLUMN HOLDS ITS CHUNK. ci is loop-invariant down a column (wx is fixed) and cj
     // moves only when the march crosses a boundary -- once per ~128 steps through a 256u
     // chunk. So the chunk is held and re-resolved ONLY on a miss, turning ~86k lookups a
@@ -785,7 +816,7 @@ export function rasterTerrain(ctx) {
     let prevWz = _cc !== null && sampleChunk(_cc, wx, _p0y, _cs) ? _cs.wz : elevAt(wx, _p0y);
     let lastShf = 1,
       shTick = true; // march on alternate depth steps, reuse between (depth coherence)
-    for (let relY = NEARr; relY > FARr && yhigh > 0; relY -= step) {
+    for (let relY = nearR; relY > FARr && yhigh > 0; relY -= step) {
       const wy = cam.y + relY;
       // THE CHUNK PATH: every field value this sample needs, read back from the bake. A
       // point outside the chunk falls through to live evaluation rather than clamping, so
