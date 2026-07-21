@@ -13,6 +13,7 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
 const manifest = JSON.parse(readFileSync(join(root, 'public', 'foes', 'stargrim-sprites.json'), 'utf8'));
+const EXTRACTOR_ATLAS_SIZE = { width: 792, height: 2420 };
 
 let pass = 0;
 let fail = 0;
@@ -31,7 +32,7 @@ function ok(name, fn) {
 }
 
 ok('the committed extractor manifest satisfies the runtime contract', () => {
-  const { errors, faction } = validateExtractorAtlas(manifest, { width: 792, height: 2299 });
+  const { errors, faction } = validateExtractorAtlas(manifest, EXTRACTOR_ATLAS_SIZE);
   return errors.length === 0 && !!faction;
 });
 
@@ -78,7 +79,7 @@ ok('missing required actions reject the atlas before image load', () => {
 ok('out-of-bounds source cells reject the loaded image', () => {
   const broken = structuredClone(manifest);
   broken.factions.extractor.actions.idle[0][0].x = 99999;
-  return validateExtractorAtlas(broken, { width: 792, height: 2299 }).errors.some((e) =>
+  return validateExtractorAtlas(broken, EXTRACTOR_ATLAS_SIZE).errors.some((e) =>
     e.includes('exceeds atlas bounds'),
   );
 });
