@@ -12,11 +12,12 @@
 //
 // AS-BUILT: the faithful top-down terrain render (ported from
 // prototypes/surface-view.html) fills the screen (renderSurface), the landed
-// morph drives over it via the floating joystick + flick-to-morph input, and the
-// amber surface HUD renders on top (top bar, joystick visual, action button,
-// settings menu; see [[Surface HUD]]). The runtime owns the canvas, loop, and
-// input; this scene owns the render + the pointer routing. Leaving the surface
-// (extraction) will be a worldspace interaction; the scene has no DOM controls.
+// morph drives over it via the floating joystick, and the action button owns
+// morphing (hold + vertical drag) plus contextual interactions (tap). The amber
+// surface HUD renders on top (top bar, joystick visual, action button, settings
+// menu; see [[Surface HUD]]). The runtime owns the canvas, loop, and input; this
+// scene owns the render + the pointer routing. Leaving the atmosphere is an
+// action-button tap in ship flight, followed by the TAKE OFF confirmation.
 //
 // See src/game/Scene.js, src/game/Runtime.js, src/space/flightScene.js,
 // src/space/surfaceWorld.js, src/ui/surfaceHud.js, [[Surface Integration Arc]].
@@ -73,6 +74,10 @@ import {
   playUiClose,
 } from '../audio/uiAudio.js';
 
+const ACTION_DRAG_HOLD_MS = 100;
+const ACTION_DRAG_MIN_PX = 34;
+const ACTION_DRAG_DOMINANCE = 1.35;
+
 // merge a stack into an inventory list ([{ id, qty }]): bump the qty if present (capped), else push
 export class SurfaceScene extends Scene {
   constructor() {
@@ -84,11 +89,12 @@ export class SurfaceScene extends Scene {
     this._touchId = null; // the ONE pointer bound to the joystick (first finger down)
     this._jx0 = 0;
     this._jy0 = 0;
-    // every active pointer, keyed by id → { x0, y0, t0, x, y }, for per-finger
-    // flick detection: a SECOND finger can flick-to-morph while the first drives
-    // (the prototype's `swipes` multi-touch model). Single-touch tracking lost
-    // this — you couldn't swipe-to-transform while moving.
-    this._swipes = new Map();
+    // Active non-HUD pointers are retained only so joystick ownership can hand off cleanly
+    // when the driving finger lifts. Morph input no longer listens to canvas-wide swipes.
+    this._pointers = new Map();
+    // The action button owns one press at a time. A tap performs its contextual action;
+    // holding and dragging vertically commits one morph command before release.
+    this._actionGesture = null;
     // amber HUD: dpr (set by the runtime), the settings-menu state, and the
     // last-frame hit rects (buffer space) the pointer handlers route taps against.
     this._dpr = 1;
@@ -101,9 +107,9 @@ export class SurfaceScene extends Scene {
     this._barHit = null;
     this._btnHit = null;
     this._menuItems = null;
-    // TAKE OFF confirm modal: armed by an up-swipe in ship flight, drives the surface exit on
-    // CONFIRM. _exitRect holds the last-frame CONFIRM/CANCEL hit rects (buffer space); _wasExiting
-    // edge-detects the ascent finishing so the scene hands back to orbit.
+    // TAKE OFF confirm modal: armed by tapping the action button in ship flight. _exitRect
+    // holds the last-frame CONFIRM/CANCEL hit rects (buffer space); _wasExiting edge-detects
+    // the ascent finishing so the scene hands back to orbit.
     this._exitConfirm = false;
     this._exitProg = 0;
     this._exitRect = null;
@@ -164,7 +170,8 @@ export class SurfaceScene extends Scene {
     this._game = game;
     this._t = 0;
     this._touchId = null;
-    this._swipes.clear();
+    this._pointers.clear();
+    this._actionGesture = null;
     this._joy.x = 0;
     this._joy.y = 0;
     this._menuOpen = false;
@@ -197,7 +204,9 @@ export class SurfaceScene extends Scene {
 
   exit() {
     this._touchId = null;
-    this._swipes.clear();
+    this._pointers.clear();
+    this._actionGesture = null;
+    this._hudClaimed.clear();
     this._joy.x = 0;
     this._joy.y = 0;
   }
@@ -306,8 +315,8 @@ export class SurfaceScene extends Scene {
   //    px, magnitude-clamped, deadzone 0.12) -> joy in [-1,1]. Verbatim from the prototype. ──
   pointerDown(id, x, y) {
     if (isArriving() || isExiting()) return; // no control during the descent or the exit ascent
-    // HUD taps (buffer-space hit rects from the last frame) are claimed before the
-    // joystick/flick, so tapping the bar/button/menu never also drives the walker.
+    // HUD presses (buffer-space hit rects from the last frame) are claimed before the
+    // joystick, so touching the bar/button/menu never also drives the walker.
     const d = this._dpr || 1;
     const bx = x * d;
     const by = y * d;
@@ -355,13 +364,13 @@ export class SurfaceScene extends Scene {
       return;
     }
     if (inRect(this._btnHit)) {
-      this._onActionButton();
+      // Defer the contextual action until release. Movement while held is measured only
+      // from this button press; a qualifying vertical drag transforms instead of tapping.
+      this._actionGesture = { id, x0: x, y0: y, x, y, t0: Date.now(), morphed: false };
       this._hudClaimed.add(id);
       return;
     }
-    // record EVERY pointer for flick detection; bind the joystick only to the
-    // first finger down (others stay free to flick-to-morph while it drives).
-    this._swipes.set(id, { x0: x, y0: y, t0: Date.now(), x, y });
+    this._pointers.set(id, { x, y });
     if (this._touchId === null) {
       this._touchId = id;
       this._jx0 = x;
@@ -371,11 +380,18 @@ export class SurfaceScene extends Scene {
 
   pointerMove(id, x, y) {
     if (isArriving() || isExiting()) return;
+    const action = this._actionGesture;
+    if (action && action.id === id) {
+      action.x = x;
+      action.y = y;
+      this._tryActionMorph();
+      return;
+    }
     if (this._hudClaimed.has(id)) return;
-    const sw = this._swipes.get(id);
-    if (sw) {
-      sw.x = x;
-      sw.y = y;
+    const pointer = this._pointers.get(id);
+    if (pointer) {
+      pointer.x = x;
+      pointer.y = y;
     }
     if (id !== this._touchId) return; // only the bound finger drives the joystick
     const r = 46;
@@ -398,54 +414,67 @@ export class SurfaceScene extends Scene {
   }
 
   pointerUp(id) {
-    if (isArriving() || isExiting()) return; // no flick-to-morph mid-descent or mid-exit
+    const action = this._actionGesture;
+    if (action && action.id === id) {
+      // Re-check on release in case the finger crossed the drag threshold immediately
+      // before lifting and no final pointerMove was delivered.
+      this._tryActionMorph();
+      if (!action.morphed && !isArriving() && !isExiting()) this._onActionButton();
+      this._actionGesture = null;
+      this._hudClaimed.delete(id);
+      return;
+    }
+    if (isArriving() || isExiting()) {
+      this._hudClaimed.delete(id);
+      this._pointers.delete(id);
+      return;
+    }
     if (this._hudClaimed.has(id)) {
       this._hudClaimed.delete(id);
       return;
     }
-    // flick-check the RELEASED pointer (proto flickCheck): a quick flick morphs —
-    // < 300ms, > 55px, dominantly vertical. Down toggles the ground forms; up
-    // (the ship) is filtered inside morphInput. Each finger is checked on its own
-    // release, so a second-finger swipe morphs even while the first drives.
-    const sw = this._swipes.get(id);
-    if (sw) {
-      const dtl = Date.now() - sw.t0;
-      const dy = sw.y - sw.y0;
-      const dx = sw.x - sw.x0;
-      if (
-        dtl < 300 &&
-        Math.abs(dy) > 55 &&
-        Math.abs(dy) > 1.8 * Math.abs(dx) &&
-        !this._exitConfirm
-      ) {
-        if (dy < 0) {
-          // up-swipe: in ship flight it arms the TAKE OFF confirm; otherwise it morphs up as before
-          if (canTakeOff()) {
-            this._exitConfirm = true;
-            playUiOpen();
-            this._menuOpen = false; // the modal owns the frame; never leave the settings menu behind it
-            this._joy.x = 0; // drop the stick -- the modal owns the frame, nothing drifts into the ascent
-            this._joy.y = 0;
-            this._touchId = null;
-          } else morphInput('up');
-        } else morphInput('down');
-      }
-      this._swipes.delete(id);
-    }
+    this._pointers.delete(id);
     if (id === this._touchId) {
       // the driving finger lifted: drop the joystick. If another finger is still
       // down, hand driving to it so motion continues without a stutter.
       this._touchId = null;
       this._joy.x = 0;
       this._joy.y = 0;
-      const next = this._swipes.keys().next();
+      const next = this._pointers.entries().next();
       if (!next.done) {
-        const ns = this._swipes.get(next.value);
-        this._touchId = next.value;
-        this._jx0 = ns.x; // re-anchor to the takeover finger so the stick doesn't jolt
-        this._jy0 = ns.y;
+        const [nextId, pointer] = next.value;
+        this._touchId = nextId;
+        this._jx0 = pointer.x; // re-anchor to the takeover finger so the stick doesn't jolt
+        this._jy0 = pointer.y;
       }
     }
+  }
+
+  _tryActionMorph() {
+    const action = this._actionGesture;
+    if (!action || action.morphed) return false;
+    const held = Date.now() - action.t0;
+    const dx = action.x - action.x0;
+    const dy = action.y - action.y0;
+    if (
+      held < ACTION_DRAG_HOLD_MS ||
+      Math.abs(dy) < ACTION_DRAG_MIN_PX ||
+      Math.abs(dy) < ACTION_DRAG_DOMINANCE * Math.abs(dx)
+    ) {
+      return false;
+    }
+    morphInput(dy < 0 ? 'up' : 'down');
+    action.morphed = true;
+    return true;
+  }
+
+  _openExitConfirm() {
+    this._exitConfirm = true;
+    playUiOpen();
+    this._menuOpen = false; // the modal owns the frame; never leave the settings menu behind it
+    this._joy.x = 0; // drop the stick -- the modal owns the frame, nothing drifts into the ascent
+    this._joy.y = 0;
+    this._touchId = null;
   }
 
   render(ctx, W, H, game) {
@@ -531,9 +560,14 @@ export class SurfaceScene extends Scene {
     }
   }
 
-  // action button: in a fight, request the coup (consumed when the smash meter is
-  // full); out of combat it's a placeholder for interactions / exiting the suit.
+  // action button tap: in ship flight, arm TAKE OFF confirmation. Otherwise perform the
+  // current contextual interaction. Holding + dragging this same button is handled above
+  // and morphs without firing the tap action on release.
   _onActionButton() {
+    if (canTakeOff()) {
+      this._openExitConfirm();
+      return;
+    }
     const c = getCombatHud();
     if (c.inCombat) {
       if (!isOnFoot()) requestSmash(); // morph-combat: the charged coup. On foot: no ability.
