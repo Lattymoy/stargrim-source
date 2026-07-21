@@ -20,17 +20,27 @@ export function createOmniPageResidency({ maxBytes } = {}) {
   let clock = 0;
   let bytes = 0;
   let evictions = 0;
+  let removals = 0;
   const entries = new Map();
 
   function touchEntry(entry) {
     entry.lastUsed = ++clock;
   }
 
-  function disposeEntry(entry) {
+  function protectedBytes() {
+    let total = 0;
+    for (const entry of entries.values()) {
+      if (entry.refs > 0 || entry.pinned) total += entry.bytes;
+    }
+    return total;
+  }
+
+  function disposeEntry(entry, reason) {
     entries.delete(entry.key);
     bytes -= entry.bytes;
-    evictions++;
-    if (typeof entry.dispose === 'function') entry.dispose(entry.resource, entry.key);
+    if (reason === 'budget') evictions++;
+    else removals++;
+    if (typeof entry.dispose === 'function') entry.dispose(entry.resource, entry.key, reason);
   }
 
   function evictToBudget() {
@@ -40,10 +50,10 @@ export function createOmniPageResidency({ maxBytes } = {}) {
         if (entry.refs > 0 || entry.pinned) continue;
         if (!victim || entry.lastUsed < victim.lastUsed) victim = entry;
       }
-      if (!victim) break;
-      disposeEntry(victim);
+      if (!victim) return false;
+      disposeEntry(victim, 'budget');
     }
-    return bytes <= budget;
+    return true;
   }
 
   function register(key, resource, pageBytes, { pinned = false, dispose = null } = {}) {
@@ -53,6 +63,9 @@ export function createOmniPageResidency({ maxBytes } = {}) {
       throw new Error(`page ${String(key)} exceeds residency budget`);
     }
     if (entries.has(key)) throw new Error(`page already registered: ${String(key)}`);
+    if (protectedBytes() + pageBytes > budget) {
+      throw new Error(`protected pages leave no residency budget for ${String(key)}`);
+    }
 
     const entry = {
       key,
@@ -66,8 +79,8 @@ export function createOmniPageResidency({ maxBytes } = {}) {
     touchEntry(entry);
     entries.set(key, entry);
     bytes += pageBytes;
-    evictToBudget();
-    return entries.has(key);
+    if (!evictToBudget()) throw new Error('residency budget invariant failed');
+    return true;
   }
 
   function acquire(key) {
@@ -84,7 +97,7 @@ export function createOmniPageResidency({ maxBytes } = {}) {
     if (entry.refs <= 0) throw new Error(`page is not acquired: ${String(key)}`);
     entry.refs--;
     touchEntry(entry);
-    evictToBudget();
+    if (!evictToBudget()) throw new Error('residency budget invariant failed');
     return true;
   }
 
@@ -98,9 +111,13 @@ export function createOmniPageResidency({ maxBytes } = {}) {
   function setPinned(key, pinned) {
     const entry = entries.get(key);
     if (!entry) return false;
-    entry.pinned = !!pinned;
+    const next = !!pinned;
+    if (next && !entry.pinned && protectedBytes() + entry.bytes > budget) {
+      throw new Error(`pinning page ${String(key)} exceeds residency budget`);
+    }
+    entry.pinned = next;
     touchEntry(entry);
-    if (!entry.pinned) evictToBudget();
+    if (!entry.pinned && !evictToBudget()) throw new Error('residency budget invariant failed');
     return true;
   }
 
@@ -108,7 +125,7 @@ export function createOmniPageResidency({ maxBytes } = {}) {
     const entry = entries.get(key);
     if (!entry) return false;
     if (!force && (entry.refs > 0 || entry.pinned)) return false;
-    disposeEntry(entry);
+    disposeEntry(entry, 'remove');
     return true;
   }
 
@@ -119,14 +136,16 @@ export function createOmniPageResidency({ maxBytes } = {}) {
         throw new Error(`resident page ${String(entry.key)} exceeds new budget`);
       }
     }
+    if (protectedBytes() > next) throw new Error('protected pages exceed new residency budget');
     budget = next;
-    return evictToBudget();
+    if (!evictToBudget()) throw new Error('residency budget invariant failed');
+    return true;
   }
 
   function clear({ force = false } = {}) {
     for (const entry of [...entries.values()]) {
       if (!force && (entry.refs > 0 || entry.pinned)) continue;
-      disposeEntry(entry);
+      disposeEntry(entry, 'clear');
     }
     return entries.size === 0;
   }
@@ -150,6 +169,7 @@ export function createOmniPageResidency({ maxBytes } = {}) {
       heldPages,
       pinnedPages,
       evictions,
+      removals,
     };
   }
 
