@@ -24,7 +24,6 @@
 
 import { Scene } from '../game/Scene.js';
 import { addStack } from '../inventory/stacks.js';
-import { extract } from '../inventory/materials.js';
 import { raiseDanger } from '../game/danger.js';
 import { getSystem } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
@@ -42,6 +41,9 @@ import {
   inDepositZone,
   placeExtractor,
   enteredMouth,
+  recallExtractor,
+  nextExtractionWave,
+  extractorState,
   isArriving,
   canTakeOff,
   isExiting,
@@ -72,9 +74,6 @@ import {
 } from '../audio/uiAudio.js';
 
 // merge a stack into an inventory list ([{ id, qty }]): bump the qty if present (capped), else push
-// units of material a single wave clear brings up
-const MINE_PER_CLEAR = 3;
-
 export class SurfaceScene extends Scene {
   constructor() {
     super('surface');
@@ -215,18 +214,16 @@ export class SurfaceScene extends Scene {
         const inv = this._game.surfaceInv || (this._game.surfaceInv = []);
         if (loot.glint) addStack(inv, 'glint', loot.glint);
         if (loot.cores) addStack(inv, 'warpcore', loot.cores);
-        // MATERIAL comes out of the ground, not off the enemy: a wave clear opens
-        // the ore up, and the body's deposit is FINITE, so a worked-out planet
-        // yields nothing however many waves you clear on it. That is the rule
-        // that pushes you outward.
-        const R = this._resolved;
-        const got = extract(this._game, R.systemSeed, R.bodyId, R.celestialKey, MINE_PER_CLEAR);
-        if (got && got.got > 0) {
-          addStack(inv, got.id, got.got);
-          // Taking ore RATCHETS the danger meter for this whole galaxy. Nothing
-          // brings it down but leaving, so every unit makes the rest of the
-          // galaxy harder -- the greed dial.
-          raiseDanger(this._game, got.got);
+        // MATERIAL now comes from the EXTRACTOR, not from clearing any wave --
+        // surfaceWorld pays out on a survived extraction wave and reports it here.
+        // Ore comes out of the ground, so a worked-out seam yields nothing however
+        // many fights happen on top of it.
+        if (loot.material > 0 && loot.materialId) {
+          addStack(inv, loot.materialId, loot.material);
+          // Taking ore RATCHETS the danger meter for the whole galaxy. Nothing
+          // brings it down but leaving, so every unit makes the rest of the galaxy
+          // harder -- the greed dial.
+          raiseDanger(this._game, loot.material);
         }
       }
       // going down drops the loot carried on your person -- the on-person stash is lost
@@ -547,6 +544,15 @@ export class SurfaceScene extends Scene {
     // deliberate act -- you walked here to do this.
     if (isOnFoot() && inDepositZone()) {
       placeExtractor();
+      return;
+    }
+    // Between waves the button pushes on, or recalls once the seam is spent. It is
+    // NOT offered during a wave -- there the button is the weapon, so leaving is
+    // not refused with a message, it simply is not there.
+    const ex = extractorState();
+    if (ex && ex.state === 'between') {
+      if (ex.wave >= ex.waves) recallExtractor();
+      else nextExtractionWave();
       return;
     }
     // out of combat: the morph <-> on-foot toggle (exit the suit / climb back in)

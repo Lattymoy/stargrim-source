@@ -364,6 +364,7 @@ let depositNode = null;
 //   state: 'falling' | 'latched'
 //   t: seconds in the current state; z: 1 at the drop, 0 once down
 let extractor = null;
+const YIELD_PER_WAVE = 3; // units a survived wave pulls out of the seam
 
 /** Is the player standing in an armed-able deposit ring? */
 export function inDepositZone() {
@@ -387,10 +388,41 @@ export function placeExtractor() {
   return true;
 }
 
-/** Send it back to orbit. */
+/** Send it back to orbit. Only legal between waves; during one the wall is up. */
 export function recallExtractor() {
+  if (!extractor || extractor.state === 'fighting') return false;
   extractor = null;
+  releaseArena();
   return true;
+}
+
+/** Push on into the next wave. */
+export function nextExtractionWave() {
+  if (!extractor || extractor.state !== 'between') return false;
+  if (extractor.wave >= extractor.waves) return false;
+  startExtractionWave();
+  return true;
+}
+
+/** Read-only view for the scene's button logic. */
+export function extractorState() {
+  return extractor
+    ? {
+        state: extractor.state,
+        wave: extractor.wave,
+        waves: extractor.waves,
+        mined: extractor.mined,
+      }
+    : null;
+}
+
+/** Drop the wall and return the world to traversal. */
+function releaseArena() {
+  arena = null;
+  setCombatActive(false);
+  stopCombatMusic();
+  startMusic(false);
+  enemies.length = 0;
 }
 
 /** Advance the descent. Called once per frame from the surface step. */
@@ -404,9 +436,81 @@ function stepExtractor(dt) {
     E.z = 1 - k * k * (3 - 2 * k);
     if (k >= 1) {
       E.z = 0;
-      E.state = 'latched';
       E.t = 0;
+      startExtractionWave(); // latched -> the first wave spools straight up
     }
+  }
+}
+
+/**
+ * One enemy, on the ring inside a sealed wall. Extracted so the encounter seal and
+ * the extraction seal build the SAME shape -- two constructors would drift the
+ * moment either gained a field.
+ */
+function spawnArenaEnemy(ex, ey, towardX, towardY, ranged) {
+  enemies.push({
+    x: ex,
+    y: ey,
+    vx: 0,
+    vy: 0,
+    z: 0, // height: launched enemies arc up (pinball)
+    vz: 0,
+    heading: Math.atan2(towardY - ey, towardX - ex),
+    walkPh: Math.random() * 6.283,
+    hp: ENEMY_HP,
+    hitT: 0,
+    dead: false,
+    deadT: 0,
+    kind: ranged ? 'ranged' : 'melee',
+    slamT: 0, // slam wind-up timer (0 = not winding)
+    slamX: 0,
+    slamY: 0,
+    slamRec: 0, // slam recovery timer (the crash + settle tail)
+    launched: 0, // > 0 while flying from a hit (pinball state)
+    hitCd: 0,
+    chargeT: 0, // ranged: bore wind-up timer (0 = idle)
+    shotsLeft: 0, // ranged: rounds left in the current volley
+    fireT: 0, // ranged: gap between rounds
+    muzzleT: 0, // ranged: muzzle-flash hang
+    aimX: 0, // ranged: locked lane direction (set at charge start)
+    aimY: 0,
+    volleyCd: ranged ? 0.8 + Math.random() * 0.8 : 0, // ranged: reload before charging
+  });
+  spawnEventMarker(ex, ey, '255,70,60', 0.85, 30); // wave-spawn beacon
+}
+
+/**
+ * Seal the deposit and send a wave. Reuses the ARENA the encounter zones use --
+ * a fight is a fight and should be framed the same -- but the authorship differs:
+ * an encounter seals because you blundered in, this seals because you chose to.
+ */
+function startExtractionWave() {
+  const E = extractor;
+  if (!E) return;
+  E.wave += 1;
+  E.state = 'fighting';
+  arena = {
+    x: E.x,
+    y: E.y,
+    radius: depositNode ? depositNode.radius : 150,
+    key: -1,
+    sealT: 0,
+    wave: 3,
+  };
+  setCombatActive(true);
+  startCombatMusic();
+  stopMusic();
+  arenaPlayerHP = arenaPlayerHP > 0 ? arenaPlayerHP : 100;
+  camShakeAmp = Math.min(4, camShakeAmp + 2.2);
+  enemies.length = 0;
+  // the wave grows with how deep into the seam you are
+  const n = 3 + Math.floor(E.wave * 1.2);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * 6.283 + hash(i, E.wave, 3) * 0.6;
+    const rr = arena.radius * (0.5 + 0.38 * hash(E.wave, i, 11));
+    const ex = E.x + Math.cos(a) * rr;
+    const ey = E.y + Math.sin(a) * rr;
+    spawnArenaEnemy(ex, ey, E.x, E.y, hash(i, E.wave, 13) < 0.34);
   }
 }
 const zoneWalkCache = new Map(); // zone key -> fightable-terrain verdict; terrain is static within a surface, cleared on surface change
@@ -450,7 +554,11 @@ const VAC_DUR = 0.6; // vacuum collect duration (s) -- the wave-clear pull to th
 const VAC_ARC = 1.0; // perpendicular bow of the curved vacuum path (0 = straight)
 const VAC_EASE = 1.6; // vacuum ease exponent (>1 accelerates into the player)
 const VAC_ZPEAK = 26; // mid-flight z lift for a floaty arc
-const pendingLoot = { glint: 0, cores: 0 }; // loot swept by the vacuum, drained into gameState by surfaceScene
+// loot swept by the vacuum, drained into gameState by surfaceScene. `material` /
+// `materialId` carry an extraction payout, which does NOT come off an enemy -- it
+// comes out of the ground, so a worked-out seam yields nothing however many waves
+// are cleared on it.
+const pendingLoot = { glint: 0, cores: 0, material: 0, materialId: null };
 const bladeTrail = []; // greatsword blade-smear ribbon (screen-space): { tx, ty, bx, by, g, age }
 const impactFlashes = []; // hot pops where a round lands (world-space): { x, y, z, age, life }
 const eventMarkers = []; // glowing-tip telegraph beacons (world-space): { x, y, color, age, life, peakH }
@@ -4712,35 +4820,7 @@ function updateMorph(dt, joy) {
         const ex = sealed.x + Math.cos(a) * rr;
         const ey = sealed.y + Math.sin(a) * rr;
         const ranged = hash(sealed.ci, sealed.cj, n + 13) < 0.34;
-        enemies.push({
-          x: ex,
-          y: ey,
-          vx: 0,
-          vy: 0,
-          z: 0, // height: launched enemies arc up (pinball)
-          vz: 0,
-          heading: Math.atan2(sealed.y - ey, sealed.x - ex),
-          walkPh: Math.random() * 6.283,
-          hp: ENEMY_HP,
-          hitT: 0,
-          dead: false,
-          deadT: 0,
-          kind: ranged ? 'ranged' : 'melee',
-          slamT: 0, // slam wind-up timer (0 = not winding)
-          slamX: 0,
-          slamY: 0,
-          slamRec: 0, // slam recovery timer (the crash + settle tail)
-          launched: 0, // > 0 while flying from a hit (pinball state)
-          hitCd: 0,
-          chargeT: 0, // ranged: bore wind-up timer (0 = idle)
-          shotsLeft: 0, // ranged: rounds left in the current volley
-          fireT: 0, // ranged: gap between rounds
-          muzzleT: 0, // ranged: muzzle-flash hang
-          aimX: 0, // ranged: locked lane direction (set at charge start)
-          aimY: 0,
-          volleyCd: ranged ? 0.8 + Math.random() * 0.8 : 0, // ranged: reload before charging
-        });
-        spawnEventMarker(ex, ey, '255,70,60', 0.85, 30); // wave-spawn beacon
+        spawnArenaEnemy(ex, ey, sealed.x, sealed.y, ranged);
       }
     }
   }
@@ -5479,7 +5559,24 @@ function updateMorph(dt, joy) {
     if (arena.wave) setCombatIntensity(0.5 + 0.45 * (1 - alive / arena.wave));
     // wave down → lift the seal, release the combat state (proto 3459-3470)
     if (alive === 0 && enemies.every((e) => e.dead && (e.fadeT || 0) > 0.4)) {
-      zoneRt.clearActive();
+      // ── EXTRACTION PAYOUT ────────────────────────────────────────────────
+      // SURVIVING the wave is what pays, not time spent standing there. The seam
+      // gives up whole waves, so the price of ore is waves fought.
+      if (extractor && extractor.state === 'fighting') {
+        const E = extractor;
+        const got = Math.min(YIELD_PER_WAVE, depositNode ? depositNode.units : 0);
+        if (got > 0 && depositNode) {
+          depositNode.units -= got; // the grade field visibly thins
+          E.mined += got;
+          pendingLoot.material = (pendingLoot.material || 0) + got;
+          pendingLoot.materialId = depositNode.material;
+        }
+        E.state = 'between'; // the wall drops; recall is possible only here
+        E.t = 0;
+        releaseArena();
+      } else {
+        zoneRt.clearActive();
+      }
       vacuumDrops(); // pull all grounded loot to the player; it banks as it lands
       arena = null;
       setCombatActive(false); // wave cleared -- cut any ringing enemy voices
@@ -5789,6 +5886,8 @@ function resetMorphState() {
   slashes.length = 0;
   drops.length = 0;
   pendingLoot.glint = 0;
+  pendingLoot.material = 0;
+  pendingLoot.materialId = null;
   pendingLoot.cores = 0;
   bladeTrail.length = 0;
   impactFlashes.length = 0;
