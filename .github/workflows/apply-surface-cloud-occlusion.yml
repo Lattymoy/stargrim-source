@@ -1,0 +1,232 @@
+name: Apply surface cloud occlusion
+
+on:
+  push:
+    paths:
+      - .github/workflows/apply-surface-cloud-occlusion.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Patch cloud layering and add regression gate
+        shell: python
+        run: |
+          from pathlib import Path
+          import re
+
+          world_path = Path('src/space/surfaceWorld.js')
+          src = world_path.read_text()
+
+          old_atmo = r'''// the arrival atmosphere: cloud planes warped through the projection + altitude haze
+          function renderArrivalAtmo(ctx, w, h) {
+            // cloud deck on cloud-bearing biomes whenever the ship is airborne: the lowest layer is the
+            // persistent surface-flight deck, the high layer + whiteout only show during the arrival drop.
+            if (!arrivalAtmo || onFoot || buggy.morphS <= 0.5) return;
+            if (!cloudLayers) buildArrivalClouds();
+            const pal = cloudPalette();
+            // anchor the deck to the EASED flight floor, not the raw terrain under the camera: elevAt jumps
+            // as you fly over ridges/cliffs, which lurched the deck (the terrain render uses smooth camZ, so
+            // only the clouds jumped). flightFloor glides, so the deck holds a steady altitude. During the
+            // arrival flightFloor == the landing-column floor, so the descent is unchanged.
+            const camAlt = camZ - buggy.flightFloor;
+            // fade the deck to clear by idle/hover altitude so settling drops below it onto the surface
+            // and rising lifts back into it. During the arrival, camZ eases down behind the descent timer
+            // and can lag, so the progress term also forces the deck to 0 exactly when arrivalT nulls.
+            let gFade = clamp01((camAlt - 30) / 40);
+            if (arrivalT != null) {
+              // force the deck to 0 as the glide completes (camZ can lag the descent timer)
+              const dprog = arrivalT / ARRIVAL_GLIDE;
+              gFade = Math.min(gFade, clamp01((1 - dprog) / 0.15));
+            }
+            gFade *= clamp01((buggy.morphS - 0.5) / 0.4); // ease with the morph so the deck doesn't snap out/in
+            if (gasGiantMode) gFade = 1; // gas giant: the cloud deck IS the environment -- never fade it out
+            if (gFade <= 0) return;'''
+
+          new_atmo = r'''// One source for whether the cloud deck is actually between the camera and the ground.
+          // The renderer and the ground-layer gate must read the same fade or objects will pop through
+          // during the ascent/descent edges.
+          const cloudState = { fade: 0, camAlt: 0 };
+          function surfaceCloudState() {
+            if (!arrivalAtmo || onFoot || buggy.morphS <= 0.5) {
+              cloudState.fade = 0;
+              cloudState.camAlt = 0;
+              return cloudState;
+            }
+            const camAlt = camZ - buggy.flightFloor;
+            let fade = clamp01((camAlt - 30) / 40);
+            if (arrivalT != null) {
+              const dprog = arrivalT / ARRIVAL_GLIDE;
+              fade = Math.min(fade, clamp01((1 - dprog) / 0.15));
+            }
+            fade *= clamp01((buggy.morphS - 0.5) / 0.4);
+            cloudState.fade = gasGiantMode ? 1 : fade;
+            cloudState.camAlt = camAlt;
+            return cloudState;
+          }
+
+          // the arrival atmosphere: cloud planes warped through the projection + altitude haze
+          function renderArrivalAtmo(ctx, w, h) {
+            // cloud deck on cloud-bearing biomes whenever the ship is airborne: the lowest layer is the
+            // persistent surface-flight deck, the high layer + whiteout only show during the arrival drop.
+            const state = surfaceCloudState();
+            const gFade = state.fade;
+            const camAlt = state.camAlt;
+            if (gFade <= 0) return;
+            if (!cloudLayers) buildArrivalClouds();
+            const pal = cloudPalette();'''
+
+          if old_atmo not in src:
+            raise SystemExit('arrival atmosphere block changed; refusing a blind patch')
+          src = src.replace(old_atmo, new_atmo, 1)
+
+          old_order = r'''  const _ptBlit = _pp ? _now() : 0;
+            gctx = ctx;
+            renderArrivalAtmo(ctx, w, h); // cloud deck (under the ship so the ship reads through it)
+            const _ptAtmo = _pp ? _now() : 0;
+            // nowT / 1000, not tod. Two faults in one line: `tod` is the time-of-day CONSTANT
+            // (0.32), so the phase bucket never advanced and a burning wreck was painted once and
+            // held that frame forever -- the fire and smoke simply did not move. And nowT is in
+            // MILLISECONDS (the scene passes `time: this._t * 1000`, and the lava/foam clock below
+            // reads `nowT / 1000`), so handing it over raw would run the bucket at 8000 steps a
+            // second: every burning wreck repainting every frame, with the flame cycling 350 times
+            // a second. Seconds is the unit this renderer wants.
+            renderCaveMouths(); // the ground opens before anything standing on it is drawn
+            renderWreckSites(nowT / 1000); // world props before the player's machine
+            renderMorph();'''
+
+          new_order = r'''  const _ptBlit = _pp ? _now() : 0;
+            gctx = ctx;
+            // Physical ground props belong to the terrain layer. Paint them before the atmosphere
+            // so cloud texels naturally occlude wreckage, cave mouths, smoke and future ground props.
+            renderCaveMouths();
+            renderWreckSites(nowT / 1000);
+            renderArrivalAtmo(ctx, w, h);
+            const _ptAtmo = _pp ? _now() : 0;
+            // The player and flight waypoint beacons are the only surface elements intentionally
+            // above the cloud deck. Ground rings/props are suppressed inside renderMorph while
+            // surfaceCloudState().fade is active.
+            renderMorph();'''
+
+          if old_order not in src:
+            raise SystemExit('surface render order changed; refusing a blind patch')
+          src = src.replace(old_order, new_order, 1)
+
+          ground_anchor = r'''  const hlOnB = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
+            // ── ground tracks:'''
+          ground_replacement = r'''  const hlOnB = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
+            const groundClouded = surfaceCloudState().fade > 0.004;
+            // Every physical surface detail stays below the cloud deck. The waypoint blocks begin
+            // after this gate and remain visible in flight by design.
+            if (!groundClouded) {
+            // ── ground tracks:'''
+          if ground_anchor not in src:
+            raise SystemExit('ground render anchor changed; refusing a blind patch')
+          src = src.replace(ground_anchor, ground_replacement, 1)
+
+          waypoint_anchor = r'''  gctx.globalAlpha = 1;
+            // ── ENCOUNTER-ZONE LANDMARKS:'''
+          waypoint_replacement = r'''  gctx.globalAlpha = 1;
+            }
+            // ── ENCOUNTER-ZONE LANDMARKS:'''
+          if waypoint_anchor not in src:
+            raise SystemExit('waypoint render anchor changed; refusing a blind patch')
+          src = src.replace(waypoint_anchor, waypoint_replacement, 1)
+
+          for old, new in [
+            ("if (extractor && extractor.state === 'countdown' && !gasGiantMode) {",
+             "if (extractor && extractor.state === 'countdown' && !gasGiantMode && !groundClouded) {"),
+            ("if (extractor && cdRing >= 0 && cdRing < 0.9 && !gasGiantMode) {",
+             "if (extractor && cdRing >= 0 && cdRing < 0.9 && !gasGiantMode && !groundClouded) {"),
+            ("if (extractor && !gasGiantMode) {",
+             "if (extractor && !gasGiantMode && !groundClouded) {"),
+          ]:
+            if old not in src:
+              raise SystemExit(f'extractor ground anchor missing: {old}')
+            src = src.replace(old, new, 1)
+
+          world_path.write_text(src)
+
+          test = r'''// Surface cloud-occlusion contract. Physical ground objects render beneath clouds;
+          // flight waypoint beacons and the player's ship remain above them.
+          import { readFileSync } from 'fs';
+          import { dirname, join } from 'path';
+          import { fileURLToPath } from 'url';
+
+          const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+          const src = readFileSync(join(root, 'src', 'space', 'surfaceWorld.js'), 'utf8');
+          const code = src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+
+          let pass = 0;
+          let fail = 0;
+          function ok(name, fn) {
+            let result = false;
+            try { result = fn(); } catch { result = false; }
+            if (result) pass++;
+            else { fail++; console.log(`  FAIL ${name}`); }
+          }
+
+          const renderStart = code.indexOf('function renderSurface(');
+          const renderEnd = code.indexOf('function projX(', renderStart);
+          const render = code.slice(renderStart, renderEnd);
+          const morphStart = code.indexOf('function renderMorph(');
+          const morphEnd = code.indexOf('function drawEnemyActor(', morphStart);
+          const morph = code.slice(morphStart, morphEnd);
+
+          ok('physical props render before the cloud deck', () => {
+            const cave = render.indexOf('renderCaveMouths()');
+            const wreck = render.indexOf('renderWreckSites(');
+            const clouds = render.indexOf('renderArrivalAtmo(');
+            const player = render.indexOf('renderMorph()');
+            return cave >= 0 && wreck > cave && clouds > wreck && player > clouds;
+          });
+          ok('cloud visibility has one shared state function', () =>
+            /function surfaceCloudState\(\)/.test(code) &&
+            /const state = surfaceCloudState\(\)/.test(render) &&
+            /const groundClouded = surfaceCloudState\(\)\.fade/.test(morph),
+          );
+          ok('tracks and particles are gated beneath clouds', () =>
+            /if \(!groundClouded\) \{[\s\S]*ground tracks[\s\S]*ENCOUNTER-ZONE LANDMARKS/.test(src),
+          );
+          ok('flight waypoint beacons remain outside the ground gate', () => {
+            const gateEnd = morph.indexOf('ENCOUNTER-ZONE LANDMARKS');
+            return gateEnd >= 0 && /const lmFlight =/.test(morph.slice(gateEnd)) && /if \(lmFlight\)/.test(morph.slice(gateEnd));
+          });
+          ok('physical extractor visuals are hidden by cloud cover', () =>
+            /extractor\.state === 'countdown'[\s\S]{0,100}!groundClouded/.test(morph) &&
+            /cdRing >= 0[\s\S]{0,120}!groundClouded/.test(morph) &&
+            /extractor && !gasGiantMode && !groundClouded/.test(morph),
+          );
+
+          console.log(`surface-cloud-occlusion: ${pass} passed, ${fail} failed`);
+          process.exit(fail ? 1 : 0);
+          '''
+          Path('test-harness/tests/surface-cloud-occlusion.test.mjs').write_text(test)
+
+          Path('.github/workflows/apply-surface-cloud-occlusion.yml').unlink()
+
+      - run: npm ci
+      - run: npm run check
+      - run: node test-harness/tests/surface-cloud-occlusion.test.mjs
+      - run: npm run test:fast
+
+      - name: Commit root fix
+        run: |
+          git config user.name "Stargrim Automation"
+          git config user.email "actions@users.noreply.github.com"
+          git add src/space/surfaceWorld.js test-harness/tests/surface-cloud-occlusion.test.mjs .github/workflows/apply-surface-cloud-occlusion.yml
+          git commit -m "Occlude physical surface objects beneath clouds"
+          git push origin HEAD:main
