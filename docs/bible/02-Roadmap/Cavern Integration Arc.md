@@ -351,7 +351,18 @@ call:** entry requires being on foot.~~ The button is simply not offered in the 
 
 ## Phase B — the transition
 
-### Phase B as built (started 2026-07-21)
+`src/space/caveTransition.js`, on `descentTransition.js`'s exact shape:
+`startCave / tickCave / renderCave / caveDone`, the module owning the frame while
+it runs with the Runtime frozen underneath.
+
+The beat: the surface frame darkens toward the mouth, the light narrows to the
+opening, a flash masks the swap, and the cavern's first frame is revealed with
+the day's own colour still in its entrance shaft — so walking in at dusk arrives
+at dusk. Reversed on the way out.
+
+---
+
+### Phase B as built
 
 `src/space/caveTransition.js`, on `descentTransition.js`'s shape:
 `startCave / tickCave / renderCave / caveDone`, the module owning the frame while
@@ -371,22 +382,20 @@ from the same point on screen. The scene hands over the mouth's SCREEN position
 (`mouthScreenPos`), because the surface drew that sinkhole and a transition that
 recomputes a projection is one that can disagree with the picture it is leaving.
 
-**Still to do in Phase B:** the way back out. Climbing to an exit should run the
-same beat reversed (`outward: true` is already threaded through), and nothing
-calls it yet.
+**The way out (completed 2026-07-21).** Going down worked and coming up did not
+exist — you could enter a cavern and never leave it. Standing at an opening, the
+button climbs, on the shape entry uses: proximity, not collision, because you
+cannot walk *through* an opening — the wall is solid and the mouth is painted on
+it. Never while sealed: a seal is the promise that you finish the fight, and the
+button is the coup until you have. An opening facing +y is skipped, the same rule
+the painting and the shaft already follow.
 
----
-
-## Phase B — the transition
-
-`src/space/caveTransition.js`, on `descentTransition.js`'s exact shape:
-`startCave / tickCave / renderCave / caveDone`, the module owning the frame while
-it runs with the Runtime frozen underneath.
-
-The beat: the surface frame darkens toward the mouth, the light narrows to the
-opening, a flash masks the swap, and the cavern's first frame is revealed with
-the day's own colour still in its entrance shaft — so walking in at dusk arrives
-at dusk. Reversed on the way out.
+The transition is the descent's own beat run outward — `caveTransition` had
+threaded `outward` from the start and nothing ever called it. `placeAtMouth` puts
+the player on the ground beside the mouth, on foot, facing it: south of it, so
+the hole sits up-screen, which is the direction this camera looks. You come out
+facing what you just left. `SurfaceScene` consumes `game.cavernReturn`, an
+address already being written on the way in that had **never been read**.
 
 ---
 
@@ -461,6 +470,46 @@ the contents were never saved. An explicit `?start=` still wins.
 
 The sim REPORTS a clear and the scene RECORDS it — the same split the world/scene
 seam uses for entry, and why the sim needs no knowledge of save state at all.
+
+---
+
+### Phase D as built
+
+`src/dungeon/cavernProgress.js`, on `createGateState`'s shape: a small state
+object, stable keys, and helpers that own the key-building.
+
+**The interesting property is negative — almost nothing is stored.** Where mouths
+are, what a cavern's rooms look like, which two mouths pair, what biome it wears:
+all of it derives from a planet's seed and a mouth's cell, and storing any of it
+creates a second answer that can disagree with the first. This arc was bitten by
+that four times (a flinch constant, a room size, an entry radius, a hub test), so
+the suite asserts the ABSENCE as firmly as the presence — `cavernProgress` must
+mention no instances, connectors, rooms, biome, partner or openings. Verified by
+storing a biome: it fails, by name.
+
+What is written down is only what the player did:
+
+- **found** — mouths stood at, so a map draws what has been seen and no more
+- **cleared** — keyed on the cavern's SEED, which Phase C makes the mouth PAIR
+  decide, so clearing a through route from one end clears it from the other
+- **inside** — the mouth CELL and the seed, never a position: a cell is the same
+  fact on every device and at every scale, where a float is something a later
+  change to placement would silently invalidate
+
+**A session that ends underground resumes underground.** `startRuntime` rebuilds
+the cavern from `inside.seed` and boots into it — possible only *because* the
+contents were never saved. An explicit `?start=` still wins.
+
+The sim REPORTS a clear and the scene RECORDS it: the same split the world/scene
+seam uses for entry, and why the sim needs no knowledge of save state.
+
+---
+
+## THE ARC IS COMPLETE (2026-07-21)
+
+Stand on a planet, find a sinkhole, climb down into a cavern that is the same
+place every visit, fight in it, walk through, and come out somewhere else on the
+surface — and it survives closing the game.
 
 ---
 
