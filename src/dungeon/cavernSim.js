@@ -63,8 +63,11 @@ const CAM_TAU = 0.11; // seconds; the surface walker's 0.14-per-frame retention 
  * @param {object} o.field  the cavern field: walkable + hfAt over the bake
  * @param {object} o.combo  the player's combo definition (combatCore)
  * @param {(text: string) => void} [o.onHint]  narration, if the caller wants it
+ * @param {() => void} [o.onCleared]  fired when a zone's last wave goes down. The sim knows
+ *   nothing of save state: it reports, the scene records -- the same split the world/scene
+ *   seam already uses for entry.
  */
-export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
+export function createCavernSim({ field, combo, onHint = (_text) => {}, onCleared = () => {} }) {
   void combo; // the WEAPON decides the string now; setWeapon swaps both together
   const W = { comp: null, nav: null, encRoll: null, zone: null }; // replaced on a rebake
   const S = {
@@ -447,6 +450,7 @@ export function createCavernSim({ field, combo, onHint = (_text) => {} }) {
       } else if (r === 'cleared') {
         S.enc = null;
         onHint('CLEARED -- the seal lifts.');
+        onCleared(); // the scene writes it down; the sim knows nothing of save state
       }
     }
   }

@@ -26,6 +26,8 @@ import { MapScene } from '../space/map/mapScene.js';
 import { VesselScene } from '../space/vesselScene.js';
 import { SurfaceScene } from '../space/surfaceSceneVisual.js';
 import { CavernScene } from '../dungeon/cavernScene.js';
+import { layoutFromSeed } from '../dungeon/cavernLayout.js';
+import { biomeForRolls } from '../dungeon/cavernBiomes.js';
 import { queryUniverse } from '../space/map/universeGen.js';
 import { createGateState, pickHomeGate } from '../space/neutronGates.js';
 import { getSystem } from '../space/systemRegistry.js';
@@ -93,8 +95,26 @@ export function startRuntime(canvas, opts = {}) {
   const atCore = q && q.get('atcore') === '1';
   const startAt = q && q.get('start');
   const KNOWN = ['map', 'flight', 'surface'];
+  // A SESSION THAT ENDED UNDERGROUND RESUMES UNDERGROUND (Cavern Integration Arc, Phase D).
+  // game.caverns.inside holds the mouth CELL and the cavern's seed -- everything else about
+  // the place rebuilds from those two, which is why nothing about its contents is saved. An
+  // explicit ?start= or opts.start still wins: a debug flag should not be overruled by where
+  // the player happened to be.
+  const underground = !opts.start && !startAt && game.caverns && game.caverns.inside;
+  if (underground) {
+    const inside = game.caverns.inside;
+    const lay = layoutFromSeed(inside.seed);
+    game.cavern = {
+      instances: lay.instances,
+      connectors: lay.connectors,
+      seed: inside.seed,
+      biome: biomeForRolls(lay.biomeRoll, lay.variantRoll),
+    };
+  }
   runtime.goto(
-    opts.start || (startAt && KNOWN.includes(startAt) ? startAt : atCore ? 'map' : 'flight'),
+    underground
+      ? 'cavern'
+      : opts.start || (startAt && KNOWN.includes(startAt) ? startAt : atCore ? 'map' : 'flight'),
   );
   runtime.start();
 

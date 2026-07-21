@@ -62,6 +62,7 @@ import {
   primeArrivalClouds,
 } from './surfaceWorld.js';
 import { layoutFromSeed } from '../dungeon/cavernLayout.js';
+import { enterCavern, leaveCavern } from '../dungeon/cavernProgress.js';
 import { biomeForRolls } from '../dungeon/cavernBiomes.js';
 import {
   SURFACE_HUD_CFG,
@@ -215,6 +216,8 @@ export class SurfaceScene extends Scene {
     setPlayerWeapon((game.ship && game.ship.weapon) || 'greatsword'); // seed combat weapon from the persisted loadout
     // CLIMBING OUT: a cavern hands back the mouth it was entered by, and the player arrives
     // standing beside it on foot. Consumed here, so a later landing is a normal landing.
+    // climbing out: no longer underground, whichever end was used
+    if (game.caverns) leaveCavern(game.caverns);
     if (game.cavernReturn) {
       placeAtMouth(game.cavernReturn.x, game.cavernReturn.y);
       this._caveMouth = mouthScreenPos({
@@ -404,6 +407,12 @@ export class SurfaceScene extends Scene {
         // where to put the player back when they climb out again
         // where each end comes out: the entrance returns you here, the exit at the partner
         this._game.cavernReturn = { x: mouth.x, y: mouth.y, w: mouth.w };
+        // PHASE D: what the player DID. The mouth is now found, and this cavern is where
+        // they are -- so a session that ends underground resumes underground.
+        if (this._game.caverns) {
+          const body = String((this._game.location && this._game.location.bodyId) || 'body');
+          enterCavern(this._game.caverns, body, mouth, cav.seed);
+        }
         this._game.cavernExit = cav.partner
           ? { x: cav.partner.x, y: cav.partner.y, w: cav.partner.w }
           : null; // a dead end: both openings come back to the mouth you entered

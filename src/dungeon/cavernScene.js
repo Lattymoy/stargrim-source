@@ -38,6 +38,7 @@ import { createCavernOverlay } from './cavernOverlay.js';
 import { createFoeRender, loadFoeAtlas } from './cavernBodies.js';
 import { createPlayerRender } from './cavernPlayer.js';
 import { createCavernSim } from './cavernSim.js';
+import { markCleared, leaveCavern } from './cavernProgress.js';
 import { todFor, sunElFor, dayAmtFor } from './cavernDay.js';
 import { GREATSWORD_COMBO } from '../space/combatCore.js';
 
@@ -96,7 +97,19 @@ export class CavernScene extends Scene {
     const overlay = createCavernOverlay({ field });
     const bodies = createFoeRender({ field, view: overlay });
     const morph = createPlayerRender({ field, view: overlay, combo: GREATSWORD_COMBO });
-    const sim = createCavernSim({ field, combo: GREATSWORD_COMBO });
+    const sim = createCavernSim({
+      field,
+      combo: GREATSWORD_COMBO,
+      // PHASE D: a cleared cavern stays cleared. The address is the cavern's SEED, which the
+      // mouth pair already decides -- so both ends of a through route agree it is done.
+      onCleared: () => {
+        const g = this._game;
+        if (g && g.caverns) {
+          const body = String((g.location && g.location.bodyId) || 'body');
+          markCleared(g.caverns, body, spec.seed >>> 0);
+        }
+      },
+    });
     sim.setWorld({ comp, nav, encRoll: roll, zone: new DungeonZoneRuntime(roll.encounters) });
     // the weapon is the SHIP'S, seeded exactly as SurfaceScene seeds it -- you carry what you
     // carry, and walking into a hole does not change your loadout
@@ -228,6 +241,8 @@ export class CavernScene extends Scene {
   }
 
   exit(game) {
+    // leaving by any route: no longer underground
+    if (game && game.caverns) leaveCavern(game.caverns);
     // the fight state is transient by design; what persists is where the player stood
     if (this._built && game) {
       game.cavernAt = { x: this._w.sim.player.x, y: this._w.sim.player.y };

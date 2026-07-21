@@ -29,6 +29,7 @@ import {
 } from '../space/map/cosmosSpine.js';
 import { randomShipSpec, sanitizeSpec } from '../sprite/ship/index.js';
 import { createGateState } from '../space/neutronGates.js';
+import { createCavernState } from '../dungeon/cavernProgress.js';
 import { createRoster } from './morphRoster.js';
 
 /**
@@ -46,6 +47,7 @@ import { createRoster } from './morphRoster.js';
  *   equipped = -1 is the ISSUED machine: surfaceWorld's playerSpec stays null, which
  *   builds buildRover's hero. Owning nothing and driving the starter are one state.
  * @property {object} gates   the neutron-gate network: { home, field, lastWarp, traversals }
+ * @property {object} caverns what the player did underground: { found, cleared, inside }
  *   -- where the return valves are and the bookmark home sends you back to
  *   (src/space/neutronGates.js). Persistent: placement IS run state, not terrain.
  * @property {object} progress persistent run progress (discovered, missions, flags)
@@ -86,6 +88,10 @@ export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
       paintSeed: null, // a paint seed, or null for the authored base coat
     },
     gates: createGateState(), // NEUTRON GATES: the return-valve network's placement + bookmark (see src/space/neutronGates.js)
+    // CAVERNS: what the player DID underground -- mouths stood at, caverns cleared, and where
+    // they are if the session ends down there. Nothing about a cavern's CONTENT is stored;
+    // that all derives from the planet's seed and the mouth's cell (see [[Cavern Integration Arc]]).
+    caverns: createCavernState(),
     crew: { starfarers: [], activeId: null }, // seeded by StargazeScene when the player picks
     // MORPHS: what the player owns, bounded by the hangar. Starts EMPTY with nothing
     // equipped, which is the issued machine -- surfaceWorld's playerSpec is null until a
