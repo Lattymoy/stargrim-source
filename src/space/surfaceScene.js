@@ -42,6 +42,7 @@ import {
   inDepositZone,
   placeExtractor,
   enteredMouth,
+  mouthScreenPos,
   recallExtractor,
   nextExtractionWave,
   extractorState,
@@ -310,10 +311,13 @@ export class SurfaceScene extends Scene {
         // where to put the player back when they climb out again
         this._game.cavernReturn = { x: mouth.x, y: mouth.y };
       }
+      // the mouth's screen position, captured NOW: the transition opens from where the
+      // sinkhole actually is, and by the time the Runtime asks the camera may have moved.
+      this._caveMouth = mouthScreenPos(mouth);
       this.requestTransition({
         to: 'cavern',
         location: { ...(this._game && this._game.location) },
-        effect: 'descent',
+        effect: 'cave',
       });
     }
     const exiting = isExiting();

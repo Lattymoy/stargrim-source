@@ -317,11 +317,46 @@ because they were separate numbers once and a 130-unit mouth accepted you only
 within the middle 47% of the hole you could see &mdash; Mac found a sinkhole and
 could not walk into it.
 
-**Open, and Mac's call:** entry requires being on foot. The reasons are real (you
-walk into a cave; the cavern's player is the walker) but the rule is invisible
-&mdash; driving up to a mouth does nothing and says nothing. Driving in could
-park the machine at the mouth and walk you down, the way stepping out already
-parks it.
+**A sinkhole is a HOLE** (Mac, 2026-07-21). It scales with distance — the
+surface's projection is orthographic, so nothing on it shrinks with range, and a
+hole in the ground reads wrong that way; the falloff is 1 at the camera's own
+position, which keeps what you can USE the same as what you can SEE where it
+matters. It blocks movement, per axis, beside deep water: you walk to the rim and
+slide along it, and the rover is blocked too. And the INTERACT BUTTON descends,
+ahead of the suit toggle like the extractor, because it is the rarer and more
+deliberate act.
+
+That last one retired an invisible rule: walking in used to do nothing at all if
+you happened to be in the rover, and said nothing about why. ~~**Open, and Mac's
+call:** entry requires being on foot.~~ The button is simply not offered in the rover, which is a rule you can see.
+
+---
+
+## Phase B — the transition
+
+### Phase B as built (started 2026-07-21)
+
+`src/space/caveTransition.js`, on `descentTransition.js`'s shape:
+`startCave / tickCave / renderCave / caveDone`, the module owning the frame while
+the Runtime freezes the scene underneath. The Runtime drives it as
+`effect: 'cave'`, beside `fade`, `descent`, `ascent` and `warp`.
+
+**There was no transition at all before this, and nothing said so.** Entry
+requested `effect: 'descent'` — whose branch the Runtime only takes when the
+outgoing scene provides a `landContext`, which `SurfaceScene` has never had. The
+branch fell through and the swap was an instant CUT: one frame a hillside, the
+next underground. It failed silently for as long as entry existed.
+
+The beat: the world outside the mouth darkens inward while the mouth itself
+warms — the light you are walking into becoming the only light there is — then
+the aperture swallows the frame and the cavern is revealed through it, opening
+from the same point on screen. The scene hands over the mouth's SCREEN position
+(`mouthScreenPos`), because the surface drew that sinkhole and a transition that
+recomputes a projection is one that can disagree with the picture it is leaving.
+
+**Still to do in Phase B:** the way back out. Climbing to an exit should run the
+same beat reversed (`outward: true` is already threaded through), and nothing
+calls it yet.
 
 ---
 

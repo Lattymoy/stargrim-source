@@ -155,8 +155,16 @@ function assert(ok, what, got) {
     new URL('../../src/space/surfaceWorld.js', import.meta.url),
     'utf8',
   );
-  const holeDraw = world.slice(world.indexOf('function renderCaveMouths'));
+  const hStart = world.indexOf('function renderCaveMouths()'); // exact: a prefix match
+  // would have found renderCaveMouthsX too, which is how the first version of this guard
+  // failed to fire when the rename it was written for was reintroduced
+  const holeDraw = hStart < 0 ? '' : world.slice(hStart);
   const holeBody = holeDraw.slice(0, holeDraw.indexOf('\n}'));
+  // the slice must EXIST before anything is asserted about it. The negative check below
+  // ("carries no copy of the number") passes over an empty string, so without this a rename
+  // of renderCaveMouths would turn it into an assertion about nothing -- which is exactly how
+  // two checks shipped green today while proving nothing at all.
+  assert(holeBody.length > 200, 'mouths: the renderer body is where the test thinks it is', String(holeBody.length));
   assert(
     /HOLE_FRAC/.test(holeBody),
     'mouths: the RENDERER sizes its hole by HOLE_FRAC, the same constant entry uses',

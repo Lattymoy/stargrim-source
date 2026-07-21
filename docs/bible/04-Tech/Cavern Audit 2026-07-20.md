@@ -167,6 +167,44 @@ as-built section.
 
 ---
 
+## Fourth pass — 2026-07-21, after the pace change and the sinkhole work
+
+**Health.** Gates green, **56/56 suites**, all four instruments holding.
+
+**C9 — Phase B was wired at both ends and joined in the middle by nothing.
+Fixed.** `caveTransition.js` existed, the Runtime had its `effect: 'cave'` branch,
+the surface had its `caveContext` — and entry still requested `effect: 'descent'`.
+The cause is worth recording: that edit lived in a script whose *later* assertion
+failed, so the whole script aborted and wrote nothing, and I redid only the half I
+had noticed was missing. **Nothing failed. Every gate was green.** The transition
+simply did not run.
+
+Found by writing the test the module never had. `cave-transition.test.mjs` checks
+the beat's arithmetic headlessly (it starts, advances on the clock it is handed,
+finishes exactly once) and then the JOIN: every effect the surface requests must
+be one the Runtime actually branches on. That assertion failed on its first run
+and named the effect.
+
+**C10 — an assertion that passes over nothing, again. Fixed twice over.** The
+"renderer carries no copy of that number" check is NEGATIVE, so an empty slice
+satisfies it. Guarding the slice was not enough: `indexOf('function
+renderCaveMouths')` is a PREFIX match and still found `renderCaveMouthsX`, so the
+first version of the guard did not fire when the rename it was written for was
+reintroduced. The anchor is exact now, and the guard was verified by renaming the
+function for real.
+
+**C11 — three speculative exports. One removed, two made real.**
+`setCaveDestination` was API for a sequence that does not happen: the Runtime
+renders the destination's first frame *before* starting the beat, so there was
+never a later moment to hand one over. `caveProgress` and `CAVE_TIMING` were
+"for tests and tuning" with no test using them — the new suite uses both, which
+is the difference between an interface and a wish.
+
+**D4 — the arc doc had no Phase B, and Phase A's entry section described the rule
+Mac replaced.** Both updated.
+
+---
+
 ## The lesson worth keeping
 
 Three separate defects this session were **invisible to their own tests while the

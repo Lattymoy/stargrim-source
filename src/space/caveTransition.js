@@ -60,10 +60,9 @@ export function caveDone() {
   return !C || C.t >= TOTAL;
 }
 
-/** the destination's first frame, handed over once its scene has mounted */
-export function setCaveDestination(canvas) {
-  if (C) C.toFrame = canvas;
-}
+// (setCaveDestination went with the 2026-07-21 audit: the Runtime renders the destination's
+// first frame BEFORE starting the beat, so there was never a later moment to hand one over.
+// It was API written for a sequence that does not happen.)
 
 export function renderCave(ctx, W, H) {
   if (!C) return;
