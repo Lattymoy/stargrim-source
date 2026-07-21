@@ -41,6 +41,8 @@ import { createCavernSim } from './cavernSim.js';
 import { todFor, sunElFor, dayAmtFor } from './cavernDay.js';
 import { GREATSWORD_COMBO } from '../space/combatCore.js';
 
+const CLIMB_PAD = 26; // how far from an opening the climb is offered: you stand AT it
+
 export class CavernScene extends Scene {
   constructor() {
     super('cavern');
@@ -54,6 +56,11 @@ export class CavernScene extends Scene {
     this._barHit = null; // hit rects the pointer router reads, as SurfaceScene keeps them
     this._btnHit = null;
     this._hudTouch = null; // a finger that landed on the HUD, not the world
+    this._ctx = null; // the render context, kept so caveContext can snapshot the frame
+    this._game = null;
+    this._openingInReach = null; // the opening the button would climb
+    this._climbing = false; // one transition per climb
+    this._caveMouth = null; // where that opening sat on screen
     this._tod = null; // null = run the day on the clock; a number pins it
     this._t = 0;
   }
@@ -64,6 +71,9 @@ export class CavernScene extends Scene {
    * surface mouths, the caller supplies it.
    */
   enter(game, ctx, W, H) {
+    this._ctx = ctx;
+    this._game = game;
+    this._climbing = false;
     const spec = (game && game.cavern) || null;
     if (!spec) return; // nothing to build; render() will no-op
     const station = spec.biome && spec.biome.type === 'STATION';
@@ -143,6 +153,23 @@ export class CavernScene extends Scene {
     }
     sim.t = this._t;
     sim.step(step, mx, my);
+
+    // ── STANDING AT AN OPENING ──────────────────────────────────────────────────────
+    // The same shape the surface uses for its mouths: proximity, not collision. You cannot
+    // walk THROUGH one -- the wall is solid, the opening is painted on it -- so the only way
+    // out is to stand at it and press the button, which is exactly how you got in.
+    this._openingInReach = null;
+    if (!sim.enc) {
+      // never while sealed: the seal is the promise that you finish the fight
+      for (const o of this._w.comp.openings) {
+        if (o.dy > 0) continue; // faces away from this camera; you cannot see or reach it
+        const d = Math.hypot(sim.player.x - o.x, sim.player.y - o.y);
+        if (d <= o.w * 0.5 + CLIMB_PAD) {
+          this._openingInReach = o;
+          break;
+        }
+      }
+    }
     void game;
   }
 
@@ -257,7 +284,49 @@ export class CavernScene extends Scene {
   action() {
     if (!this._built) return;
     const { sim } = this._w;
-    if (sim.enc) sim.requestSmash();
+    // In a sealed fight the button is the coup -- the seal has to be cleared before the
+    // cavern lets you leave, which is the whole point of a seal.
+    if (sim.enc) {
+      sim.requestSmash();
+      return;
+    }
+    if (this._openingInReach) this._climbOut();
+  }
+
+  /**
+   * THE WAY OUT (Cavern Integration Arc, Phase B). Standing at an opening, the button climbs.
+   * The transition is the descent's own beat with `outward: true` -- the same module, run the
+   * same way, because arriving and leaving through one hole should not be two effects.
+   */
+  _climbOut() {
+    if (this._climbing) return;
+    this._climbing = true;
+    const o = this._openingInReach;
+    const { overlay, field } = this._w;
+    // where the opening is on THIS screen, for the aperture to close onto
+    this._caveMouth = {
+      x: overlay.projX(o.x),
+      y: overlay.projY(o.y, field.hfAt(o.x, o.y)),
+      r: Math.max(12, o.w * 0.4),
+    };
+    this.requestTransition({
+      to: 'surface',
+      location: { ...(this._game && this._game.location) },
+      effect: 'cave',
+    });
+  }
+
+  /** the cave transition's context, from this side: the frame, the hole, and the direction */
+  caveContext(W, H) {
+    const snap = document.createElement('canvas');
+    snap.width = W;
+    snap.height = H;
+    if (this._ctx) snap.getContext('2d').drawImage(this._ctx.canvas, 0, 0, W, H);
+    return {
+      backdrop: snap,
+      mouth: this._caveMouth || { x: W / 2, y: H * 0.5, r: 40 },
+      outward: true, // climbing: the light above, not the dark below
+    };
   }
 
   /** what a HUD needs to draw the gauge: the surface's getCombatHud, in miniature */

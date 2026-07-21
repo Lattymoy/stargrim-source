@@ -2418,6 +2418,26 @@ function inCaveHole(x, y) {
 // Where a mouth sits ON SCREEN, for the cave transition to open from. The surface drew that
 // sinkhole, so it is the only thing that knows -- and a transition that recomputes a
 // projection is one that can disagree with the picture it is leaving.
+/**
+ * Put the player back on the ground at a cave mouth, climbing out. Mirrors the wreck
+ * approach helper: stand SOUTH of it so the mouth sits up-screen, which is the direction this
+ * camera looks -- come out facing the hole you just left rather than with your back to it.
+ * Called by SurfaceScene when it is entered with a cavern return address.
+ */
+export function placeAtMouth(x, y, back = 40) {
+  const px = x,
+    py = y + Math.max(1, back);
+  buggy.x = px;
+  buggy.y = py;
+  buggy.z = elevAt(px, py);
+  buggy.vz = 0;
+  buggy.heading = -Math.PI / 2; // facing the mouth, which is north of here
+  cam.x = px;
+  cam.y = py;
+  onFoot = true; // you climbed out on foot; the machine is where you left it
+  return { x: px, y: py };
+}
+
 export function mouthScreenPos(m) {
   const gz = elevAt(m.x, m.y);
   return { x: projX(m.x), y: projY(m.y, gz), r: Math.max(12, m.w * 0.5 * HOLE_FRAC * ZV) };

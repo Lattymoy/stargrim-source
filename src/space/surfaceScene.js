@@ -47,6 +47,7 @@ import {
   placeExtractor,
   enteredMouth,
   mouthScreenPos,
+  placeAtMouth,
   recallExtractor,
   nextExtractionWave,
   extractorState,
@@ -211,6 +212,17 @@ export class SurfaceScene extends Scene {
       primeArrivalClouds();
     }
     setPlayerWeapon((game.ship && game.ship.weapon) || 'greatsword'); // seed combat weapon from the persisted loadout
+    // CLIMBING OUT: a cavern hands back the mouth it was entered by, and the player arrives
+    // standing beside it on foot. Consumed here, so a later landing is a normal landing.
+    if (game.cavernReturn) {
+      placeAtMouth(game.cavernReturn.x, game.cavernReturn.y);
+      this._caveMouth = mouthScreenPos({
+        x: game.cavernReturn.x,
+        y: game.cavernReturn.y,
+        w: game.cavernReturn.w || 100,
+      });
+      game.cavernReturn = null;
+    }
     void ctx;
     void W;
     void H;
@@ -386,7 +398,7 @@ export class SurfaceScene extends Scene {
           biome,
         };
         // where to put the player back when they climb out again
-        this._game.cavernReturn = { x: mouth.x, y: mouth.y };
+        this._game.cavernReturn = { x: mouth.x, y: mouth.y, w: mouth.w };
       }
       // the mouth's screen position, captured NOW: the transition opens from where the
       // sinkhole actually is, and by the time the Runtime asks the camera may have moved.
