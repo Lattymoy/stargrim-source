@@ -1,5 +1,9 @@
 # Crew Portraits
 
+**Status:** SHIPPED 2026-06-15 (the amber-halftone pool + the bake pipeline). NOTE
+2026-07-21: the pool and its tooling live under `prototypes/`, and no module in `src/`
+references halftone portraits — the strip that consumes them is not wired into the runtime.
+
 Console-ready **amber halftone** portraits for the crew strip at the foot of the SHIP
 panel (see [[Vessel Management]]). Generated portraits are baked once into a shared
 amber treatment and pooled; crew draw from the pool. **SHIPPED 2026-06-15.**

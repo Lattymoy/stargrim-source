@@ -1,5 +1,9 @@
 # Gas Giant Arc
 
+**Status:** SHIPPED (Pieces 1-4, 2026-06-19) — enlarge, atmosphere flight, EMBARK entry,
+and the full orbit -> dive -> take-off round trip, with the GAS ambience bed. Open questions
+remain on vertical descent. Header added 2026-07-21 from the doc's own piece ledger.
+
 Opened 2026-06-19 (Piece 1 landed slightly earlier). Mac's directive: **enlarge the
 bodies of gas giants and wire in ONLY starship traversal in their atmosphere — no
 surface.** A gas giant is a **flight dive**, not a rover/walker surface: you drop in,

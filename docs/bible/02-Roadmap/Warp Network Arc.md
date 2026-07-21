@@ -1,5 +1,9 @@
 # Warp Network Arc
 
+**Status:** PARTLY SHIPPED — Pieces 2 (planning UI, `902d1ec`) and 3 (black-hole gate,
+`12c075f`) DONE; Piece 4 (universe pathways) open, and five items parked. Header added
+2026-07-21 from the doc's own build plan.
+
 Connected-node traversal with a path-planning UI, and inter-galaxy travel gated
 behind the black-hole core. Builds on [[Space Map Arc]] (the three-tier map) and
 [[Warp & Travel]] (the warp model travels the route graph). **Design LOCKED with

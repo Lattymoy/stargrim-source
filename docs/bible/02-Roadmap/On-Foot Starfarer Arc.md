@@ -1,5 +1,9 @@
 # On-Foot Starfarer Arc
 
+**Status:** PARTLY SHIPPED (steps 1-3 + polish, 2026-06-17); the remainder is parked —
+the doc records twelve parked items and one deferred. Header added 2026-07-21 from the
+doc's own build sequence.
+
 Exit the morph and become the piloted starfarer on foot: a fragile, one-hit-kill
 figure that drives, auto-shoots, and can dive back into the morph at any time. In
 the future you pick the starfarer to pilot before landing; this arc builds the

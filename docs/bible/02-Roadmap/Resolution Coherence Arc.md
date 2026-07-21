@@ -1,5 +1,8 @@
 # Resolution Coherence Arc — REVERTED (never completed)
 
+**Status:** REVERTED (never completed), 2026-07-19. Header added 2026-07-21; the
+state was previously declared only in the title.
+
 Opened 2026-07-19. Mac, on the close of the [[Pixel Lock Arc]]: *"this entire arc
 was meant to treat sprites as 3d projections into a 2d pixel art style. Did we
 achieve that?"*

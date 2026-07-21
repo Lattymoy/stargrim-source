@@ -1,5 +1,9 @@
 # Reference Sprite Analysis — Step 1 Findings
 
+**Status:** SUPERSEDED (2026-05-16 working note, kept as a record). It measures two
+reference PNGs that were session uploads and no longer exist, nothing in the bible links
+to it, and nothing in `src/` names it. Superseded by [[Locked Specs]]. Marked 2026-07-21.
+
 **Date:** 2026-05-16
 **Source files:**
 - `/mnt/user-data/uploads/14751.png` — full sprite sheet (idle/aim/walk/shoot)

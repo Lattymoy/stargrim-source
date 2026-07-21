@@ -1,6 +1,6 @@
 # Pixel Lock Arc — REVERTED
 
-**STATUS: REVERTED 2026-07-19 at Mac's call — "we dont need this. I say we
+**Status:** REVERTED 2026-07-19 at Mac's call — "we dont need this. I say we
 revert and stick to what we had."** Every rendering change is out of the tree;
 the document stays as the record of what was tried, what it measured, and why it
 was not kept. Nothing here is live.

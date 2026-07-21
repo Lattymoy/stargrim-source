@@ -1,5 +1,8 @@
 # Surface HUD (Stargrim)
 
+**Status:** LIVE — `src/ui/surfaceHud.js` (978 lines) is in the runtime. Header added
+2026-07-21.
+
 The surface scene's own on-canvas HUD, in the same amber language as the
 [[Cockpit HUD]]. It reuses cockpitHud's `PALETTE` and the Techno pixel font
 (`pixelText.js`), and it is rendered by the surface scene itself. The cockpit bar

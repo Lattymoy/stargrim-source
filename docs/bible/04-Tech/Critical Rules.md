@@ -1,5 +1,7 @@
 # Critical Rules
 
+**Status:** STANDING — these do not expire and are not scoped to an arc.
+
 Universal rules — proven across project-fist, starfire, vestige-gps. These are non-negotiable.
 
 ---

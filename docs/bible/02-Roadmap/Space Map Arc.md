@@ -1,5 +1,8 @@
 # Space Map Arc
 
+**Status:** SHIPPED + DEEP-AUDITED (Phases 1-5). Header added 2026-07-21 from the doc's
+own phase plan and the [[Dashboard]].
+
 The three-tier top-down map system: the foundation of the entire space
 gameplay layer. Star -> Galaxy -> Universe, each a deterministic view of
 one persistent cosmos.

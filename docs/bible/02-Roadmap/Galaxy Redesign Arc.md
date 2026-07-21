@@ -1,5 +1,8 @@
 # Galaxy Redesign Arc
 
+**Status:** SHIPPED (Piece 1 carve + the universe-sprite clarity pass, both 2026-06-18).
+Remaining pieces parked. Header added 2026-07-21 from the doc's own as-built sections.
+
 Opened 2026-06-18. Reshape the galaxy visuals so every galaxy reads **black-hole-first**: the
 galactic centre is the black hole (a carved void + accretion + the live field), not a blown-out
 white bulge. Mac gave full creative lead with one hard constraint -- **do not affect game systems**.

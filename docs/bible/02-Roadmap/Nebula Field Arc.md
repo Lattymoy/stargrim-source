@@ -3,7 +3,7 @@
 Nebulae in the map backgrounds, **consistent across the universe, galaxy, and in-system
 (vessel-scene) views** — one field, magnified as you warp inward.
 
-> **Status (2026-06-19):** look LOCKED · all three views integrated · cross-scale reflect WIRED ·
+**Status:** CODE COMPLETE (2026-06-19) — look LOCKED · all three views integrated · cross-scale reflect WIRED ·
 > performance pass done. Remaining: per-view magnification tuning by Mac's eye + the follow-ups below.
 
 ## Design (locked with Mac)
