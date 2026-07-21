@@ -376,6 +376,9 @@ export function inDepositZone() {
 /** Drop the extractor onto the seam. Called by the surface action button. */
 export function placeExtractor() {
   if (!inDepositZone()) return false;
+  // Wave count scales 1..5 with the seam at YIELD_PER_WAVE a wave. Measured
+  // against the real deposit bands: at a higher yield the whole range collapses
+  // and nearly every seam becomes a single wave.
   extractor = {
     x: depositNode.x,
     y: depositNode.y,
@@ -384,6 +387,8 @@ export function placeExtractor() {
     z: 1,
     hp: 100,
     mined: 0,
+    wave: 0,
+    waves: Math.max(1, Math.min(5, Math.ceil(depositNode.units / YIELD_PER_WAVE))),
   };
   return true;
 }
@@ -4837,6 +4842,10 @@ function updateMorph(dt, joy) {
       if (defeatFlash > 0) defeatFlash -= dtReal;
       if (defeatT <= 0) {
         zoneRt.clearActive();
+        // a knockout ABANDONS the extractor where it stands, keeping whatever it
+        // already pulled: going down costs the seam and the machine, not the units
+        // already earned
+        extractor = null;
         drops.length = 0; // a knockout loses the unswept loot -- defeat banks nothing
         arena = null;
         setCombatActive(false); // fight lost -- cut any ringing enemy voices

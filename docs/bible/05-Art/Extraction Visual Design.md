@@ -1,10 +1,14 @@
 # Extraction — Visual Design
 
-**Status:** PARTLY BUILT (2026-07-20). **The NODE is in the real surface** —
-`surfaceWorld.js` draws the beacon, the dashed ground ring, the grade field and
-the survey stake on real terrain (`a6d2815d`, `91bd740d`, `eddbdf5e`). The
-EXTRACTOR itself, the descent, the amber wall and the wave rounds exist only in
-`prototypes/extractor-lab.html`. Every constant below is either taken from code
+**Status:** MOSTLY BUILT (2026-07-20). **The loop runs in the real game.** The
+node (`a6d2815d`, `91bd740d`, `eddbdf5e`), the extractor and its descent
+(`40eb9e78`), and the wave rounds with payout (`a551826c`) are all in
+`surfaceWorld.js`. Place it on a seam, it falls and latches, the deposit seals,
+waves come, and a survived wave pays 3 units and offers NEXT WAVE or RECALL.
+
+**Only three things are still prototype-only:** the per-wave COUNTDOWN (beat 5),
+the amber wall's own RISE (beat 6 — the seal currently reuses the cyan arena wall
+unchanged), and DRAG-TO-RECALL (beat 8 — recall is a plain tap today). Every constant below is either taken from code
 that ships or proposed against it, and marked which.
 
 > **PLACEMENT, LEARNED THE HARD WAY.** The node first shipped 260-600 world units
@@ -148,7 +152,7 @@ the sky has not answered yet. That gap is the whole reason the descent lands.
 
 ---
 
-## Beat 4 — The descent  ⬜ PROTOTYPE ONLY
+## Beat 4 — The descent  ✅ BUILT
 
 **Duration:** 1.6s, eased `1 - k²(3-2k)` (smoothstep), matching the prototype.
 
@@ -251,7 +255,13 @@ thing that traps you.
 
 ---
 
-## Beat 6 — The seal  ⬜ PROTOTYPE ONLY
+## Beat 6 — The seal  ⚠️ BUILT, BUT AS THE CYAN WALL
+
+> **The seal happens; the amber styling does not.** `startExtractionWave()` sets
+> the same `arena` object an encounter uses, so the wall that goes up is the CYAN
+> one, snapping in over 0.4s. Mechanically correct, visually wrong: the colour
+> contract says a wall you raised yourself should be amber and should RISE. This
+> is the largest remaining gap between the doc and the build.
 
 **Precedent:** `surfaceWorld.js` 3342-3369, and this should match it structurally
 so the two read as the same technology.
@@ -282,7 +292,13 @@ is a fight; the framing should not care who started it.
 
 ---
 
-## Beat 7 — The wave, and what the extractor does in it  ⬜ PROTOTYPE ONLY
+## Beat 7 — The wave, and what the extractor does in it  ⚠️ PARTLY BUILT
+
+> **The waves run and pay out.** The seam drains 3 units per survived wave and the
+> grade field thins as it goes. **Not built:** enemies still target the PLAYER,
+> not the extractor, so the machine takes no damage and its waist-band health bar
+> never moves. That inverts the beat -- defending is currently a survival problem
+> rather than a position one.
 
 Enemies target the extractor rather than the player, so the visual job is to make
 **damage to the machine legible from anywhere in the arena.**
@@ -308,7 +324,11 @@ told.
 
 ---
 
-## Beat 8 — The downtime  ⬜ PROTOTYPE ONLY
+## Beat 8 — The downtime  ⚠️ PARTLY BUILT
+
+> The wall drops and the button offers NEXT WAVE or RECALL. **Recall is a plain
+> TAP today**, not the drag gesture -- so the cheap action and the exit share one
+> control with no friction between them, which is exactly what the drag was for.
 
 The wall drops over ~0.5s, falling rather than fading, and the dashes return.
 

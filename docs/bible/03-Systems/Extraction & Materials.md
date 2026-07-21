@@ -1,6 +1,28 @@
 # Extraction & Materials
 
-**Status:** PARTLY BUILT. The DANGER METER shipped 2026-07-20 (`src/game/danger.js`,
+**Status:** THE LOOP RUNS (2026-07-20). Place an extractor on a seam, it falls and
+latches, the deposit seals, waves come, and a survived wave pays out 3 units and
+offers NEXT WAVE or RECALL. Traced end to end this session: `inDepositZone` ->
+`placeExtractor` -> `stepExtractor` (from `updateMorph`) -> `startExtractionWave`
+-> `spawnArenaEnemy` -> wave clear -> payout via `pendingLoot.material` ->
+`releaseArena` -> `nextExtractionWave` / `recallExtractor`. All nine present and
+connected.
+
+**The three gaps, verified against source rather than assumed:**
+
+1. **Enemies target the PLAYER, not the extractor.** The AI reads `buggy.x/y` and
+   never references `extractor` at all, so the machine cannot be damaged and its
+   health band never moves. This inverts the beat: defending is a survival problem
+   today, when the design makes it a POSITION problem.
+2. **The seal raises the CYAN wall.** `startExtractionWave()` reuses the encounter
+   `arena` object wholesale, so a wall you raised yourself looks like one you
+   walked into. Mechanically right, and against the colour contract.
+3. **Recall is a plain tap.** The drag gesture is prototype-only, so the cheap
+   action and the exit share one control with no friction between them.
+
+---
+
+**Earlier status:** PARTLY BUILT. The DANGER METER shipped 2026-07-20 (`src/game/danger.js`,
 `9f384106`): extraction ratchets it, nothing lowers it, and only a galaxy crossing
 clears it -- so the galaxy, not the system, is the unit of a run. It opposes the
 travel clock rather than duplicating it (wages charge you for MOVING, danger
