@@ -33,15 +33,16 @@ import { buildDungeonNav } from './dungeonNav.js';
 import { rollEncounters, DungeonZoneRuntime } from './encounters.js';
 import { createCavernField } from './cavernField.js';
 import { createCavernSurface, MOUTH_H } from './cavernSurface.js';
-import { createCavernTerrain, BW, BH, RHL } from './cavernTerrain.js';
+import { createCavernTerrain, BW, BH, RHL, ZV, T_CT } from './cavernTerrain.js';
 import { createCavernOverlay } from './cavernOverlay.js';
 import { createFoeRender, loadFoeAtlas } from './cavernBodies.js';
 import { createPlayerRender } from './cavernPlayer.js';
 import { createCavernSim } from './cavernSim.js';
 import { drawFloater } from '../space/combatFloaters.js';
+import { stepRing, drawRing, makeRing } from '../space/combatRing.js';
 import { markCleared, leaveCavern } from './cavernProgress.js';
 import { todFor, sunElFor, dayAmtFor } from './cavernDay.js';
-import { GREATSWORD_COMBO } from '../space/combatCore.js';
+import { GREATSWORD_COMBO, comboAnim, ENEMY_R } from '../space/combatCore.js';
 
 const CLIMB_PAD = 26; // how far from an opening the climb is offered: you stand AT it
 
@@ -62,6 +63,7 @@ export class CavernScene extends Scene {
     this._game = null;
     this._openingInReach = null; // the opening the button would climb
     this._climbing = false; // one transition per climb
+    this._ring = makeRing(); // the attack-reach indicator's eased state
     this._caveMouth = null; // where that opening sat on screen
     this._tod = null; // null = run the day on the clock; a number pins it
     this._t = 0;
@@ -171,6 +173,10 @@ export class CavernScene extends Scene {
     }
     sim.t = this._t;
     sim.step(step, mx, my);
+    // the ring EASES here, where the delta lives; render only draws it. Model in update,
+    // picture in render -- the same split every other part of this scene keeps.
+    const anim = sim.comboActive ? comboAnim(sim.combo, sim.comboT) : null;
+    stepRing(this._ring, sim.combo, anim, ENEMY_R, s);
 
     // WHAT THE SWEEP DELIVERED goes to the on-person stash, exactly as the surface stows it:
     // glint and cores are the same items in the same list, so loot found underground is loot
@@ -256,6 +262,20 @@ export class CavernScene extends Scene {
     overlay.drawArena(ctx);
     bodies.draw(ctx);
     morph.draw(ctx);
+    // THE ATTACK-REACH RING, shared with the surface: it tracks the LIVE combo step so an
+    // enemy inside it is never whiffed at, and the heavybolt draws its firing lane instead of
+    // a circle. Only in a fight, which is when the surface draws it too.
+    if (sim.enc) {
+      drawRing(ctx, this._ring, {
+        cx: overlay.projX(sim.player.x),
+        cy: overlay.projY(sim.player.y, field.hfAt(sim.player.x, sim.player.y)),
+        zv: ZV,
+        tct: T_CT,
+        heading: sim.player.heading,
+        weapon: sim.weapon,
+        firing: sim.comboActive,
+      });
+    }
     // THE NUMBERS. The model is shared (src/space/combatFloaters.js); the projection is this
     // scene's, because the surface has its own camera and the cavern has the march's.
     for (const f of sim.floaters) {
