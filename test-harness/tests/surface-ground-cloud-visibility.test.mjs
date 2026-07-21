@@ -4,16 +4,8 @@ import {
   isSurfaceGroundCloudOccluded,
   setSurfaceGroundCloudOccluded,
 } from '../../src/space/surfaceGroundVisibility.js';
-import {
-  MOUTH_CELL,
-  mouthForCell,
-  mouthsNear,
-} from '../../src/space/caveMouths.js';
-import {
-  WRECK_CELL,
-  wreckForCell,
-  wrecksNear,
-} from '../../src/space/wreckSites.js';
+import { MOUTH_CELL, mouthForCell, mouthsNear } from '../../src/space/caveMouths.js';
+import { WRECK_CELL, wreckForCell, wrecksNear } from '../../src/space/wreckSites.js';
 import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
