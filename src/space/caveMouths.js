@@ -20,6 +20,8 @@
 // So the cell is large and the gate is tight, and the pairing (Phase C) will look
 // for a partner at a distance rather than the nearest one.
 
+import { isSurfaceGroundCloudOccluded } from './surfaceGroundVisibility.js';
+
 function hashi(i, j, s) {
   let h = (i | 0) * 374761393 + (j | 0) * 668265263 + (s | 0) * 144124211;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -74,6 +76,10 @@ export function mouthForCell(ci, cj, cs, seed) {
  * cliff -- the same clause wrecksNear takes.
  */
 export function mouthsNear(wx, wy, cs, seed, walkable, reach = 2) {
+  // Render-scoped cloud culling only. The scene restores the flag immediately
+  // after painting, so update, collision and interaction queries still receive
+  // the deterministic mouth set.
+  if (isSurfaceGroundCloudOccluded()) return [];
   const ci0 = Math.floor(wx / cs);
   const cj0 = Math.floor(wy / cs);
   const out = [];
