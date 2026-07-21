@@ -57,6 +57,8 @@ export const CAM_BACK = 120; // the follow distance behind the player
 // The residual difference in crossing time is that this view shows 205 world units across
 // against the surface's 230, which is a projection difference rather than a pace one, and is
 // what the enlarged rooms answer.
+const DEFEAT_S = 1.4; // the surface's freeze before release
+const DEFEAT_FLASH_S = 0.6; // and its red wash
 const CAM_TAU = 0.11; // seconds; the surface walker's 0.14-per-frame retention at 60fps
 
 /**
@@ -64,11 +66,19 @@ const CAM_TAU = 0.11; // seconds; the surface walker's 0.14-per-frame retention 
  * @param {object} o.field  the cavern field: walkable + hfAt over the bake
  * @param {object} o.combo  the player's combo definition (combatCore)
  * @param {(text: string) => void} [o.onHint]  narration, if the caller wants it
+ * @param {() => void} [o.onDowned]  fired when a knockout releases: the scene empties the
+ *   on-person stash, which is what a defeat costs above ground too
  * @param {() => void} [o.onCleared]  fired when a zone's last wave goes down. The sim knows
  *   nothing of save state: it reports, the scene records -- the same split the world/scene
  *   seam already uses for entry.
  */
-export function createCavernSim({ field, combo, onHint = (_text) => {}, onCleared = () => {} }) {
+export function createCavernSim({
+  field,
+  combo,
+  onHint = (_text) => {},
+  onCleared = () => {},
+  onDowned = () => {},
+}) {
   void combo; // the WEAPON decides the string now; setWeapon swaps both together
   const W = { comp: null, nav: null, encRoll: null, zone: null }; // replaced on a rebake
   const S = {
@@ -80,6 +90,10 @@ export function createCavernSim({ field, combo, onHint = (_text) => {}, onCleare
     gateFade: 0,
     hp: 100,
     downs: 0,
+    defeatT: 0, // > 0 while DOWNED: freezes the fight, then releases
+    defeatFlash: 0, // the red knockout wash, for the scene to draw
+    shake: 0, // camera shake amplitude, on the surface's scale (capped at 4)
+    shakeX: 0, // the per-frame sample the camera adds -- the scene reads this one
     hpFlash: 0,
     camX: 0,
     camY: 0,
@@ -282,6 +296,7 @@ export function createCavernSim({ field, combo, onHint = (_text) => {}, onCleare
               for (const d of dropsForKill(f.x, f.y)) S.drops.push(d);
             }
             S.hitstopT = hitstopFor(w);
+            S.shake = Math.min(4, S.shake + 0.6); // a landed blow rocks the frame
           }
         }
       } else {
@@ -313,6 +328,7 @@ export function createCavernSim({ field, combo, onHint = (_text) => {}, onCleare
       S.smash = 0;
       S.smashFlash = 0.55;
       S.hitstopT = 0.12;
+      S.shake = 4; // the coup hits the whole room
       for (const f of S.foes) {
         if (f.dead || f.phased) continue;
         const ex = f.x - S.player.x,
@@ -366,15 +382,46 @@ export function createCavernSim({ field, combo, onHint = (_text) => {}, onCleare
       ky = S.player.y + ny * knock * 0.08;
     if (free(kx, S.player.y)) S.player.x = kx;
     if (free(S.player.x, ky)) S.player.y = ky;
-    if (S.hp <= 0) {
-      S.downs++;
-      S.hp = 100; // harness convenience: refill in place, count the down
+    // ── GOING DOWN, on the surface's own rule (Mac 2026-07-21: "1 TO 1") ─────────────
+    // This refilled the player to 100 in place and counted a "down". That was the PROTOTYPE
+    // harness's convenience -- the walk view existed to tune enemies, so dying could not be
+    // allowed to interrupt -- and Phase 0 carried it across intact because its discipline was
+    // to change nothing. It was never a game rule.
+    // The surface's rule: HP gone means DOWNED. The fight freezes for a beat and releases,
+    // the seal lifts, the enemies go, and the unswept loot is lost -- defeat banks nothing.
+    if (S.hp <= 0 && S.defeatT <= 0) {
+      S.defeatT = DEFEAT_S;
+      S.defeatFlash = DEFEAT_FLASH_S;
+      S.hitstopT = 0.25;
+      S.shake = 4;
     }
   }
   function updateFight() {
     const dt = Math.min(0.05, Math.max(0.001, S.t - S.lastT));
     S.lastT = S.t;
     if (S.hpFlash > 0) S.hpFlash -= dt * 3;
+    if (S.defeatFlash > 0) S.defeatFlash -= dt;
+    // the surface's own decay and resample: an amplitude that falls fast, sampled fresh each
+    // frame so the picture judders rather than sliding
+    S.shake *= Math.exp(-dt * 9);
+    S.shakeX = (Math.random() - 0.5) * 2 * S.shake;
+    // THE KNOCKOUT: freeze, then release. The seal lifts, the bodies go, the unswept loot is
+    // lost -- what a defeat costs, which is exactly what it costs above ground.
+    if (S.defeatT > 0) {
+      S.defeatT -= dt;
+      if (S.defeatT <= 0) {
+        if (W.zone) W.zone.clearActive();
+        S.drops.length = 0; // defeat banks nothing
+        S.enc = null;
+        S.foes.length = 0;
+        S.bolts.length = 0;
+        S.comboActive = false;
+        S.hp = 100;
+        S.downs++;
+        onDowned(); // the scene empties the stash, as the surface does
+      }
+      return; // the fight is frozen while it runs
+    }
     if (!W.zone || !W.encRoll) return;
     if (!S.enc) {
       const cid = componentAt(W.encRoll.componentGrid, W.comp, S.player.x, S.player.y);
@@ -383,6 +430,7 @@ export function createCavernSim({ field, combo, onHint = (_text) => {}, onCleare
         S.enc = enc;
         const s = W.zone.takeSpawn();
         if (s) spawnWave(s);
+        S.shake = Math.min(4, S.shake + 2.2); // the seal SLAMS in
         onHint('SEALED -- wave 1/' + enc.waves.length);
       }
     }

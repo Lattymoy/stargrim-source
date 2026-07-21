@@ -102,6 +102,10 @@ export class CavernScene extends Scene {
       combo: GREATSWORD_COMBO,
       // PHASE D: a cleared cavern stays cleared. The address is the cavern's SEED, which the
       // mouth pair already decides -- so both ends of a through route agree it is done.
+      // a knockout costs the on-person stash, exactly as it does on the surface
+      onDowned: () => {
+        if (this._game) this._game.surfaceInv = [];
+      },
       onCleared: () => {
         const g = this._game;
         if (g && g.caverns) {
@@ -225,7 +229,7 @@ export class CavernScene extends Scene {
       surface.apHeight = (ROCK - surface.apBase) * MOUTH_H;
     }
     // the overlays ride the TRUE camera; the terrain hands back the snapped one it drew at
-    overlay.camX = sim.camX;
+    overlay.camX = sim.camX + (sim.shakeX || 0);
     overlay.camY = sim.camY;
     overlay.openings = this._w.comp.openings;
     overlay.doors = this._w.comp.doors;
@@ -245,7 +249,9 @@ export class CavernScene extends Scene {
     morph.comboT = sim.comboT;
     morph.t = this._t;
 
-    terrain.render(ctx, sim.camX, sim.camY);
+    // the shake rides the CAMERA, not the drawing: the whole frame moves together, which is
+    // what the surface does (camShX is added to its camera, not to each sprite)
+    terrain.render(ctx, sim.camX + (sim.shakeX || 0), sim.camY);
     overlay.drawArena(ctx);
     bodies.draw(ctx);
     morph.draw(ctx);
