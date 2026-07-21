@@ -55,6 +55,10 @@ ok('simulation states map to manifest action names', () => {
   );
 });
 
+ok('missing hp defaults to a healthy idle machine', () => {
+  return extractorActionAt({ state: 'idle', t: 0 }, 0).name === 'idle';
+});
+
 ok('runtime cell selection uses the shared omnidirectional adapter', () => {
   const f = manifest.factions.extractor;
   const selected = extractorCellFor(f, { state: 'fighting', hp: 100 }, 550, -1, manifest.angles);
@@ -74,6 +78,13 @@ ok('missing required actions reject the atlas before image load', () => {
   const broken = structuredClone(manifest);
   delete broken.factions.extractor.actions.launch;
   return validateExtractorAtlas(broken).errors.some((e) => e.includes('missing required action: launch'));
+});
+
+ok('malformed action rows fail closed without crashing validation', () => {
+  const broken = structuredClone(manifest);
+  broken.factions.extractor.actions.reach[0] = null;
+  const result = validateExtractorAtlas(broken, EXTRACTOR_ATLAS_SIZE);
+  return result.faction === null && result.errors.some((e) => e.includes('does not contain 8 yaws'));
 });
 
 ok('out-of-bounds source cells reject the loaded image', () => {
