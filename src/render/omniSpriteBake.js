@@ -72,7 +72,10 @@ export function planOmniAtlas(actions, cellW, cellH, yaws = OMNI_YAWS) {
 export function cellForOmniFrame(plan, action, frame, yaw, cellW = plan.cellW, cellH = plan.cellH) {
   const range = plan && plan.ranges && plan.ranges[action];
   if (!range) return null;
-  const fi = Math.max(0, Math.min(range.frames - 1, Number.isFinite(frame) ? Math.floor(frame) : 0));
+  const fi = Math.max(
+    0,
+    Math.min(range.frames - 1, Number.isFinite(frame) ? Math.floor(frame) : 0),
+  );
   return {
     x: wrapOmniYaw(yaw, plan.yaws) * cellW,
     y: (range.firstRow + fi) * cellH,
