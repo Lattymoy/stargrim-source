@@ -1,9 +1,9 @@
 # Sprite Bake Pipeline
 
-**Status:** FOUNDATION PARTIAL — AUDITED 2026-07-21. Shared planning, foe runtime loading,
-and visual cache identity are live, but expansion is **BLOCKED** pending the remaining roots in
-[[Sprite Bake Pipeline Audit 2026-07-21]] and [[Sprite Bake Remediation 2026-07-21]]. Do not
-migrate another asset category yet.
+**Status:** FOUNDATION PARTIAL — AUDITED 2026-07-21. Shared planning, bounded page layout,
+foe runtime loading, and visual cache identity are live, but expansion is **BLOCKED** pending the
+remaining roots in [[Sprite Bake Pipeline Audit 2026-07-21]] and
+[[Sprite Bake Remediation 2026-07-21]]. Do not migrate another asset category yet.
 
 ## Purpose
 
@@ -20,9 +20,11 @@ performance decisions governed by measured device budgets.
 
 - eight ordered yaw views;
 - named actions with explicit frame counts;
-- contiguous action rows;
+- contiguous global action rows;
 - wrapped yaw indexing;
 - source-cell selection for planned, packed and explicit-cell layouts;
+- bounded 4096-pixel page planning;
+- explicit page indexes and page-local cell coordinates;
 - basic manifest/layout validation;
 - runtime-required action validation;
 - packed-action anchors and loop timing;
@@ -30,10 +32,37 @@ performance decisions governed by measured device budgets.
 - public asset resolution under the configured deployment base.
 
 Model-specific bakers provide geometry, poses and actions. They must not invent private yaw,
-cell, anchor, timing or asset-path arithmetic.
+cell, page, anchor, timing or asset-path arithmetic.
 
 The shared schema is not complete yet. Extractor-specific world/figure dimensions and origins
 remain in `src/space/extractorSpriteRuntime.js` until those concepts are generalized.
+
+## Paging and residency
+
+`planOmniAtlasPages()` retains one contiguous global action plan while splitting physical output
+into bounded texture pages. A cell selected through `cellForOmniPagedFrame()` carries:
+
+- the page index;
+- page-local source coordinates;
+- the original cell dimensions.
+
+The page boundary is deterministic. For 96 × 84 cells, a 4096-high page contains 48 rows. Frame
+47 remains on page 0; frame 48 begins at local row 0 on page 1.
+
+`src/render/omniPageResidency.js` owns decoded-page lifetime under an explicit byte budget:
+
+- strict least-recently-used eviction;
+- acquired pages cannot be evicted;
+- pinned pages cannot be evicted;
+- registration fails before mutation when protected pages leave insufficient room;
+- budget reductions are transactional;
+- unprotected pages are evicted when the budget shrinks;
+- disposal callbacks identify budget eviction versus explicit removal;
+- resident bytes, pages, held pages, pinned pages, evictions and removals are observable.
+
+The residency manager passes **11/11** focused local assertions. It is not connected to a runtime
+atlas consumer yet. Planning and policy are live; decoded page allocation, loading and consumer
+handoff remain open.
 
 ## Current implementations
 
@@ -58,10 +87,16 @@ sprite cells                280
 atlas dimensions       768 × 2940
 uncompressed RGBA     9,031,680 bytes
 uncompressed size          8.61 MiB
+bounded pages                 1
+rows remaining               13
 ```
 
 Each action frame builds geometry once and rasterizes that immutable face list at all eight
 yaws. The issued/default morph does not currently bake.
+
+The morph plan now carries bounded page metadata and is gated against the actual 35-row action
+set. Raster output remains one 768 × 2940 canvas because it fits one page. Future action growth
+must use physical page canvases rather than allowing that canvas to cross the 4096 limit.
 
 The bake is synchronous on the main thread. The old `~475 ms` number predates the current
 implementation and must not be treated as its measured cost.
@@ -127,12 +162,17 @@ npm run sprite:verify
 `tools/verify-extractor-bake.mjs` rebakes into a temporary directory, canonicalizes the legacy
 manifest field, compares decoded RGBA pixels rather than PNG compression, and rejects blank or
 edge-clipped cells. `sprite:verify` also requires the Canvas-backed morph parity path; a missing
-renderer is an error rather than a silent skip.
+renderer is an error rather than a silent skip. Page-boundary, current morph page-budget and page
+residency suites are part of the canonical sprite gate.
 
 A clean tools installation has been exercised locally. An isolated extractor bake produced the
 expected 792 × 2420 atlas with 160 nonblank, unclipped cells. The canonical comparison against the
 committed decoded pixels has not been observed in the connected repository checkout and remains
 an open provenance result.
+
+The deploy workflow now invokes `npm run sprite:verify` before the application build. The
+connector has not reported the push-triggered workflow result, so this is a live gate without an
+observed green result here.
 
 ## Geometry and raster agreement
 
@@ -165,13 +205,21 @@ required before multiple actors can select raster cells safely in one render pas
 - bake duration;
 - uncompressed atlas bytes.
 
+`createOmniPageResidency().getStats()` reports resident bytes, page counts, protection state and
+eviction/removal counts once a consumer adopts it.
+
 No representative mobile bake time, peak residency or play-session hit rate has been recorded.
 Hard-coded benchmark helpers are not a performance budget.
 
 ## Gates that currently hold
 
 - shared yaw order and wrapping;
-- contiguous action planning;
+- contiguous global action planning;
+- bounded page planning and page-local cell selection;
+- page-boundary continuity at rows 47/48 for 96 × 84 cells;
+- row-width overflow and malformed page metadata rejection;
+- the current morph remaining one 768 × 2940 page with 13 spare rows;
+- transactional LRU residency, protection, budget shrink and disposal behavior;
 - one geometry build per action frame, not per yaw;
 - authored gait phases resolving to the intended frame;
 - real runtime geometry-cache hits;
@@ -198,8 +246,10 @@ Hard-coded benchmark helpers are not a performance budget.
 - procedural seed/class/topology population bounds;
 - extractor surface loader retry and primitive-fallback integration;
 - explicit per-build raster tokens and two-actor cache interleaving;
-- current mobile bake-time, cache-hit and residency budgets;
-- atlas paging and eviction before the action set exceeds device limits.
+- physical page canvases and consumer adoption of page-local cells;
+- worker-side runtime bake execution;
+- measured mobile bake-time, cache-hit and residency budgets;
+- page prefetch and eviction behavior under those measured budgets.
 
 Coordinate and generated-cell gates do not by themselves prove that the committed PNG pixels came
 from the current baker. The decoded-pixel gate must run and remain strict.
@@ -211,8 +261,10 @@ from the current baker. The decoded-pixel gate must run and remain strict.
 2. Execute the canonical committed-pixel verification and resolve any drift without weakening the
    gate.
 3. Replace global cache selection with explicit per-build tokens. **Visual identity is done.**
-4. Add atlas pages, worker execution, residency limits and eviction.
-5. Measure the current morph on representative mobile devices and record the budgets.
+4. Allocate physical page canvases, move runtime baking off-thread and connect consumers to the
+   residency manager.
+5. Measure the current morph on representative mobile devices and set bake, hitch, residency and
+   minimum-useful-hit-rate budgets.
 6. Expand parity and procedural population gates.
 7. Only then migrate fleet vessels.
 8. After vessels prove the contract, migrate wreckage, cavern entrances, structures, props and
@@ -228,4 +280,5 @@ from the current baker. The decoded-pixel gate must run and remain strict.
 - No silent stale assets; build-time output must match a clean rebake.
 - No unmeasured synchronous runtime bake.
 - No global cache side channel for multiple visual owners.
+- No texture page beyond the bounded planner.
 - No new asset category while an earlier category remains outside the shared runtime contract.
