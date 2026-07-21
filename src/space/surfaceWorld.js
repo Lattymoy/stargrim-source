@@ -375,6 +375,15 @@ let depositNode = null;
 let extractor = null;
 const YIELD_PER_WAVE = 3; // units a survived wave pulls out of the seam
 
+// What a wave walks toward. The extractor once it is DOWN (falling does not
+// count -- nothing to defend until it lands), otherwise the player.
+function extractionTargetX() {
+  return extractor && extractor.state !== 'falling' ? extractor.x : buggy.x;
+}
+function extractionTargetY() {
+  return extractor && extractor.state !== 'falling' ? extractor.y : buggy.y;
+}
+
 /** Units left in a deposit cell, given its roll and the body's material. */
 function depositUnits(d) {
   if (!depositMaterial) return 0;
@@ -4956,8 +4965,16 @@ function updateMorph(dt, joy) {
         continue;
       }
       alive++;
-      const dx = buggy.x - e.x,
-        dy = buggy.y - e.y;
+      // ── WHAT THE WAVE IS AFTER ────────────────────────────────────────────
+      // In an ENCOUNTER they come for you. In an EXTRACTION they come for the
+      // MACHINE, and that inverts the whole beat: defending stops being a
+      // survival problem and becomes a POSITION one. You are not staying alive,
+      // you are keeping them off something that cannot move. Standing in the
+      // wrong place is the mistake, not being slow.
+      const tgtX = extractionTargetX(),
+        tgtY = extractionTargetY();
+      const dx = tgtX - e.x,
+        dy = tgtY - e.y;
       const d = Math.hypot(dx, dy) || 1e-4;
 
       // PINBALL: while launched, physics owns the body. It arcs up, drags out, bounces off the
@@ -5046,7 +5063,34 @@ function updateMorph(dt, joy) {
         if (e.slamT > 0) {
           e.slamT -= dt; // WIND-UP: rooted (slow telegraph lead, then the rocket-up)
           if (e.slamT <= 0) {
-            // CRASH: the seq-2 strike frame lands -- a heavy, weighty hit
+            // CRASH: the seq-2 strike frame lands -- a heavy, weighty hit.
+            // During an extraction the slam is aimed at the MACHINE, so it eats
+            // the damage instead of the player. That is the whole trade: you can
+            // stand clear and watch it get chewed, or get in the way.
+            const exTgt = extractor && extractor.state !== 'falling' ? extractor : null;
+            if (exTgt) {
+              const md = Math.hypot(e.slamX - exTgt.x, e.slamY - exTgt.y);
+              if (md < SLAM_R && smashFlash <= 0) {
+                exTgt.hp = Math.max(0, exTgt.hp - 14);
+                camShakeAmp = Math.min(4, camShakeAmp + 1.6);
+                floaters.push({
+                  x: exTgt.x,
+                  y: exTgt.y,
+                  z: 18,
+                  vy: -34,
+                  life: 0.7,
+                  age: 0,
+                  txt: '14',
+                  c: '247,179,77',
+                });
+                if (exTgt.hp <= 0) {
+                  // the machine is destroyed: the seam is abandoned, but every unit
+                  // already pulled is kept -- a survived wave is what pays
+                  extractor = null;
+                  releaseArena();
+                }
+              }
+            }
             const sd = Math.hypot(e.slamX - buggy.x, e.slamY - buggy.y);
             if (sd < SLAM_R && smashFlash <= 0) {
               arenaPlayerHP = Math.max(0, arenaPlayerHP - 18); // a big bite -- it's a SLAM

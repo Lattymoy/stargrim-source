@@ -6,9 +6,10 @@ node (`a6d2815d`, `91bd740d`, `eddbdf5e`), the extractor and its descent
 `surfaceWorld.js`. Place it on a seam, it falls and latches, the deposit seals,
 waves come, and a survived wave pays 3 units and offers NEXT WAVE or RECALL.
 
-**Only three things are still prototype-only:** the per-wave COUNTDOWN (beat 5),
-the amber wall's own RISE (beat 6 — the seal currently reuses the cyan arena wall
-unchanged), and DRAG-TO-RECALL (beat 8 — recall is a plain tap today). Every constant below is either taken from code
+**Two things are still prototype-only:** the per-wave COUNTDOWN (beat 5) and
+DRAG-TO-RECALL (beat 8 — recall is a plain tap today). The seal (beat 6) happens
+but still raises the CYAN wall, so a wall you raised yourself looks like one you
+walked into. Every constant below is either taken from code
 that ships or proposed against it, and marked which.
 
 > **PLACEMENT, LEARNED THE HARD WAY.** The node first shipped 260-600 world units
@@ -292,13 +293,17 @@ is a fight; the framing should not care who started it.
 
 ---
 
-## Beat 7 — The wave, and what the extractor does in it  ⚠️ PARTLY BUILT
+## Beat 7 — The wave, and what the extractor does in it  ✅ BUILT
 
-> **The waves run and pay out.** The seam drains 3 units per survived wave and the
-> grade field thins as it goes. **Not built:** enemies still target the PLAYER,
-> not the extractor, so the machine takes no damage and its waist-band health bar
-> never moves. That inverts the beat -- defending is currently a survival problem
-> rather than a position one.
+> **The wave comes for the MACHINE.** Enemies walk toward the extractor once it is
+> down (a falling one is not yet a target -- there is nothing to defend until it
+> lands), and slams that land on it take 14 off its health. Destroying it abandons
+> the seam and keeps every unit already pulled.
+>
+> That inversion is the beat: defending stops being a survival problem and becomes
+> a POSITION one. You are not staying alive, you are keeping them off something
+> that cannot move, and standing in the wrong place is the mistake rather than
+> being slow.
 
 Enemies target the extractor rather than the player, so the visual job is to make
 **damage to the machine legible from anywhere in the arena.**
