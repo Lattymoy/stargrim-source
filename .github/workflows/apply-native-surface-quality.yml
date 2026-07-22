@@ -32,9 +32,9 @@ jobs:
       - run: npm ci
       - run: node tools/apply-native-surface-quality.mjs
       - run: npx prettier --write src/game/graphicsSettings.js src/space/surfaceWorld.js src/space/surfaceScene.js src/ui/surfaceHud.js test-harness/tests/graphics-settings.test.mjs test-harness/tests/surface-quality-contract.test.mjs tools/apply-native-surface-quality.mjs
+      - run: npm run typecheck
       - run: npm test
       - run: npm run lint
-      - run: npm run typecheck
       - run: npm run build
 
       - name: Commit the validated patch
