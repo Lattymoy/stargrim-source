@@ -19,6 +19,7 @@ function assert(ok, what, got) {
 
 const world = read('src/space/surfaceWorld.js');
 const scene = read('src/space/surfaceScene.js');
+const cavern = read('src/dungeon/cavernScene.js');
 const hud = read('src/ui/surfaceHud.js');
 const settings = read('src/game/graphicsSettings.js');
 
@@ -48,7 +49,9 @@ assert(/SMOOTH_DISTANT_TERRAIN/.test(world), 'distant smoothing is a named playe
 assert(!/const\s+SMOOTH_TERRAIN/.test(world), 'the old query-only smoothing flag is gone');
 assert(/renderGraphicsSettings/.test(hud), 'shared HUD renders the graphics panel');
 assert(/renderGraphicsSettings/.test(scene), 'surface scene uses the shared graphics panel');
-assert(/setGraphicsSettings/.test(scene), 'graphics taps write the persistent store');
+assert(/setGraphicsSettings/.test(scene), 'surface graphics taps write the persistent store');
+assert(/renderGraphicsSettings/.test(cavern), 'cavern uses the same graphics panel');
+assert(/setGraphicsSettings/.test(cavern), 'cavern graphics taps write the persistent store');
 assert(
   /id:\s*'settings',\s*label:\s*'SETTINGS'\s*}/.test(hud),
   'SETTINGS is no longer a deferred stub',

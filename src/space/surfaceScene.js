@@ -305,9 +305,9 @@ export class SurfaceScene extends Scene {
     // the surface HUD is held back through the arrival descent AND the exit ascent, then fades in
     this._arrFade = isArriving() || isExiting() ? 0 : Math.min(1, (this._arrFade || 0) + dts / 0.5);
     const target = this._menuOpen ? 1 : 0;
-    // when a selection has queued the inventory, tuck the menu away fast so the
-    // dropdown follows promptly -- no dead pause between the two
-    const menuRate = this._invPending ? dts * 24 : dts * 12;
+    // When a selection has queued either child panel, tuck the menu away fast so
+    // the dropdown follows promptly -- no dead pause between the two.
+    const menuRate = this._invPending || this._graphicsPending ? dts * 24 : dts * 12;
     this._menuProg += (target - this._menuProg) * Math.min(1, menuRate);
     if (Math.abs(target - this._menuProg) < 0.01) this._menuProg = target;
     // a menu selection that opens the inventory waits for the menu to finish
