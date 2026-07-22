@@ -23,6 +23,7 @@
 //     (every seal-zone anchors) while staying unreachable from the entrance.
 // ═══════════════════════════════════════════════════════════════════════
 import { bakeComposite, makeHfSampler, CELL } from '../../src/dungeon/composite.js';
+import { layoutFromSeed } from '../../src/dungeon/cavernLayout.js';
 import {
   buildDungeonNav,
   bakeDungeonNav,
@@ -86,30 +87,60 @@ const sum = (a) => {
   ];
   const connectors = [{ ai: 0, ap: 1, bi: 1, bp: 0 }];
   const comp = bakeComposite(instances, connectors, FLOOR, false);
-  assert(comp.GW === 94 && comp.GH === 136, 'extraction: grid dims match the oracle', `${comp.GW}x${comp.GH}`);
+  assert(
+    comp.GW === 94 && comp.GH === 136,
+    'extraction: grid dims match the oracle',
+    `${comp.GW}x${comp.GH}`,
+  );
   assert(comp.WXMIN === -240 && comp.WYMIN === -210, 'extraction: world origin matches the oracle');
-  assert(sum(comp.cells) === '426245657', 'extraction: cells checksum matches the oracle', sum(comp.cells));
-  assert(sum(comp.combat) === '836321072', 'extraction: combat checksum matches the oracle', sum(comp.combat));
-  assert(sum(comp.hf) === '787234443', 'extraction: blurred hf checksum matches the oracle', sum(comp.hf));
+  assert(
+    sum(comp.cells) === '426245657',
+    'extraction: cells checksum matches the oracle',
+    sum(comp.cells),
+  );
+  assert(
+    sum(comp.combat) === '836321072',
+    'extraction: combat checksum matches the oracle',
+    sum(comp.combat),
+  );
+  assert(
+    sum(comp.hf) === '787234443',
+    'extraction: blurred hf checksum matches the oracle',
+    sum(comp.hf),
+  );
   assert(comp.doors.length === 2, 'extraction: door list matches the oracle');
   // the openings the carve chose: the spawn room's free port nearest instances[0] is the
   // entrance, the farthest free port is the exit, and both carry their outward normal.
-  assert(comp.openings.length === 2, 'extraction: one entrance and one exit', String(comp.openings.length));
   assert(
-    comp.openings[0].kind === 'entrance' && comp.openings[0].x === 0 && comp.openings[0].y === -90 && comp.openings[0].dy === -1,
-    'extraction: the entrance is the spawn room\'s nearest free port'
+    comp.openings.length === 2,
+    'extraction: one entrance and one exit',
+    String(comp.openings.length),
   );
   assert(
-    comp.openings[1].kind === 'exit' && comp.openings[1].x === 96 && comp.openings[1].y === 484 && comp.openings[1].dy === 1,
-    'extraction: the exit is the farthest free port'
+    comp.openings[0].kind === 'entrance' &&
+      comp.openings[0].x === 0 &&
+      comp.openings[0].y === -90 &&
+      comp.openings[0].dy === -1,
+    "extraction: the entrance is the spawn room's nearest free port",
+  );
+  assert(
+    comp.openings[1].kind === 'exit' &&
+      comp.openings[1].x === 96 &&
+      comp.openings[1].y === 484 &&
+      comp.openings[1].dy === 1,
+    'extraction: the exit is the farthest free port',
   );
   // the STATION path (building blit + the k=6.5 sheer steepen) against its own verbatim
   // oracle run: identical cells/combat (rect rooms fill either way), a different hf.
   const compS = bakeComposite(instances, connectors, FLOOR, true);
-  assert(sum(compS.hf) === '46905855', 'extraction: STATION steepen matches the oracle', sum(compS.hf));
+  assert(
+    sum(compS.hf) === '46905855',
+    'extraction: STATION steepen matches the oracle',
+    sum(compS.hf),
+  );
   assert(
     sum(compS.cells) === '426245657' && sum(compS.combat) === '836321072',
-    'extraction: STATION cells/combat match the oracle'
+    'extraction: STATION cells/combat match the oracle',
   );
 }
 
@@ -122,7 +153,7 @@ const sum = (a) => {
   const chf = hydrateDungeonNav(nb);
   assert(
     chf.walkmask && chf.walkmask.length === Math.ceil((nb.nx * nb.nz) / 8),
-    'codec: hydrated walkmask has the exact bit-length'
+    'codec: hydrated walkmask has the exact bit-length',
   );
   // a synthetic >100k-byte roundtrip via a second bake of a big empty world would be slow;
   // instead assert the mask survives a re-encode cycle bit-for-bit through hydrate twice.
@@ -178,7 +209,11 @@ const gauntlet = () => {
       if (!pw(x, y)) navOnly++;
     }
   assert(navCells > 500, 'law: the gauntlet has a real walkable area', `${navCells} cells`);
-  assert(navOnly === 0, 'law: nav-walkable is a strict subset of player-walkable', `${navOnly} violations`);
+  assert(
+    navOnly === 0,
+    'law: nav-walkable is a strict subset of player-walkable',
+    `${navOnly} violations`,
+  );
 
   // coverage: every player-walkable point with clearance past the erosion radius is
   // nav-reachable from the entrance. Clearance check: the full disc of radius
@@ -201,7 +236,11 @@ const gauntlet = () => {
       if (!findDungeonPath(chf, entrance, { x, y })) unreached++;
     }
   assert(interior > 100, 'law: the coverage probe set is real', `${interior} interior points`);
-  assert(unreached === 0, 'law: every clear interior point is reachable from the entrance', `${unreached}/${interior} unreached`);
+  assert(
+    unreached === 0,
+    'law: every clear interior point is reachable from the entrance',
+    `${unreached}/${interior} unreached`,
+  );
 }
 
 // ── 4. paths thread the gauntlet and never cut rock ──
@@ -246,7 +285,11 @@ const gauntlet = () => {
   }
   assert(nulls === 0, 'paths: every gauntlet target is reachable');
   assert(segs > 10, 'paths: routes are real multi-segment funnels', `${segs} segments`);
-  assert(rockCuts === 0, 'paths: no sampled point along any segment leaves walkable floor', `${rockCuts} cuts`);
+  assert(
+    rockCuts === 0,
+    'paths: no sampled point along any segment leaves walkable floor',
+    `${rockCuts} cuts`,
+  );
 }
 
 // ── 5. bake -> hydrate: byte-identical paths (the drift guard) ──
@@ -273,13 +316,17 @@ const gauntlet = () => {
         mismatches++;
     }
   assert(compared >= 12, 'precompute: the parity probe set is real', `${compared} pairs`);
-  assert(mismatches === 0, 'precompute: hydrated paths are byte-identical to the fresh bake', `${mismatches} mismatches`);
+  assert(
+    mismatches === 0,
+    'precompute: hydrated paths are byte-identical to the fresh bake',
+    `${mismatches} mismatches`,
+  );
   // and the mesh itself is the same size (a cheap whole-structure tripwire)
   assert(
     chfF.mesh.polys.length === chfH.mesh.polys.length &&
       chfF.mesh.verts.length === chfH.mesh.verts.length,
     'precompute: hydrated mesh matches the fresh mesh',
-    `${chfF.mesh.polys.length}/${chfH.mesh.polys.length} polys`
+    `${chfF.mesh.polys.length}/${chfH.mesh.polys.length} polys`,
   );
 }
 
@@ -301,24 +348,26 @@ const gauntlet = () => {
   const comp = bakeComposite(instances, connectors, FLOOR, false);
   const entrance = { x: 0, y: 0 };
   const chf = buildDungeonNav(comp, entrance);
-  assert(
-    !dungeonNavWalkable(chf, 420, 0),
-    'cull: a detached anchorless pocket gets no nav at all'
-  );
+  assert(!dungeonNavWalkable(chf, 420, 0), 'cull: a detached anchorless pocket gets no nav at all');
   assert(
     dungeonNavWalkable(chf, -420, 400),
-    'cull: a detached SEAL-ZONE keeps its own island nav (every combat component anchors)'
+    'cull: a detached SEAL-ZONE keeps its own island nav (every combat component anchors)',
   );
   assert(
     findDungeonPath(chf, entrance, { x: -420, y: 400 }) === null,
-    'cull: the island seal-zone is honestly unreachable from the entrance'
+    'cull: the island seal-zone is honestly unreachable from the entrance',
   );
   // sealed variant: remove the second connector -> the boss room must become unreachable
-  const compSealed = bakeComposite(instances.slice(0, 3), [{ ai: 0, ap: 1, bi: 1, bp: 0 }], FLOOR, false);
+  const compSealed = bakeComposite(
+    instances.slice(0, 3),
+    [{ ai: 0, ap: 1, bi: 1, bp: 0 }],
+    FLOOR,
+    false,
+  );
   const chfS = buildDungeonNav(compSealed, entrance);
   assert(
     findDungeonPath(chfS, entrance, { x: -60, y: 780 }) === null,
-    'cull: severing a connector honestly severs the route'
+    'cull: severing a connector honestly severs the route',
   );
   // anchors: exactly the arena + boss + detached arena components; junctions excluded
   const an = combatAnchors(comp);
@@ -334,13 +383,7 @@ const gauntlet = () => {
   for (const r of rings) {
     if (r.length < 3) bad++;
     for (const v of r)
-      if (
-        v.x < comp.WXMIN ||
-        v.x > comp.WXMAX ||
-        v.y < comp.WYMIN ||
-        v.y > comp.WYMAX
-      )
-        bad++;
+      if (v.x < comp.WXMIN || v.x > comp.WXMAX || v.y < comp.WYMIN || v.y > comp.WYMAX) bad++;
   }
   assert(rings.length > 100, 'overlay: real poly count', `${rings.length}`);
   assert(bad === 0, 'overlay: every ring is a >=3-gon inside world bounds', `${bad} bad`);
@@ -375,7 +418,7 @@ const gauntlet = () => {
   // encoder parity with Buffer at whatever modulo this mask lands on...
   assert(
     Buffer.from(chfH.walkmask).toString('base64') === nb.walk,
-    'audit: the self-contained encoder matches Buffer on the fixture mask'
+    'audit: the self-contained encoder matches Buffer on the fixture mask',
   );
   // ...and across ALL THREE padding modulos, through the public surface: sweep tiny
   // single-room composites until the walk byte-lengths cover len % 3 = 0, 1, 2.
@@ -394,7 +437,7 @@ const gauntlet = () => {
   assert(
     seenMod.size === 3 && !seenMod.has('MISMATCH'),
     'audit: encoder matches Buffer across all three base64 padding modulos',
-    [...seenMod].join(',')
+    [...seenMod].join(','),
   );
   // the two walkable read paths (fresh spans vs hydrated walkmask) agree cell for cell
   let readDiff = 0;
@@ -405,6 +448,38 @@ const gauntlet = () => {
       if (dungeonNavWalkable(chfF, x, y) !== dungeonNavWalkable(chfH, x, y)) readDiff++;
     }
   assert(readDiff === 0, 'audit: spans and walkmask read paths agree on every cell', `${readDiff}`);
+}
+
+// ── BUILD-TIME BUDGET: entering a cavern must not freeze the game ──────────────
+// A real regression, 2026-07-22: after caverns grew (rooms grow to suit) the poly-mesh
+// slice lattice, pitched a flat ~2 grid cells, cut a room-spanning triangle into ~1,721
+// polys and the O(n^2) convex merge ran for 22 SECONDS -- a synchronous hang on cavern
+// entry that read as a freeze. Nothing timed the build, so nothing caught it. This builds
+// caverns the way entry does -- from a seed, at full grown size -- and asserts each stays
+// far under any freeze. The pitch now scales with the composite so the slice count is
+// bounded regardless of room size; if that scaling is lost, one of these blows past the
+// ceiling and the gate fires. 3s is ~10x the fixed cost (~0.8-2s) and well under the bug
+// (22s), so a normal slowdown has headroom but the regression cannot hide.
+{
+  const FREEZE_MS = 3000;
+  let worst = 0;
+  let worstSeed = 0;
+  for (const seed of [1, 42, 777, 2026, 99991]) {
+    const lay = layoutFromSeed(seed);
+    const comp = bakeComposite(lay.instances, lay.connectors, -20, false);
+    const t0 = Date.now();
+    buildDungeonNav(comp, { x: lay.instances[0].x, y: lay.instances[0].y });
+    const ms = Date.now() - t0;
+    if (ms > worst) {
+      worst = ms;
+      worstSeed = seed;
+    }
+  }
+  assert(
+    worst < FREEZE_MS,
+    `a cavern builds well under a freeze (worst ${worst}ms at seed ${worstSeed})`,
+    `worst nav build ${worst}ms >= ${FREEZE_MS}ms freeze threshold`,
+  );
 }
 
 console.log(`\ndungeon-nav: ${passed} passed, ${failed} failed`);

@@ -907,7 +907,21 @@ export function buildPolyMesh(chf, opts = {}) {
   // cuts mint T-junctions that kill the edge-key portal match. One lattice = identical cuts on both sides
   // of every shared edge, vid welds them, adjacency pairs every sub-edge. Steiner y is a placeholder -
   // heights are flat by design here (see 4.3d below); the detail-height layer was removed 2026-07-19.
-  const pitch = Math.max(2, Math.floor(Math.sqrt(opts.maxArea ?? 12) / chf.cs)); // lattice pitch in grid cells
+  // PITCH MUST SCALE WITH THE COMPOSITE, or a big cavern freezes (Mac, 2026-07-22: "game
+  // freezes when entering a cavern"). The pitch was a flat ~2 grid cells, chosen against a
+  // small room. After caverns grew (rooms grow to suit, 2026-07-21) a single triangle can
+  // span the whole composite -- 721 cells tall here -- and sliceTri then cuts it into
+  // roughly (span/pitch)^2 lattice cells: ~1,721 polys from ONE contour, feeding an O(n^2)
+  // convex merge that ran for 22 seconds. The fix bounds the NUMBER of lattice lines, not
+  // the pitch: cap each axis at MAX_LATTICE lines so the cell count per triangle stays
+  // bounded no matter how large the room, while a small room still gets the fine pitch it
+  // always had. Poly area is still bounded independently by maxArea2 in the merge, so
+  // coarsening the lattice on a big room costs only a few larger navmesh polys, not
+  // correctness -- the T-junction cuts remain identical on both sides of every shared edge.
+  const MAX_LATTICE = 48; // lattice lines per axis across the whole composite
+  const finePitch = Math.max(2, Math.floor(Math.sqrt(opts.maxArea ?? 12) / chf.cs));
+  const span = Math.max(chf.nx ?? 0, chf.nz ?? 0, 1);
+  const pitch = Math.max(finePitch, Math.ceil(span / MAX_LATTICE));
   const clipHalf = (ring, ax, c, keepLE) => {
     // Sutherland-Hodgman vs one axis line: keep the <=c (or >=c) side
     const out = [],
