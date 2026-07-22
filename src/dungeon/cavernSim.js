@@ -39,6 +39,7 @@ import {
   updateBolts,
   GREATSWORD_COMBO,
   HEAVYBOLT_COMBO,
+  RIFLE_COMBO,
   BOLT_SPEED,
   BOLT_HITSTOP,
   STOP_SPEED,
@@ -111,7 +112,7 @@ export function createCavernSim({
     shake: 0, // camera shake amplitude, on the surface's scale (capped at 4)
     waveSize: 0, // how many the current wave spawned, for the music's build
     shakeX: 0, // the per-frame sample the camera adds -- the scene reads this one
-    gunAim: 0, // the cannon's raise: eased toward 1 in a fight, back to low ready out of it
+    shoot: 0, // the rifle-ready pose: eased toward 1 in a fight, back to 0 out of oney out of it
     hpFlash: 0,
     camX: 0,
     camY: 0,
@@ -129,16 +130,19 @@ export function createCavernSim({
     requestSmash() {
       S.wantSmash = true;
     },
-    weapon: 'greatsword', // 'greatsword' | 'heavybolt'
-    combo: GREATSWORD_COMBO,
-    bolts: [], // heavy-bolt rounds in flight
+    weapon: 'rifle', // on foot in the cavern the player carries the rifle (pistol deferred)
+    combo: RIFLE_COMBO,
+    bolts: [], // rifle rounds in flight (the shared projectile list)
     floaters: [], // damage numbers rising off struck bodies
     drops: [], // loot on the ground: what a kill leaves, swept up when the fight ends
     banked: [], // what the sweep has delivered, for the scene to stow
     setWeapon(w) {
       if (S.weapon === w) return;
       S.weapon = w;
-      S.combo = w === 'heavybolt' ? HEAVYBOLT_COMBO : GREATSWORD_COMBO;
+      // rifle is the only on-foot weapon for now; the swap machinery is kept so pistol can
+      // slot in beside it later without re-plumbing.
+      S.combo =
+        w === 'rifle' ? RIFLE_COMBO : w === 'heavybolt' ? HEAVYBOLT_COMBO : GREATSWORD_COMBO;
       S.comboActive = false;
       S.comboT = 0;
     },
@@ -271,12 +275,15 @@ export function createCavernSim({
         }
         // strikes whose contact instant crossed this frame
         for (const w of strikesInWindow(S.combo, S.comboPrevT, S.comboT)) {
-          if (S.weapon !== 'heavybolt') weaponSwing('melee', w.heavy); // the swing whoosh
+          // RANGED weapons fire a round; only a melee weapon swings a cone. Rifle (on
+          // foot) and heavybolt (the machine) are both ranged, so both fire; greatsword swings.
+          const ranged = S.weapon === 'rifle' || S.weapon === 'heavybolt';
+          if (!ranged) weaponSwing('melee', w.heavy); // the swing whoosh
           // ── HEAVYBOLT FIRES, IT DOES NOT SWING (the surface's own branch) ──────────
           // A bolt step spawns a round instead of resolving a cone: it takes the nearest
           // mark inside the cone and LEADS it by the round's time of flight, so a moving
           // body is aimed where it will be. Straight ahead when there is no mark.
-          if (S.weapon === 'heavybolt') {
+          if (ranged) {
             let mark = null,
               md = 1e9;
             for (const f of S.foes) {
@@ -388,8 +395,8 @@ export function createCavernSim({
     // the loot on the ground: it falls, settles and bobs, and the sweep delivers it
     for (const d of updateDrops(S.drops, dt, S.player.x, S.player.y)) S.banked.push(d);
     updateFloaters(S.floaters, dt);
-    // the cannon comes up in a fight and settles back out of one, at the surface's rate
-    S.gunAim += ((S.enc && S.weapon === 'heavybolt' ? 1 : 0) - S.gunAim) * Math.min(1, dt * 6);
+    // the rifle levels into a fight and lowers after, at the same rate as the cannon
+    S.shoot += ((S.enc && S.weapon === 'rifle' ? 1 : 0) - S.shoot) * Math.min(1, dt * 6);
     // THE GAIT IS THE SURFACE'S TOO. driveFoot computes mov, run and phase from the same
     // numbers the surface walks on, so this reads them rather than running a second model --
     // it had its own ease (0.047s) and its own phase rate against the surface's 5.4 rad/s,

@@ -11,25 +11,29 @@
 // the surface renders its whole scene into a 1/PS buffer and upscales the lot, and the
 // dungeon renders terrain at 1/PIX and sprites at view resolution, so the machine was the one
 // thing in the frame that never got the magnification.
-import { buildWalker, renderRoverSprite, makePalette } from '../morph/rover.js';
-import { comboAnim } from '../space/combatCore.js';
+import { renderRoverSprite } from '../morph/rover.js';
+import { buildFigure, figurePalette } from '../ui/figure.js';
 import { PIX } from './cavernTerrain.js';
 
 // the surface's own numbers (surfaceWorld sizeMorphBuffers): a 96x84 sprite whose contact row
 // sits at 27/42 of its height, and its slight zoom on the machine (ROVER_SCALE).
-const BUF_W = 96,
-  BUF_H = 84,
-  BOT_SCALE = 1.15;
+// the figure sprite's buffer + anchor. On foot the player is the FIGURE (buildFigure), the
+// same character the surface draws when dismounted, blitted at PIX so it lands on the
+// ground's pixel grid at the surface's size. FIG_SCALE mirrors the surface's FIG_PX/16.
+const BUF_W = 64,
+  BUF_H = 64,
+  FIG_SCALE = 20 / 16,
+  FIG_ANCHOR_FRAC = 0.92;
 
 export function createPlayerRender({ field, view, combo }) {
-  let botBuf = null,
-    BC = null,
-    BOT_ANCHOR = 0;
+  let figBuf = null,
+    FC = null,
+    FIG_ANCHOR = 0;
   const P = {
-    // the morph's own buffer, for a probe that wants to see the machine alone rather than
-    // through a frame full of terrain (it is how the walker's facing was checked)
+    // the figure's own buffer, for a probe that wants to see the character alone rather
+    // than through a frame full of terrain
     get sprite() {
-      return botBuf ? botBuf.toDataURL() : null;
+      return figBuf ? figBuf.toDataURL() : null;
     },
     player: { x: 0, y: 0 },
     figPhase: 0,
@@ -37,58 +41,42 @@ export function createPlayerRender({ field, view, combo }) {
     figHeading: 0,
     comboActive: false,
     comboT: 0,
-    weapon: 'greatsword', // what the machine is holding
-    gunAim: 0, // the cannon's raise, 0..1: low ready out of combat, levelled in a fight
+    weapon: 'rifle', // on foot the player carries the rifle (pistol deferred)
+    shoot: 0, // the rifle-ready pose, 0..1: lowered out of a fight, raised and firing in one
     t: 0,
     draw(vctx) {
-      if (!botBuf) {
-        botBuf = document.createElement('canvas');
-        botBuf.width = BUF_W;
-        botBuf.height = BUF_H;
-        BOT_ANCHOR = Math.round(botBuf.height * (27 / 42));
-        BC = makePalette('ALLIANCE');
+      if (!figBuf) {
+        figBuf = document.createElement('canvas');
+        figBuf.width = BUF_W;
+        figBuf.height = BUF_H;
+        FIG_ANCHOR = Math.round(figBuf.height * FIG_ANCHOR_FRAC);
+        FC = figurePalette();
       }
       const z = field.hfAt(P.player.x, P.player.y);
       const fx = view.projX(P.player.x) | 0,
         fy = view.projY(P.player.y, z) | 0;
-      // THE BOT, and only the bot. `m: 1` pins the walker fully deployed -- on the surface
-      // that dial rides the rover-to-walker morph, and here there is nothing to morph FROM,
-      // so it is held at the top of its range rather than animated. No susp (that is the
-      // rover's suspension), no pitch or roll (that is flight), no ship faces at all.
-      // the machine carries its weapon whenever it is up -- the surface's carry stance --
-      // and the live combo step layers the swing on top of it
-      const animNow = P.comboActive ? comboAnim(combo, P.comboT) : null;
-      const faces = buildWalker(BC, {
+      // THE FIGURE ON FOOT, carrying the rifle. `shoot` raises the weapon and drives the
+      // firing pose (aim, recoil kick, muzzle climb) -- eased toward 1 by the sim while a
+      // fight is on, back to 0 out of it, so the character shoulders the rifle levelling
+      // into combat and lowers it after, the way the surface machine raises its cannon.
+      // The rifle's own fire cadence lives inside the figure (firePh); the SIM fires the
+      // rounds on the combo's strike steps, so pose and projectile stay in step.
+      void combo; // the rifle string is fixed; the figure poses from `shoot` alone
+      const faces = buildFigure(FC, {
         phase: P.figPhase,
         mov: P.figMov,
-        m: 1,
         t: P.t,
         run: Math.max(0, Math.min(1, (P.figMov - 0.55) / 0.45)),
-        // THE MACHINE CARRIES WHAT IT IS ARMED WITH. This was hardcoded to the greatsword,
-        // so equipping the heavybolt underground left the bot swinging an invisible sword.
-        weapon: P.weapon,
-        // and it POSES with it, as the surface does: the sword's swing sequence, or the
-        // cannon's aim raise -- low ready out of a fight, levelled in one -- with a fire beat
-        // on the step that shoots. The rest beat reports idle, so it settles back to carry.
-        ...(P.weapon === 'heavybolt'
-          ? {
-              gun:
-                animNow && !animNow.idle
-                  ? { aim: P.gunAim, [animNow.step.lob ? 'lob' : 'fire']: { t: animNow.at } }
-                  : { aim: P.gunAim },
-            }
-          : animNow && !animNow.idle
-            ? { atk: animNow }
-            : {}),
+        shoot: P.shoot,
       });
-      const bc = botBuf.getContext('2d');
-      bc.clearRect(0, 0, botBuf.width, botBuf.height);
-      renderRoverSprite(botBuf, faces, BC, {
+      const bc = figBuf.getContext('2d');
+      bc.clearRect(0, 0, figBuf.width, figBuf.height);
+      renderRoverSprite(figBuf, faces, FC, {
         heading: P.figHeading,
-        scale: BOT_SCALE,
+        scale: FIG_SCALE,
         sun: 55,
         bands: 4,
-        anchorY: BOT_ANCHOR,
+        anchorY: FIG_ANCHOR,
       });
       // the contact shadow the machine stands on, grid-floored like every other sprite
       vctx.fillStyle = 'rgba(0,0,0,0.4)';
@@ -96,8 +84,10 @@ export function createPlayerRender({ field, view, combo }) {
       vctx.ellipse(
         Math.floor(fx / PIX) * PIX,
         Math.floor(fy / PIX) * PIX,
-        11 * PIX * 0.5,
-        4.1 * PIX * 0.5,
+        // a figure's footprint, not the machine's: the surface uses FIG_PX*0.42 for the
+        // on-foot shadow; scaled here to the blit, that is a small oval under two feet
+        4.6 * PIX * 0.5,
+        2.0 * PIX * 0.5,
         0,
         0,
         Math.PI * 2,
@@ -109,16 +99,16 @@ export function createPlayerRender({ field, view, combo }) {
       // SURFACE renders its whole scene -- terrain, morph, everything -- into a 1/PS buffer
       // and upscales it; the dungeon renders TERRAIN at 1/PIX and then draws sprites at full
       // view resolution on top, so the machine was the one thing in the frame that never got
-      // the magnification. Blitting it at PIX makes it the surface's size AND puts its pixels
+      // the magnification. Blitting the figure at PIX makes it the surface's size AND puts its pixels
       // on the same grid as the ground it stands on, which is what the surface gets for free
       // by rendering everything through one buffer.
       vctx.imageSmoothingEnabled = false;
       vctx.drawImage(
-        botBuf,
-        Math.floor((fx - (botBuf.width * PIX) / 2) / PIX) * PIX,
-        Math.floor((fy - BOT_ANCHOR * PIX) / PIX) * PIX,
-        botBuf.width * PIX,
-        botBuf.height * PIX,
+        figBuf,
+        Math.floor((fx - (figBuf.width * PIX) / 2) / PIX) * PIX,
+        Math.floor((fy - FIG_ANCHOR * PIX) / PIX) * PIX,
+        figBuf.width * PIX,
+        figBuf.height * PIX,
       );
     },
   };

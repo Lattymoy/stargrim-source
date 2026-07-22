@@ -1,0 +1,106 @@
+// ON-FOOT CAVERN COMBAT contract. Run: node test-harness/tests/cavern-onfoot.test.mjs
+//
+// Mac, 2026-07-22: "I want dungeon combat to be on foot only. So you can't take your morph
+// into a cavern ... the player character using the same combat system ... we have a rifle
+// and pistol state." So underground the player is the FIGURE (not the machine), carrying
+// the RIFLE (the figure's shoot pose), and descending forces you out of the morph. This
+// gate holds all three: the rifle weapon exists and is ranged, the cavern player renders
+// the figure, and the descent dismounts.
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { RIFLE_COMBO, spawnBolt, BOLT_SPEED } from '../../src/space/combatCore.js';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const read = (p) => readFileSync(join(root, p), 'utf8');
+
+let pass = 0;
+let fail = 0;
+function ok(name, cond, detail = '') {
+  if (cond) pass++;
+  else {
+    fail++;
+    console.log(`  FAIL ${name}${detail ? ' -- ' + detail : ''}`);
+  }
+}
+
+// ── 1. THE RIFLE WEAPON exists and is a fast ranged single-shot ────────────────
+ok('RIFLE_COMBO exists', !!RIFLE_COMBO && Array.isArray(RIFLE_COMBO.steps));
+ok(
+  'the rifle is a single repeating step',
+  RIFLE_COMBO.steps.length === 1,
+  `${RIFLE_COMBO.steps.length} steps`,
+);
+{
+  const s = RIFLE_COMBO.steps[0];
+  ok('the rifle step fires (gun), does not swing', s.gun === true && !s.heavy);
+  // fast cadence: a rifle round every ~0.15s, far quicker than the heavybolt's 0.55s step
+  ok('the rifle cadence is fast', s.dur <= 0.2, `dur ${s.dur}`);
+  // rifle-shaped numbers: reaches further than the cannon, hits lighter, nudges not slams
+  ok('the rifle reaches far', s.range >= 120, `range ${s.range}`);
+  ok('a rifle round hits light', s.dmg <= 12, `dmg ${s.dmg}`);
+  ok('a rifle round nudges, not slams', s.knock <= 80, `knock ${s.knock}`);
+  ok(
+    'the rifle holds the trigger (no rest beat)',
+    RIFLE_COMBO.rest === 0,
+    `rest ${RIFLE_COMBO.rest}`,
+  );
+  // a fired round is an ordinary projectile through the shared pipeline
+  const round = spawnBolt(0, 0, 1, 0, s);
+  ok(
+    'a rifle round is a shared projectile',
+    round.sp === BOLT_SPEED && round.dmg === s.dmg && round.range > 0,
+  );
+}
+
+// ── 2. THE CAVERN PLAYER IS THE FIGURE, not the machine ────────────────────────
+{
+  const player = read('src/dungeon/cavernPlayer.js');
+  ok('the cavern player builds the FIGURE', /buildFigure\(/.test(player), 'no buildFigure call');
+  ok('the cavern player uses the figure palette', /figurePalette\(/.test(player));
+  ok(
+    'the cavern player does NOT build the walker',
+    !/buildWalker\(/.test(player),
+    'still builds the walker',
+  );
+  ok('the cavern player carries the rifle', /weapon:\s*'rifle'/.test(player));
+  ok('the cavern player drives the shoot pose', /shoot:\s*P\.shoot/.test(player));
+}
+
+// ── 3. THE SIM fires the rifle and drives the shoot pose ───────────────────────
+{
+  const sim = read('src/dungeon/cavernSim.js');
+  ok('the sim defaults to the rifle', /weapon:\s*'rifle'/.test(sim));
+  ok('the sim uses RIFLE_COMBO', /combo:\s*RIFLE_COMBO/.test(sim));
+  // ranged branch: rifle fires a round like the heavybolt (both spawnBolt)
+  ok(
+    'the rifle is treated as ranged and fires rounds',
+    /S\.weapon === 'rifle'/.test(sim) && /spawnBolt\(/.test(sim),
+  );
+  ok('the sim eases the shoot pose up in a fight', /S\.shoot \+=/.test(sim));
+  // the dead cannon-raise is gone (the figure has no cannon)
+  ok('the machine gunAim is gone from the cavern sim', !/gunAim/.test(sim), 'gunAim still present');
+}
+
+// ── 4. THE SCENE bridges the shoot pose to the player ──────────────────────────
+{
+  const scene = read('src/dungeon/cavernScene.js');
+  ok('the scene bridges shoot to the player', /morph\.shoot = sim\.shoot/.test(scene));
+}
+
+// ── 5. DESCENT dismounts the morph (on foot only underground) ──────────────────
+{
+  const world = read('src/space/surfaceWorld.js');
+  ok(
+    'surfaceWorld exposes a forced dismount',
+    /function forceDismount\(/.test(world) && /\bforceDismount,/.test(world),
+  );
+  const scene = read('src/space/surfaceScene.js');
+  ok(
+    'the cavern descent forces a dismount',
+    /forceDismount\(\)/.test(scene) && /_enterCaveMouth/.test(scene),
+  );
+}
+
+console.log(`cavern-onfoot: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

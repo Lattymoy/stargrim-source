@@ -47,6 +47,7 @@ export const GREATSWORD_COMBO = {
       arc: 1.5,
       heavy: false,
       stepIn: 10,
+      gun: false,
     },
     // BOOSTER AERIAL CUT: leap + descending sweep, the widest light arc
     {
@@ -59,6 +60,7 @@ export const GREATSWORD_COMBO = {
       arc: 2.0,
       heavy: false,
       stepIn: 14,
+      gun: false,
     },
     // BOOSTER SLAM: the launching finisher -- rocket up, hang, CRASH through
     {
@@ -71,6 +73,7 @@ export const GREATSWORD_COMBO = {
       arc: 2.8,
       heavy: true,
       stepIn: 6,
+      gun: false,
     },
   ],
   rest: 0.3, // the settle beat after the slam before the string may loop
@@ -126,6 +129,35 @@ export const HEAVYBOLT_COMBO = {
     },
   ],
   rest: 0.25,
+  grace: 0.5,
+};
+
+// The on-foot RIFLE (Mac 2026-07-22: "dungeon combat on foot only ... the player character
+// using the same combat system ... we have a rifle and pistol state"). This is a ranged
+// weapon like the heavybolt, but it belongs to the FIGURE, not the machine: it drives the
+// figure's `shoot` pose (aim, ~6-7 shots/sec recoil, muzzle climb) rather than the walker's
+// cannon. Mechanically it is a fast repeating single-shot -- every step fires one round, no
+// melee fallback, no heavy lob -- so the string is one short step on a tight loop. The
+// numbers are rifle-shaped against the heavybolt's cannon: less damage per round and a
+// lighter knock than the bolt, but a much faster cadence and longer reach, so it reads as
+// suppressing fire rather than a siege cannon. Fired rounds reuse spawnBolt/the bolts list
+// and the shared foe/hit pipeline unchanged -- a rifle round is a projectile like any other.
+export const RIFLE_COMBO = {
+  steps: [
+    {
+      seq: 0,
+      dur: 0.15, // ~6-7 rounds/sec, matching the figure's firePh cadence (idT * 6.5)
+      strikeAt: 0.04, // the round leaves early in the step, near the recoil spike
+      dmg: 9, // per round; low, because the cadence is high
+      range: 130, // reaches further than the cannon's 95 -- a rifle, not a lobber
+      knock: 40, // a nudge, not the bolt's 240 slam
+      arc: 0.28, // a tight aim cone; the rifle is pointed, not swept
+      heavy: false,
+      stepIn: 0,
+      gun: true,
+    },
+  ],
+  rest: 0.0, // no rest beat: hold the trigger, keep firing
   grace: 0.5,
 };
 

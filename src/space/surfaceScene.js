@@ -43,6 +43,7 @@ import {
   wreckFloater,
   setPlayerMorph,
   isOnFoot,
+  forceDismount,
   inDepositZone,
   placeExtractor,
   enteredMouth,
@@ -416,6 +417,11 @@ export class SurfaceScene extends Scene {
     const mouth = this._mouthInReach;
     if (mouth && !this._descending) {
       this._descending = true;
+      // ON FOOT ONLY UNDERGROUND (Mac 2026-07-22): the descent forces you out of the
+      // morph. The machine parks at the mouth and waits; you climb down and fight the
+      // cavern on foot with the rifle, and placeAtMouth puts you back on foot beside the
+      // parked machine when you climb out. A no-op if already on foot.
+      forceDismount();
       // PHASE C: the cavern is the one BETWEEN this mouth and its partner, so walking in
       // from either end finds the same place. An unpaired mouth opens its own dead end.
       const cav = cavernForMouth(mouth);

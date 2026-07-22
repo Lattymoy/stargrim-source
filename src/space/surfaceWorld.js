@@ -2403,6 +2403,24 @@ function enterMorph() {
 function isOnFoot() {
   return onFoot;
 }
+// Unconditional dismount for the cavern descent (Mac 2026-07-22: "you can't take your morph
+// into a cavern ... entering forces you out of the morph automatically"). exitMorph refuses
+// mid-jump / mid-transform because those make an ugly parked sprite; the descent does not
+// care, because the machine is parked and then the whole scene changes to the cavern, so
+// nothing renders the awkward frame. This parks the morph where it stands and puts the
+// pilot on foot no matter the current morph state, so the surface you return to has the
+// machine waiting at the mouth and you standing beside it.
+function forceDismount() {
+  if (onFoot) return false;
+  onFoot = true;
+  parkX = buggy.x;
+  parkY = buggy.y;
+  parkHeading = buggy.heading;
+  buggy.vx = buggy.vy = buggy.vz = 0;
+  buggy.air = false;
+  camVert = camShX = camBob = camShakeAmp = camKickX = camKickY = 0;
+  return true;
+}
 
 // ── WRECK SITES: derelict morphs found out on the surface ────────────────────
 //
@@ -7302,6 +7320,7 @@ export {
   getCombatHud,
   takePendingLoot,
   isOnFoot,
+  forceDismount,
   isArriving,
   flightDebug,
   isExiting,
