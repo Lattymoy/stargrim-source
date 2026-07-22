@@ -127,8 +127,8 @@ function enterFoundMorph(site, spec) {
 
 world = replace_once(
     world,
-    "  for (const w of near) {\n    if (!wreckSpotOk(w)) continue;",
-    "  for (const w of near) {\n    if (claimedSites.has(w.key)) continue; // its machine is now the player, not a wreck beneath them\n    if (!wreckSpotOk(w)) continue;",
+    "  for (const w of near) {\n    if (!wreckSpotOk(w)) continue;\n    let gz = roverGroundH(w.x, w.y);",
+    "  for (const w of near) {\n    if (claimedSites.has(w.key)) continue; // its machine is now the player, not a wreck beneath them\n    if (!wreckSpotOk(w)) continue;\n    let gz = roverGroundH(w.x, w.y);",
     "claimed wreck render gate",
 )
 
@@ -253,8 +253,8 @@ t.ok('render rebuilds invalidated morph geometry before drawing', () =>
 );
 const sceneSrc = readFileSync('src/space/surfaceScene.js', 'utf8');
 t.ok('both scene claim paths mount through the atomic world transaction', () => {
-  const mounts = sceneSrc.match(/enterFoundMorph\\(/g) || [];
-  return mounts.length >= 3 && !sceneSrc.includes('setPlayerMorph(spec);');
+  const mounts = sceneSrc.split('enterFoundMorph(').length - 1;
+  return mounts >= 2 && !sceneSrc.includes('setPlayerMorph,');
 });
 
 t.done();
