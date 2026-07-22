@@ -27,6 +27,7 @@ jobs:
           python .github/scripts/cavern-presentation-repair.py
           python .github/scripts/cavern-presentation-contract-fix.py
           python .github/scripts/cavern-game-state-contract-fix.py
+          python .github/scripts/cavern-smoke-contract-fix.py
       - name: Format changed sources
         run: npx prettier --write index.html src/game/gameState.js src/game/startRuntime.js src/morph/drive.js src/dungeon/cavernTerrain.js src/dungeon/cavernSim.js src/dungeon/cavernPlayer.js src/dungeon/cavernScene.js test-harness/tests/cavern-debug.test.mjs test-harness/tests/cavern-view.test.mjs test-harness/tests/cavern-presentation.test.mjs test-harness/cavern-presentation-smoke.mjs
       - name: Run targeted cavern gates
@@ -74,6 +75,8 @@ jobs:
       - name: Install browser
         run: npx playwright install --with-deps chromium
       - name: Run built-game cavern capture
+        id: capture
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -85,14 +88,22 @@ jobs:
             if curl -fsS http://127.0.0.1:4173/stargrim-source/ >/dev/null; then break; fi
             sleep 0.5
           done
-          node test-harness/cavern-presentation-smoke.mjs
-      - name: Upload cavern frame
+          node test-harness/cavern-presentation-smoke.mjs > cavern-capture.log 2>&1
+      - name: Upload cavern frame and diagnostics
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: cavern-presentation-${{ github.event.pull_request.head.sha }}
-          path: test-harness/artifacts/cavern-presentation.png
+          path: |
+            test-harness/artifacts/cavern-presentation.png
+            cavern-capture.log
           if-no-files-found: error
           retention-days: 14
+      - name: Enforce cavern capture
+        if: steps.capture.outcome != 'success'
+        run: |
+          cat cavern-capture.log
+          exit 1
       - name: Commit verified repair
         shell: bash
         run: |
@@ -100,9 +111,10 @@ jobs:
           rm -f .github/scripts/cavern-presentation-repair.py
           rm -f .github/scripts/cavern-presentation-contract-fix.py
           rm -f .github/scripts/cavern-game-state-contract-fix.py
+          rm -f .github/scripts/cavern-smoke-contract-fix.py
           rm -f .github/workflows/cavern-presentation-repair.yml
           rm -f .github/cavern-presentation-rerun
-          rm -f cavern-full-suite.log cavern-verify.log
+          rm -f cavern-full-suite.log cavern-verify.log cavern-capture.log
           git config user.name 'Fable'
           git config user.email 'actions@users.noreply.github.com'
           git add -A
