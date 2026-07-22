@@ -152,9 +152,12 @@ export class CavernScene extends Scene {
       },
     });
     sim.setWorld({ comp, nav, encRoll: roll, zone: new DungeonZoneRuntime(roll.encounters) });
-    // the weapon is the SHIP'S, seeded exactly as SurfaceScene seeds it -- you carry what you
-    // carry, and walking into a hole does not change your loadout
-    sim.setWeapon((game && game.ship && game.ship.weapon) || 'greatsword');
+    // ON FOOT, YOU CARRY THE RIFLE (Mac 2026-07-22). The ship's weapon (greatsword /
+    // heavybolt) belongs to the MACHINE, which is parked on the surface -- walking into a
+    // hole leaves it and its loadout behind, so the cavern is always the rifle, never the
+    // ship's. (This line used to seed the ship weapon, from when the cavern player WAS the
+    // machine; on foot that would hand the figure a greatsword it has no pose for.)
+    sim.setWeapon('rifle');
     sim.place(spec.instances[0].x, spec.instances[0].y);
 
     // the foe atlas is fetched once, from wherever this build is served

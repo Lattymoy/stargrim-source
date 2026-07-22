@@ -86,6 +86,14 @@ ok(
 {
   const scene = read('src/dungeon/cavernScene.js');
   ok('the scene bridges shoot to the player', /morph\.shoot = sim\.shoot/.test(scene));
+  // entry must set the rifle, NOT seed the ship's morph weapon -- the machine and its
+  // greatsword/heavybolt are parked on the surface, and the figure has no pose for them.
+  ok('cavern entry equips the rifle', /setWeapon\('rifle'\)/.test(scene));
+  ok(
+    'cavern entry does NOT seed the ship morph weapon',
+    !/setWeapon\(\(game[^)]*ship[^)]*weapon/.test(scene),
+    'still seeds the ship weapon on entry',
+  );
 }
 
 // ── 5. DESCENT dismounts the morph (on foot only underground) ──────────────────
