@@ -194,11 +194,15 @@ async function main() {
 
   const parityOk = parity.frames > 0 && parity.diffFrames === 0;
   const sensOk = sens.diffFrames > 0;
-  if (!parityOk || !sensOk) {
-    console.log(`PARITY GATE FAILED (parityOk=${parityOk}, sensitivityOk=${sensOk})`);
+  const staticQualityOk = flight.rs === 1 && perf.rs === 1;
+  if (!parityOk || !sensOk || !staticQualityOk) {
+    console.log(
+      `SURFACE QUALITY GATE FAILED (parityOk=${parityOk}, sensitivityOk=${sensOk}, staticQualityOk=${staticQualityOk}, flightRS=${flight.rs}, combatRS=${perf.rs})`,
+    );
     process.exit(1);
   }
   console.log('PARITY GATE PASS');
+  console.log('STATIC QUALITY PASS — Native remained RS 1 in flight and combat');
 }
 
 main().catch((e) => {

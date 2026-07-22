@@ -793,6 +793,9 @@ export function renderGraphicsSettings(ctx, W, H, cfg, opts = {}) {
   const fieldW = w - fieldMarginX * 2;
   const fieldY = topY + fieldMargin;
   const panelBot = Math.round(topY + (botFull - topY) * eased);
+  // The content is translated upward while the panel opens. Hit rectangles must ride
+  // the same translation or a visible row and its tappable row occupy different places.
+  const dy = panelBot - botFull;
   const items = [];
 
   ctx.save();
@@ -843,7 +846,7 @@ export function renderGraphicsSettings(ctx, W, H, cfg, opts = {}) {
     ctx.lineTo(fieldX + fieldW - padX, y0 + rowH + 0.5);
     ctx.stroke();
     ctx.globalAlpha = eased;
-    items.push({ id: row.id, x: fieldX, y: y0, w: fieldW, h: rowH });
+    items.push({ id: row.id, x: fieldX, y: y0 + dy, w: fieldW, h: rowH });
     y0 += rowH;
   }
   drawText(ctx, 'TAP A ROW TO CHANGE', fieldX + fieldW / 2, y0 + Math.round(noteH * 0.35), {

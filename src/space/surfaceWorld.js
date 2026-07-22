@@ -1027,9 +1027,9 @@ if (typeof window !== 'undefined') window['__perf'] = __perf;
 // gated terrain-parity gate. when on, terrain is rendered a SECOND time into throwaway buffers
 // (SAME frame inputs) and diffed byte-for-byte against the live render -- proving the terrain
 // raster is deterministic per input, and (once the kernel/worker land) that they stay
-// pixel-identical. off by default -> zero cost (one branch check). a saved golden is NOT
-// reproducible (idle camera drift + the nowT lava/foam clock + the render-scale governor all
-// move a running frame), so this in-frame differential is the practical losslessness gate.
+// pixel-identical. off by default -> zero cost (one branch check). A saved golden is not
+// reproducible for a RUNNING frame because camera drift and the nowT lava/foam clock move its
+// inputs. Resolution is player-owned and fixed; this differential remains the live gate.
 // lossless: the second render targets throwaway buffers and the visible frame is untouched.
 const __terrainParity = {
   on: false,
