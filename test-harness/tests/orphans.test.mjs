@@ -28,6 +28,11 @@ const KNOWN = {
   // the walk (see below). The reasoning in that entry was sound -- no voxel maths ships
   // to the browser -- but a written excuse and a missing root are different fixes for
   // the same red, and only one of them keeps working when the next model lands.
+  'src/dungeon/openCave.js':
+    'Cavern open-carve, built 2026-07-21 for Mac\'s review ("caverns should be like open ' +
+    'caves"). Deliberately NOT wired: replacing the room graph touches cavernLayout, the ' +
+    'navmesh and the shading path, and the carve should be judged before any of that moves. ' +
+    'Remove this entry when it is adopted, or delete the module if it is not.',
   'src/starfarer/synth.js':
     'Shelved in-tree per [[Sound]] / [[abandoned-explorations]] — the procedural ' +
     'combat-voice experiment, superseded by the baked combat audio. Kept deliberately.',
