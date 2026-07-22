@@ -48,9 +48,15 @@
     <script type="module">
       // Boot the unified runtime on the live entry. Default scene = the cockpit
       // hub (startRuntime), the player's front door: ORBIT → orbital view, LAND
-      // → the surface. Single source of truth with prototypes/shell.html.
+      // → the surface. `?cavern=SEED` is a debug-only shortcut into the same
+      // registered CavernScene, with the same runtime and HUD as normal play.
       import { startRuntime } from './src/game/startRuntime.js';
-      startRuntime(document.getElementById('stage'));
+      import { cavernDebugSeed, createCavernDebugGame } from './src/game/cavernDebug.js';
+
+      const canvas = document.getElementById('stage');
+      const cavernSeed = cavernDebugSeed(window.location.search);
+      if (cavernSeed === null) startRuntime(canvas);
+      else startRuntime(canvas, { start: 'cavern', game: createCavernDebugGame(cavernSeed) });
     </script>
   </body>
 </html>
