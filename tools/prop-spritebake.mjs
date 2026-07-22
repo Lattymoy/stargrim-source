@@ -33,7 +33,18 @@ const ANGLES = 8;
 const DEPTH_K = 0.6; // stargrim oblique
 const HEIGHT_K = 0.86;
 const PAD = 2;
-const SCALE = 2.0;
+// SUPERSAMPLE then reduce. The sculpt is rendered at SS times the final pixel
+// grid and knocked down afterwards, which is what gives clean chunky pixel art
+// rather than either a soft photo or a jagged one: fine geometry votes on which
+// index a big pixel becomes, so a flute or a crevasse still influences the result
+// even when it is smaller than one output pixel.
+const SS = 3; // supersample factor
+// PIXELS PER WORLD UNIT in the final sprite. This is the pixel-art knob: lower
+// means bigger, blockier pixels. At 2.0 the props were fine-grained enough to
+// read as low-poly renders rather than pixel art; 1.0 puts them on a chunk size
+// that matches the game's own sprite scale.
+const PIXEL = 1.0;
+const SCALE = PIXEL * SS;
 /** Variations baked per (biome, kind). Enough that a field does not look cloned. */
 const VARIANTS = 3;
 
@@ -126,12 +137,71 @@ function measure() {
   return { mnx, mny, mxx, mxy };
 }
 
+/**
+ * Reduce a supersampled index buffer to the final pixel grid by MAJORITY VOTE.
+ *
+ * This cannot average. An averaged index is not a blended colour, it is a WRONG
+ * one -- halfway between slot 1 and slot 3 decodes as slot 2, something nobody
+ * authored. So each output pixel takes the index that occurs most often in its
+ * block, which keeps every pixel a real authored value while still letting
+ * sub-pixel detail decide what that value is.
+ *
+ * Ties break toward the more EMISSIVE index, so a one-voxel lava crack or ice
+ * glow survives the reduction instead of being outvoted by the rock around it.
+ * Those are the details doing the most work at sprite size.
+ */
+function reduce(hi, w, h, ss) {
+  const ow = Math.floor(w / ss),
+    oh = Math.floor(h / ss);
+  const out = createCanvas(ow, oh);
+  const octx = out.getContext('2d');
+  const src = hi.getContext('2d').getImageData(0, 0, w, h).data;
+  const dst = octx.createImageData(ow, oh);
+  for (let y = 0; y < oh; y++) {
+    for (let x = 0; x < ow; x++) {
+      const tally = new Map();
+      let opaque = 0;
+      for (let j = 0; j < ss; j++) {
+        for (let i = 0; i < ss; i++) {
+          const si = ((y * ss + j) * w + (x * ss + i)) * 4;
+          if (src[si + 3] <= 8) continue;
+          opaque++;
+          const key = src[si] * 16 + src[si + 1];
+          tally.set(key, (tally.get(key) || 0) + 1);
+        }
+      }
+      const di = (y * ow + x) * 4;
+      // a pixel needs real coverage to exist at all, otherwise sculpts grow a
+      // fringe of half-populated blocks and the silhouette goes soft
+      if (opaque * 2 < ss * ss) continue;
+      let best = -1,
+        bestN = 0;
+      for (const [k, n] of tally) {
+        const slot = Math.floor(k / 16);
+        const bslot = best < 0 ? -1 : Math.floor(best / 16);
+        if (n > bestN || (n === bestN && slot === 4 && bslot !== 4)) {
+          best = k;
+          bestN = n;
+        }
+      }
+      dst.data[di] = Math.floor(best / 16);
+      dst.data[di + 1] = best % 16;
+      dst.data[di + 2] = 0;
+      dst.data[di + 3] = 255;
+    }
+  }
+  octx.putImageData(dst, 0, 0);
+  return out;
+}
+
 function bake() {
   const b = measure();
-  const cellW = Math.ceil(b.mxx - b.mnx) + PAD * 2;
-  const cellH = Math.ceil(b.mxy - b.mny) + PAD * 2;
-  const originX = -b.mnx + PAD;
-  const originY = -b.mny + PAD;
+  const hiW = Math.ceil(b.mxx - b.mnx) + PAD * 2 * SS;
+  const hiH = Math.ceil(b.mxy - b.mny) + PAD * 2 * SS;
+  const cellW = Math.ceil(hiW / SS);
+  const cellH = Math.ceil(hiH / SS);
+  const originX = (-b.mnx + PAD * SS) / SS;
+  const originY = (-b.mny + PAD * SS) / SS;
 
   const rows = [];
   for (const biome of PROP_BIOMES)
@@ -142,18 +212,26 @@ function bake() {
   const H = cellH * rows.length;
   const canvas = createCanvas(W, H);
   const ctx = canvas.getContext('2d');
+  // one hi-res strip, reused per row: 8 yaws wide at the supersampled size
+  const hi = createCanvas(hiW * ANGLES, hiH);
+  const hctx = hi.getContext('2d');
+  hctx.antialias = 'none';
+  hctx.patternQuality = 'nearest';
   // hard edges: an antialiased index is a MEANINGLESS index, not just a soft one --
   // a blended pixel between slot 1 and slot 3 decodes as slot 2, a colour nothing
   // authored. This is why an index bake must never be smoothed.
   ctx.antialias = 'none';
   ctx.patternQuality = 'nearest';
+  ctx.imageSmoothingEnabled = false;
 
   const index = {};
   rows.forEach((row, r) => {
     buildProp(row.biome, row.kind, row.variant);
+    hctx.clearRect(0, 0, hi.width, hi.height);
     for (let a = 0; a < ANGLES; a++) {
-      drawFaces(ctx, (a / ANGLES) * Math.PI * 2, a * cellW + originX, r * cellH + originY);
+      drawFaces(hctx, (a / ANGLES) * Math.PI * 2, a * hiW + originX * SS, originY * SS);
     }
+    ctx.drawImage(reduce(hi, hi.width, hi.height, SS), 0, r * cellH);
     const key = `${row.biome}:${PROP_KINDS[row.kind]}`;
     (index[key] = index[key] || []).push({ y: r * cellH, w: cellW, h: cellH });
   });
