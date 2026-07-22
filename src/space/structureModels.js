@@ -41,8 +41,7 @@
 // Origin is the GROUND PLANE (z = 0); a building sits on terrain by translation.
 // -------------------------------------------------------------
 
-import { VoxField } from './voxField.js';
-import { SLOT } from './propModels.js';
+import { VoxField, SLOT } from './voxField.js';
 
 /** Emitted faces of the last-built structure. buildBuilding() clears + refills. */
 export const structureFaces = [];

@@ -12,10 +12,19 @@
 // of what its volume suggests, and the silhouette carries real erosion, notches
 // and overhangs rather than box corners.
 //
-// Each voxel stores a SLOT and a STEP (see propModels), so detail can be painted
+// Each voxel stores a SLOT and a STEP (defined here), so detail can be painted
 // into the volume -- a lit cap, a dark underside, an accent seam -- before a
 // single face exists.
 // ─────────────────────────────────────────────────────────────
+
+/** Ramp slots a voxel face can reference. Resolved against a palette at bake. */
+export const SLOT = {
+  DARK: 0, // ramp[0..1] — shadow tones
+  MID: 1, // ramp[2..3] — body tone
+  LIGHT: 2, // ramp[4..5] — lit tone
+  ACCENT: 3, // the palette's accent — the colour that names the world
+  EMIT: 4, // self-lit: lava, ice glow. Ignores the light model.
+};
 
 /** A sculptable voxel volume. Indices are [x][y][z], origin at the grid corner. */
 export class VoxField {

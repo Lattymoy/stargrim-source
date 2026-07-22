@@ -1,7 +1,15 @@
 # Surface Props
 
-**Status:** BUILT and integrated (2026-07-22). Fifteen sculpted voxel props, one family
-per landable biome, baked to a single palette-indexed atlas and scattered on a lattice.
+**Status:** REMOVED (2026-07-22, Mac's call, same day it shipped). The whole system came
+out at the root: `propModels` / `propScatter` / `propPalette`, the bake tool, the atlas
+and its manifest entry, the render + load blocks in `surfaceWorld`, the three gates, and
+the prop density budget in `placement-cost`. What survived is what was never prop-specific:
+`SLOT` moved to `voxField.js` (its voxels store it; buildings and cavern models import it
+from there now) and the `VoxField` sculpt technique itself, which cavern formations,
+the extractor body and the buildings family continue to use. This doc stays as the record
+of the design and the sculpt method. Was: BUILT and integrated (2026-07-22) — fifteen
+sculpted voxel props, one family per landable biome, baked to a single palette-indexed
+atlas and scattered on a lattice.
 
 Related: [[Celestial Bodies]] · [[Extraction Visual Design]] · [[Rendering & Display]] ·
 [[Critical Rules]]

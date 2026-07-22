@@ -6,7 +6,7 @@
 // and the extractor are all pre-baked sprites the runtime blits. This brings the cave
 // itself onto that footing, starting with the things that give a cave its silhouette.
 //
-// SAME RULES AS propModels.js, deliberately, so one bake tool serves both:
+// SAME RULES AS the retired propModels.js, deliberately, so one bake tool serves both:
 //
 //   DETAIL IS FREE. Face count costs BAKE time and nothing else -- the runtime draws a
 //   rectangle. A 4000-face sculpt and a 30-face box cost the same at 60fps, so the budget
@@ -25,8 +25,7 @@
 // that is not rock. Everything else is surface, which the shading pipeline already does.
 // ─────────────────────────────────────────────────────────────
 
-import { VoxField, makeNoise, fbm } from '../space/voxField.js';
-import { SLOT } from '../space/propModels.js';
+import { VoxField, makeNoise, fbm, SLOT } from '../space/voxField.js';
 
 /** Formation kinds, in the order the bake writes them. */
 export const FORMATION = ['stalagmite', 'stalactite', 'column', 'rubble', 'crystal', 'mouth'];

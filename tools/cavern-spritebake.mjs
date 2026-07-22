@@ -5,7 +5,7 @@
 // packed, manifest merged into public/foes/), pointed at the cavern's own furniture:
 // stalagmites, stalactites, columns, rubble falls and crystal clusters.
 //
-//     R = ramp slot (SLOT in propModels.js)
+//     R = ramp slot (SLOT in voxField.js)
 //     G = shade step 0..5
 //     B = 0
 //     A = 255 where painted
@@ -48,10 +48,6 @@ const SS = 3; // supersample factor
 // that matches the game's own sprite scale.
 const PIXEL = 1.0;
 const SCALE = PIXEL * SS;
-/** Variations baked per (biome, kind). Enough that a field does not look cloned. */
-// Enough to cover the widest family. VERDANT landmarks are six distinct tree
-// SPECIES (see TREE_SPECIES), and a forest is recognisable by its mix rather than
-// by any one shape, so the bake has to carry all of them.
 // Variants per kind. There is no biome axis: an indexed bake is colour-free, so one
 // stalagmite serves every cavern and only the seed varies the sculpt.
 const VARIANTS = 6;

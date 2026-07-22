@@ -32,8 +32,6 @@ import { MATERIAL_BY_TYPE, DEPOSIT_BAND } from '../inventory/materials.js';
 import { depositsNear, DEPOSIT_CELL, clearZoneCaches, setDryTest } from './encounterZones.js';
 import { drawText } from '../ui/pixelText.js';
 import { bakeMorph, cellFor } from '../morph/morphBake.js';
-import { propsNear } from './propScatter.js';
-import { paletteForVariant, resolveAtlas, PropPaletteCache } from './propPalette.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
 import { GAS_RAMPS } from './celestial/palette.js';
 import {
@@ -261,15 +259,11 @@ let GRASS = [58, 110, 40], // temperate grass base
   LAVA_BASE = [40, 12, 8], // lava crust (coolest)
   LAVA_HOT = [255, 162, 53]; // lava peak (hottest)
 let pRamp = null; // active albedo ramp ([r,g,b] x6)
-let curVariant = null; // the active biome variant, for prop palette resolution
 
 // pull the active variant's palette into the render cache (adapted: takes the
 // resolved variant object directly instead of the dev PLANETS[idx] picker;
 // accent + flora go unused by the terrain render — scatter, their consumer, is cut).
 function applyVariant(v) {
-  // held for the props, which resolve their indexed atlas against this exact
-  // variant so a rock is coloured from the same ramp as the ground it sits on
-  curVariant = v;
   pRamp = v.ramp.map(hex);
   if (v.grass) GRASS = hex(v.grass);
   if (v.dirt) DIRT = hex(v.dirt);
@@ -408,103 +402,6 @@ const cdDigit = (t) => (t < CD_LABEL ? 4 : Math.max(0, 3 - Math.floor((t - CD_LA
 let cdRing = -1; // seconds since the last countdown tick, <0 = none
 let wallStrike = 0; // decaying flash where the player last hit the wall
 let wallStrikeAng = 0;
-
-// ── SURFACE PROPS ────────────────────────────────────────────────────────────
-// Baked, palette-indexed sprites scattered on a lattice. The atlas is loaded once
-// per session and RESOLVED per world, because its pixels are ramp indices rather
-// than colours -- drawn raw it would be near-black nonsense.
-let propBiome = null;
-let propsDrawn = 0; // props drawn last frame, reported through flightDebug
-let propAtlasRaw = null; // the indexed png
-let propMan = null;
-let propTried = false;
-// A per-prop scratch buffer, sized to one atlas cell. Props used to blit a sub-rect of the
-// atlas straight to the display -- which is why they read as pasted ON the world: no terrain
-// occlusion (a prop behind a crest was not hidden the way the morph is) and no way to angle
-// them into a slope. Copying the cell here first lets a prop go through depthClipDraw (the
-// terrain hides it at a crest, exactly like the machine) and carry a slope shear, so it
-// stands IN the ground. Lazy + reused each frame; grown if a bigger atlas ever arrives.
-let propScratch = null,
-  propScratchCtx = null;
-function propScratchOf(w, h) {
-  if (!propScratch) {
-    propScratch = document.createElement('canvas');
-    propScratchCtx = propScratch.getContext('2d');
-    propScratchCtx.imageSmoothingEnabled = false;
-  }
-  if (propScratch.width < w || propScratch.height < h) {
-    propScratch.width = Math.max(propScratch.width, w);
-    propScratch.height = Math.max(propScratch.height, h);
-    propScratchCtx.imageSmoothingEnabled = false;
-  }
-  return propScratch;
-}
-// The ground slope under a prop as a screen-space lean. Sampled the way the morph samples
-// its wheels (elevAt either side of the foot), turned into the lean a flat billboard needs
-// to sit on a hill: the top edge slides downhill so the prop tilts with the grade. A full
-// 3D re-projection of a 2D sprite reads worse than a clean lean. Returns screen px of
-// top-edge shift per unit of sprite height, 0 on flat ground. Trees pass tree:true and get
-// 0 -- a tree grows vertical whatever the slope.
-function propSlopeLean(wx, wy, isTree) {
-  if (isTree) return 0;
-  const s = 6; // sample radius in world units, ~a prop footprint
-  const dzx = elevAt(wx + s, wy) - elevAt(wx - s, wy); // cross grade (screen x)
-  // The lean is the ground's SLOPE TANGENT across the screen-x axis: rise over run, which
-  // is exactly the shear that stands a billboard perpendicular to the slope. It is NOT
-  // scaled by the elevation-relief factor (T_HS*ZV) -- that would double-count, since the
-  // grade already IS the tilt. A gentle bias (0.7) keeps it a touch under true so a prop
-  // reads as SETTLED on the slope rather than snapped rigidly to it, and the cap stops a
-  // cliff from laying the prop flat.
-  let lean = (dzx / (2 * s)) * 0.7;
-  const cap = 0.5;
-  if (lean > cap) lean = cap;
-  else if (lean < -cap) lean = -cap;
-  return lean;
-}
-const propCache = new PropPaletteCache(6);
-
-function loadPropAtlas() {
-  if (propTried || typeof window === 'undefined') return;
-  propTried = true;
-  const bases = ['./foes', '/foes', '../public/foes'];
-  (async () => {
-    for (const base of bases) {
-      try {
-        const r = await fetch(base + '/stargrim-sprites.json');
-        if (!r.ok) continue;
-        const man = await r.json();
-        const f = man.factions && man.factions.props;
-        if (!f) continue;
-        await new Promise((res, rej) => {
-          const im = new Image();
-          im.onload = () => {
-            propAtlasRaw = im;
-            res();
-          };
-          im.onerror = rej;
-          im.src = base + '/' + f.atlas;
-        });
-        propMan = f;
-        return;
-      } catch {
-        /* try the next base */
-      }
-    }
-  })();
-}
-
-/** Resolve the indexed atlas against this world's palette. Cached per variant. */
-function propAtlasFor(variantObj, key) {
-  if (!propAtlasRaw || !variantObj) return null;
-  return propCache.get(key, () =>
-    resolveAtlas(propAtlasRaw, paletteForVariant(variantObj), (w, h) => {
-      const c = document.createElement('canvas');
-      c.width = w;
-      c.height = h;
-      return c;
-    }),
-  );
-}
 
 // ── THE BAKED EXTRACTOR ────────────────────────────────────────────────────
 // The machine ships as a pre-rendered atlas (tools/extractor-spritebake.mjs), so
@@ -3370,94 +3267,6 @@ function renderMorph() {
           drawNodeBeacon(bx, by, '247,179,77', breathe);
         }
         gctx.restore();
-      }
-    }
-  }
-
-  // ── SURFACE PROPS ──────────────────────────────────────────────────────────
-  //    Drawn before the event rings and the machines, so a ring reads OVER the
-  //    scenery rather than being hidden behind a tree. Sorted far to near by the
-  //    scatter itself, so this loop does not re-sort every frame.
-  if (propBiome && propAtlasRaw && propMan && !gasGiantMode && (lmGround || lmFlight)) {
-    // keyed by the variant's own ramp, so two worlds sharing a palette share the
-    // resolved atlas instead of paying for it twice
-    const lit = propAtlasFor(
-      curVariant,
-      propBiome + ':' + (curVariant ? curVariant.ramp.join('') : 'x'),
-    );
-    if (lit) {
-      const env = {
-        groundH: (x, y) => roverGroundH(x, y),
-        // a world with no water passes null, and then nothing is ever rejected
-        // for being wet -- lava biomes carry tempAmt 0 and must not be gated
-        waterLevel: tempAmt > 0 ? WATER_LVL : null,
-        biome: propBiome,
-      };
-      const list = propsNear(
-        cam.x,
-        cam.y,
-        SEED,
-        env,
-        {},
-        {
-          landmark: propMan.variants || 6,
-          middle: propMan.variants || 6,
-          clutter: propMan.variants || 6,
-        },
-      );
-      const cw = propMan.cellW,
-        chh = propMan.cellH;
-      propsDrawn = list.length;
-      for (const pr of list) {
-        const cells = propMan.index[propBiome + ':' + pr.kind];
-        if (!cells || !cells.length) continue;
-        const cell = cells[pr.variant % cells.length];
-        const [sx, sy] = w2sG(pr.x, pr.y);
-        if (sx < -cw * 2 || sx > BW + cw * 2 || sy < -chh * 2 || sy > BH + chh * 2) continue;
-        // scaled by the same zoom the terrain uses, anchored at the FOOT PLANE so
-        // a prop stands on the ground instead of floating at its own centre
-        const k = ZV * 0.85;
-        const dw = cw * k,
-          dh = chh * k;
-        const ox = (propMan.originX || cw / 2) / cw;
-        const oy = (propMan.originY || chh) / chh;
-        // PART OF THE SURFACE, NOT PASTED ON IT (Mac 2026-07-22: the props "need to be a
-        // part of the surface and not stand out ... follow the same rendering"). Two changes
-        // make a prop sit IN the world the way the morph does. First, NO CONTACT SHADOW: the
-        // old ellipse under each prop was an ad-hoc dark pool that read as a sticker halo, not
-        // ground contact -- removed entirely. Second, the prop is drawn through the SAME
-        // depth-clip the machine uses, so a crest in front hides it exactly as it hides the
-        // rover, and it carries the ground SLOPE as a lean, so on a hill it tilts with the
-        // grade instead of standing bolt upright on a slant. Trees are the exception -- a tree
-        // grows vertical whatever the ground does, so verdant landmarks skip the lean.
-        // Trees are verdant landmarks. propBiome carries the biome name in the case the
-        // atlas is keyed by (FAMILIES keys are upper-case: VERDANT), so compare case-folded
-        // rather than assuming a case and silently never matching.
-        const isTree = propBiome && propBiome.toUpperCase() === 'VERDANT' && pr.kind === 'landmark';
-        const lean = propSlopeLean(pr.x, pr.y, isTree);
-        const scr = propScratchOf(cw, chh);
-        const sctx = propScratchCtx;
-        sctx.clearRect(0, 0, cw, chh);
-        if (lean !== 0) {
-          // shear the cell: the foot (bottom) stays, the top slides downhill by `lean` per
-          // unit height, so the sprite leans into the slope. A transform on the tiny scratch
-          // cell, not the display, keeps it cheap and pixel-clean.
-          sctx.save();
-          sctx.translate(0, chh);
-          sctx.transform(1, 0, -lean, 1, 0, 0);
-          sctx.translate(0, -chh);
-          sctx.drawImage(lit, pr.yaw * cw, cell.y, cw, chh, 0, 0, cw, chh);
-          sctx.restore();
-        } else {
-          sctx.drawImage(lit, pr.yaw * cw, cell.y, cw, chh, 0, 0, cw, chh);
-        }
-        // depthClipDraw consumes the buffer's own context (it clears occluded rows in place),
-        // so the scratch holds exactly one prop and is refilled next iteration. relY/baseH are
-        // the prop world Y and ground height -- the same pair the morph passes, so terrain
-        // occludes both by the same rule.
-        const relY = pr.y - cam.y;
-        const baseH = roverGroundH(pr.x, pr.y);
-        depthClipDraw(scr, sx - dw * ox, sy - dh * oy, dw, dh, relY, baseH);
       }
     }
   }
@@ -6927,7 +6736,6 @@ function flightDebug() {
     // ratio is reported rather than assumed.
     morphBlits,
     morphBuilds,
-    propsDrawn,
     morphHitPct:
       morphBlits + morphBuilds > 0
         ? Math.round((100 * morphBlits) / (morphBlits + morphBuilds))
@@ -7230,12 +7038,6 @@ export function createSurface(biome, variant, arrival = true) {
     depositWorked.clear();
     depositNode = null;
   }
-  // ── PROPS ──
-  // The biome decides which prop family stands here and whether those props are
-  // ROCK (may stand in shallow water) or LIVING (never). Held for the whole visit.
-  propBiome = gas ? null : String(biome);
-  propsDrawn = 0;
-  loadPropAtlas();
   resetMorphState(); // seed the rover at the landing point (boot state) for this surface
   if (gas) {
     buggy.formS = 1;
