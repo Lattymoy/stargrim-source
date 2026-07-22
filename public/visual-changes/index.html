@@ -38,6 +38,15 @@
 <h1>VISUAL CHANGES</h1>
 <ul>
   <li>
+    <a href="node-markers/index.html">SURFACE - one format for every node</a>
+    <small>The three surface nodes now share two primitives - drawEventRing on the ground,
+    drawNodeBeacon in flight - and differ only in colour: cyan fight, amber seam, green
+    cavern. Gone: the seam's dashes, segmented column, grade field and survey stake; the
+    cavern's chevron and threshold arc. Also fixed the cavern ring drawing at the 39u hole
+    radius instead of a 150u waypoint radius. Shots via the committed __placeForCapture
+    hook.</small>
+  </li>
+  <li>
     <a href="cavern-marker/index.html">SURFACE - caverns get the green marker</a>
     <small>The third landmark, told apart by SHAPE and not only hue: cyan says a fight
     is waiting, amber says a seam is workable, green says there is a way through. Green

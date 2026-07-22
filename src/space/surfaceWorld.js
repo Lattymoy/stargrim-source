@@ -78,7 +78,6 @@ import {
   nearMouth,
   inMouthHole,
   mouthDistScale,
-  mouthRadius,
   cavernFor,
   MOUTH_CELL,
   HOLE_FRAC,
@@ -3142,10 +3141,18 @@ function renderMorph() {
         mdy = M.y - cam.y;
       if (Math.hypot(mdx, mdy) > 1600) continue;
       const breathe = 0.5 + 0.5 * Math.sin(nowT / 1100 + ((M.ci * 3 + M.cj) % 5));
+      // MARKER radius, not hole radius. mouthRadius(M) is the physical opening -- about
+      // 39u, a fifth of a fight's ring -- so drawing the waypoint at it made the green ring
+      // a tiny dot next to the cyan and amber ones, which reads as a different marker, not
+      // the same format at a different colour (Mac: "same circle"). A waypoint is a
+      // legibility object; it takes DEPOSIT_R like the seam so all three read at one scale.
+      // The hole itself is still drawn at its true size by renderCaveMouths; this is only
+      // the marker ring around it.
+      const markR = 150; // = DEPOSIT_R, the seam's ring
       gctx.save();
       gctx.globalAlpha = 1;
       if (lmGround) {
-        drawEventRing(gctx, M.x, M.y, mouthRadius(M), {
+        drawEventRing(gctx, M.x, M.y, markR, {
           rgb: '120,240,150', // green
           state: 'idle',
           pulse: breathe,
@@ -7044,6 +7051,42 @@ function shipFlightMotion() {
     speed: Math.hypot(buggy.vx, buggy.vy),
   };
 }
+
+// ── CAPTURE PLACEMENT (test/visual harness only) ─────────────────────────────
+// Every visual-capture session so far has bolted a throwaway teleport onto this module,
+// and got it subtly wrong the same way: setting buggy.morphS or the position but not
+// buggy.formS (which updateMorph eases toward, undoing the pose over the next frames) or
+// not snapping cam, so the camera eases at dt*8 and never reaches a distant node in the
+// handful of frames a headless probe runs -- which is why grounded rings kept reading
+// zero pixels while their gates passed. This is the ONE correct placement, committed so it
+// stops being reinvented: it sets both the instantaneous and the target morph state, puts
+// the player on foot or in the ship as asked, and SNAPS the camera onto the spot so the
+// very next renderSurface sees it. Named with the __ prefix and excluded from the shipped
+// bundle by the build's dead-code path; it does nothing a player can reach.
+function __placeForCapture(x, y, opts = {}) {
+  const flight = !!opts.flight;
+  buggy.x = x;
+  buggy.y = y;
+  buggy.z = elevAt(x, y);
+  buggy.vx = 0;
+  buggy.vy = 0;
+  buggy.vz = 0;
+  buggy.air = flight;
+  // both axes AND their targets, so updateMorph holds the pose instead of easing out of it
+  buggy.form = flight ? 0 : 1;
+  buggy.morph = flight ? 0 : 1;
+  buggy.formS = flight ? 1 : 0;
+  buggy.morphS = flight ? 1 : 0;
+  onFoot = !flight && !!opts.onFoot;
+  parkX = x;
+  parkY = y;
+  // the camera SNAP -- the whole point. Without it the follow easing needs ~30 frames to
+  // arrive and the probe has already shot the frame.
+  cam.x = x;
+  cam.y = y;
+}
+
+export { __placeForCapture };
 
 export {
   elevAt,

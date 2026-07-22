@@ -89,5 +89,19 @@ ok('the grade-field tick loop is gone', () => {
   return !/2\.399/.test(w);
 });
 
+// The cavern ring must NOT draw at the tiny hole radius. mouthRadius(M) is ~39u, a fifth
+// of a fight's ring, so drawing the marker at it made the green ring a dot -- a different
+// marker, not the same format at a different colour. It takes a legible waypoint radius
+// (150 = the seam's) instead. This asserts the drawEventRing call for the cavern is NOT
+// passed mouthRadius.
+ok('the cavern ring uses a legible marker radius, not the hole radius', () => {
+  // find the green ring call and check its radius argument
+  const m = /drawEventRing\(gctx,\s*M\.x,\s*M\.y,\s*([^,]+),/.exec(w);
+  if (!m) return false;
+  const radiusArg = m[1].trim();
+  // must be a plain size (markR / a number), never mouthRadius(...)
+  return !/mouthRadius/.test(radiusArg);
+});
+
 console.log(`node-markers: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

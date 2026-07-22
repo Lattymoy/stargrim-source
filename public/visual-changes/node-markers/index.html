@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stargrim — one format for every node</title>
+    <style>
+      body { background:#0a0805; color:#f7b34d; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; line-height:1.6; padding:1em; max-width:1200px; margin:0 auto; }
+      img { max-width:100%; image-rendering:pixelated; border:1px solid #3a2a12; }
+      h2 { color:#ffd08a; margin-top:1.8em; } code { color:#ffd08a; }
+      .row { display:flex; gap:1em; flex-wrap:wrap; }
+      .row figure { margin:0; flex:1; min-width:300px; }
+      figcaption { color:#9a8a6a; margin-top:.3em; font-size:12px; }
+      .cyan { color:#7de8f3; } .amber { color:#f7b34d; } .green { color:#78f096; }
+    </style>
+  </head>
+  <body>
+    <h1>One format for every node (Mac, 2026-07-21)</h1>
+    <p>
+      Mac: "Utilize the same circle but different color that the attack zones use. No inner
+      details or dotted lines. All nodes will use the same format. Attack: Cyan, Extraction:
+      Amber, Cavern: Green."
+    </p>
+    <p>
+      The three surface nodes now draw from two shared primitives &mdash; <code>drawEventRing</code>
+      on the ground, <code>drawNodeBeacon</code> in flight &mdash; and differ only in the colour
+      passed in. Gone: the seam's dashed ring, segmented column, grade field and survey stake;
+      the cavern's downward chevron and threshold arc. <span class="cyan">Cyan</span> fight,
+      <span class="amber">amber</span> seam, <span class="green">green</span> cavern.
+    </p>
+
+    <h2>On the ground &mdash; the shared ring</h2>
+    <div class="row">
+      <figure><img src="shots/fight-ring.png" alt="cyan fight ring" /><figcaption>Fight &mdash; cyan</figcaption></figure>
+      <figure><img src="shots/seam-ring.png" alt="amber seam ring" /><figcaption>Seam &mdash; amber</figcaption></figure>
+      <figure><img src="shots/cavern-ring.png" alt="green cavern ring" /><figcaption>Cavern &mdash; green</figcaption></figure>
+    </div>
+
+    <h2>In flight &mdash; the shared beacon</h2>
+    <div class="row">
+      <figure><img src="shots/fight-beacon.png" alt="cyan fight beacon" /><figcaption>Fight &mdash; cyan</figcaption></figure>
+      <figure><img src="shots/seam-beacon.png" alt="amber seam beacon" /><figcaption>Seam &mdash; amber</figcaption></figure>
+      <figure><img src="shots/cavern-beacon.png" alt="green cavern beacon" /><figcaption>Cavern &mdash; green</figcaption></figure>
+    </div>
+
+    <h2>Notes</h2>
+    <p>
+      <strong>The cavern ring was drawing at the hole's radius (~39u), a fifth of a fight's.</strong>
+      A green dot next to a 150u cyan ring is not "the same format at a different colour," so the
+      cavern marker now uses a 150u waypoint radius like the seam. The hole itself is still drawn
+      at its true size by <code>renderCaveMouths</code>; this is only the marker ring around it.
+    </p>
+    <p>
+      <strong>These shots exist because of a committed capture hook.</strong> Every prior visual
+      session bolted a throwaway teleport onto <code>surfaceWorld</code> and got it wrong the same
+      way &mdash; the camera eased at <code>dt*8</code> and the frame was shot before it reached a
+      distant node, so rings rendered blank. <code>__placeForCapture</code> snaps the camera and
+      sets both morph axes and their targets, so the next frame sees the node. It is test-only and
+      unreachable by a player.
+    </p>
+    <p>
+      The images are the verification here, deliberately. A thin low-alpha ring over textured
+      terrain does not separate from the ground by colour thresholding &mdash; the ring primitive
+      renders 2000+ px on a blank canvas, but against terrain the coloured pixels blend below any
+      safe threshold, so an auto-pixel-count would report false failures. Eyeball them.
+    </p>
+  </body>
+</html>
