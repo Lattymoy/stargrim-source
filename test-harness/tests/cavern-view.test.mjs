@@ -28,7 +28,16 @@ function ok(name, cond, detail = '') {
   ok('a new size reports changed', changed === true);
   ok('RW tracks the display width', view.RW === 884, `RW=${view.RW}`);
   ok('RH tracks the display height', view.RH === 568, `RH=${view.RH}`);
-  ok('the horizon tracks the height', view.HORIZON === view.RH, `HORIZON=${view.HORIZON}`);
+  ok(
+    'the projection origin tracks the vertical centre',
+    view.HORIZON === Math.round(view.RH / 2),
+    `HORIZON=${view.HORIZON}`,
+  );
+  ok(
+    'the low-resolution projection origin tracks the centred horizon',
+    view.HL === Math.round(view.HORIZON / view.PIX),
+    `HL=${view.HL}`,
+  );
   // lo dims are the view over PIX, plus the one-pixel sub-pixel margin
   ok('RWL is RW/PIX', view.RWL === Math.round(884 / view.PIX), `RWL=${view.RWL}`);
   ok('RHL is RH/PIX', view.RHL === Math.round(568 / view.PIX), `RHL=${view.RHL}`);

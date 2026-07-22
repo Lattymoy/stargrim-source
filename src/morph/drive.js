@@ -42,7 +42,7 @@ const FOOT_GAIT_EASE = 10; // how fast mov/run chase the stick (per second)
  * you slide along a wall rather than sticking to it. Returns the speed actually travelled,
  * which is what a camera or a sprite reads.
  */
-export function driveFoot(st, jx, jy, dt, free) {
+export function driveFoot(st, jx, jy, dt, free, speedLimit = FOOT_SPEED) {
   const mag = Math.min(1, Math.hypot(jx || 0, jy || 0));
   let tgtMov = 0,
     tgtRun = 0,
@@ -50,7 +50,7 @@ export function driveFoot(st, jx, jy, dt, free) {
   if (mag > FOOT_DEADZONE) {
     const dir = Math.atan2(jy, jx);
     st.heading = dir; // instant: a person turns on the spot
-    const speed = mag * FOOT_SPEED;
+    const speed = mag * speedLimit;
     const nx = st.x + Math.cos(dir) * speed * dt,
       ny = st.y + Math.sin(dir) * speed * dt;
     const x0 = st.x,

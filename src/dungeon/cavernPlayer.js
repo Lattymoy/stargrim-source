@@ -72,7 +72,9 @@ export function createPlayerRender({ field, view, combo }) {
       const bc = figBuf.getContext('2d');
       bc.clearRect(0, 0, figBuf.width, figBuf.height);
       renderRoverSprite(figBuf, faces, FC, {
-        heading: P.figHeading,
+        // buildFigure's authored forward is a quarter-turn off world travel, exactly as
+        // the surface's renderFigure accounts for. Without this the body walked sideways.
+        heading: P.figHeading - Math.PI / 2,
         scale: FIG_SCALE,
         sun: 55,
         bands: 4,
