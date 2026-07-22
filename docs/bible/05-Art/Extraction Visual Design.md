@@ -204,7 +204,7 @@ warning band — not a paint colour. The chassis is grey. It is a working machin
 
 **Silhouette, bottom to top:**
 
-- **Three legs**, splayed, folded flat against the body in flight and reaching on
+- **FOUR legs**, splayed, folded flat against the body in flight and reaching on
   approach. Three not four: three is unmistakably a machine that landed, four
   reads as a table. Wide stance, roughly 1.6× the body width, so it looks planted.
 - **A low hexagonal body**, wider than tall, dark-plated, with a single amber
@@ -407,3 +407,37 @@ things that ship today.
   completely different image — the amber becomes the only light source — and is
   probably the best-looking version of this. Worth designing deliberately rather
   than inheriting.
+
+
+---
+
+## Superseded by the bake (2026-07-22)
+
+Three details in this document were written against the canvas-primitive extractor and no
+longer describe what ships. The design intent behind each survived; the implementation did
+not.
+
+**Three legs became FOUR.** The original argument — three reads as *landed*, four reads as
+furniture — holds for a single authored view and fails for a billboard. At 8 baked yaws a
+three-legged machine presents a different silhouette at every angle and looks like it is
+toppling at several of them. Four is rotationally stable, which is what the format needs.
+
+**The waist band became a RING of four segments.** A bar across the front is invisible at
+three of the eight yaws. The band still reads health in four hard steps, and it still
+gutters below 40% and hangs its head below 20% — but it does so from any angle.
+
+**Head tracking is GONE.** It was drawn while rendering, which was fine for primitives; for
+a sprite the baked yaw index selects one of 8 WHOLE-BODY views, so tracking a target span the
+entire machine on the spot. A latched extractor is bolted to the ground. Its facing is now
+fixed at placement and derived from the SEAM'S key, so the same deposit always stands it the
+same way round and returning to a half-worked seam does not show it mysteriously turned.
+
+Animating only the head would need it as its own bake axis — 8 body yaws x 8 head yaws, 64
+rows — which is not worth it for a detail read at sprite size.
+
+**Added since:** the extractor now carries its own friendly HUD bar directly under the
+player's, same geometry so it reads as ours, amber so it can never be mistaken for an
+enemy's, going red at the same 30% threshold. The waist band is a glance; the bar is what you
+actually decide on.
+
+See [[Surface Props]] for the bake pipeline this shares.
