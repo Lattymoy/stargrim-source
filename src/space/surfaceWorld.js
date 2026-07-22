@@ -2540,10 +2540,6 @@ export function wreckInReach() {
 // derived, and it lives exactly as long as the visit does.
 const lootedSites = new Set();
 
-export function isWreckLooted(key) {
-  return lootedSites.has(key);
-}
-
 // A world-space text pop, so the world can say what just happened where it happened
 // rather than the scene guessing. Wreck loot needs this: "you recovered its cargo" and
 // "you found some scrap" are different events and should not read the same.
