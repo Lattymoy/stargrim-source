@@ -39,15 +39,16 @@ jobs:
           set -o pipefail
           npm run typecheck 2>&1 | tee tools/native-quality-typecheck.txt
 
-      - name: Publish typecheck diagnostic
+      - name: Upload typecheck diagnostic
         if: steps.typecheck.outcome == 'failure'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tools/native-quality-typecheck.txt
-          git commit -m "Record native quality typecheck failure"
-          git push origin HEAD:agent/native-surface-quality
-          exit 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-quality-typecheck
+          path: tools/native-quality-typecheck.txt
+
+      - name: Stop after typecheck failure
+        if: steps.typecheck.outcome == 'failure'
+        run: exit 1
 
       - run: npm test
       - run: npm run lint
