@@ -25,6 +25,7 @@ jobs:
           node-version: 20
           cache: npm
 
+      # Re-record only after two independent captures agree for every scenario.
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: node tools/apply-native-quality-parity.mjs
