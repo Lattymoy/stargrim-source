@@ -23,6 +23,7 @@
 // -------------------------------------------------------------
 
 import { ROAD_SLOT } from './roadPalette.js';
+import { cellEdge, fbm, vnoise, ss } from './terrainKernel.js';
 
 /** Emitted faces of the last-built road. buildRoad() clears + refills. */
 export const roadFaces = [];
@@ -90,7 +91,31 @@ function quad(a, b, c, d, slot, step) {
   roadFaces.push({ p: [a, b, c, d], n: [nx, ny, nz], slot, step });
 }
 
-const stepFor = (slot) => (slot === ROAD_SLOT.DIRT || slot === ROAD_SLOT.SHOULDER ? 2 : 3);
+// ── surface DETAIL, world-aligned, reusing the terrain's own texture primitives
+// so a road reads as the same material family as the ground it is paved into.
+// cellEdge is the crack/plate network the terrain uses; fbm/vnoise are its
+// mottle. Sampled at each tile's WORLD centre, so the detail never swims. ──
+const clampStep = (s) => Math.max(1, Math.min(5, s));
+
+/** Paving: cracked slabs (dark seams on the plate network) + aggregate mottle
+ *  and broad wear on the paved tone. */
+function pavedMat(wx, wy) {
+  const crack = 1 - ss(0, 3.4, cellEdge(wx, wy, 30, 7)); // 1 on a slab seam, 0 inside
+  if (crack > 0.55) return [ROAD_SLOT.EDGE, 1];
+  const agg = fbm(wx * 0.5, wy * 0.5, 11); // fine aggregate
+  const wear = vnoise(wx * 0.02, wy * 0.02, 13); // broad wear patches
+  return [ROAD_SLOT.PAVED, clampStep(3 + Math.round((agg - 0.5) * 2.2 + (wear - 0.5) * 1.6))];
+}
+/** Gravel verge: coarse pebbly step variation. */
+function shoulderMat(wx, wy) {
+  const g = fbm(wx * 0.6, wy * 0.6, 23);
+  return [ROAD_SLOT.SHOULDER, Math.max(1, Math.min(4, 2 + Math.round((g - 0.5) * 3)))];
+}
+/** Dirt track (at a fade end): earthy mottle. */
+function dirtMat(wx, wy) {
+  const d = fbm(wx * 0.4, wy * 0.4, 31);
+  return [ROAD_SLOT.DIRT, clampStep(2 + Math.round((d - 0.5) * 3))];
+}
 
 /**
  * Build a road ribbon into roadFaces.
@@ -139,23 +164,52 @@ export function buildRoad(opts = {}) {
   if (endA !== 'cap') applyEnd(endA, true);
   if (endB !== 'cap') applyEnd(endB, false);
 
-  // sweep the ribbon
+  // sweep the ribbon as world-textured tiles, so the surface carries terrain-
+  // consistent detail (cracked slabs, mottle, gravel) rather than flat colour.
+  const TILE = 4; // world units per across-tile
   for (let i = 0; i < n - 1; i++) {
     const A = cl[i],
       B = cl[i + 1];
-    const AL = [A.x + A.px * hw[i], A.y + A.py * hw[i], z[i]];
-    const AR = [A.x - A.px * hw[i], A.y - A.py * hw[i], z[i]];
-    const BL = [B.x + B.px * hw[i + 1], B.y + B.py * hw[i + 1], z[i + 1]];
-    const BR = [B.x - B.px * hw[i + 1], B.y - B.py * hw[i + 1], z[i + 1]];
-    // paved driving surface
-    quad(AL, BL, BR, AR, slot[i], stepFor(slot[i]));
-    // gravel shoulders, sloping down to blend into the ground
-    const ALs = [A.x + A.px * shoulderW, A.y + A.py * shoulderW, z[i] - SHOULDER_DROP];
-    const BLs = [B.x + B.px * shoulderW, B.y + B.py * shoulderW, z[i + 1] - SHOULDER_DROP];
-    quad(AL, BL, BLs, ALs, ROAD_SLOT.SHOULDER, 2);
-    const ARs = [A.x - A.px * shoulderW, A.y - A.py * shoulderW, z[i] - SHOULDER_DROP];
-    const BRs = [B.x - B.px * shoulderW, B.y - B.py * shoulderW, z[i + 1] - SHOULDER_DROP];
-    quad(AR, ARs, BRs, BR, ROAD_SLOT.SHOULDER, 2);
+    const hwA = hw[i],
+      hwB = hw[i + 1];
+    const zA = z[i],
+      zB = z[i + 1];
+    const dirtEnd = slot[i] === ROAD_SLOT.DIRT;
+    // paved band, subdivided across
+    const nc = Math.max(4, Math.round((hwA + hwB) / TILE));
+    for (let j = 0; j < nc; j++) {
+      const f0 = 1 - (2 * j) / nc, // +1 (left) .. -1 (right)
+        f1 = 1 - (2 * (j + 1)) / nc;
+      const AL = [A.x + A.px * hwA * f0, A.y + A.py * hwA * f0, zA];
+      const AR = [A.x + A.px * hwA * f1, A.y + A.py * hwA * f1, zA];
+      const BL = [B.x + B.px * hwB * f0, B.y + B.py * hwB * f0, zB];
+      const BR = [B.x + B.px * hwB * f1, B.y + B.py * hwB * f1, zB];
+      const fm = (f0 + f1) / 2;
+      const cwx = (A.x + B.x) / 2 + ((A.px + B.px) / 2) * ((hwA + hwB) / 2) * fm;
+      const cwy = (A.y + B.y) / 2 + ((A.py + B.py) / 2) * ((hwA + hwB) / 2) * fm;
+      const m = dirtEnd ? dirtMat(cwx, cwy) : pavedMat(cwx, cwy);
+      quad(AL, BL, BR, AR, m[0], m[1]);
+    }
+    // gravel shoulders each side, sloping down to blend into the ground
+    const shTiles = 2;
+    for (const side of [1, -1]) {
+      for (let k = 0; k < shTiles; k++) {
+        const t0 = k / shTiles,
+          t1 = (k + 1) / shTiles;
+        const wA0 = hwA + (shoulderW - hwA) * t0,
+          wA1 = hwA + (shoulderW - hwA) * t1;
+        const wB0 = hwB + (shoulderW - hwB) * t0,
+          wB1 = hwB + (shoulderW - hwB) * t1;
+        const IN = [A.x + A.px * side * wA0, A.y + A.py * side * wA0, zA - SHOULDER_DROP * t0];
+        const OUT = [A.x + A.px * side * wA1, A.y + A.py * side * wA1, zA - SHOULDER_DROP * t1];
+        const IN2 = [B.x + B.px * side * wB0, B.y + B.py * side * wB0, zB - SHOULDER_DROP * t0];
+        const OUT2 = [B.x + B.px * side * wB1, B.y + B.py * side * wB1, zB - SHOULDER_DROP * t1];
+        const cwx = (A.x + B.x) / 2 + ((A.px + B.px) / 2) * side * ((wA0 + wB1) / 2);
+        const cwy = (A.y + B.y) / 2 + ((A.py + B.py) / 2) * side * ((wA0 + wB1) / 2);
+        const m = shoulderMat(cwx, cwy);
+        quad(IN, IN2, OUT2, OUT, m[0], m[1]);
+      }
+    }
   }
 
   // rounded end fan -- caps the end, using the end sample's (narrowed/lowered)
@@ -179,12 +233,12 @@ export function buildRoad(opts = {}) {
         c.y + (c.py * Math.cos(a) + fy * Math.sin(a)) * r,
         cz,
       ];
-      roadFaces.push({
-        p: [[c.x, c.y, cz], rim(a0), rim(a1)],
-        n: [0, 0, 1],
-        slot: sl,
-        step: stepFor(sl),
-      });
+      const r0 = rim(a0),
+        r1 = rim(a1);
+      const mwx = (c.x + r0[0] + r1[0]) / 3,
+        mwy = (c.y + r0[1] + r1[1]) / 3;
+      const m = sl === ROAD_SLOT.DIRT ? dirtMat(mwx, mwy) : pavedMat(mwx, mwy);
+      roadFaces.push({ p: [[c.x, c.y, cz], r0, r1], n: [0, 0, 1], slot: m[0], step: m[1] });
     }
   };
   capEnd(true);
