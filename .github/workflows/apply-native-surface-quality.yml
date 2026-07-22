@@ -32,7 +32,23 @@ jobs:
       - run: npm ci
       - run: node tools/apply-native-surface-quality.mjs
       - run: npx prettier --write src/game/graphicsSettings.js src/space/surfaceWorld.js src/space/surfaceScene.js src/ui/surfaceHud.js test-harness/tests/graphics-settings.test.mjs test-harness/tests/surface-quality-contract.test.mjs tools/apply-native-surface-quality.mjs
-      - run: npm run typecheck
+
+      - id: typecheck
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          npm run typecheck 2>&1 | tee tools/native-quality-typecheck.log
+
+      - name: Publish typecheck diagnostic
+        if: steps.typecheck.outcome == 'failure'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tools/native-quality-typecheck.log
+          git commit -m "Record native quality typecheck failure"
+          git push origin HEAD:agent/native-surface-quality
+          exit 1
+
       - run: npm test
       - run: npm run lint
       - run: npm run build
@@ -42,6 +58,7 @@ jobs:
           rm .github/workflows/apply-native-surface-quality.yml
           rm tools/apply-native-surface-quality.mjs
           rm tools/native-quality.trigger
+          rm -f tools/native-quality-typecheck.log
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
