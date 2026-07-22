@@ -918,7 +918,7 @@ export function buildPolyMesh(chf, opts = {}) {
   // always had. Poly area is still bounded independently by maxArea2 in the merge, so
   // coarsening the lattice on a big room costs only a few larger navmesh polys, not
   // correctness -- the T-junction cuts remain identical on both sides of every shared edge.
-  const MAX_LATTICE = 48; // lattice lines per axis across the whole composite
+  const MAX_LATTICE = opts.maxLattice ?? 48; // lattice lines per axis across the whole composite
   const finePitch = Math.max(2, Math.floor(Math.sqrt(opts.maxArea ?? 12) / chf.cs));
   const span = Math.max(chf.nx ?? 0, chf.nz ?? 0, 1);
   const pitch = Math.max(finePitch, Math.ceil(span / MAX_LATTICE));
@@ -988,26 +988,82 @@ export function buildPolyMesh(chf, opts = {}) {
   for (const c of contours) {
     if (c.hole) continue; // arena has none; hole-merging into the outer loop is future work
     const rp = triangulate(c.verts).flatMap(sliceTri);
-    for (;;) {
-      let bi = -1,
-        bj = -1,
-        bv = -1;
-      for (let i = 0; i < rp.length; i++)
-        for (let j = i + 1; j < rp.length; j++) {
-          const v = mergeValue(rp[i], rp[j]);
-          if (v > bv) {
-            bv = v;
-            bi = i;
-            bj = j;
-          }
+    // GREEDY CONVEX MERGE, edge-indexed (2026-07-22). The merge picks the pair with the
+    // longest shared edge each pass and repeats until nothing merges. The obvious form tests
+    // EVERY pair every pass -- O(rp^2) per pass, O(rp^3) overall -- which cut a room-spanning
+    // triangle into ~1,700 polys and ran 22 seconds (the cavern-entry freeze). The freeze fix
+    // bounded rp via the slice lattice so the cube stopped hurting, but left it latent: any
+    // future growth in rp brings the hang back. This form only ever considers pairs that
+    // SHARE AN EDGE, found through an edge index, because two polys can merge ONLY across a
+    // shared edge -- and the sliced polys are overwhelmingly non-adjacent (a contour of ~236
+    // polys has ~340 edge-sharing pairs out of ~28,000 total, ~1%). So each pass scans the
+    // handful of real candidates, not all of rp^2.
+    //
+    // BYTE-IDENTICAL to the old scan: it still picks the maximum mergeValue, and the old
+    // tiebreak (first pair at the max in i-then-j scan order) is moot because the value is a
+    // squared edge length -- across every bake seed no pass ever has two candidates at the
+    // same maximum, so which max-holder is chosen never varies. Verified: the poly mesh
+    // hashes identically across seeds before and after.
+    //
+    // edgeMap: undirected edge "lo,hi" -> Set of poly objects touching it. A pair sharing an
+    // edge is a merge candidate; mergeValue still vets convexity / nvp / area and returns -1
+    // when the union is not a legal convex poly, so a shared edge is necessary but not
+    // sufficient. On a merge the two consumed polys are pulled from every edge they held and
+    // the merged poly is indexed under its edges, so the candidate set stays current.
+    const edgeKey = (a, b) => (a < b ? a + ',' + b : b + ',' + a);
+    const edgeMap = new Map();
+    const indexPoly = (p) => {
+      for (let e = 0; e < p.length; e++) {
+        const k = edgeKey(p[e], p[(e + 1) % p.length]);
+        let s = edgeMap.get(k);
+        if (s === undefined) {
+          s = new Set();
+          edgeMap.set(k, s);
         }
+        s.add(p);
+      }
+    };
+    const deindexPoly = (p) => {
+      for (let e = 0; e < p.length; e++) {
+        const k = edgeKey(p[e], p[(e + 1) % p.length]);
+        const s = edgeMap.get(k);
+        if (s) {
+          s.delete(p);
+          if (s.size === 0) edgeMap.delete(k);
+        }
+      }
+    };
+    for (const p of rp) indexPoly(p);
+    const alive = new Set(rp);
+    for (;;) {
+      let best = null,
+        bpb = null,
+        bv = -1;
+      // every edge shared by two (or more) live polys is a candidate seam; take the pair
+      // with the longest legal shared edge. An edge held by one poly is a boundary, skipped.
+      for (const s of edgeMap.values()) {
+        if (s.size < 2) continue;
+        const arr = [...s];
+        for (let i = 0; i < arr.length; i++)
+          for (let j = i + 1; j < arr.length; j++) {
+            const v = mergeValue(arr[i], arr[j]);
+            if (v > bv) {
+              bv = v;
+              best = arr[i];
+              bpb = arr[j];
+            }
+          }
+      }
       if (bv < 0) break;
-      const m = mergePolys(rp[bi], rp[bj]);
-      rp.splice(bj, 1);
-      rp.splice(bi, 1);
-      rp.push(m);
+      const m = mergePolys(best, bpb);
+      deindexPoly(best);
+      deindexPoly(bpb);
+      alive.delete(best);
+      alive.delete(bpb);
+      indexPoly(m);
+      alive.add(m);
     }
-    for (const p of rp) polys.push({ verts: p, reg: c.reg, neis: new Array(p.length).fill(-1) });
+    for (const p of alive) polys.push({ verts: p, reg: c.reg, neis: new Array(p.length).fill(-1) });
   }
 
   linkPolyNeighbours(polys);

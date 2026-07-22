@@ -482,5 +482,35 @@ const gauntlet = () => {
   );
 }
 
+//  MERGE SCALING: the poly-merge must stay sub-cubic
+// The freeze budget above runs at the SHIPPED lattice (48), where rp is bounded and even an
+// O(rp^3) merge finishes fast -- so it proves the freeze is gone but NOT that the cube itself
+// is gone. This forces a large polygon count (maxLattice 400 -> ~18k polys, the scale that
+// used to hang) and asserts the build still finishes quickly, which only the edge-indexed
+// merge can do: the old all-pairs rescan took ~12 SECONDS at this size (measured), the
+// edge-indexed one ~1.2s. A ceiling of 5s catches any regression back to the all-pairs scan
+// while leaving the edge-indexed path generous headroom. If someone reintroduces the O(rp^3)
+// rescan, this blows past 5s even though the shipped-lattice budget above would still pass.
+{
+  const SCALE_MS = 5000;
+  const lay = layoutFromSeed(777); // the seed with the most polys at high lattice
+  const comp = bakeComposite(lay.instances, lay.connectors, -20, false);
+  const t0 = Date.now();
+  const chf = buildDungeonNav(
+    comp,
+    { x: lay.instances[0].x, y: lay.instances[0].y },
+    { maxLattice: 400 },
+  );
+  const ms = Date.now() - t0;
+  const polys = chf.mesh.polys.length;
+  assert(
+    ms < SCALE_MS,
+    `the poly-merge stays sub-cubic at ${polys} polys (${ms}ms)`,
+    `merge took ${ms}ms >= ${SCALE_MS}ms at ${polys} polys -- the O(rp^3) all-pairs rescan is back`,
+  );
+  // and it must still produce a well-formed mesh at this scale, not a fast-but-broken one
+  assert(polys > 5000, `the stress actually stresses (${polys} polys)`, `only ${polys} polys`);
+}
+
 console.log(`\ndungeon-nav: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

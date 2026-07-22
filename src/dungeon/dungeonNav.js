@@ -203,7 +203,7 @@ export function buildDungeonNav(comp, entrance, opts = {}) {
   );
   buildRegions(chf, { anchors });
   buildContours(chf);
-  buildPolyMesh(chf);
+  buildPolyMesh(chf, opts.maxLattice ? { maxLattice: opts.maxLattice } : {});
   // no detail-height stage: heights are flat by design, and the bake never serialises them
   // (buildPolyMeshDetail / polyHeight existed for it and were removed 2026-07-19, unused)
   return chf;
