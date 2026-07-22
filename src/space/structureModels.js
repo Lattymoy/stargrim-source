@@ -113,16 +113,12 @@ function paintFrontPatch(f, x0, x1, z0, z1, slot, step) {
       }
 }
 
-/** A thin vertical mast with a cross-arm and an emissive beacon tip. Shared by
- *  the tower and the pod. */
+/** A thin vertical antenna mast with an emissive beacon tip. Shared by the tower
+ *  and the pod. (No cross-arm: a horizontal bar on the vertical mast reads as a
+ *  crucifix, so the mast is a plain column capped by the beacon.) */
 function mast(f, mx, my, z0, z1) {
   f.sculpt((x, y, z) =>
     z >= z0 && z < z1 && Math.abs(x - mx) <= 1 && Math.abs(y - my) <= 1 ? [SLOT.LIGHT, 4] : null,
-  );
-  f.sculpt((x, y, z) =>
-    z >= z1 - 8 && z < z1 - 6 && Math.abs(y - my) <= 4 && Math.abs(x - mx) <= 1
-      ? [SLOT.LIGHT, 4]
-      : null,
   );
   f.sculpt((x, y, z) =>
     z >= z1 - 2 && z < z1 && Math.abs(x - mx) <= 1 && Math.abs(y - my) <= 1 ? [SLOT.EMIT, 5] : null,
