@@ -29,7 +29,7 @@ import { VoxField, makeNoise, fbm } from '../space/voxField.js';
 import { SLOT } from '../space/propModels.js';
 
 /** Formation kinds, in the order the bake writes them. */
-export const FORMATION = ['stalagmite', 'stalactite', 'column', 'rubble', 'crystal'];
+export const FORMATION = ['stalagmite', 'stalactite', 'column', 'rubble', 'crystal', 'mouth'];
 
 /** Grid size per kind: [w, d, h] in voxels. Columns are the tall ones. */
 const GRID = {
@@ -38,6 +38,10 @@ const GRID = {
   column: [24, 24, 64],
   rubble: [30, 30, 16],
   crystal: [20, 20, 30],
+  // The surface cave mouth. Wide and shallow because it is a hole in the ground seen from
+  // an oblique camera, not a tower -- and the widest thing in the set by a long way, since
+  // a mouth spans 70-130 world units against a stalagmite's few.
+  mouth: [64, 64, 26],
 };
 
 // A dripstone profile: wide foot, fast taper, and a slight waist where the flow slowed.
@@ -156,6 +160,79 @@ function sculptCrystal(f, n, seed) {
   return f;
 }
 
+// ── THE SURFACE MOUTH: AN OPEN CAVE, NOT A PIT ──────────────────────────────
+//
+// Mac: caverns should read like open caves.
+//
+// What the surface draws today is five flat ellipses and twenty-two rubble squares. That
+// is a NEAT ROUND HOLE, and a neat round hole reads as a pit -- something you fall into
+// rather than something you walk into. Three things make an opening read as a cave:
+//
+//   AN OVERHANG. A cave has rock ABOVE the entrance. A pit does not. This is the single
+//   strongest cue and the flat drawing cannot express it at all.
+//   ASYMMETRY. One side is a broken-down slope you could walk in on; the other is a face.
+//   A ring is the same all the way round, which is why it reads as excavated.
+//   DEPTH THAT RECEDES. The dark has to go somewhere -- back and under, not just down.
+//
+// Built as a slab with the cave cut out of it, so the rim, the overhang and the throat are
+// one piece of rock rather than a lip drawn on top of a hole.
+function sculptMouth(f, n, seed) {
+  const { w, d, h } = f;
+  const cx = w / 2,
+    cy = d / 2;
+  // the approach side: the direction the ground breaks down into the opening
+  const app = seed * 0.9;
+  const ax = Math.cos(app),
+    ay = Math.sin(app);
+
+  f.sculpt((x, y, z) => {
+    const dx = x - cx,
+      dy = y - cy;
+    const r = Math.hypot(dx, dy) / (w * 0.5);
+    if (r > 1) return null;
+    // how far this column lies along the approach direction: +1 is the open slope, -1 is
+    // the far wall the overhang hangs off
+    const along = (dx * ax + dy * ay) / (w * 0.5);
+    const grain = fbm(n, x * 0.14, y * 0.14, 0, 3);
+
+    // THE RIM ONLY -- NOT THE GROUND. The first version sculpted the whole surrounding
+    // slab, which filled 41.7% of the sprite with rock the terrain renderer already draws.
+    // A mouth composites ONTO the world, so everything past the rim is left empty and the
+    // planet's own ground shows through.
+    const lip = 0.52 + 0.16 * grain + 0.06 * Math.cos(Math.atan2(dy, dx) * 5 + seed);
+    const collar = lip + 0.2 + 0.1 * grain; // how far the broken rock is thrown
+    if (r > collar) return null;
+    if (r > lip) {
+      // the rim heaves up where the roof collapsed, more on the far side, and falls back
+      // to ground level at the collar's outer edge so there is no step to the terrain
+      const into = 1 - Math.min(1, (r - lip) / (collar - lip));
+      const heave = into * (0.5 - along * 0.32);
+      const top = h * 0.62 * (0.5 + 0.5 * into) + h * heave * 0.28;
+      if (z >= top) return null;
+      // only the top skin is lit rock; under it is shadow, which is what gives the rim
+      // thickness instead of reading as a painted outline
+      return z > top - 2.5 ? [SLOT.MID, 4] : [SLOT.DARK, 1];
+    }
+
+    // THE OVERHANG. On the far side the slab continues OVER the opening, thinning as it
+    // reaches in. This is the roof, and it is what makes the hole a cave.
+    const reach = -along; // 0 at centre, 1 at the far wall
+    if (reach > 0) {
+      const thick = h * 0.2 * reach * (0.7 + grain * 0.6);
+      const roofTop = h * 0.62;
+      if (z > roofTop - thick && z < roofTop) return [SLOT.DARK, 2];
+    }
+
+    // THE THROAT. Inside the opening the floor falls away, steeply on the far side and
+    // gently on the approach, so one side is walkable in and the other is a face.
+    const fall = (1 - r / lip) * (0.55 + 0.45 * (1 - along) * 0.5);
+    const floorZ = h * (0.6 - fall * 0.62) - grain * 1.5;
+    if (z < floorZ) return [SLOT.DARK, z > floorZ - 2 ? 1 : 0];
+    return null;
+  });
+  return f;
+}
+
 /** Build one formation. `seed` varies it; the kind decides the shape language. */
 export function buildFormation(kind, seed = 0) {
   const [w, d, h] = GRID[kind] || GRID.stalagmite;
@@ -171,9 +248,12 @@ export function buildFormation(kind, seed = 0) {
     sculptDripstone(f, n, s + 1.7, true);
   } else if (kind === 'rubble') sculptRubble(f, n, s);
   else if (kind === 'crystal') sculptCrystal(f, n, s);
+  else if (kind === 'mouth') sculptMouth(f, n, s);
 
   // A stalactite anchors at the CEILING. Pruning from the floor deletes it entirely.
   // A column touches both, so either plane works.
+  // The mouth's overhang is anchored to the slab through the far rim, so a floor prune is
+  // right -- but it must NOT run before the roof is attached, which it is by construction.
   f.pruneFloating(kind === 'stalactite');
   // crystal shades itself: EMIT ignores the light model, so surface-shading it would
   // undo the only thing that makes it read as a light source

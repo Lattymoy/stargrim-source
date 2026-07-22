@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>Surface cave mouth</title>
+<style>
+ body{background:#14141a;color:#ddd;font:14px/1.6 system-ui,sans-serif;margin:0;padding:26px}
+ h1{font-size:19px;margin:0 0 6px} h2{font-size:14px;margin:26px 0 6px;color:#9fb}
+ p{color:#9a9aa4;max-width:78ch;margin:0 0 14px}
+ img{image-rendering:pixelated;border:1px solid #333;display:block;margin:12px 0}
+</style>
+<h1>Surface cave mouth — sculpted, not drawn</h1>
+<p>What the surface draws today is five flat ellipses and twenty-two rubble squares. That
+is a <b>neat round hole</b>, and a neat round hole reads as a pit &mdash; something you fall
+into rather than something you walk into.</p>
+
+<h2>Three things make an opening read as a cave</h2>
+<p><b>An overhang.</b> A cave has rock ABOVE the entrance; a pit does not. It is the
+strongest cue and the flat drawing cannot express it at all.<br>
+<b>Asymmetry.</b> One side breaks down into a slope you could walk in on, the other is a
+face. A ring is the same all the way round, which is why it reads as excavated.<br>
+<b>Depth that recedes.</b> The dark has to go back and under, not just down.</p>
+
+<p>Below: three yaws, on two biomes, each composited over that biome's own ground so the
+blend is honest rather than flattered by a neutral backdrop.</p>
+<img src="mouth.png" width="900">
+
+<h2>The rim only</h2>
+<p>The first sculpt included the surrounding ground slab, which filled 42% of the sprite
+with rock the terrain renderer already draws. Everything past the collar is empty now, so
+the planet's own ground shows through and the rim falls back to ground level at its outer
+edge &mdash; no step where the sprite ends.</p>
+
+<h2>Not wired</h2>
+<p>renderCaveMouths still draws the ellipses. This is the model and the bake, for review
+before the draw path is replaced.</p>
