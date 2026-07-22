@@ -46,6 +46,10 @@ for (const forbidden of [
 }
 
 assert(/SMOOTH_DISTANT_TERRAIN/.test(world), 'distant smoothing is a named player choice');
+assert(
+  /terrainFarPresentationBuffer/.test(world) && /Math\.ceil\(w \/ 2\)/.test(world),
+  'smooth has its own half-resolution presentation path at Native RS 1',
+);
 assert(!/const\s+SMOOTH_TERRAIN/.test(world), 'the old query-only smoothing flag is gone');
 assert(/renderGraphicsSettings/.test(hud), 'shared HUD renders the graphics panel');
 assert(/renderGraphicsSettings/.test(scene), 'surface scene uses the shared graphics panel');

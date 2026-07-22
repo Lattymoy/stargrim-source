@@ -905,6 +905,16 @@ function inDeepWater(x, y) {
 // ── offscreen terrain buffers (lazy; browser-only) ──
 let BW = 0,
   BH = 0;
+let _terrainFarBuf = null;
+function terrainFarPresentationBuffer(w, h) {
+  if (typeof document === 'undefined') return null;
+  if (_terrainFarBuf === null) _terrainFarBuf = document.createElement('canvas');
+  if (_terrainFarBuf.width !== w || _terrainFarBuf.height !== h) {
+    _terrainFarBuf.width = w;
+    _terrainFarBuf.height = h;
+  }
+  return _terrainFarBuf;
+}
 // Surface resolution is PLAYER-OWNED. RS 1 is native and is the default. No
 // movement, combat load, frame-time spike or device heuristic may rewrite it.
 // Query overrides remain developer tools and deliberately do not persist.
@@ -1610,16 +1620,34 @@ function renderSurface(ctx, w, h, opts) {
   // presented 1:1. Lower resolutions are explicit player presets.
   //
   // Distant smoothing is a separate presentation choice. CRISP keeps nearest
-  // sampling everywhere. SMOOTH interpolates only the far band; the play area
-  // remains crisp and the terrain sample count is unchanged.
+  // sampling everywhere. SMOOTH routes only the far band through a fixed
+  // half-display-resolution presentation buffer, then interpolates it back to
+  // the frame. That makes the choice visible even at Native RS 1 instead of
+  // relying on an upscale that does not exist. Terrain sampling itself is
+  // unchanged, and the play area remains crisp.
   const splitY = SMOOTH_DISTANT_TERRAIN
     ? Math.min(h, Math.max(0, Math.round(HORIZON + (h - HORIZON) * HORIZON_SOFT_FRAC)))
     : 0;
   const srcSplit = splitY > 0 ? Math.round((splitY / h) * terBuf.height) : 0;
   if (srcSplit > 0) {
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(terBuf, 0, 0, terBuf.width, srcSplit, 0, 0, w, splitY);
+    const farW = Math.max(1, Math.ceil(w / 2));
+    const farH = Math.max(1, Math.ceil(splitY / 2));
+    const farBuf = terrainFarPresentationBuffer(farW, farH);
+    if (farBuf) {
+      const farCtx = farBuf.getContext('2d');
+      farCtx.setTransform(1, 0, 0, 1, 0, 0);
+      farCtx.clearRect(0, 0, farW, farH);
+      farCtx.imageSmoothingEnabled = true;
+      farCtx.imageSmoothingQuality = 'high';
+      farCtx.drawImage(terBuf, 0, 0, terBuf.width, srcSplit, 0, 0, farW, farH);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(farBuf, 0, 0, farW, farH, 0, 0, w, splitY);
+    } else {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(terBuf, 0, 0, terBuf.width, srcSplit, 0, 0, w, splitY);
+    }
   }
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(

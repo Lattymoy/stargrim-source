@@ -66,6 +66,7 @@ no atmosphere** (`arrivalAtmo` false for the LUNAR biome, which maps only from `
 bodies in `CELESTIAL_TO_BIOME`), so a moon arrival is a bare descent onto the craters.
 
 The two decks behave differently:
+
 - The **high deck** (`topAlt` 560) and the whiteout veil are **arrival-only**: socked-in
   at the drop, parting as the ship falls past. Drawn as finite edge-faded patches through
   the oblique projection, so a deck slides off as you pass its altitude (the punch-through).
@@ -390,13 +391,13 @@ distribution testable in isolation.
 
 **This is how the procedural generator reaches the game.** The [[Buggy Audit 2026-07-19]] found `buildProcBuggy` unwired because the player's own machine is a fixed
 hero vehicle with a deliberately constant silhouette. Found morphs have the opposite
-requirement — they *should* all differ, that is the point of finding one. So a wreck
+requirement — they _should_ all differ, that is the point of finding one. So a wreck
 site rolls `morphSeed`, that goes to `generateMorphSpec`, and every derelict on the map
 is a different machine. [[Morph Design]] Q6 then closes the loop: a functional find can
 be entered and piloted, and becomes yours if you extract with it. The genome reaches the
 player's hands without anyone redesigning the hero buggy.
 
-Rate and spacing are given under *Spawn rate* below.
+Rate and spacing are given under _Spawn rate_ below.
 
 > **CORRECTION (2026-07-20).** This section previously claimed that **19 distinct
 > families appear across 300 rolled sites — all nine buggy, five bot and five ship — so
@@ -409,11 +410,11 @@ Rate and spacing are given under *Spawn rate* below.
 > `dims` or `topo` parameter at all, so the rolled buggy family is computed and thrown
 > away. Measured over 400 sites, distinct rendered geometries are:
 >
-> | form | distinct geometries |
-> | --- | --- |
-> | buggy | **1** |
-> | bot | 119 |
-> | ship | 84 |
+> | form  | distinct geometries |
+> | ----- | ------------------- |
+> | buggy | **1**               |
+> | bot   | 119                 |
+> | ship  | 84                  |
 >
 > **Every buggy wreck on the map was the byte-identical machine**, and buggies are 50% of
 > sites. The cause is the one [[Buggy Audit 2026-07-19]] recorded: there are two buggies,
@@ -431,10 +432,10 @@ Rate and spacing are given under *Spawn rate* below.
 > ship and walker branches pass no `dims`/`topo` either, so the player's machine cannot
 > vary at all. That is the remaining half, and it is what the FUNCTIONAL swap in S3 needs.
 
-| roll | shares | why |
-| --- | --- | --- |
+| roll  | shares                                 | why                                                                                    |
+| ----- | -------------------------------------- | -------------------------------------------------------------------------------------- |
 | state | HUSK 55%, CRITICAL 32%, FUNCTIONAL 13% | rarity inverts value: a functional find is effectively a free morph, so it is the tail |
-| form | buggy 50%, bot 32%, ship 18% | a downed ship is the rare, large event |
+| form  | buggy 50%, bot 32%, ship 18%           | a downed ship is the rare, large event                                                 |
 
 **Only CRITICAL sites burn**, because fire is a freshness clock. That makes a smoke
 plume a lead the player can follow — it runs several times the machine's own height, so
@@ -465,13 +466,13 @@ of the full pass, or 1.6 ms/s for a burning site at eight steps a second.
 
 **LOD by distance.** Past `WRECK_FULL_DIST` (620) the hull is a few pixels and not worth
 740 faces, so a distant site draws its smoke column only, straight to canvas with no
-geometry. That is also the right *read*: smoke on the horizon resolving into a hull as
+geometry. That is also the right _read_: smoke on the horizon resolving into a hull as
 you close is exactly how a wreck should announce itself, and only fresh wrecks burn, so
 the lead expires.
 
 **`WRECK_CELL` had to be sized against the VIEW, not picked in the abstract.** `projX`
 scales world to screen by `ZV` (1.25), so a 480-wide render sees about 384 world units
-across. The first value, 460, put mean spacing at 1,228 units — a wreck could *never* be
+across. The first value, 460, put mean spacing at 1,228 units — a wreck could _never_ be
 on screen, and the golden proved it by holding 16/16 when the renderer landed. At 260
 the spacing is ~695: slightly rarer than an arena (~533), so a wreck stays a find rather
 than scenery, and one turns up roughly every 1.8 screen-widths travelled.
@@ -549,18 +550,18 @@ colour — reading it that way gave 12 false regressions on the first pass.
 
 ### Spawn rate — TWO knobs, not one (Mac, tuned three times)
 
-| | chance | cell | burning | spacing | any find | **spottable** |
-| --- | --- | --- | --- | --- | --- | --- |
-| second pass | 0.14 | 260 | 32% | 695 | 8s | 25s — scenery |
-| first cut | 0.05 | 520 | 32% | 2,326 | 94s | **285s — an empty map** |
-| second cut | 0.09 | 430 | 32% | 1,433 | 36s | 108s — still too rare |
-| **now** | **0.12** | **360** | **42%** | **1,039** | **19s** | **45s** |
+|             | chance   | cell    | burning | spacing   | any find | **spottable**           |
+| ----------- | -------- | ------- | ------- | --------- | -------- | ----------------------- |
+| second pass | 0.14     | 260     | 32%     | 695       | 8s       | 25s — scenery           |
+| first cut   | 0.05     | 520     | 32%     | 2,326     | 94s      | **285s — an empty map** |
+| second cut  | 0.09     | 430     | 32%     | 1,433     | 36s      | 108s — still too rare   |
+| **now**     | **0.12** | **360** | **42%** | **1,039** | **19s**  | **45s**                 |
 
 The first two passes moved density alone, and both missed, because **density and
 visibility are different questions**:
 
-- **Density** decides how rare a wreck *is*.
-- **The burning share** decides how many you can *see* — what carries at range is the
+- **Density** decides how rare a wreck _is_.
+- **The burning share** decides how many you can _see_ — what carries at range is the
   **plume**. A cold hulk is small, unlit, and has to be nearly driven over.
 
 So the figure that governs discovery is `seconds per find / CRITICAL_SHARE`. Pushing
@@ -585,8 +586,8 @@ wide — a plume that far away is off screen regardless. `reach` is not the cons
 
 ## Presenting the low-res terrain (2026-07-19, `?smoothterrain=1`)
 
-Mac: *"the pixelized area thats for performance. Can we keep this but move it
-offscreen."*
+Mac: _"the pixelized area thats for performance. Can we keep this but move it
+offscreen."_
 
 **The cheap render is already offscreen.** The terrain rasters into `terBuf` at
 1/RS — that IS the saving — and is then blitted up to full size. What reads as
@@ -596,10 +597,10 @@ NEAREST, so every cheap sample becomes a hard RS×RS square.
 So the option is a change to the blit, not the sampling. `?smoothterrain=1`
 presents the same buffer with interpolation. Measured on a booted surface:
 
-| | colours in the near band | edges | median frame |
-| --- | --- | --- | --- |
-| nearest (default) | 631 | 8648 | 50.4 ms |
-| smoothed | **2317** | 18251 | 44.0 ms |
+|                   | colours in the near band | edges | median frame |
+| ----------------- | ------------------------ | ----- | ------------ |
+| nearest (default) | 631                      | 8648  | 50.4 ms      |
+| smoothed          | **2317**                 | 18251 | 44.0 ms      |
 
 Hard steps become gradients — 3.7× the colours — and **the cost is a wash**
 (the difference is noise under software rendering; the raster is identical
@@ -619,16 +620,16 @@ upscale, uniformly, near and far.
 
 ### Turning the pixelation OFF — what it actually costs (`?rs=N`, 2026-07-19)
 
-Mac: *"I think we can turn it off. You keep avoiding that."* Fair, so here is the
+Mac: _"I think we can turn it off. You keep avoiding that."_ Fair, so here is the
 number rather than another workaround. `?rs=N` overrides `RS_BASE` so the cost is
 measurable on a real device instead of argued.
 
-| | median frame | colours in the near band |
-| --- | --- | --- |
-| RS 2 (shipped) | **15.4 ms** | 436 |
-| RS 1, inline | **153.8 ms** | 3951 |
-| RS 1 + `?worker=1` | **2.6 ms** | — |
-| RS 2 + `?worker=1` | 2.0 ms | — |
+|                    | median frame | colours in the near band |
+| ------------------ | ------------ | ------------------------ |
+| RS 2 (shipped)     | **15.4 ms**  | 436                      |
+| RS 1, inline       | **153.8 ms** | 3951                     |
+| RS 1 + `?worker=1` | **2.6 ms**   | —                        |
+| RS 2 + `?worker=1` | 2.0 ms       | —                        |
 
 Full resolution is **10× the cost inline** — and the terrain march is pure CPU
 (a software rasteriser writing into an ImageData buffer), so that ratio carries
@@ -655,8 +656,8 @@ RS 2 again, arrived at automatically.
 
 ### THE FIX — the horizon band is softened (2026-07-19, default ON)
 
-Mac: *"the very top of the screen area has a noticeably worse resolution than the
-play area on the bottom."* Confirmed and quantified on a pinned scene: the near
+Mac: _"the very top of the screen area has a noticeably worse resolution than the
+play area on the bottom."_ Confirmed and quantified on a pinned scene: the near
 band carried **2747 distinct colours** against the far bands' **442 and 379** —
 a 6× gap — with vertical blocks of 3.27px against 2.24px.
 
@@ -671,11 +672,11 @@ information that is up there into hard squares, and that is what reads as
 down to `HORIZON_SOFT_FRAC` (0.34) of the way to the bottom is interpolated, and
 **the play area below it is drawn exactly as before**.
 
-| band | colours before | after | |
-| --- | --- | --- | --- |
-| top | 442 | **751** | **+70 %** |
-| mid | 379 | 446 | +18 % (straddles the split) |
-| **near (play area)** | 2747 | **2747** | **+0 % — untouched** |
+| band                 | colours before | after    |                             |
+| -------------------- | -------------- | -------- | --------------------------- |
+| top                  | 442            | **751**  | **+70 %**                   |
+| mid                  | 379            | 446      | +18 % (straddles the split) |
+| **near (play area)** | 2747           | **2747** | **+0 % — untouched**        |
 
 The distance reads as distance instead of as blocks, and the half Mac plays in is
 byte-identical. Cost is one extra `drawImage` of the same buffer.
@@ -686,7 +687,7 @@ it in one edit.
 
 ### The far band is NOT resolution-limited — measured, and the fix abandoned
 
-Mac: *"the farther up the screen, the more pixelated the game gets."* The
+Mac: _"the farther up the screen, the more pixelated the game gets."_ The
 perception is right; the cause is not resolution.
 
 **The blocks are the same size everywhere.** One buffer at 1/RS, one uniform
@@ -698,12 +699,12 @@ nothing to break them up.
 **Four candidates were ruled out by CONTROL-TESTED experiment**, each one
 verified to have actually landed before its result was believed:
 
-| candidate | result |
-| --- | --- |
-| the distance LOD | **never executes** — `step = 40` gave a byte-identical frame, because the march exits once terrain fills the buffer |
-| the haze | no change in any band |
-| finer depth sampling (`step` 2.0 → 1.0) | near band **+13 %**, top band **+1 %** |
-| **rendering the far band at FULL resolution** (a second raster pass at `FAR_RS = 1`) | top band **+11 %**, cost **15 ms → 352 ms — 23×** |
+| candidate                                                                            | result                                                                                                              |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| the distance LOD                                                                     | **never executes** — `step = 40` gave a byte-identical frame, because the march exits once terrain fills the buffer |
+| the haze                                                                             | no change in any band                                                                                               |
+| finer depth sampling (`step` 2.0 → 1.0)                                              | near band **+13 %**, top band **+1 %**                                                                              |
+| **rendering the far band at FULL resolution** (a second raster pass at `FAR_RS = 1`) | top band **+11 %**, cost **15 ms → 352 ms — 23×**                                                                   |
 
 That last one is the definitive answer: **the far band has no more detail to
 give.** Rendering it at 1:1 barely changes it, because the terrain out there is
@@ -728,18 +729,18 @@ real null are indistinguishable — and I read several of each before building o
 
 ## Wreck details were burning in mid-air (2026-07-20 — Mac)
 
-> *"The wreck details like flame/smoke can be disconnected from the morph itself."*
+> _"The wreck details like flame/smoke can be disconnected from the morph itself."_
 
 **Breaches were placed by lerping inside the bounding box.** For a non-convex machine that
 is mostly AIR — a ship's wings, a walker's legs, the gap under a chassis — so the hole
 opened in empty space and the fire and smoke rooted on it burned there too. Measured
 against the hull:
 
-| form | breaches off-hull, before | after |
-| --- | --- | --- |
-| buggy | 13% | **0%** |
-| bot | 34% | **0%** |
-| ship | **71%** (worst 13.5u clear) | **0%** |
+| form  | breaches off-hull, before   | after  |
+| ----- | --------------------------- | ------ |
+| buggy | 13%                         | **0%** |
+| bot   | 34%                         | **0%** |
+| ship  | **71%** (worst 13.5u clear) | **0%** |
 
 Anchoring each breach to a hull face centroid guarantees attachment, and reads better
 besides: damage lands where there is structure to damage. `rnd()` is a hash of
@@ -752,7 +753,7 @@ fire roots from **27u → 6.9u on a ship**, medians near 2–3.
 
 ### What this exposed: a husk's darkness was an accident
 
-Moving the breaches broke *"HUSK is dead-dark"*, and the reason is worth keeping. The
+Moving the breaches broke _"HUSK is dead-dark"_, and the reason is worth keeping. The
 per-face `burn` floor comes from a grain term that bottoms out at **0.05** when damage is
 1 and grain is 0, so a low-grain face — including an emissive one — stayed near its
 original colour. It only ever read as dark because a breach halo usually happened to cover
@@ -760,7 +761,7 @@ it. **"Everything charred, nothing lit" was depending on where the holes landed.
 floored explicitly at `dmg² * 0.85`, squared so CRITICAL keeps its variety while a husk
 cannot escape it.
 
-`morphgen` has carried a *"no floaters: every detail roots on the body"* gate for a long
+`morphgen` has carried a _"no floaters: every detail roots on the body"_ gate for a long
 time. This module had no equivalent, which is exactly why the same class of fault lived
 here undisturbed. It has one now, thresholded at 8u — chosen because the original fault
 sat at 18/13/27 and fires decisively, **not** as a claim of perfect attachment.
@@ -776,19 +777,18 @@ player's own `renderRoverShadow` recipe with alpha from sun elevation.
 6%. Alpha 0.46, the same formula `renderParkedMorph` uses, so a wreck and the player's
 parked machine sit on the ground the same way.
 
-> **A correction worth keeping.** This was first recorded as *"landed, not right yet —
-> `depthClipDraw` is clipping it against the terrain it lies on."* That diagnosis was
+> **A correction worth keeping.** This was first recorded as _"landed, not right yet —
+> `depthClipDraw` is clipping it against the terrain it lies on."_ That diagnosis was
 > **wrong**, and it was wrong because it was reasoned from a pixel count instead of a
-> look. Two things misled it: a *ship's* shadow changes only ~67 px because the sprite
+> look. Two things misled it: a _ship's_ shadow changes only ~67 px because the sprite
 > sits on top of most of it, which is what a contact shadow does; and the 400u capture
 > reported nothing because the site is simply **off screen** at that range, not because it
 > was clipped. Instrumenting the branch settled it in one run — it fires, once, at alpha
 > 0.46. The lesson is the arc's own, for the fourth time: a correct measurement of the
 > wrong quantity reads exactly like evidence.
 
-
 ## Surface graphics quality (LOCKED 2026-07-22)
 
 The surface renders at the player's selected static resolution for the entire session. **Native (RS 1)** is the default. Movement, flight, combat, explosions, and low frame rate never reduce resolution automatically. The top-bar **SETTINGS** row opens the persistent graphics panel and changes take effect immediately.
 
-Resolution presets are Native (1), Classic (2), Performance (3), and Low (4). Distant Terrain is a separate Crisp/Smooth presentation choice; Crisp is default. The perspective march LOD is retained because it maps sampling to output pixels and removing it was measured to cost substantially more without adding visible distant detail.
+Resolution presets are Native (1), Classic (2), Performance (3), and Low (4). Distant Terrain is a separate Crisp/Smooth presentation choice; Crisp is default. Smooth routes only the far band through a fixed half-display-resolution presentation buffer before interpolation, so it remains visible and independent even at Native RS 1. The perspective march LOD is retained because it maps sampling to output pixels and removing it was measured to cost substantially more without adding visible distant detail.

@@ -279,7 +279,7 @@ async function capture(browser, scn) {
   await page.goto(`http://localhost:${PORT}/stargrim-source/__parity.html`, {
     waitUntil: 'networkidle',
   });
-  await page.waitForFunction(() => window.__ready === true, { timeout: 30000 });
+  await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 });
   const r = await page.evaluate((s) => window.__capture(s), scn);
   await page.close();
   if (errors.length) throw new Error(`${scn.name}: ` + errors.join(' | '));
@@ -320,6 +320,18 @@ for (const r of rows)
   console.log(
     `  ${r.name.padEnd(22)} ${r.hash}  ${String(r.ink).padStart(6)}   ${r.stable ? 'stable' : 'UNSTABLE'}`,
   );
+
+const qualityHashes = [
+  runA.VERDANT.hash,
+  runA['QUALITY/classic'].hash,
+  runA['QUALITY/smooth'].hash,
+];
+if (new Set(qualityHashes).size !== qualityHashes.length) {
+  console.error(
+    `\nQUALITY MODES COLLAPSED — native/classic/smooth must produce distinct frames: ${qualityHashes.join(', ')}`,
+  );
+  process.exit(1);
+}
 
 if (bad) {
   console.error(
