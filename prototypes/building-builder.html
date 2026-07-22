@@ -50,10 +50,15 @@
       button:hover {
         border-color: var(--amber);
       }
-      #scheme {
+      #scheme,
+      #type {
         color: #fff;
-        min-width: 84px;
+        min-width: 66px;
         text-align: center;
+      }
+      .lab {
+        color: var(--dim);
+        margin-left: 6px;
       }
       #readout {
         margin-left: auto;
@@ -78,6 +83,11 @@
       <b>BUILDING BUILDER</b>
       <span style="color: var(--dim)">single-building tier · futuristic exterior</span>
       <button id="reseed">RESEED</button>
+      <span class="lab">TYPE</span>
+      <button id="prevT">◀</button>
+      <span id="type">—</span>
+      <button id="nextT">▶</button>
+      <span class="lab">SKIN</span>
       <button id="prevB">◀</button>
       <span id="scheme">—</span>
       <button id="nextB">▶</button>
@@ -92,9 +102,11 @@
         buildBuilding,
         structureFaces,
         structureBBox,
+        BUILDING_TYPES,
       } from '../src/space/structureModels.js';
       import { structurePalette, STRUCTURE_SCHEMES } from '../src/space/structurePalette.js';
 
+      let ti = 0; // building-type index
       let si = 0; // scheme index
 
       // ── the game's own oblique projection + shading (tools/prop-spritebake.mjs).
@@ -294,6 +306,7 @@
       }
 
       function updateReadout(bb) {
+        document.getElementById('type').textContent = BUILDING_TYPES[ti];
         document.getElementById('scheme').textContent = STRUCTURE_SCHEMES[si];
         if (!bb) return;
         document.getElementById('readout').textContent =
@@ -302,7 +315,7 @@
       }
 
       function rebuild() {
-        buildBuilding(seed);
+        buildBuilding(BUILDING_TYPES[ti], seed);
         palette = structurePalette(STRUCTURE_SCHEMES[si]);
         render();
       }
@@ -310,6 +323,14 @@
       // ── controls ──
       document.getElementById('reseed').onclick = () => {
         seed = (Math.random() * 1e6) | 0;
+        rebuild();
+      };
+      document.getElementById('prevT').onclick = () => {
+        ti = (ti - 1 + BUILDING_TYPES.length) % BUILDING_TYPES.length;
+        rebuild();
+      };
+      document.getElementById('nextT').onclick = () => {
+        ti = (ti + 1) % BUILDING_TYPES.length;
         rebuild();
       };
       document.getElementById('prevB').onclick = () => {
