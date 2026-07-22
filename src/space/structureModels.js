@@ -50,7 +50,17 @@ export const structureFaces = [];
 export const STRUCT_SCALE = 1.0;
 
 /** The building-type family, in the order the tuner cycles them. */
-export const BUILDING_TYPES = ['tower', 'dome', 'hangar', 'silo', 'pod'];
+export const BUILDING_TYPES = [
+  'tower',
+  'dome',
+  'hangar',
+  'silo',
+  'pod',
+  'spire',
+  'bunker',
+  'reactor',
+  'ring',
+];
 
 /** Voxel grid per type -- each sized to its own silhouette at STRUCT_SCALE. */
 const GRID = {
@@ -59,6 +69,10 @@ const GRID = {
   hangar: { w: 98, d: 58, h: 48 },
   silo: { w: 46, d: 46, h: 104 },
   pod: { w: 62, d: 56, h: 62 },
+  spire: { w: 44, d: 44, h: 112 },
+  bunker: { w: 92, d: 72, h: 38 },
+  reactor: { w: 62, d: 62, h: 82 },
+  ring: { w: 90, d: 90, h: 60 },
 };
 
 // -- shared shape + detail helpers -----------------------------
@@ -79,6 +93,14 @@ function inDisc(x, y, cx, cy, r) {
   const dx = x - cx,
     dy = y - cy;
   return dx * dx + dy * dy <= r * r;
+}
+
+/** Solid sphere test -- the reactor containment. */
+function inSphere(x, y, z, cx, cy, cz, r) {
+  const dx = x - cx,
+    dy = y - cy,
+    dz = z - cz;
+  return dx * dx + dy * dy + dz * dz <= r * r;
 }
 
 /** Repaint only OUTER-SKIN voxels (an exposed vertical face) in a z-band to a
@@ -391,12 +413,159 @@ function sculptPod(f, rnd) {
   );
 }
 
+// -- TYPE: SPIRE -- tall faceted tapering monument ------------
+function sculptSpire(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const PL = 4,
+    TOP = 104,
+    BASE_HX = 15,
+    TIP_HX = 2,
+    CH = 4;
+
+  f.sculpt((x, y, z) =>
+    z < PL && inPlate(x, y, cx, cy, BASE_HX + 2, BASE_HX + 2, CH) ? [SLOT.DARK, 1] : null,
+  );
+  // faceted taper: half-extent steps down over the height in a few setback bands
+  f.sculpt((x, y, z) => {
+    if (z < PL || z > TOP) return null;
+    const t = (z - PL) / (TOP - PL);
+    const band = Math.floor(t * 5) / 5;
+    const he = Math.max(TIP_HX, Math.round(BASE_HX - (BASE_HX - TIP_HX) * band));
+    return inPlate(x, y, cx, cy, he, he, Math.min(CH, Math.max(1, he - 1))) ? [SLOT.MID, 3] : null;
+  });
+  // glowing rings up the shaft + an emissive tip
+  paintSkinBand(f, 20, 21, SLOT.EMIT, 5);
+  paintSkinBand(f, 44, 45, SLOT.EMIT, 5);
+  paintSkinBand(f, 68, 69, SLOT.EMIT, 5);
+  f.sculpt((x, y, z) =>
+    z >= TOP - 3 && z <= TOP && Math.abs(x - cx) <= 1 && Math.abs(y - cy) <= 1
+      ? [SLOT.EMIT, 5]
+      : null,
+  );
+  paintSkinBand(f, PL + 4, PL + 6, SLOT.ACCENT, 3);
+}
+
+// -- TYPE: BUNKER -- low wide hardened fort with battered walls
+function sculptBunker(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const PL = 3,
+    TOP = 32,
+    BASE_HX = 42,
+    BASE_HY = 32,
+    CH = 10,
+    BATTER = 6;
+
+  // battered walls: the footprint slopes inward as it rises
+  f.sculpt((x, y, z) => {
+    if (z < 0 || z >= TOP) return null;
+    const t = z / TOP;
+    const hx = Math.round(BASE_HX - BATTER * t),
+      hy = Math.round(BASE_HY - BATTER * t);
+    return inPlate(x, y, cx, cy, hx, hy, CH) ? (z < PL ? [SLOT.DARK, 1] : [SLOT.MID, 3]) : null;
+  });
+  // roof cupola (a hardened sensor block)
+  f.sculpt((x, y, z) =>
+    z >= TOP && z < TOP + 6 && inPlate(x, y, cx, cy, 10, 8, 3) ? [SLOT.MID, 2] : null,
+  );
+  // slit windows + a wide low blast door
+  paintSkinBand(f, 14, 15, SLOT.EMIT, 5);
+  f.carve(
+    (x, y, z) =>
+      Math.abs(x - cx) <= 10 &&
+      z >= PL &&
+      z <= 18 &&
+      y >= cy - BASE_HY - 1 &&
+      y <= cy - BASE_HY + 7,
+  );
+  paintFrontPatch(f, cx - 11, cx - 11, PL, 18, SLOT.EMIT, 5);
+  paintFrontPatch(f, cx + 11, cx + 11, PL, 18, SLOT.EMIT, 5);
+  paintSkinBand(f, TOP - 5, TOP - 3, SLOT.ACCENT, 3);
+}
+
+// -- TYPE: REACTOR -- containment sphere on a cylindrical base -
+function sculptReactor(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const PL = 4,
+    BASE_TOP = 28,
+    R_BASE = 22,
+    R_SPH = 22;
+  const sphZ = BASE_TOP + R_SPH - 4;
+
+  f.sculpt((x, y, z) => (z < PL && inDisc(x, y, cx, cy, R_BASE + 2) ? [SLOT.DARK, 1] : null));
+  f.sculpt((x, y, z) =>
+    z >= PL && z < BASE_TOP && inDisc(x, y, cx, cy, R_BASE) ? [SLOT.MID, 3] : null,
+  );
+  f.sculpt((x, y, z) =>
+    z >= BASE_TOP - 6 && inSphere(x, y, z, cx, cy, sphZ, R_SPH) ? [SLOT.MID, 3] : null,
+  );
+  // pipe columns around the base
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.4;
+    const px = Math.round(cx + Math.cos(a) * (R_BASE - 1)),
+      py = Math.round(cy + Math.sin(a) * (R_BASE - 1));
+    f.sculpt((x, y, z) =>
+      z >= PL && z < BASE_TOP + 8 && Math.abs(x - px) <= 1 && Math.abs(y - py) <= 1
+        ? [SLOT.LIGHT, 3]
+        : null,
+    );
+  }
+  // emissive equator on the sphere + a base window ring
+  paintSkinBand(f, sphZ - 2, sphZ, SLOT.EMIT, 5);
+  paintSkinBand(f, 12, 14, SLOT.EMIT, 5);
+  paintSkinBand(f, PL + 1, PL + 3, SLOT.ACCENT, 3);
+}
+
+// -- TYPE: RING -- habitat torus raised on a central hub ------
+function sculptRing(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const PL = 3,
+    HUB_TOP = 44,
+    HUB_R = 8,
+    R_MAJ = 34,
+    R_TUBE = 7,
+    ringZ = 34;
+
+  f.sculpt((x, y, z) => (z < PL && inDisc(x, y, cx, cy, HUB_R + 2) ? [SLOT.DARK, 1] : null));
+  f.sculpt((x, y, z) =>
+    z >= PL && z < HUB_TOP && inDisc(x, y, cx, cy, HUB_R) ? [SLOT.MID, 3] : null,
+  );
+  // the torus: a tube of radius R_TUBE swept around the major radius at ringZ
+  f.sculpt((x, y, z) => {
+    const rad = Math.hypot(x - cx, y - cy);
+    const dt = Math.hypot(rad - R_MAJ, z - ringZ);
+    return dt <= R_TUBE ? [SLOT.MID, 3] : null;
+  });
+  // four spokes tying the ring back to the hub at ring height
+  f.sculpt((x, y, z) => {
+    if (Math.abs(z - ringZ) > 2) return null;
+    const onX = Math.abs(y - cy) <= 2 && Math.abs(x - cx) <= R_MAJ;
+    const onY = Math.abs(x - cx) <= 2 && Math.abs(y - cy) <= R_MAJ;
+    return onX || onY ? [SLOT.LIGHT, 3] : null;
+  });
+  // glowing window band around the ring level + hub accent + a hub beacon
+  paintSkinBand(f, ringZ - 1, ringZ + 1, SLOT.EMIT, 5);
+  paintSkinBand(f, 20, 22, SLOT.ACCENT, 3);
+  f.sculpt((x, y, z) =>
+    z >= HUB_TOP && z < HUB_TOP + 3 && Math.abs(x - cx) <= 1 && Math.abs(y - cy) <= 1
+      ? [SLOT.EMIT, 5]
+      : null,
+  );
+}
+
 const SCULPT = {
   tower: sculptTower,
   dome: sculptDome,
   hangar: sculptHangar,
   silo: sculptSilo,
   pod: sculptPod,
+  spire: sculptSpire,
+  bunker: sculptBunker,
+  reactor: sculptReactor,
+  ring: sculptRing,
 };
 
 /**
