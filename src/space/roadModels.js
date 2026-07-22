@@ -127,7 +127,7 @@ function dirtMat(wx, wy) {
 export function buildRoad(opts = {}) {
   roadFaces.length = 0;
   const pts = opts.points || DEFAULT_ROAD;
-  const width = opts.width ?? 40;
+  const width = opts.width ?? 52;
   const perSeg = opts.perSeg ?? 26;
   const endA = opts.endA || 'cap';
   const endB = opts.endB || 'cap';
