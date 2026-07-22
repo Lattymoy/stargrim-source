@@ -76,6 +76,7 @@ jobs:
           set -euo pipefail
           rm -f .github/scripts/cavern-presentation-repair.py
           rm -f .github/workflows/cavern-presentation-repair.yml
+          rm -f .github/cavern-presentation-rerun
           rm -f cavern-full-suite.log
           git config user.name 'Fable'
           git config user.email 'actions@users.noreply.github.com'
