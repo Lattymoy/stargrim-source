@@ -15,7 +15,7 @@ export function createCavernDebugGame(seed) {
   const cavernSeed = seed >>> 0 || 1;
   const game = createGameState(cavernSeed);
   const layout = layoutFromSeed(cavernSeed);
-  game.cavern = {
+  game.caverns = {
     instances: layout.instances,
     connectors: layout.connectors,
     seed: cavernSeed,
