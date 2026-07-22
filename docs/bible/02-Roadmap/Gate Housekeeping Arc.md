@@ -10,6 +10,18 @@ S6 ships the ledger for Mac's one-pass ruling (6); `test:fast` stays manual (7).
 **S8 SHIPPED 2026-07-22**: tree-wide marker scan + the bible gate in the
 pre-commit hook, gated by `precommit-hook.test.mjs`, proven red both ways (a
 planted marker blocked a real commit; gutting the bible line failed the gate).
+**S1 SHIPPED 2026-07-22**: the golden is PARTITIONED — five per-group baseline
+files (BIOMES / ATMO / QUALITY / DRIVE / COMBAT) split from the combined json
+with hashes untouched and re-verified 20/20; the partition lives in ONE shared
+module (`test-harness/lib/parityGroups.mjs`) the harness imports, so no copy can
+drift; `--update` now REQUIRES a group (bare `--update` is refused, `all` is the
+explicit rare case) and a parity break names the group(s) to re-cut. SUITE
+OWNERSHIP: `test-harness/OWNERS.md`, all 75 suites labelled by subsystem with the
+law written at the top (land it red, green it before other work). Gated by
+`parity-baseline.test.mjs` — partition exactness against the harness's OWN
+scenario list, group-file key exactness, the no-private-copy tie, the bare-update
+refusal, and an OWNERS↔tests bijection that already fired once for real (this
+gate's own missing row) — proven red against three further break classes.
 
 Related: [[Instruments]] · [[Codebase Audit 2026-07-21c]] · [[Codebase Audit 2026-07-22]] ·
 [[Codebase Audit 2026-07-22c]] · [[Props Removal Audit 2026-07-22]]

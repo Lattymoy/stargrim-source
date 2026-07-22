@@ -22,8 +22,15 @@
 //   non-zero rather than writing a golden nobody can trust.
 //
 // Usage:
-//   node test-harness/surface-parity.mjs            verify against the baseline
-//   node test-harness/surface-parity.mjs --update    rewrite the baseline
+//   node test-harness/surface-parity.mjs                    verify against the baseline
+//   node test-harness/surface-parity.mjs --update GROUP     re-cut ONE group's baseline
+//   node test-harness/surface-parity.mjs --update all       re-cut every group (rare; say why in the commit)
+//
+// The baseline is PARTITIONED per scenario group (Gate Housekeeping Arc S1):
+// two concurrent surface sessions used to collide on one un-mergeable file
+// every time either re-cut it (14+ re-cuts on the record, twice by commits
+// carrying nothing else). A session now re-cuts only the group its change
+// moved, and groups merge independently. --update without a group is refused.
 //
 // Baseline: test-harness/baselines/surface-render.json
 //
@@ -34,14 +41,24 @@
 
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
+import { GROUPS, groupOf } from './lib/parityGroups.mjs';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(here);
-const BASELINE = join(here, 'baselines', 'surface-render.json');
-const UPDATE = process.argv.includes('--update');
+const BASE_DIR = join(here, 'baselines', 'surface-render');
+const ui = process.argv.indexOf('--update');
+const UPDATE = ui >= 0;
+const UPDATE_GROUP = UPDATE ? process.argv[ui + 1] : null;
+if (UPDATE && !(UPDATE_GROUP === 'all' || GROUPS[UPDATE_GROUP])) {
+  console.error(
+    'refusing --update without a group: name the group your change moved\n' +
+      `  groups: ${Object.keys(GROUPS).join(', ')}, or "all" (rare; say why in the commit)`,
+  );
+  process.exit(1);
+}
 const PORT = 5211;
 
 // One frame per scenario. Biomes come from BIOME_FEATURE; GAS takes the terrain-free
@@ -373,16 +390,26 @@ if (empty.length) {
 
 const current = Object.fromEntries(rows.map((r) => [r.name, r.hash]));
 
-if (UPDATE || !existsSync(BASELINE)) {
-  mkdirSync(dirname(BASELINE), { recursive: true });
-  writeFileSync(BASELINE, JSON.stringify({ w: W, h: H, hashes: current }, null, 2) + '\n');
-  console.log(
-    `\nbaseline ${existsSync(BASELINE) ? 'updated' : 'written'}: ${SCENARIOS.length} scenarios`,
-  );
+const groupFile = (g) => join(BASE_DIR, g + '.json');
+if (UPDATE) {
+  mkdirSync(BASE_DIR, { recursive: true });
+  const targets = UPDATE_GROUP === 'all' ? Object.keys(GROUPS) : [UPDATE_GROUP];
+  for (const g of targets) {
+    const hashes = Object.fromEntries(GROUPS[g].map((n) => [n, current[n]]));
+    writeFileSync(groupFile(g), JSON.stringify({ w: W, h: H, hashes }, null, 2) + '\n');
+  }
+  console.log(`\nbaseline updated: ${targets.join(', ')} (other groups untouched)`);
   process.exit(0);
 }
 
-const base = JSON.parse(readFileSync(BASELINE, 'utf8'));
+const base = { hashes: {} };
+for (const g of Object.keys(GROUPS)) {
+  if (!existsSync(groupFile(g))) {
+    console.error(`missing baseline group: ${g} — cut it with --update ${g}`);
+    process.exit(1);
+  }
+  Object.assign(base.hashes, JSON.parse(readFileSync(groupFile(g), 'utf8')).hashes);
+}
 const diffs = Object.keys(current).filter((k) => base.hashes[k] !== current[k]);
 const added = Object.keys(current).filter((k) => !(k in base.hashes));
 const gone = Object.keys(base.hashes).filter((k) => !(k in current));
@@ -397,5 +424,8 @@ console.error('\nPARITY BROKEN');
 for (const k of diffs) console.error(`  ${k}: ${base.hashes[k]} -> ${current[k]}`);
 for (const k of added) console.error(`  ${k}: new scenario (no baseline)`);
 for (const k of gone) console.error(`  ${k}: in baseline but not captured`);
-console.error('\nIf the change was intended, re-baseline with --update and say so in the commit.');
+const hitGroups = [...new Set([...diffs, ...added].map((k) => groupOf(k)).filter(Boolean))];
+console.error(
+  `\nIf the change was intended, re-baseline ONLY the moved group(s) — --update ${hitGroups.join(' / ') || '<group>'} — and say so in the commit.`,
+);
 process.exit(1);

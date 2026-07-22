@@ -1,0 +1,10 @@
+{
+  "w": 480,
+  "h": 320,
+  "hashes": {
+    "QUALITY/classic": "9f43a592",
+    "QUALITY/performance": "8baecb10",
+    "QUALITY/low": "d79a4700",
+    "QUALITY/smooth": "df97b6a7"
+  }
+}
