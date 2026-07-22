@@ -418,6 +418,49 @@ let propsDrawn = 0; // props drawn last frame, reported through flightDebug
 let propAtlasRaw = null; // the indexed png
 let propMan = null;
 let propTried = false;
+// A per-prop scratch buffer, sized to one atlas cell. Props used to blit a sub-rect of the
+// atlas straight to the display -- which is why they read as pasted ON the world: no terrain
+// occlusion (a prop behind a crest was not hidden the way the morph is) and no way to angle
+// them into a slope. Copying the cell here first lets a prop go through depthClipDraw (the
+// terrain hides it at a crest, exactly like the machine) and carry a slope shear, so it
+// stands IN the ground. Lazy + reused each frame; grown if a bigger atlas ever arrives.
+let propScratch = null,
+  propScratchCtx = null;
+function propScratchOf(w, h) {
+  if (!propScratch) {
+    propScratch = document.createElement('canvas');
+    propScratchCtx = propScratch.getContext('2d');
+    propScratchCtx.imageSmoothingEnabled = false;
+  }
+  if (propScratch.width < w || propScratch.height < h) {
+    propScratch.width = Math.max(propScratch.width, w);
+    propScratch.height = Math.max(propScratch.height, h);
+    propScratchCtx.imageSmoothingEnabled = false;
+  }
+  return propScratch;
+}
+// The ground slope under a prop as a screen-space lean. Sampled the way the morph samples
+// its wheels (elevAt either side of the foot), turned into the lean a flat billboard needs
+// to sit on a hill: the top edge slides downhill so the prop tilts with the grade. A full
+// 3D re-projection of a 2D sprite reads worse than a clean lean. Returns screen px of
+// top-edge shift per unit of sprite height, 0 on flat ground. Trees pass tree:true and get
+// 0 -- a tree grows vertical whatever the slope.
+function propSlopeLean(wx, wy, isTree) {
+  if (isTree) return 0;
+  const s = 6; // sample radius in world units, ~a prop footprint
+  const dzx = elevAt(wx + s, wy) - elevAt(wx - s, wy); // cross grade (screen x)
+  // The lean is the ground's SLOPE TANGENT across the screen-x axis: rise over run, which
+  // is exactly the shear that stands a billboard perpendicular to the slope. It is NOT
+  // scaled by the elevation-relief factor (T_HS*ZV) -- that would double-count, since the
+  // grade already IS the tilt. A gentle bias (0.7) keeps it a touch under true so a prop
+  // reads as SETTLED on the slope rather than snapped rigidly to it, and the cap stops a
+  // cliff from laying the prop flat.
+  let lean = (dzx / (2 * s)) * 0.7;
+  const cap = 0.5;
+  if (lean > cap) lean = cap;
+  else if (lean < -cap) lean = -cap;
+  return lean;
+}
 const propCache = new PropPaletteCache(6);
 
 function loadPropAtlas() {
@@ -3378,32 +3421,43 @@ function renderMorph() {
           dh = chh * k;
         const ox = (propMan.originX || cw / 2) / cw;
         const oy = (propMan.originY || chh) / chh;
-        // ── CONTACT SHADOW ────────────────────────────────────────────────────
-        // A prop cast none, so however well its colours matched the ground it read as
-        // pasted ON the world rather than standing IN it. Same fault the wrecks had this
-        // morning, and the same cue fixes it: something dark where the object meets the
-        // ground.
-        //
-        // An ellipse rather than a baked silhouette. A prop is small on screen and its
-        // footprint is roughly round, so a silhouette would cost an atlas column and a
-        // second blit to say the same thing. Alpha follows the SUN'S ELEVATION using the
-        // formula renderParkedMorph uses, so a prop, a wreck and the player's machine all
-        // sit on the ground the same way -- and a low sun lifts every shadow together.
-        const hz = Math.hypot(SUN.dir[0], SUN.dir[1]) || 1e-4;
-        const tEl = Math.max(0.32, SUN.dir[2] / hz);
-        const shA = 0.34 * Math.max(0.3, Math.min(1, tEl * 1.6));
-        if (shA > 0.012) {
-          const srx = dw * 0.34;
-          gctx.globalAlpha = shA;
-          gctx.fillStyle = '#05070e';
-          gctx.beginPath();
-          // T_CT is the camera's own vertical squash, so the pool lies flat in the same
-          // plane as every other ground ellipse
-          gctx.ellipse(sx, sy, srx, srx * T_CT, 0, 0, Math.PI * 2);
-          gctx.fill();
-          gctx.globalAlpha = 1;
+        // PART OF THE SURFACE, NOT PASTED ON IT (Mac 2026-07-22: the props "need to be a
+        // part of the surface and not stand out ... follow the same rendering"). Two changes
+        // make a prop sit IN the world the way the morph does. First, NO CONTACT SHADOW: the
+        // old ellipse under each prop was an ad-hoc dark pool that read as a sticker halo, not
+        // ground contact -- removed entirely. Second, the prop is drawn through the SAME
+        // depth-clip the machine uses, so a crest in front hides it exactly as it hides the
+        // rover, and it carries the ground SLOPE as a lean, so on a hill it tilts with the
+        // grade instead of standing bolt upright on a slant. Trees are the exception -- a tree
+        // grows vertical whatever the ground does, so verdant landmarks skip the lean.
+        // Trees are verdant landmarks. propBiome carries the biome name in the case the
+        // atlas is keyed by (FAMILIES keys are upper-case: VERDANT), so compare case-folded
+        // rather than assuming a case and silently never matching.
+        const isTree = propBiome && propBiome.toUpperCase() === 'VERDANT' && pr.kind === 'landmark';
+        const lean = propSlopeLean(pr.x, pr.y, isTree);
+        const scr = propScratchOf(cw, chh);
+        const sctx = propScratchCtx;
+        sctx.clearRect(0, 0, cw, chh);
+        if (lean !== 0) {
+          // shear the cell: the foot (bottom) stays, the top slides downhill by `lean` per
+          // unit height, so the sprite leans into the slope. A transform on the tiny scratch
+          // cell, not the display, keeps it cheap and pixel-clean.
+          sctx.save();
+          sctx.translate(0, chh);
+          sctx.transform(1, 0, -lean, 1, 0, 0);
+          sctx.translate(0, -chh);
+          sctx.drawImage(lit, pr.yaw * cw, cell.y, cw, chh, 0, 0, cw, chh);
+          sctx.restore();
+        } else {
+          sctx.drawImage(lit, pr.yaw * cw, cell.y, cw, chh, 0, 0, cw, chh);
         }
-        gctx.drawImage(lit, pr.yaw * cw, cell.y, cw, chh, sx - dw * ox, sy - dh * oy, dw, dh);
+        // depthClipDraw consumes the buffer's own context (it clears occluded rows in place),
+        // so the scratch holds exactly one prop and is refilled next iteration. relY/baseH are
+        // the prop world Y and ground height -- the same pair the morph passes, so terrain
+        // occludes both by the same rule.
+        const relY = pr.y - cam.y;
+        const baseH = roverGroundH(pr.x, pr.y);
+        depthClipDraw(scr, sx - dw * ox, sy - dh * oy, dw, dh, relY, baseH);
       }
     }
   }
