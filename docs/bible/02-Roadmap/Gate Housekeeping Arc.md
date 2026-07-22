@@ -83,7 +83,27 @@ on a non-boolean — decision below) so today's false-red class cannot recur. Th
 touches thirty green files and is a session of its own; byte-level care, no
 behaviour drift in what any assertion tests.
 
-**S4+ — RESERVED.** Mac is adding scope. Candidates already on the record, none
+**S4 — Monolith audit + the refactor ledger (Mac, 2026-07-22).** A comprehensive,
+instrument-driven survey of every oversized module, producing a RANKED refactor plan
+— not a vibe list. Measured today: `surfaceWorld.js` is **7,360 lines, 10.8% of the
+67.9k-line tree and 1.58x the next largest** (`rover.js` 4,647, which also carries
+the dead-functions set's four uncalled helpers; then `sprite/ship/modules.js` 2,474,
+`morphgen.js` 1,901, `morphbody.js` 1,743, `warpTransition.js` 1,662,
+`dungeon/navmesh.js` 1,658). The rank is not size alone: the survey scores each
+module on size x FAULT HISTORY (surfaceWorld has held the user-visible fault in
+every whole-repo audit) x churn x import fan-in/fan-out x how much of it any gate
+can reach — fan-in matters because surfaceWorld's is only 2, which is exactly what
+makes it extractable. The refactoring itself runs under the locked methodology:
+audit → deep review → revise → execute, byte-level verification every commit,
+extraction slices proven at 0 bytes against a pinned oracle — the pattern the
+cavern extraction shipped nine slices with, and the job the parity golden was CUT
+for (its own header: "the safety net for restructuring surfaceWorld"). Which is
+also why S4 sequences AFTER S1's golden partition: restructuring the biggest file
+on a baseline two sessions cannot merge multiplies the collision tax. Survey first,
+ledger locked with Mac, then one module at a time; if the surfaceWorld extraction
+alone proves arc-sized, it spins into its own arc the way Phase E did.
+
+**S5+ — RESERVED.** Mac is adding scope. Candidates already on the record, none
 committed: the golden's feature blind spots (wrecks, cave mouths, and props all
 shipped invisible to it — a feature can render live and never move a golden pixel);
 the per-frame PERFORMANCE BUDGET gate 07-21b called for, the first gate needing a
@@ -100,6 +120,9 @@ question from [[Codebase Audit 2026-07-22c]].
 3. **Does a hollowness failure block commits immediately** once S2 lands, or run a
    grace window while existing gates get their strips?
 4. **The performance budget number**, if that candidate is admitted to the arc.
+5. **S4's execution order and boundaries** — the survey proposes the ranked ledger
+   and the split seams; which module goes first and where its seams fall is Mac's
+   lock, one module at a time, bulk design forbidden as ever.
 
 ## Out of scope
 
