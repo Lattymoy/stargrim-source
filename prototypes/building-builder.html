@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Building Builder</title>
+    <style>
+      :root {
+        --amber: #ffb64a;
+        --dim: #7a5a26;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0b0c0f;
+        color: var(--amber);
+        font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace;
+        overflow: hidden;
+      }
+      #bar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 8px 12px;
+        background: #14151a;
+        border-bottom: 1px solid #2a2c34;
+        z-index: 2;
+        user-select: none;
+      }
+      #bar b {
+        color: #fff;
+        letter-spacing: 0.5px;
+      }
+      button {
+        background: #1d1f26;
+        color: var(--amber);
+        border: 1px solid #3a3d47;
+        padding: 4px 10px;
+        cursor: pointer;
+        font: inherit;
+      }
+      button:hover {
+        border-color: var(--amber);
+      }
+      #biome {
+        color: #fff;
+        min-width: 92px;
+        text-align: center;
+      }
+      #readout {
+        margin-left: auto;
+        color: var(--dim);
+        white-space: pre;
+      }
+      #readout span {
+        color: var(--amber);
+      }
+      canvas {
+        display: block;
+        image-rendering: pixelated;
+      }
+      #hint {
+        position: fixed;
+        bottom: 8px;
+        left: 12px;
+        color: var(--dim);
+        z-index: 2;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="bar">
+      <b>BUILDING BUILDER</b>
+      <span style="color: var(--dim)">single-building tier · exterior</span>
+      <button id="reseed">RESEED</button>
+      <button id="prevB">◀</button>
+      <span id="biome">—</span>
+      <button id="nextB">▶</button>
+      <button id="rulers">RULERS: ON</button>
+      <div id="readout"></div>
+    </div>
+    <canvas id="c"></canvas>
+    <div id="hint">drag to rotate · wheel to zoom</div>
+
+    <script type="module">
+      import {
+        buildBuilding,
+        structureFaces,
+        structureBBox,
+      } from '../src/space/structureModels.js';
+      import { paletteForVariant } from '../src/space/propPalette.js';
+      import { BIOME_VARIANTS } from '../src/space/biomePalettes.js';
+
+      // ── flatten every biome variant that actually carries a ground ramp (skips
+      //    the gas giants, whose "variant" is an atmosphere key with no ramp). ──
+      const VARIANTS = [];
+      for (const [biome, list] of Object.entries(BIOME_VARIANTS)) {
+        for (const v of list) if (v.ramp) VARIANTS.push({ biome, ...v });
+      }
+      let vi = 0;
+
+      // ── the game's own oblique projection + shading (tools/prop-spritebake.mjs).
+      //    Matching it exactly is the whole point: the tuner shows the baked look. ──
+      const DEPTH_K = 0.6;
+      const HEIGHT_K = 0.86;
+      const LIGHT = (() => {
+        const v = [-0.42, -0.58, 0.7];
+        const m = Math.hypot(...v);
+        return v.map((c) => c / m);
+      })();
+      function project(p, yaw) {
+        const c = Math.cos(yaw),
+          s = Math.sin(yaw);
+        const x = p[0] * c - p[1] * s;
+        const depth = p[0] * s + p[1] * c;
+        return { sx: x, sy: depth * DEPTH_K - p[2] * HEIGHT_K, depth };
+      }
+      function shadeStep(face) {
+        if (face.emit > 0.5) return 5;
+        const d = face.n[0] * LIGHT[0] + face.n[1] * LIGHT[1] + face.n[2] * LIGHT[2];
+        const lam = (d * 0.5 + 0.5) * 5;
+        const bias = (face.step - 2.5) * 0.55;
+        return Math.max(0, Math.min(5, Math.round(lam + bias)));
+      }
+
+      // ── scale rulers: an on-foot figure (FIGURE_H) and the rover footprint,
+      //    drawn as flat reference solids beside the building at the SAME scale.
+      //    Exact figures: FIGURE_H = 16.05; ROVER.EXT = 13 (→ 26 long), TY = 6
+      //    (→ 12 wide). Rover HEIGHT here is an approximation for the ghost. ──
+      const FIGURE_H = 16.05;
+      const ROVER_LEN = 26,
+        ROVER_WID = 12,
+        ROVER_HGT = 11;
+      function boxFaces(x0, x1, y0, y1, z0, z1, col) {
+        const F = (p, n) => ({ p, n, col });
+        return [
+          F(
+            [
+              [x0, y0, z1],
+              [x1, y0, z1],
+              [x1, y1, z1],
+              [x0, y1, z1],
+            ],
+            [0, 0, 1],
+          ),
+          F(
+            [
+              [x0, y0, z0],
+              [x0, y1, z0],
+              [x1, y1, z0],
+              [x1, y0, z0],
+            ],
+            [0, 0, -1],
+          ),
+          F(
+            [
+              [x0, y0, z0],
+              [x1, y0, z0],
+              [x1, y0, z1],
+              [x0, y0, z1],
+            ],
+            [0, -1, 0],
+          ),
+          F(
+            [
+              [x1, y1, z0],
+              [x0, y1, z0],
+              [x0, y1, z1],
+              [x1, y1, z1],
+            ],
+            [0, 1, 0],
+          ),
+          F(
+            [
+              [x0, y1, z0],
+              [x0, y0, z0],
+              [x0, y0, z1],
+              [x0, y1, z1],
+            ],
+            [-1, 0, 0],
+          ),
+          F(
+            [
+              [x1, y0, z0],
+              [x1, y1, z0],
+              [x1, y1, z1],
+              [x1, y0, z1],
+            ],
+            [1, 0, 0],
+          ),
+        ];
+      }
+      // simple humanoid from four boxes, total height FIGURE_H, centred at (ox,oy)
+      function figureFaces(ox, oy) {
+        const H = FIGURE_H;
+        const col = [90, 150, 190]; // cool tint — clearly a ruler, not the building
+        const legH = H * 0.46,
+          torsoH = H * 0.32,
+          headH = H * 0.14;
+        const lw = 1.3,
+          bw = 2.6,
+          hw = 1.9;
+        const legZ0 = 0,
+          legZ1 = legH;
+        const torZ0 = legH,
+          torZ1 = legH + torsoH;
+        const hedZ0 = torZ1 + H * 0.02,
+          hedZ1 = hedZ0 + headH;
+        return [
+          ...boxFaces(ox - bw, ox - 0.3, oy - lw, oy + lw, legZ0, legZ1, col),
+          ...boxFaces(ox + 0.3, ox + bw, oy - lw, oy + lw, legZ0, legZ1, col),
+          ...boxFaces(ox - bw, ox + bw, oy - bw, oy + bw, torZ0, torZ1, col),
+          ...boxFaces(ox - hw, ox + hw, oy - hw, oy + hw, hedZ0, hedZ1, col),
+        ];
+      }
+      function roverFaces(ox, oy) {
+        const col = [70, 74, 84]; // slate ghost
+        return boxFaces(
+          ox - ROVER_LEN / 2,
+          ox + ROVER_LEN / 2,
+          oy - ROVER_WID / 2,
+          oy + ROVER_WID / 2,
+          0,
+          ROVER_HGT,
+          col,
+        );
+      }
+
+      // ── render ──
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
+      let yaw = -0.7,
+        pix = 9,
+        showRulers = true,
+        palette = null,
+        seed = 0;
+
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        render();
+      }
+
+      function rampCol(face) {
+        // building faces carry slot+step (resolve via the planet palette);
+        // ruler faces carry a flat col.
+        if (face.col) {
+          const d = face.n[0] * LIGHT[0] + face.n[1] * LIGHT[1] + face.n[2] * LIGHT[2];
+          const k = 0.55 + 0.45 * (d * 0.5 + 0.5);
+          return `rgb(${(face.col[0] * k) | 0},${(face.col[1] * k) | 0},${(face.col[2] * k) | 0})`;
+        }
+        const c = palette[face.slot][shadeStep(face)];
+        return `rgb(${c[0]},${c[1]},${c[2]})`;
+      }
+
+      function render() {
+        const W = canvas.width,
+          H = canvas.height;
+        // backdrop: use the world's darkest ramp tone so the building reads in-world
+        const bg = palette ? palette[0][0] : [11, 12, 15];
+        ctx.fillStyle = `rgb(${(bg[0] * 0.5) | 0},${(bg[1] * 0.5) | 0},${(bg[2] * 0.5) | 0})`;
+        ctx.fillRect(0, 0, W, H);
+
+        const bb = structureBBox();
+        const ox = W / 2,
+          oy = H * 0.62;
+
+        // assemble the draw list: building + rulers, all one painter sort
+        const faces = structureFaces.slice();
+        if (showRulers && bb) {
+          faces.push(...figureFaces(bb.mxx + 8, 0));
+          faces.push(...roverFaces(bb.mnx - 8 - ROVER_LEN / 2, 0));
+        }
+
+        const list = faces
+          .map((f) => {
+            const pts = f.p.map((v) => project(v, yaw));
+            let d = 0;
+            for (const p of pts) d += p.depth;
+            return { f, pts, d: d / pts.length };
+          })
+          .sort((a, b) => a.d - b.d);
+
+        ctx.imageSmoothingEnabled = false;
+        for (const { f, pts } of list) {
+          ctx.fillStyle = rampCol(f);
+          ctx.strokeStyle = ctx.fillStyle;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          pts.forEach((p, i) => {
+            const X = ox + p.sx * pix,
+              Y = oy + p.sy * pix;
+            if (i === 0) ctx.moveTo(X, Y);
+            else ctx.lineTo(X, Y);
+          });
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        updateReadout(bb);
+      }
+
+      function updateReadout(bb) {
+        const v = VARIANTS[vi];
+        document.getElementById('biome').textContent = `${v.biome} · ${v.name}`;
+        if (!bb) return;
+        const per = (bb.sz / FIGURE_H).toFixed(2);
+        const rov = (bb.sx / ROVER_LEN).toFixed(2);
+        document.getElementById('readout').textContent =
+          `size  x ${bb.sx.toFixed(1)}  y ${bb.sy.toFixed(1)}  z ${bb.sz.toFixed(1)} u\n` +
+          `ridge ${per}× person   footprint ${rov}× rover   seed ${seed}   faces ${structureFaces.length}`;
+      }
+
+      function rebuild() {
+        buildBuilding(seed);
+        palette = paletteForVariant(VARIANTS[vi]);
+        render();
+      }
+
+      // ── controls ──
+      document.getElementById('reseed').onclick = () => {
+        seed = (Math.random() * 1e6) | 0;
+        rebuild();
+      };
+      document.getElementById('prevB').onclick = () => {
+        vi = (vi - 1 + VARIANTS.length) % VARIANTS.length;
+        palette = paletteForVariant(VARIANTS[vi]);
+        render();
+      };
+      document.getElementById('nextB').onclick = () => {
+        vi = (vi + 1) % VARIANTS.length;
+        palette = paletteForVariant(VARIANTS[vi]);
+        render();
+      };
+      document.getElementById('rulers').onclick = (e) => {
+        showRulers = !showRulers;
+        e.target.textContent = `RULERS: ${showRulers ? 'ON' : 'OFF'}`;
+        render();
+      };
+
+      let dragging = false,
+        lastX = 0;
+      canvas.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        lastX = e.clientX;
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        yaw += (e.clientX - lastX) * 0.01;
+        lastX = e.clientX;
+        render();
+      });
+      canvas.addEventListener('pointerup', () => (dragging = false));
+      canvas.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          pix = Math.max(2, Math.min(30, pix * (e.deltaY < 0 ? 1.1 : 0.9)));
+          render();
+        },
+        { passive: false },
+      );
+      window.addEventListener('resize', resize);
+
+      rebuild();
+      resize();
+    </script>
+  </body>
+</html>
