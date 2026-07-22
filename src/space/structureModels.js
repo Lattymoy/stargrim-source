@@ -47,10 +47,10 @@ import { SLOT } from './propModels.js';
 /** Emitted faces of the last-built structure. buildBuilding() clears + refills. */
 export const structureFaces = [];
 
-/** World units per voxel. Buildings are LARGER than scatter props (a rock and an
- *  outpost are not the same size), so this runs bigger than the prop scale: at 1.0
- *  a person (16 world units) stands about a sixth of the tower's height. */
-export const STRUCT_SCALE = 2.0;
+/** World units per voxel. Buildings run much larger than scatter props. At 3.0 a
+ *  person (16 world units) is about a third of a small house and a small fraction
+ *  of a tower -- the small habs read as buildings, the megastructures dominate. */
+export const STRUCT_SCALE = 3.0;
 
 /** The building-type family, in the order the tuner cycles them. */
 export const BUILDING_TYPES = [
