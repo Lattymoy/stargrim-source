@@ -194,8 +194,10 @@ function assert(ok, what, got) {
   // #1 the marker filters on the same verdict the hole does, or the beacon lies
   const green = w.indexOf("'120,240,150'");
   assert(green > 0, '#1: the green mouth marker block is present');
+  // window spans both sides of the colour constant: the mouth loop's filter may sit before
+  // or after the rgb depending on how the block is ordered
   assert(
-    /if \(!mouthSpotOk\([A-Za-z]+\)\) continue;/.test(w.slice(green, green + 1200)),
+    /if \(!mouthSpotOk\([A-Za-z]+\)\) continue;/.test(w.slice(green - 600, green + 900)),
     '#1: the marker filters on mouthSpotOk, so it is 1:1 with the drawn hole',
   );
   assert(

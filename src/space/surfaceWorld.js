@@ -839,6 +839,39 @@ function drawEventRing(g, wx, wy, radius, o) {
   return { cx, cy, rx, ry };
 }
 
+// The airborne beacon every node shows from ship altitude: a tapered column with a round
+// glowing tip, at the node's centre. Shared so a fight, a seam and a cavern are the same
+// silhouette from the air and differ only in colour -- the flight counterpart to the shared
+// drawEventRing on the ground. (Mac, 2026-07-21: one format for every node.) The ground ring
+// is invisible from altitude, so without this the amber and green nodes would vanish in
+// flight while the cyan one showed a column; this makes all three read the same.
+function drawNodeBeacon(cx, cy, rgb, pulse) {
+  const h = 84 * T_HS * ZV * (1 + 0.05 * pulse);
+  const tipY = cy - h;
+  const grad = gctx.createLinearGradient(cx, cy, cx, tipY);
+  grad.addColorStop(0, `rgba(${rgb},0)`);
+  grad.addColorStop(1, `rgba(${rgb},${(0.75 + 0.25 * pulse).toFixed(2)})`);
+  gctx.strokeStyle = grad;
+  gctx.lineWidth = 2;
+  gctx.beginPath();
+  gctx.moveTo(cx, cy);
+  gctx.lineTo(cx, tipY);
+  gctx.stroke();
+  const r = 5.5 + 2.5 * pulse;
+  const og = gctx.createRadialGradient(cx, tipY, 0, cx, tipY, r * 2.6);
+  og.addColorStop(0, `rgba(${rgb},${(0.85 + 0.15 * pulse).toFixed(2)})`);
+  og.addColorStop(0.5, `rgba(${rgb},0.3)`);
+  og.addColorStop(1, `rgba(${rgb},0)`);
+  gctx.fillStyle = og;
+  gctx.beginPath();
+  gctx.arc(cx, tipY, r * 2.6, 0, 6.283);
+  gctx.fill();
+  gctx.fillStyle = `rgba(255,255,255,${(0.55 + 0.35 * pulse).toFixed(2)})`;
+  gctx.beginPath();
+  gctx.arc(cx, tipY, 1.6, 0, 6.283);
+  gctx.fill();
+}
+
 function spawnEventMarker(x, y, color, life = 0.75, peakH = 30) {
   eventMarkers.push({ x, y, color, age: 0, life, peakH });
 }
@@ -3025,32 +3058,8 @@ function renderMorph() {
         });
       }
       if (lmFlight) {
-        // the BEACON: a tall tapered column + glowing tip at the centre, sized in world units so it
-        // reads as a landmark from ship altitude
-        const h = 84 * T_HS * ZV * (1 + 0.05 * pulse);
-        const tipY = zy - h;
-        const grad = gctx.createLinearGradient(zx, zy, zx, tipY);
-        grad.addColorStop(0, 'rgba(125,232,243,0)');
-        grad.addColorStop(1, 'rgba(125,232,243,' + (0.75 + 0.25 * pulse).toFixed(2) + ')');
-        gctx.strokeStyle = grad;
-        gctx.lineWidth = 2;
-        gctx.beginPath();
-        gctx.moveTo(zx, zy);
-        gctx.lineTo(zx, tipY);
-        gctx.stroke();
-        const r = 5.5 + 2.5 * pulse;
-        const og = gctx.createRadialGradient(zx, tipY, 0, zx, tipY, r * 2.6);
-        og.addColorStop(0, 'rgba(125,232,243,' + (0.85 + 0.15 * pulse).toFixed(2) + ')');
-        og.addColorStop(0.5, 'rgba(125,232,243,0.3)');
-        og.addColorStop(1, 'rgba(125,232,243,0)');
-        gctx.fillStyle = og;
-        gctx.beginPath();
-        gctx.arc(zx, tipY, r * 2.6, 0, 6.283);
-        gctx.fill();
-        gctx.fillStyle = 'rgba(255,255,255,' + (0.55 + 0.35 * pulse).toFixed(2) + ')';
-        gctx.beginPath();
-        gctx.arc(zx, tipY, 1.6, 0, 6.283);
-        gctx.fill();
+        // the BEACON, now the shared drawNodeBeacon so every node reads the same from the air
+        drawNodeBeacon(zx, zy, '125,232,243', pulse);
       }
       gctx.restore();
     }
@@ -3065,190 +3074,63 @@ function renderMorph() {
   //    to ride the terrain the way the ground does, or it floats over relief and
   //    reads as an overlay instead of a place. Same reason the grade ticks and the
   //    stake each sample elevAt at their own footing.
-  // ── CAVE-MOUTH LANDMARKS: the GREEN third of the set (Mac, 2026-07-21). Cyan says a
-  //    fight is waiting, amber says a seam is workable, and green says THERE IS A WAY
-  //    THROUGH -- the only one of the three that is a destination rather than a state of
-  //    the ground you are standing on.
+  // ── CAVE-MOUTH LANDMARKS: the GREEN node (Mac, 2026-07-21). Now the SAME solid ring as a
+  //    fight and a seam, differing only in colour -- green. The earlier marker was a
+  //    downward chevron on a column, chosen to read as a destination; Mac's call is that
+  //    every node uses one format and is told apart by hue alone, so the cavern joins the
+  //    shared drawEventRing like the other two. Cyan fight, amber seam, green cavern.
   //
-  //    Silhouette first, hue second, on the rule the deposit beacon already set: the two
-  //    existing columns are told apart in peripheral vision by SHAPE, and a third that
-  //    differed only in colour would collapse that. So the mouth marker is the only one
-  //    that POINTS DOWN -- a chevron riding the top of a short column, aimed at the
-  //    opening beneath it. Smooth reads as energy, segmented reads as a measure, and an
-  //    arrow reads as a direction, which is what an entrance is.
-  //      height   52 world units, the shortest of the three: a mouth is already a hole in
-  //               the ground you can see, and the beacon only has to say WHICH hole
-  //      cap      a downward chevron, against the encounter's round glow and the seam's
-  //               flat bar
-  //      ring     none. A mouth is an opening, not an area you cross, and a ground ellipse
-  //               around it would claim a boundary that is not there. On foot it gets a
-  //               THRESHOLD ARC instead, drawn across the mouth's own width.
+  //    Still filtered on mouthSpotOk so the ring is 1:1 with the drawn hole -- a green ring
+  //    over ground with no opening under it would be a marker with nothing to mark.
   if ((lmGround || lmFlight) && !gasGiantMode) {
-    const G = '120,240,150';
     for (const M of mouthsNear(cam.x, cam.y, MOUTH_CELL, SEED, null, 2)) {
-      // 1:1 WITH THE OPENING (Mac, 2026-07-21). The hole render skips a mouth mouthSpotOk
-      // rejects -- one under water, or on a cliff face -- so the marker must skip the same
-      // ones, or the green beacon points at ground where there is no hole to enter. The
-      // fight and seam markers already gate on the same verdict their sites do.
-      if (!mouthSpotOk(M)) continue;
+      if (!mouthSpotOk(M)) continue; // a mouth the ground rejected was never drawn
       const mdx = M.x - cam.x,
         mdy = M.y - cam.y;
-
       if (Math.hypot(mdx, mdy) > 1600) continue;
-
-      const mz = elevAt(M.x, M.y);
-      const mx0 = projX(M.x),
-        my0 = projY(M.y, mz);
-      if (mx0 < -80 || mx0 > BW + 80 || my0 < -80 || my0 > BH + 80) continue;
-      // slower than the encounter's /600 and the seam's /900: a way through is not urgent
-
-      // phase off ci/cj: a mouth has no .key (fields are ci, cj, x, y, face, w,
-      // cavernSeed), and reading one gave NaN -> an alpha of NaN -> a colour string the
-      // canvas rejects outright, leaving the previous strokeStyle and drawing the marker
-      // in the terrain's own brown. Silent: no error, no throw, just the wrong colour.
       const breathe = 0.5 + 0.5 * Math.sin(nowT / 1100 + ((M.ci * 3 + M.cj) % 5));
       gctx.save();
-      gctx.globalAlpha = 1; // the pass before this one can leave it low
+      gctx.globalAlpha = 1;
       if (lmGround) {
-        // THRESHOLD ARC: a bracket lying across the opening, sampling elevAt at each foot
-        // so it rides the relief the way the event rings do rather than floating over it.
-        const rr = mouthRadius(M);
-        gctx.strokeStyle = 'rgba(' + G + ',' + (0.5 + 0.35 * breathe).toFixed(2) + ')';
-        gctx.lineWidth = 1.6;
-
-        gctx.beginPath();
-        for (let s = 0; s <= 16; s++) {
-          const a = 3.1416 + (s / 16) * 3.1416; // the half facing the player
-          const px = M.x + Math.cos(a) * rr,
-            py = M.y + Math.sin(a) * rr;
-          const [sx, sy] = [projX(px), projY(py, elevAt(px, py))];
-          if (s === 0) gctx.moveTo(sx, sy);
-          else gctx.lineTo(sx, sy);
-        }
-        gctx.stroke();
+        drawEventRing(gctx, M.x, M.y, mouthRadius(M), {
+          rgb: '120,240,150', // green
+          state: 'idle',
+          pulse: breathe,
+        });
       }
       if (lmFlight) {
-        const h = 52 * T_HS * ZV * (1 + 0.05 * breathe);
-        const tipY = my0 - h;
-        const grad = gctx.createLinearGradient(mx0, my0, mx0, tipY);
-        grad.addColorStop(0, 'rgba(' + G + ',0)');
-        grad.addColorStop(1, 'rgba(' + G + ',' + (0.7 + 0.25 * breathe).toFixed(2) + ')');
-        gctx.strokeStyle = grad;
-        gctx.lineWidth = 2;
-        gctx.beginPath();
-        gctx.moveTo(mx0, my0);
-        gctx.lineTo(mx0, tipY);
-        gctx.stroke();
-        // the chevron, pointing back down the column at the opening
-        const cw = 5 * ZV,
-          ch = 4.5 * ZV;
-        gctx.strokeStyle = 'rgba(' + G + ',' + (0.85 + 0.15 * breathe).toFixed(2) + ')';
-        gctx.lineWidth = 2;
-        gctx.lineJoin = 'miter';
-        gctx.beginPath();
-        gctx.moveTo(mx0 - cw, tipY - ch);
-        gctx.lineTo(mx0, tipY);
-        gctx.lineTo(mx0 + cw, tipY - ch);
-        gctx.stroke();
+        const [bx, by] = w2sG(M.x, M.y);
+        drawNodeBeacon(bx, by, '120,240,150', breathe);
       }
       gctx.restore();
     }
   }
 
   if ((lmGround || lmFlight) && !gasGiantMode && depositMaterial) {
+    // ONE FORMAT FOR EVERY NODE (Mac, 2026-07-21). A seam now draws the SAME solid ring an
+    // encounter does -- same shape, same weight, no dashes, no grade field, no survey
+    // stake, no segmented flight beacon -- and differs only in colour: amber against the
+    // encounter's cyan. The earlier design told the three apart by silhouette; Mac's call
+    // is that they read as one system of markers distinguished by hue, which is simpler to
+    // learn and consistent across all node types. drawEventRing is shared, so a fight, a
+    // seam and a cavern are literally the same primitive with a different rgb.
     for (const D of depositsNear(cam.x, cam.y, DEPOSIT_CELL, SEED, 2, ZONE_CELL)) {
-      const left = depositUnits(D);
       const dx0 = D.x - cam.x,
         dy0 = D.y - cam.y;
       if (Math.hypot(dx0, dy0) < 1600) {
         const breathe = 0.5 + 0.5 * Math.sin(nowT / 900); // slower than the encounter's /600
         gctx.save();
-
-        // ── THE BEACON: the airborne marker, amber counterpart to the cyan
-        //    encounter column. Deliberately DIFFERENT in silhouette, not just in
-        //    hue, so the two are told apart in peripheral vision at ship altitude:
-        //      lower      62 world units against the encounter's 84 -- a seam is not
-        //                 a threat and should not shout as loudly
-        //      SEGMENTED  three stacked bars with dark gaps, where the encounter
-        //                 column is one smooth gradient. Smooth reads as energy;
-        //                 segmented reads as a MEASURE, which is what a seam is.
-        //      flat cap   a horizontal bar, not a round glow -- a survey mark
-        if (lmFlight) {
-          const [bxp, byp] = w2sG(D.x, D.y);
-          const h = 62 * T_HS * ZV * (1 + 0.05 * breathe);
-          const w = 2.2 * ZV;
-          for (let seg = 0; seg < 3; seg++) {
-            const y0 = byp - (h * (seg + 1)) / 3 + h * 0.035;
-            const y1 = byp - (h * seg) / 3;
-            const a = (0.34 + seg * 0.2) * (0.72 + 0.28 * breathe);
-            const g2 = gctx.createLinearGradient(bxp, y1, bxp, y0);
-            g2.addColorStop(0, `rgba(247,179,77,${(a * 0.35).toFixed(2)})`);
-            g2.addColorStop(1, `rgba(247,179,77,${a.toFixed(2)})`);
-            gctx.fillStyle = g2;
-            gctx.fillRect(bxp - w / 2, y0, w, y1 - y0);
-          }
-          // flat cap, wider than the column
-          const capY = byp - h;
-          gctx.fillStyle = `rgba(255,214,150,${(0.7 + 0.3 * breathe).toFixed(2)})`;
-          gctx.fillRect(bxp - w * 1.9, capY, w * 3.8, Math.max(1.5, 1.6 * ZV));
-          gctx.globalAlpha = 0.22 + 0.14 * breathe;
-          gctx.fillStyle = '#f7b34d';
-          gctx.fillRect(bxp - w * 3.2, capY - 1.5 * ZV, w * 6.4, Math.max(3, 4.5 * ZV));
-          gctx.globalAlpha = 1;
-        }
-
-        // the ground marks are for on-foot / grounded only; from the air the beacon
-        // is the whole story. NOT an early return -- this block sits inside the main
-        // render pass, and returning here would skip the rover, the enemies and
-        // everything else drawn below it.
+        gctx.globalAlpha = 1;
         if (lmGround) {
-          // the ring — the SHARED event ring, so a deposit and an encounter are the
-          // same shape and differ only in colour. Dashed and slowly turning: dashed
-          // reads permeable, which is the amber contract.
-          const nearK = Math.max(0, 1 - Math.hypot(buggy.x - D.x, buggy.y - D.y) / D.radius);
           drawEventRing(gctx, D.x, D.y, D.radius, {
-            rgb: '247,179,77',
+            rgb: '247,179,77', // amber
             state: 'idle',
             pulse: breathe,
-            dash: [9, 7],
-            dashOffset: -(nowT / (26 - 20 * nearK)) * 0.5,
           });
-
-          // GRADE FIELD: one tick per unit left, golden-angle scattered so it never
-          // bands, each standing on its own patch of ground. It EMPTIES as the seam
-          // is worked, which is the only readout of richness the player needs.
-          const ticks = Math.min(24, left | 0);
-          gctx.strokeStyle = `rgba(247,179,77,${(0.34 + 0.12 * breathe).toFixed(2)})`;
-          gctx.lineWidth = 1.5;
-          for (let i = 0; i < ticks; i++) {
-            const a = i * 2.399;
-            const rad = Math.sqrt((i + 0.5) / 24) * D.radius * 0.82;
-            const wxp = D.x + Math.cos(a) * rad;
-            const wyp = D.y + Math.sin(a) * rad;
-            const [sx, sy] = w2sG(wxp, wyp);
-            gctx.beginPath();
-            gctx.moveTo(sx, sy);
-            gctx.lineTo(sx, sy - 5 * T_HS * ZV);
-            gctx.stroke();
-          }
-
-          // SURVEY STAKE: a physical object, no glow, standing on the terrain. It
-          // PERSISTS after the seam is spent -- bare ground with a stake in it is the
-          // surface's cheapest and best "I have been here" landmark.
-          const [stx, sty] = w2sG(D.x, D.y);
-          const sh = 11 * T_HS * ZV;
-          gctx.strokeStyle = '#696c72';
-          gctx.lineWidth = 2;
-          gctx.beginPath();
-          gctx.moveTo(stx, sty);
-          gctx.lineTo(stx, sty - sh);
-          gctx.stroke();
-          gctx.strokeStyle = 'rgba(247,179,77,0.7)';
-          gctx.lineWidth = 1.5;
-          gctx.beginPath();
-          gctx.moveTo(stx - 4 * ZV, sty - sh * 0.78);
-          gctx.lineTo(stx + 4 * ZV, sty - sh * 0.78);
-          gctx.stroke();
+        }
+        if (lmFlight) {
+          const [bx, by] = w2sG(D.x, D.y);
+          drawNodeBeacon(bx, by, '247,179,77', breathe);
         }
         gctx.restore();
       }
