@@ -76,6 +76,42 @@ const LIGHT = (() => {
  * way round, so a sculpt actually uses its whole ramp and the erosion, flutes,
  * strata and overhangs become visible as tone.
  */
+// PER-PIXEL GRAIN, applied to the rasterised cell.
+//
+// WHY NOT PER FACE. A voxel face has six possible normals, so lambert gives at most six
+// steps -- and +x/+y both land on 3 while -x/-y both land on 2, so it is really four. But
+// jittering per FACE does not texture anything, because a face is drawn as a POLYGON
+// FILLED WITH ONE COLOUR: every pixel in it is identical whatever step it took. Tried and
+// measured: LUNAR:clutter went from 3 tones to 3, and its dominant tone got WORSE, 66% to
+// 73%.
+//
+// Texture on a flat-shaded surface has to be per PIXEL. This walks the rasterised cell and
+// nudges the step channel by a spatial hash, so a single face carries mottle across its
+// own area. It is deterministic in the pixel, so the bake stays reproducible.
+// PEAK TO PEAK, AND IT MUST EXCEED 1. The step channel already holds an INTEGER, so a
+// jitter of +-0.31 rounds straight back to the value it started from -- the first version
+// was a no-op and measured like one, moving local pixel variation from 1.63 to 1.71.
+// Anything under 1.0 peak-to-peak cannot change a single pixel.
+const GRAIN_PX = 1.5;
+function grainPass(ctx, w, h) {
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (d[i + 3] <= 8) continue;
+      if (d[i] === 4) continue; // EMIT is self-lit: mottling it dims the light source
+      let hsh = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1);
+      hsh ^= hsh >>> 15;
+      hsh = Math.imul(hsh, 0x85ebca6b);
+      hsh ^= hsh >>> 13;
+      const g = ((hsh >>> 0) / 4294967296 - 0.5) * 2 * GRAIN_PX;
+      const step = Math.max(0, Math.min(5, Math.round(d[i + 1] + g)));
+      d[i + 1] = step;
+    }
+  ctx.putImageData(img, 0, 0);
+}
+
 function shadeStep(face) {
   if (face.emit > 0.5) return 5; // emissive pins to the top of its slot
   const d = face.n[0] * LIGHT[0] + face.n[1] * LIGHT[1] + face.n[2] * LIGHT[2];
@@ -248,7 +284,12 @@ function bake() {
     for (let a = 0; a < ANGLES; a++) {
       drawFaces(hctx, (a / ANGLES) * Math.PI * 2, a * hiW + originX * SS, originY * SS);
     }
-    ctx.drawImage(reduce(hi, hi.width, hi.height, SS), 0, r * cellH);
+    // AFTER the reduce, deliberately. Grain applied to the supersampled buffer is
+    // averaged straight back out by the downsample -- the mottle has to land on the
+    // pixels that ship.
+    const cell = reduce(hi, hi.width, hi.height, SS);
+    grainPass(cell.getContext('2d'), cell.width, cell.height);
+    ctx.drawImage(cell, 0, r * cellH);
     const key = FORMATION[row.kind];
     (index[key] = index[key] || []).push({ y: r * cellH, w: cellW, h: cellH });
   });

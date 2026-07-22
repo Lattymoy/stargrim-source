@@ -1,0 +1,40 @@
+<!doctype html><meta charset="utf-8"><title>Prop grain</title>
+<style>
+ body{background:#14141a;color:#ddd;font:14px/1.6 system-ui,sans-serif;margin:0;padding:26px}
+ h1{font-size:19px;margin:0 0 6px} h2{font-size:14px;margin:24px 0 6px;color:#9fb}
+ p{color:#9a9aa4;max-width:78ch;margin:0 0 14px}
+ img{image-rendering:pixelated;border:1px solid #333;display:block;margin:12px 0}
+ table{border-collapse:collapse;margin:8px 0 18px} td,th{padding:3px 18px 3px 0;text-align:left}
+ th{color:#9fb} .n{color:#e6b96b}
+</style>
+<h1>Prop surface grain</h1>
+<p>Mac: the props have no texture. They did not &mdash; and the reason is structural rather
+than a tuning miss.</p>
+
+<h2>Why a voxel prop came out flat</h2>
+<p>A voxel face has exactly six possible normals, so lambert lighting can produce at most
+six shade steps &mdash; and <code>+x</code>/<code>+y</code> both land on 3 while
+<code>&minus;x</code>/<code>&minus;y</code> both land on 2, so it is really four. A sculpt
+authoring two step values collapses it further. Measured on the shipped atlas,
+<b>LUNAR:clutter carried three distinct tones with one covering 66% of the sprite</b>.</p>
+
+<h2>Two wrong turns, both measured</h2>
+<p><b>Per-face grain does not texture anything.</b> A face is drawn as a polygon filled
+with one colour, so every pixel in it is identical whatever step the face took. Clutter went
+3 tones &rarr; 3, and its dominant tone got <i>worse</i>, 66% &rarr; 73%.</p>
+<p><b>The first per-pixel version was a no-op.</b> The step channel already holds an
+integer, so a jitter of &plusmn;0.31 rounds back to where it started. Local pixel variation
+moved 1.63 &rarr; 1.71, which is the measurement saying nothing happened. Anything under
+1.0 peak-to-peak cannot change a single pixel.</p>
+
+<h2>After</h2>
+<table>
+<tr><th>prop</th><th>tones before</th><th>after</th><th>dominant before</th><th>after</th></tr>
+<tr><td>LUNAR:landmark</td><td>9</td><td class=n>14</td><td>54%</td><td class=n>19%</td></tr>
+<tr><td>LUNAR:middle</td><td>4</td><td class=n>6</td><td>42%</td><td class=n>27%</td></tr>
+<tr><td>LUNAR:clutter</td><td>3</td><td class=n>5</td><td>66%</td><td class=n>46%</td></tr>
+<tr><td>BARREN:landmark</td><td>9</td><td class=n>12</td><td>24%</td><td class=n>16%</td></tr>
+</table>
+<p>Local pixel-to-pixel variation 1.63 &rarr; 1.98. Grain skips EMIT, since mottling a
+light source dims it.</p>
+<img src="grain.png" width="760">
