@@ -28,6 +28,7 @@ jobs:
           python .github/scripts/cavern-presentation-contract-fix.py
           python .github/scripts/cavern-game-state-contract-fix.py
           python .github/scripts/cavern-projection-contract-fix.py
+          python .github/scripts/cavern-placement-contract-fix.py
           python .github/scripts/cavern-smoke-contract-fix.py
       - name: Format changed sources
         run: npx prettier --write index.html src/game/gameState.js src/game/startRuntime.js src/morph/drive.js src/dungeon/cavernTerrain.js src/dungeon/cavernSurface.js src/dungeon/cavernSim.js src/dungeon/cavernPlayer.js src/dungeon/cavernScene.js test-harness/tests/cavern-debug.test.mjs test-harness/tests/cavern-view.test.mjs test-harness/tests/cavern-presentation.test.mjs test-harness/cavern-presentation-smoke.mjs
@@ -113,6 +114,7 @@ jobs:
           rm -f .github/scripts/cavern-presentation-contract-fix.py
           rm -f .github/scripts/cavern-game-state-contract-fix.py
           rm -f .github/scripts/cavern-projection-contract-fix.py
+          rm -f .github/scripts/cavern-placement-contract-fix.py
           rm -f .github/scripts/cavern-smoke-contract-fix.py
           rm -f .github/workflows/cavern-presentation-repair.yml
           rm -f .github/cavern-presentation-rerun
