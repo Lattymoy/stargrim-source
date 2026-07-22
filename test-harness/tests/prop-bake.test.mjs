@@ -4,7 +4,14 @@
 // are checkable here: that every prop actually builds, that none floats or sinks,
 // that the slot vocabulary is legal, and that the size ladder the design depends
 // on is real rather than asserted in a comment.
-import { buildProp, PROP_BIOMES, PROP_KINDS, SLOT, propFaces } from '../../src/space/propModels.js';
+import {
+  buildProp,
+  propStats,
+  PROP_BIOMES,
+  PROP_KINDS,
+  SLOT,
+  propFaces,
+} from '../../src/space/propModels.js';
 import { BIOME_VARIANTS } from '../../src/space/biomePalettes.js';
 
 let pass = 0,
@@ -141,6 +148,32 @@ ok('propFaces is reset per build, not appended', () => {
   const n = propFaces.length;
   buildProp('LUNAR', 0, 0);
   return propFaces.length === n;
+});
+
+// ── THE SCULPT IS REAL ──
+// The first version stacked boxes and read like it. These are voxel volumes, and
+// the gate holds them to that: a prop that quietly collapsed back to a handful of
+// faces would look like the version Mac rejected.
+ok('every prop is a SCULPT, not a few boxes', () => {
+  for (const b of PROP_BIOMES)
+    for (let k = 0; k < PROP_KINDS.length; k++) {
+      const { faces } = propStats(b, k, 1);
+      if (faces < 400) return false;
+    }
+  return true;
+});
+
+ok('landmarks carry the most detail (they are read from furthest)', () => {
+  for (const b of PROP_BIOMES) {
+    if (propStats(b, 0, 1).faces <= propStats(b, 2, 1).faces) return false;
+  }
+  return true;
+});
+
+// Face culling is what makes the detail affordable to bake at all.
+ok('interior faces are culled, not built', () => {
+  const { voxels, faces } = propStats('SCORCHED', 0, 1);
+  return faces < voxels * 6 * 0.4; // a solid volume would be 6 per voxel
 });
 
 console.log(`prop-bake: ${pass} passed, ${fail} failed`);

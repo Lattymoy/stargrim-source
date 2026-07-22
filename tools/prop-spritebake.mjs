@@ -43,12 +43,24 @@ const LIGHT = (() => {
   return v.map((c) => c / m);
 })();
 
-/** Lambert -> a shade OFFSET, applied to the face's authored step. */
+/**
+ * Lambert -> the face's final shade step.
+ *
+ * The first cut used a +-1 offset on the authored step, and the result was
+ * FLAT: 12,000 faces resolving to two distinct colours, so every sculpt read as
+ * a silhouette with nothing inside it. All that geometry was being thrown away
+ * at the shading stage.
+ *
+ * The authored step is now a BIAS on a full-range lambert rather than the other
+ * way round, so a sculpt actually uses its whole ramp and the erosion, flutes,
+ * strata and overhangs become visible as tone.
+ */
 function shadeStep(face) {
   if (face.emit > 0.5) return 5; // emissive pins to the top of its slot
   const d = face.n[0] * LIGHT[0] + face.n[1] * LIGHT[1] + face.n[2] * LIGHT[2];
-  const lit = Math.round((d * 0.5 + 0.5) * 2) - 1; // -1, 0, +1
-  return Math.max(0, Math.min(5, face.step + lit));
+  const lam = (d * 0.5 + 0.5) * 5; // 0..5 across the ramp
+  const bias = (face.step - 2.5) * 0.55; // authored tone nudges, does not dominate
+  return Math.max(0, Math.min(5, Math.round(lam + bias)));
 }
 
 function project(v, yaw) {
