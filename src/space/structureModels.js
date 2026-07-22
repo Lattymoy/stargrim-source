@@ -70,6 +70,12 @@ export const BUILDING_TYPES = [
   'gate',
   'stack',
   'crystal',
+  'house',
+  'cabin',
+  'rowhouse',
+  'storefront',
+  'kiosk',
+  'workshop',
 ];
 
 /** Voxel grid per type -- each sized to its own silhouette at STRUCT_SCALE. */
@@ -90,6 +96,12 @@ const GRID = {
   gate: { w: 96, d: 36, h: 70 },
   stack: { w: 56, d: 52, h: 76 },
   crystal: { w: 60, d: 60, h: 96 },
+  house: { w: 36, d: 26, h: 20 },
+  cabin: { w: 20, d: 20, h: 16 },
+  rowhouse: { w: 64, d: 24, h: 20 },
+  storefront: { w: 40, d: 30, h: 20 },
+  kiosk: { w: 18, d: 18, h: 18 },
+  workshop: { w: 34, d: 28, h: 20 },
 };
 
 // -- shared shape + detail helpers -----------------------------
@@ -717,6 +729,209 @@ function sculptCrystal(f) {
   paintSkinBand(f, PL, PL + 1, SLOT.ACCENT, 3);
 }
 
+// -- SMALLER SETTLEMENT UNITS (housing / commercial) ----------
+// The small end of the family -- human-scale habs and shops, not megastructures.
+// Same sealed rule: no visible windows or entrances; the faction accent stripe
+// carries identity. Kept small by their voxel grids at STRUCT_SCALE. Vents/finials
+// are hull trim (SLOT.LIGHT), never emissive.
+
+// -- TYPE: HOUSE -- a small dwelling with an annex ------------
+function sculptHouse(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const PL = 2,
+    MAIN_TOP = 13,
+    HX = 9,
+    HY = 8,
+    CH = 3;
+  const AX = cx + 9,
+    A_TOP = 9,
+    A_HX = 5,
+    A_HY = 5;
+
+  f.sculpt((x, y, z) =>
+    z < PL &&
+    (inPlate(x, y, cx, cy, HX + 1, HY + 1, CH) || inPlate(x, y, AX, cy, A_HX + 1, A_HY + 1, CH))
+      ? [SLOT.DARK, 1]
+      : null,
+  );
+  f.sculpt((x, y, z) =>
+    z >= PL && z < MAIN_TOP && inPlate(x, y, cx, cy, HX, HY, CH) ? [SLOT.MID, 3] : null,
+  );
+  f.sculpt((x, y, z) =>
+    z >= PL && z < A_TOP && inPlate(x, y, AX, cy, A_HX, A_HY, CH) ? [SLOT.MID, 3] : null,
+  );
+  // low inset parapet cap + a roof vent
+  f.sculpt((x, y, z) =>
+    z >= MAIN_TOP && z < MAIN_TOP + 2 && inPlate(x, y, cx, cy, HX - 1, HY - 1, CH)
+      ? [SLOT.MID, 2]
+      : null,
+  );
+  f.sculpt((x, y, z) =>
+    z >= MAIN_TOP && z < MAIN_TOP + 3 && Math.abs(x - (cx - 4)) <= 1 && Math.abs(y - cy) <= 1
+      ? [SLOT.LIGHT, 3]
+      : null,
+  );
+  paintSkinBand(f, 7, 8, SLOT.ACCENT, 3);
+}
+
+// -- TYPE: CABIN -- a tiny single-room hab with a shed roof ---
+function sculptCabin(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const PL = 2,
+    WALL = 10,
+    HX = 6,
+    HY = 6,
+    CH = 2,
+    ROOF = 5;
+
+  f.sculpt((x, y, z) =>
+    z < PL && inPlate(x, y, cx, cy, HX + 1, HY + 1, CH) ? [SLOT.DARK, 1] : null,
+  );
+  f.sculpt((x, y, z) => {
+    if (z < PL || !inPlate(x, y, cx, cy, HX, HY, CH)) return null;
+    // monopitch: roof high at -y, low at +y
+    const rt = WALL + Math.round((ROOF * (cy + HY - y)) / (2 * HY));
+    return z <= rt ? [SLOT.MID, 3] : null;
+  });
+  f.sculpt((x, y, z) =>
+    z >= WALL + ROOF &&
+    z < WALL + ROOF + 2 &&
+    Math.abs(x - cx) <= 1 &&
+    Math.abs(y - (cy - HY + 2)) <= 1
+      ? [SLOT.LIGHT, 3]
+      : null,
+  );
+  paintSkinBand(f, 5, 6, SLOT.ACCENT, 3);
+}
+
+// -- TYPE: ROWHOUSE -- a terrace of joined units -------------
+function sculptRowhouse(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const PL = 2,
+    HY = 8,
+    CH = 2;
+  const units = [
+    { ux: 9, h: 12 },
+    { ux: 24, h: 15 },
+    { ux: 39, h: 11 },
+    { ux: 54, h: 13 },
+  ];
+  f.sculpt((x, y, z) => (z < PL && inPlate(x, y, cx, cy, 30, HY + 1, CH) ? [SLOT.DARK, 1] : null));
+  for (const u of units) {
+    f.sculpt((x, y, z) =>
+      z >= PL && z < u.h && inPlate(x, y, u.ux, cy, 7, HY, CH) ? [SLOT.MID, 3] : null,
+    );
+    // a slim parapet lip per unit
+    f.sculpt((x, y, z) =>
+      z >= u.h && z < u.h + 1 && inPlate(x, y, u.ux, cy, 7, HY, CH) ? [SLOT.MID, 2] : null,
+    );
+  }
+  paintSkinBand(f, 6, 7, SLOT.ACCENT, 3);
+}
+
+// -- TYPE: STOREFRONT -- low shop unit with a sign + canopy --
+function sculptStorefront(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const PL = 2,
+    WALL = 12,
+    HX = 13,
+    HY = 9,
+    CH = 3;
+
+  f.sculpt((x, y, z) =>
+    z < PL && inPlate(x, y, cx, cy, HX + 1, HY + 1, CH) ? [SLOT.DARK, 1] : null,
+  );
+  f.sculpt((x, y, z) =>
+    z >= PL && z < WALL && inPlate(x, y, cx, cy, HX, HY, CH) ? [SLOT.MID, 3] : null,
+  );
+  // a projecting canopy/awning over the front (-y) at mid height
+  f.sculpt((x, y, z) =>
+    z >= 7 && z < 9 && Math.abs(x - cx) <= HX - 1 && y >= cy - HY - 3 && y <= cy - HY
+      ? [SLOT.MID, 2]
+      : null,
+  );
+  // a raised SIGN PARAPET on the front roof edge -- painted the faction accent
+  f.sculpt((x, y, z) =>
+    z >= WALL && z < WALL + 4 && Math.abs(x - cx) <= HX - 1 && y >= cy - HY - 1 && y <= cy - HY + 1
+      ? [SLOT.ACCENT, 4]
+      : null,
+  );
+  // roof vents
+  f.sculpt((x, y, z) =>
+    z >= WALL && z < WALL + 3 && Math.abs(x - (cx + 6)) <= 1 && Math.abs(y - (cy + 3)) <= 1
+      ? [SLOT.LIGHT, 3]
+      : null,
+  );
+}
+
+// -- TYPE: KIOSK -- a tiny octagonal booth -------------------
+function sculptKiosk(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const PL = 2,
+    BODY = 11,
+    HX = 6,
+    HY = 6;
+
+  f.sculpt((x, y, z) =>
+    z < PL && inPlate(x, y, cx, cy, HX + 1, HY + 1, 4) ? [SLOT.DARK, 1] : null,
+  );
+  // octagonal body (big chamfer)
+  f.sculpt((x, y, z) =>
+    z >= PL && z < BODY && inPlate(x, y, cx, cy, HX, HY, 4) ? [SLOT.MID, 3] : null,
+  );
+  // overhanging roof slab + a small finial
+  f.sculpt((x, y, z) =>
+    z >= BODY && z < BODY + 2 && inPlate(x, y, cx, cy, HX + 1, HY + 1, 4) ? [SLOT.MID, 2] : null,
+  );
+  f.sculpt((x, y, z) =>
+    z >= BODY + 2 && z < BODY + 5 && Math.abs(x - cx) <= 1 && Math.abs(y - cy) <= 1
+      ? [SLOT.LIGHT, 3]
+      : null,
+  );
+  paintSkinBand(f, 5, 6, SLOT.ACCENT, 3);
+}
+
+// -- TYPE: WORKSHOP -- a small shed with a monopitch roof ----
+function sculptWorkshop(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const PL = 2,
+    WALL_LO = 10,
+    HX = 11,
+    HY = 10,
+    CH = 3,
+    RISE = 6;
+
+  f.sculpt((x, y, z) =>
+    z < PL && inPlate(x, y, cx, cy, HX + 1, HY + 1, CH) ? [SLOT.DARK, 1] : null,
+  );
+  f.sculpt((x, y, z) => {
+    if (z < PL || !inPlate(x, y, cx, cy, HX, HY, CH)) return null;
+    // monopitch roof: high at -x, low at +x
+    const rt = WALL_LO + Math.round((RISE * (cx + HX - x)) / (2 * HX));
+    return z <= rt ? [SLOT.MID, 3] : null;
+  });
+  // two roof vents on the high side
+  for (let i = 0; i < 2; i++) {
+    const vx = cx - HX + 3,
+      vy = cy - 3 + i * 6;
+    f.sculpt((x, y, z) =>
+      z >= WALL_LO + RISE &&
+      z < WALL_LO + RISE + 2 &&
+      Math.abs(x - vx) <= 1 &&
+      Math.abs(y - vy) <= 1
+        ? [SLOT.LIGHT, 3]
+        : null,
+    );
+  }
+  paintSkinBand(f, 5, 6, SLOT.ACCENT, 3);
+}
+
 const SCULPT = {
   tower: sculptTower,
   dome: sculptDome,
@@ -734,6 +949,12 @@ const SCULPT = {
   gate: sculptGate,
   stack: sculptStack,
   crystal: sculptCrystal,
+  house: sculptHouse,
+  cabin: sculptCabin,
+  rowhouse: sculptRowhouse,
+  storefront: sculptStorefront,
+  kiosk: sculptKiosk,
+  workshop: sculptWorkshop,
 };
 
 /**
