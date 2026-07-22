@@ -60,6 +60,13 @@ export const BUILDING_TYPES = [
   'bunker',
   'reactor',
   'ring',
+  'ziggurat',
+  'cooling',
+  'sawtooth',
+  'pad',
+  'gate',
+  'stack',
+  'crystal',
 ];
 
 /** Voxel grid per type -- each sized to its own silhouette at STRUCT_SCALE. */
@@ -73,6 +80,13 @@ const GRID = {
   bunker: { w: 92, d: 72, h: 38 },
   reactor: { w: 62, d: 62, h: 82 },
   ring: { w: 90, d: 90, h: 60 },
+  ziggurat: { w: 96, d: 96, h: 66 },
+  cooling: { w: 58, d: 58, h: 98 },
+  sawtooth: { w: 104, d: 58, h: 40 },
+  pad: { w: 84, d: 84, h: 30 },
+  gate: { w: 96, d: 36, h: 70 },
+  stack: { w: 56, d: 52, h: 76 },
+  crystal: { w: 60, d: 60, h: 96 },
 };
 
 // -- shared shape + detail helpers -----------------------------
@@ -556,6 +570,236 @@ function sculptRing(f) {
   );
 }
 
+// -- TYPE: ZIGGURAT -- broad stepped pyramid / arcology -------
+function sculptZiggurat(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const PL = 3,
+    TIERS = 5,
+    TH = 11,
+    BASE_HX = 42,
+    CH = 6;
+
+  f.sculpt((x, y, z) =>
+    z < PL && inPlate(x, y, cx, cy, BASE_HX + 2, BASE_HX + 2, CH) ? [SLOT.DARK, 1] : null,
+  );
+  f.sculpt((x, y, z) => {
+    if (z < PL) return null;
+    const tier = Math.floor((z - PL) / TH);
+    if (tier >= TIERS) return null;
+    const he = BASE_HX - tier * 7;
+    return inPlate(x, y, cx, cy, he, he, CH) ? [SLOT.MID, 3] : null;
+  });
+  for (let i = 0; i < TIERS; i++) paintSkinBand(f, PL + i * TH + 3, PL + i * TH + 4, SLOT.EMIT, 5);
+  const apexZ = PL + TIERS * TH;
+  f.sculpt((x, y, z) =>
+    z >= apexZ && z < apexZ + 3 && inPlate(x, y, cx, cy, 4, 4, 1) ? [SLOT.EMIT, 5] : null,
+  );
+  paintSkinBand(f, PL + 1, PL + 2, SLOT.ACCENT, 3);
+}
+
+// -- TYPE: COOLING -- pinch-waisted cooling tower -------------
+function sculptCooling(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const PL = 3,
+    TOP = 94,
+    R_BASE = 26,
+    R_WAIST = 15,
+    R_TOP = 20,
+    Z_WAIST = 64;
+
+  f.sculpt((x, y, z) => (z < PL && inDisc(x, y, cx, cy, R_BASE + 2) ? [SLOT.DARK, 1] : null));
+  f.sculpt((x, y, z) => {
+    if (z < PL || z > TOP) return null;
+    let r;
+    if (z <= Z_WAIST) r = R_BASE + ((R_WAIST - R_BASE) * (z - PL)) / (Z_WAIST - PL);
+    else r = R_WAIST + ((R_TOP - R_WAIST) * (z - Z_WAIST)) / (TOP - Z_WAIST);
+    return inDisc(x, y, cx, cy, r) ? [SLOT.MID, 3] : null;
+  });
+  // open the top mouth so it reads as a hollow stack
+  f.carve((x, y, z) => z > TOP - 5 && inDisc(x, y, cx, cy, R_TOP - 4));
+  paintSkinBand(f, PL, PL + 1, SLOT.DARK, 0);
+  paintSkinBand(f, 10, 12, SLOT.EMIT, 5);
+  paintSkinBand(f, 16, 18, SLOT.ACCENT, 3);
+}
+
+// -- TYPE: SAWTOOTH -- long factory with a north-light roof ---
+function sculptSawtooth(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const PL = 3,
+    WALL = 20,
+    HX = 48,
+    HY = 26,
+    CH = 4,
+    P = 14,
+    TOOTH = 12;
+
+  f.sculpt((x, y, z) =>
+    z < PL && inPlate(x, y, cx, cy, HX + 2, HY + 2, CH) ? [SLOT.DARK, 1] : null,
+  );
+  f.sculpt((x, y, z) =>
+    z >= PL && z < WALL && inPlate(x, y, cx, cy, HX, HY, CH) ? [SLOT.MID, 3] : null,
+  );
+  // sawtooth roof: a ramp that resets every P columns along x
+  f.sculpt((x, y, z) => {
+    if (z < WALL || Math.abs(x - cx) > HX || Math.abs(y - cy) > HY) return null;
+    const ph = (((x - cx) % P) + P) % P;
+    const roofH = WALL + Math.round((TOOTH * ph) / P);
+    return z <= roofH ? [SLOT.MID, 3] : null;
+  });
+  // glowing glazing along the high edge of each tooth (north light)
+  f.sculpt((x, y, z) => {
+    if (z < WALL || Math.abs(x - cx) > HX || Math.abs(y - cy) > HY) return null;
+    const ph = (((x - cx) % P) + P) % P;
+    const roofH = WALL + Math.round((TOOTH * ph) / P);
+    return z === roofH && ph >= P - 2 ? [SLOT.EMIT, 5] : null;
+  });
+  // wide low loading door on the front
+  f.carve(
+    (x, y, z) =>
+      Math.abs(x - cx) <= 10 && z >= PL && z <= WALL - 3 && y >= cy - HY - 1 && y <= cy - HY + 6,
+  );
+  paintSkinBand(f, WALL - 5, WALL - 4, SLOT.EMIT, 5);
+  paintSkinBand(f, PL + 1, PL + 3, SLOT.ACCENT, 3);
+}
+
+// -- TYPE: PAD -- circular landing pad on legs ----------------
+function sculptPad(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const DECK_Z0 = 8,
+    DECK_Z1 = 15,
+    R = 38,
+    HUB_R = 10;
+
+  // four legs from ground up to the deck
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const lx = Math.round(cx + Math.cos(a) * (R - 5)),
+      ly = Math.round(cy + Math.sin(a) * (R - 5));
+    f.sculpt((x, y, z) =>
+      z < DECK_Z1 && Math.abs(x - lx) <= 2 && Math.abs(y - ly) <= 2 ? [SLOT.DARK, 2] : null,
+    );
+  }
+  // the deck disc
+  f.sculpt((x, y, z) =>
+    z >= DECK_Z0 && z < DECK_Z1 && inDisc(x, y, cx, cy, R) ? [SLOT.MID, 3] : null,
+  );
+  // central control hub on the deck
+  f.sculpt((x, y, z) =>
+    z >= DECK_Z1 && z < DECK_Z1 + 9 && inDisc(x, y, cx, cy, HUB_R) ? [SLOT.MID, 2] : null,
+  );
+  // glowing rim lights around the deck edge + hub accent + a beacon
+  paintSkinBand(f, DECK_Z0, DECK_Z1 - 1, SLOT.EMIT, 5);
+  paintSkinBand(f, DECK_Z1 + 2, DECK_Z1 + 4, SLOT.ACCENT, 3);
+  f.sculpt((x, y, z) =>
+    z >= DECK_Z1 + 9 && z < DECK_Z1 + 12 && Math.abs(x - cx) <= 1 && Math.abs(y - cy) <= 1
+      ? [SLOT.EMIT, 5]
+      : null,
+  );
+}
+
+// -- TYPE: GATE -- freestanding archway you drive under -------
+function sculptGate(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const PL = 3,
+    PYL_HX = 8,
+    PYL_HY = 14,
+    PYL_TOP = 52,
+    GAP = 26,
+    LINTEL_Z0 = 52,
+    LINTEL_Z1 = 66,
+    CH = 4;
+  const px1 = cx - (GAP + PYL_HX),
+    px2 = cx + (GAP + PYL_HX);
+
+  const pylon = (px) => {
+    f.sculpt((x, y, z) =>
+      z < PL && inPlate(x, y, px, cy, PYL_HX + 1, PYL_HY + 1, CH) ? [SLOT.DARK, 1] : null,
+    );
+    f.sculpt((x, y, z) =>
+      z >= PL && z < PYL_TOP && inPlate(x, y, px, cy, PYL_HX, PYL_HY, CH) ? [SLOT.MID, 3] : null,
+    );
+    paintFrontPatch(f, px - 4, px + 4, 10, PYL_TOP - 6, SLOT.EMIT, 5);
+    paintSkinBand(f, 20, 22, SLOT.ACCENT, 3);
+  };
+  pylon(px1);
+  pylon(px2);
+  // lintel spanning the pylons
+  f.sculpt((x, y, z) =>
+    z >= LINTEL_Z0 &&
+    z < LINTEL_Z1 &&
+    Math.abs(x - cx) <= GAP + PYL_HX &&
+    Math.abs(y - cy) <= PYL_HY
+      ? [SLOT.MID, 3]
+      : null,
+  );
+  // glowing underside strip of the lintel
+  paintSkinBand(f, LINTEL_Z0, LINTEL_Z0 + 1, SLOT.EMIT, 5);
+}
+
+// -- TYPE: STACK -- offset stacked container modules ----------
+function sculptStack(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const PL = 2,
+    CH = 3;
+  const boxes = [
+    { ox: 0, oy: 0, hx: 18, hy: 15, z0: PL, z1: 22, acc: false },
+    { ox: 6, oy: -3, hx: 15, hy: 13, z0: 22, z1: 40, acc: true },
+    { ox: -4, oy: 4, hx: 13, hy: 11, z0: 40, z1: 56, acc: false },
+    { ox: 3, oy: 0, hx: 10, hy: 9, z0: 56, z1: 70, acc: false },
+  ];
+  f.sculpt((x, y, z) => (z < PL && inPlate(x, y, cx, cy, 20, 17, CH) ? [SLOT.DARK, 1] : null));
+  for (const b of boxes) {
+    f.sculpt((x, y, z) =>
+      z >= b.z0 && z < b.z1 && inPlate(x, y, cx + b.ox, cy + b.oy, b.hx, b.hy, CH)
+        ? [SLOT.MID, 3]
+        : null,
+    );
+    // a lit window strip on each module + an accent band on one
+    paintSkinBand(f, b.z0 + 4, b.z0 + 5, SLOT.EMIT, 5);
+    if (b.acc) paintSkinBand(f, b.z1 - 3, b.z1 - 2, SLOT.ACCENT, 3);
+  }
+}
+
+// -- TYPE: CRYSTAL -- angular faceted shard cluster -----------
+function sculptCrystal(f) {
+  const cx = f.w / 2,
+    cy = f.d / 2;
+  const PL = 2;
+  const shards = [
+    { ox: 0, oy: 0, base: 12, z0: PL, z1: 90 },
+    { ox: 11, oy: 4, base: 7, z0: PL, z1: 58 },
+    { ox: -9, oy: -5, base: 6, z0: PL, z1: 70 },
+    { ox: 5, oy: -10, base: 5, z0: PL, z1: 44 },
+    { ox: -6, oy: 9, base: 5, z0: PL, z1: 50 },
+  ];
+  f.sculpt((x, y, z) => (z < PL && inPlate(x, y, cx, cy, 16, 16, 8) ? [SLOT.DARK, 1] : null));
+  for (const s of shards) {
+    const sx = cx + s.ox,
+      sy = cy + s.oy;
+    // a diamond column tapering to a point (chamfer == extent -> a 45deg facet)
+    f.sculpt((x, y, z) => {
+      if (z < s.z0 || z > s.z1) return null;
+      const t = (z - s.z0) / (s.z1 - s.z0);
+      const he = Math.max(1, Math.round(s.base * (1 - t)));
+      return inPlate(x, y, sx, sy, he, he, he) ? [SLOT.MID, 3] : null;
+    });
+    // an emissive vein up the shard and a glowing tip
+    paintFrontPatch(f, sx, sx, s.z0 + 4, s.z1 - 4, SLOT.EMIT, 5);
+    f.sculpt((x, y, z) =>
+      z >= s.z1 - 3 && z <= s.z1 && Math.abs(x - sx) <= 1 && Math.abs(y - sy) <= 1
+        ? [SLOT.EMIT, 5]
+        : null,
+    );
+  }
+  paintSkinBand(f, PL, PL + 1, SLOT.ACCENT, 3);
+}
+
 const SCULPT = {
   tower: sculptTower,
   dome: sculptDome,
@@ -566,6 +810,13 @@ const SCULPT = {
   bunker: sculptBunker,
   reactor: sculptReactor,
   ring: sculptRing,
+  ziggurat: sculptZiggurat,
+  cooling: sculptCooling,
+  sawtooth: sculptSawtooth,
+  pad: sculptPad,
+  gate: sculptGate,
+  stack: sculptStack,
+  crystal: sculptCrystal,
 };
 
 /**
