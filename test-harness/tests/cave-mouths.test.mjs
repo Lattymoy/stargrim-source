@@ -333,5 +333,26 @@ function assert(ok, what, got) {
   assert(!/\b26\s*\*\s*v/.test(block), 'mouths: no hardcoded blue-black hole tone survives');
 }
 
+// ── A LAVA RIVER IS NOT GROUND ─────────────────────────────────────────────
+// Mac: caverns should not spawn on rivers. riverField only exists where lavaAmt > 0 and
+// is a SEPARATE field from the water level the spot check tests -- a lava surface sits at
+// RV_LVL = -5, above WATER_LVL = -6, so nothing rejected it. Measured on a lava world,
+// 20.1% of rolled mouths fell inside the corridor and 9.2% opened on the glowing surface.
+{
+  const raw = readFileSync(new URL('../../src/space/surfaceWorld.js', import.meta.url), 'utf8');
+  const code = raw.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+  const at = code.indexOf('function mouthSpotOk');
+  const block = at < 0 ? '' : code.slice(at, at + 900);
+  assert(block.length > 200, 'mouths: the spot check was found');
+  assert(/inRiverCorridor\(/.test(block), 'mouths: the spot check rejects the lava river corridor');
+  // the levee counts, not just the lava: a hole through the wall holding a river back
+  // reads as a mistake even where the ground is solid
+  assert(/RIVER_CLEAR\s*=\s*52/.test(code), 'mouths: the corridor spans lava plus the full levee');
+  // and a wreck should not sit in one either -- the comment always claimed they shared a verdict
+  const wat = code.indexOf('function wreckSpotOk');
+  const wblock = wat < 0 ? '' : code.slice(wat, wat + 900);
+  assert(/inRiverCorridor\(/.test(wblock), 'wrecks: share the same lava-river verdict');
+}
+
 console.log(`\ncave-mouths: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

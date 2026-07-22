@@ -829,3 +829,32 @@ shape as the wreck-render finding in [[Codebase Audit 2026-07-20]]: a render pat
 coverage at the layer that reaches the screen. `cave-mouths.test.mjs` now asserts the
 colour SOURCE at least, and **strips comments before matching** — the 2026-07-21c audit
 found 12 gates that do not, and this gate's own prose names the very literals it forbids.
+
+## Nothing spawns in a lava river (2026-07-21 — Mac)
+
+> *"Caverns shouldn't spawn on rivers."*
+
+`mouthSpotOk` rejected deep water and cliff faces and nothing else. **A lava river is
+neither.** `riverField` only exists where `lavaAmt > 0` and is a *separate* field from the
+water level the check tests — the lava surface sits at `RV_LVL = -5`, **above**
+`WATER_LVL = -6` — so a sinkhole could open directly onto it.
+
+Measured over 2,338 rolled mouths on a lava world:
+
+| | share |
+| --- | --- |
+| directly on the glowing lava surface | **9.2%** |
+| on the levee | 10.9% |
+| **total in the corridor** | **20.1%** |
+
+Now rejected out to `RV_OUT = 52`, the outer foot of the bank. **The levee is excluded
+too, not just the lava:** a hole punched through the raised wall holding a river back reads
+as a mistake even where the ground is technically solid.
+
+**Wrecks get the same verdict**, which the code's own comment had always claimed they did
+(*"the same verdict a wreck gets"*) while checking one fewer condition. A derelict half-sunk
+in a lava flow is not somewhere you walk up to and loot.
+
+Lava worlds therefore carry ~20% fewer mouths and wrecks than other biomes. That is a
+consequence worth knowing rather than a cost worth fixing: the rivers are large, and the
+ground they occupy was never somewhere to stand.

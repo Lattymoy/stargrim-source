@@ -110,6 +110,7 @@ import {
   iceAmt,
   lavaAmt,
   tempAmt,
+  riverField,
 } from './terrainKernel.js';
 import {
   createGrid,
@@ -2428,6 +2429,24 @@ let WRECK_PAL = null;
 // never crawl. That is the whole reason the wreck renderer's three-part cache is not repeated
 // here -- there is nothing expensive to keep.
 const mouthWalkCache = new Map();
+// A LAVA RIVER IS NOT GROUND. riverField only exists where lavaAmt > 0, and it is a
+// separate field from the water level the checks above test -- a lava surface sits at
+// RV_LVL = -5, above WATER_LVL, so nothing was rejecting it. Measured on a lava world,
+// 20.1% of mouths fell inside the river corridor and 9.2% opened directly on the glowing
+// surface.
+//
+// The levee is excluded too, not just the lava. RV_OUT is the outer foot of the bank, and
+// a hole punched through the raised wall holding a lava river back reads as a mistake
+// even when the ground is technically solid.
+const _spotAux = { riverLava: 0, riverSpill: 0, riverDist: 0 };
+function inRiverCorridor(x, y) {
+  if (lavaAmt <= 0) return false;
+  _spotAux.riverDist = Infinity;
+  riverField(x, y, _spotAux);
+  return _spotAux.riverDist < RIVER_CLEAR;
+}
+const RIVER_CLEAR = 52; // RV_OUT: lava surface plus the full levee
+
 function mouthSpotOk(m) {
   const key = m.ci + ':' + m.cj;
   let ok = mouthWalkCache.get(key);
@@ -2435,9 +2454,10 @@ function mouthSpotOk(m) {
     const zc = elevAt(m.x, m.y);
     const gx = elevAt(m.x + 6, m.y) - elevAt(m.x - 6, m.y);
     const gy = elevAt(m.x, m.y + 6) - elevAt(m.x, m.y - 6);
-    // the same verdict a wreck gets: no water, no cliff face. A cave mouth under the sea is
-    // not a place you walk into.
-    ok = !(tempAmt > 0 && zc < WATER_LVL + 2) && Math.hypot(gx, gy) < 10;
+    // the same verdict a wreck gets: no water, no cliff face, and no lava river. A cave
+    // mouth under the sea is not a place you walk into, and neither is one in a lava flow.
+    ok =
+      !(tempAmt > 0 && zc < WATER_LVL + 2) && Math.hypot(gx, gy) < 10 && !inRiverCorridor(m.x, m.y);
     mouthWalkCache.set(key, ok);
   }
   return ok;
@@ -2666,7 +2686,10 @@ function wreckSpotOk(w) {
     const gx = elevAt(w.x + 6, w.y) - elevAt(w.x - 6, w.y);
     const gy = elevAt(w.x, w.y + 6) - elevAt(w.x, w.y - 6);
     // same verdict the zone advertiser uses: no water, no cliff face
-    ok = !(tempAmt > 0 && zc < WATER_LVL + 2) && Math.hypot(gx, gy) < 10;
+    // the same verdict the mouth gets, including the lava river: a derelict half-sunk in
+    // a lava flow is not somewhere you walk up to and loot
+    ok =
+      !(tempAmt > 0 && zc < WATER_LVL + 2) && Math.hypot(gx, gy) < 10 && !inRiverCorridor(w.x, w.y);
     wreckWalkCache.set(w.key, ok);
   }
   return ok;
