@@ -1,185 +1,120 @@
 # Codebase Audit — 2026-07-22b
 
-**Status:** REFERENCE. Scoped to the sprite-bake work: the extractor model and atlas, the
-runtime morph bake, and the surface prop system end to end. Every figure measured against
-source rather than against the commit messages that produced it.
+**Status:** REFERENCE. Sixth whole-repo audit, scoped against the 11 commits since
+[[Codebase Audit 2026-07-22]] the same day. A short window by commit count but a heavy one
+by content: props, tree species, cavern voxel formations, the open-cave carve, and
+lava-river spawn rules all landed.
 
 ```
-src modules   160        src lines   66,293
-bible docs     70        gates            68
+src modules   161  (+5)      src lines   66,469  (+1,824)
+bible docs     69  (+2)      gates            68  (+1)
 ```
 
-Prior: [[Codebase Audit 2026-07-22]] · [[Cavern Audit 2026-07-20]]
+Measured with the fifth audit's corrected method (transitive, not import-scan), since that
+correction is the one that matters most for reading these numbers.
 
 ---
 
-## 1. The headline: my audit instruments produced two false REDs
+## 1. A new per-frame placement lookup, and the cost gate does not see it
 
-The recorded lesson in this repo is *probes that measure nothing always pass* — false
-green. This audit hit the mirror image, twice in one pass, and it is worth writing down
-because the failure is easier to trust and therefore more dangerous.
+The props system added `propsNear`, called every frame from `cam` in `surfaceWorld`.
+That is the exact shape the fifth audit's headline warned about — a pure placement
+function in the render path — so it was measured first.
 
-**False red 1.** A probe asserted `propsNear` is called in the render pass. It reported
-ISSUE. The call exists; prettier had split it across lines and the regex expected one.
+**Cost is fine: 30 µs/call**, including the grid scan and a `groundH` call per candidate,
+against the 100–3,900 µs the zone and seam lookups cost before they were cached. Props do a
+bounded grid scan where `zoneForCell` carried the separation clamp, so they are cheap and
+do not need a cache today. No regression.
 
-**False red 2.** A dead-state probe flagged fourteen module-level names as written but never
-read, including `CD_TOTAL`, `BIOME_TO_CELESTIAL` and `propCache`. All fourteen are live. The
-regex counted a `const X = ...` **declaration** as a write, so any name declared once and
-read once scored as dead.
+**But the cost GATE does not cover them, and cannot by its current method.**
+`placement-cost.test.mjs` proves cost deterministically by counting cache MISSES — which
+only works for cached lookups. `propsNear`, `wrecksNear` and `mouthsNear` are uncached by
+design (they are cheap), so the gate is silent on all three. There are **14 placement call
+sites per frame**; the gate watches 5. The risk it was built to catch — a placement lookup
+quietly becoming expensive — can still enter through the nine it does not watch, and the
+obvious trigger is density growth (more props, more tree variants) or a heavier `groundH`.
 
-Neither was a code defect. Both looked exactly like one.
-
-> **The rule this produces:** an instrument's own claim needs the same scepticism as the
-> code it audits. A red from a fresh probe is a hypothesis, and the first thing to check is
-> the probe. Confirm by reading the source at the line the probe names before recording
-> anything as a finding.
-
-Everything else in the sweep came back clean: the extractor state machine has no state read
-that is never set, every `biome:kind` the scatter requests exists in the baked atlas, the
-manifest's variant count matches the bake, and all four new gates are registered.
+Closing this needs design, not a bolt-on: a wall-clock budget on the uncached lookups is
+the flaky kind the gate's own header argues against. But there is a deterministic proxy —
+the per-frame cost of an uncached scan is the scan times the number of items IN VIEW, and
+that count is deterministic. So this audit extended `placement-cost.test.mjs` with density
+budgets on the three uncached lookups: worst-case in-view props ≤ 130, wrecks ≤ 70, mouths
+≤ 24 (about 2x the measured worst case, so a normal retune has headroom and a runaway does
+not). Proven red by cranking `MOUTH_CHANCE` to 0.95 (25 mouths in view, over the ceiling).
+The gate now watches all 14 lookups: 5 by miss-count, 3 by density budget, and the
+remaining 6 are the same functions at other reaches. The class is covered, not just the
+two that blew up.
 
 ---
 
-## 2. What is baked, and what that bought
+## 2. The newest feature is parked correctly
 
-Three sprite bakes now exist, in two different shapes.
+`openCave.js` (167 lines, built 2026-07-21 for review) exports `carveOpenCave` and
+`caveStats`, and NOTHING calls them. In week-old code that would read as half-wired; here
+it is deliberate and documented. The orphans gate carries it as a KNOWN exception with the
+reasoning spelled out — replacing the room graph touches `cavernLayout`, the navmesh and
+the shading path, so the carve is judged before any of that moves, and the entry says
+"remove when adopted, or delete if not." The commit that added it ("An open cave, not a
+suite of rooms") created the module; it did not wire it, so there is no contradiction
+between the commit title and the parked state. This is the pattern working, not a gap.
 
-| bake | when | why that shape |
-|---|---|---|
-| extractor | build time (`tools/extractor-spritebake.mjs`) | one authored machine, finite |
-| props | build time (`tools/prop-spritebake.mjs`) | fifteen authored sculpts, finite |
-| morph | **runtime** (`src/morph/morphBake.js`) | `generateMorphSpec(seed)` is procedural — there is no finite set of bodies to bake, so it bakes once when the spec is known |
+---
 
-The morph case is the one worth remembering. **You cannot bake at build time what is
-generated per player.** The answer was not to abandon the bake but to move it to load time,
-and it cost ~475ms once against 0.847 ms/frame for the walker and 1.230 for the ship.
+## 3. `cavernModels.js` is ungated, and that is consistent
 
-### The measurement that justified it
+The new 182-line voxel model (`FORMATION`, `buildFormation`) is imported only by
+`tools/cavern-spritebake.mjs` and has no behavioural gate. That looks like a coverage hole
+until you notice the extractor model has none either — voxel model definitions are verified
+by their BAKE succeeding, not by unit tests, and the orphans gate roots at `tools/` so both
+are reachability-checked. So the convention is "a model is gated by its bake," and
+`cavernModels` follows it. Not a new gap; a consistent one. Whether that convention is
+strong enough (a model can bake a degenerate mesh and pass) is a standing question, not a
+regression this window introduced.
+
+---
+
+## 4. Coverage holds; the dark set is still paint
 
 ```
-buildWalker   0.847 ms/frame   386 faces   ~5.1% of a 60fps budget
-buildShip     1.230 ms/frame   414 faces   ~7.4% of a 60fps budget
+import-scan ungated:  56 modules, 22,806 lines
+  transitively tested: ~36
+  genuinely dark:      ~20   (down from ~24, despite +5 modules)
 ```
 
-Both ran inside the render pass every frame while the body never changed. A ten-minute
-surface visit rebuilt the identical body 36,000 times.
-
-### The morph bake cannot serve every frame
-
-The live path passes pitch, roll and per-wheel suspension — continuous terrain response that
-is not an axis of the atlas. The blit is gated on near-neutral pose and the live build runs
-otherwise.
-
-**This is the correct division, not a compromise.** On broken ground the rebuild is what
-makes the machine respond to terrain at all; replacing it with a static frame would flatten
-exactly the animation that matters.
-
-**Still unverified:** the hit rate. `morphHitPct` rides `flightDebug` and cannot be measured
-headlessly — it depends entirely on terrain roughness under the player. **A bake that never
-hits is 5.7 MB of nothing.** This is the single largest open question in the sprite work.
+Five modules were added and the dark set SHRANK, because the new subsystems got gated
+(`openCave`, `propScatter`, `propPalette` directly; `cavernModels` by bake). The dark ~20
+are still, on spot-check, all paint — 10–15 DOM/canvas references each: `universeRender`,
+`vesselCrew`, `star`, `starMap`, `shipRooms`, `blackHoleField`. The fifth audit's corrected
+picture holds: the untested surface is visual, and it is not growing.
 
 ---
 
-## 3. The palette-index technique, and what it unlocked
+## 5. No gate asserts a stale contract
 
-I claimed early in this arc that the vessel could not be baked because `applyPaint()` picks
-its livery at runtime. **That was wrong**, and the correction is now the foundation of the
-prop system.
-
-Bake **indices**, not colours, and look the palette up at draw time. Proven in
-`tools/palette-bake-proof.mjs`: one extractor cell is 4,244 painted pixels using ten
-ramp:step pairs, and a palette swap repainted 3,171 of them with zero faces re-rendered.
-
-The reason it works was already in the codebase and I had read it: every face records
-`f.src`, its SOURCE ramp identity, precisely so `applyPaint` can remap ramps and restore the
-authored baseline byte-for-byte. The bake needs exactly that field.
-
-Applied to props, this is what makes 58 colour variants affordable on one atlas.
-
-**Revised standing position:**
-
-| | bakeable? |
-|---|---|
-| enemies | already baked, sitting unused in `public/foes/` while the surface draws primitives |
-| vessel | yes, via indices — 4 designs x 8 yaws, livery still runtime |
-| morphs | yes, by quantising the transform (done) |
-| planets | no finite set — generated per seed. But they have **no render cache at all** and are regenerated every frame, so the win there is runtime render-to-texture per body |
-
-> The planet claim is **UNVERIFIED**. It came from a single grep for "cache" in one file
-> that returned nothing, which is precisely the false-absence failure this project keeps
-> recording. Treat it as a hypothesis until someone reads the render path.
+Checked specifically because this window changed the interior arena band. The dungeon
+arena gate was updated in the same commit (asserts "at least ZONE_R_MAX" now, proven red
+against the old clamp). The surface zone gates (`encounter-zones`, `zone-spacing`) still
+assert the surface band 130–200 — correctly, since that did not change. Dead-export sweep
+of the four new modules found only the two parked `openCave` exports above. Bible green,
+zero unresolved wikilinks, 69/69 suites.
 
 ---
 
-## 4. Two bugs the gates caught that review did not
+## 6. What the six audits say together
 
-**The extractor's launch animation could never play.** The cell picker read
-`E.state === 'launching'`; the code sets `'rising'` — a parallel session named it, and I
-reached for the PROTOTYPE's word instead of the source. The machine would have sat in its
-idle frame as it climbed away, silently. Caught by the assertion that every state read is a
-state set.
+- **07-19** — assertions that never ran against what they forbade.
+- **07-20** — a layer with no assertions at all.
+- **07-21** — a feature green while every beat was inert.
+- **07-21b** — code correct, gated, and thirty times too slow; no gate asked cost.
+- **07-22** — the coverage metric itself was wrong, overstating the dark surface ~2x.
+- **07-22b** — the COST gate, added to answer 07-21b, covers the two functions that blew
+  up rather than the class; a third per-frame lookup entered under it unwatched.
 
-**The extractor span on the spot.** Head tracking fed the sprite's yaw index, but that index
-selects one of 8 WHOLE-BODY views — so "track the nearest enemy" rotated legs, feet and
-chassis around a machine that is bolted to the ground. Fixed at the root by removing head
-tracking entirely and fixing the facing at placement, derived from the seam's key so the same
-deposit always stands it the same way round.
-
-Both are the same class: **a name or a value being plumbed into something it does not mean.**
-
----
-
-## 5. Verification standard: byte-identity
-
-The morph bake is gated as **byte-identical** to the live render — 8,064 of 8,064 pixels,
-zero differing, with a floor on painted pixels so a blank-vs-blank match cannot pass.
-
-This is the standard the other bakes should be held to and currently are not. A bake that
-draws something *believable* but subtly different looks right in a screenshot and is wrong in
-motion, and nobody ever finds it.
-
-Two failures found by measuring output rather than trusting it:
-
-- The first morph bake painted 184 pixels across 184 cells — exactly one each.
-  `renderRoverSprite` reads `o.scale`; without it every vertex goes NaN and a cell collapses
-  to a point. **Every option the live path passes must be passed to the bake.**
-- The second looked fine and was still wrong: a guessed 96x112 cell against a live buffer of
-  96x84, so the machine sat at 2.7% coverage. Right pixels, wrong frame.
-
----
-
-## 6. Gate honesty
-
-Four gates were added this arc (`prop-bake` 19, `prop-scatter` 16, `prop-palette` 9,
-`morph-bake` 16). Each was proven red against a real break before being trusted.
-
-**That mattered more than once.** Two of my first break attempts PASSED, and the gates were
-right both times: I floated one box of a boulder that had another still touching zero, and
-killed the ice landmark's glow while ice clutter still emitted. **A gate is not proven by a
-break that does not break anything.**
-
-Separately, one gate failure was my own test being wrong: I asserted rock tolerates more
-slope than plants using a gradient above BOTH thresholds, having reasoned about the raw
-gradient when slope is measured across a 12-unit cross.
-
----
-
-## 7. Standing issues
-
-| | |
-|---|---|
-| morph bake hit rate | unmeasured; needs in-play observation |
-| enemy atlas | baked, committed, and unused — surface draws primitives |
-| planet render cache | claimed absent on one failed grep; unverified |
-| scorched props | near-black on near-black ground, glow carrying everything |
-| ice variants | can resolve warm sand or purple |
-| spot-snap vs crossfade | (pre-existing) documented in the extraction arc |
-
----
-
-## What this audit did not cover
-
-Combat, dungeon, station, interiors, audio, and the whole UI layer. This was scoped to the
-sprite-bake work. The last whole-repo pass is [[Codebase Audit 2026-07-22]] and its coverage
-finding — that import-scanning understates gate coverage because it cannot see through one
-module to the next — still stands.
+The pattern is consistent and slightly humbling: each new gate closes the last audit's hole
+and opens a narrower one of its own. 07-21b's cost gate was the right idea and was scoped
+too tight — this audit widened it from the two functions that blew up to the whole
+per-frame placement class, 5 by miss-count and 3 by density budget. The narrower hole this
+time is `cavernModels`-class model definitions that a bake can pass with a degenerate mesh;
+that convention's strength is the open question to carry forward. Standing and unactioned
+across all six: the concurrency split, which is a working-practice change rather than a
+gate.
