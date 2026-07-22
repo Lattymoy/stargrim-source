@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><title>Open cave</title>
+<style>
+ body{background:#14141a;color:#ddd;font:14px/1.6 system-ui,sans-serif;margin:0;padding:26px}
+ h1{font-size:19px;margin:0 0 6px} h2{font-size:14px;margin:26px 0 6px;color:#9fb}
+ p{color:#9a9aa4;max-width:78ch;margin:0 0 14px}
+ img{image-rendering:pixelated;border:1px solid #333;display:block;margin:12px 0}
+ table{border-collapse:collapse;margin:8px 0 18px} td,th{padding:3px 18px 3px 0;text-align:left}
+ th{color:#9fb} .n{color:#e6b96b}
+</style>
+<h1>Open cave vs the room modules</h1>
+<p>Top row is the existing vocabulary &mdash; each a separate grid, stitched to its
+neighbours by corridors. Bottom row is one continuous cavity carved from three octaves of
+noise, thresholded by quantile so the walkable fraction is exact, then settled with two
+majority passes and reduced to its largest connected component.</p>
+
+<img src="rooms-vs-open.png" width="1136">
+
+<h2>Roughness is NOT the difference</h2>
+<p>Rugosity &mdash; perimeter over that of a disc of equal area, so 1.0 is perfectly smooth:</p>
+<table>
+<tr><th>shape</th><th>rugosity</th></tr>
+<tr><td>chamber</td><td>1.39</td></tr>
+<tr><td>hall</td><td>1.40</td></tr>
+<tr><td>cave</td><td>1.41</td></tr>
+<tr><td>hub</td><td>1.49</td></tr>
+<tr><td>rift</td><td>1.84</td></tr>
+<tr><td><b>open cave</b></td><td class=n><b>1.99</b></td></tr>
+<tr><td>warren</td><td class=n>2.88</td></tr>
+</table>
+<p>The room set already contains something rougher than this. So the case for the open
+carve is <b>not</b> that its walls wobble more &mdash; it is topological: one space you move
+through, rather than a graph of places joined by tubes.</p>
+
+<h2>Not wired</h2>
+<p>Nothing uses this yet. <code>cavernLayout</code>, the navmesh and the shading path are
+untouched. This is the carve and the comparison, for review before anything is replaced.</p>

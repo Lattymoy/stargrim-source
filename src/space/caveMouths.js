@@ -246,9 +246,11 @@ export function cavernFor(mouth, cs, seed, walkable) {
 // standing points, the nearest mouth averaged 2,433u away, a marker was visible from just
 // 30% of the map, and the worst corner was 8,357u from anything. A cavern is a whole other
 // place and should stay the rarest of the three, but not so rare it is never met.
-// 0.12 puts a mouth every ~2,598u: still 3x rarer than a seam, and inside the marker's
-// own reach from most of the ground.
-export const MOUTH_CHANCE = 0.12; // fraction of cells holding a mouth
+// 0.12 puts a mouth every ~2,598u; 0.15 tightens that to ~2,324u (Mac, 2026-07-22:
+// "increase the chance of finding a cavern slightly"). Still the rarest of the three by a
+// clear margin -- a seam sits ~1,240u apart and a fight ~1,073u -- so the ordering the
+// landmarks depend on holds, and a cavern is met a little sooner.
+export const MOUTH_CHANCE = 0.15; // fraction of cells holding a mouth
 export const MOUTH_CELL = 900; // world units per cell
 export const MOUTH_JITTER = 0.6; // wander inside the cell
 export const MOUTH_W_MIN = 70; // world units across, the narrow end

@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Building Builder</title>
+    <style>
+      :root {
+        --amber: #ffb64a;
+        --dim: #7a5a26;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #07080a;
+        color: var(--amber);
+        font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace;
+        overflow: hidden;
+      }
+      #bar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 8px 12px;
+        background: #14151a;
+        border-bottom: 1px solid #2a2c34;
+        z-index: 2;
+        user-select: none;
+      }
+      #bar b {
+        color: #fff;
+        letter-spacing: 0.5px;
+      }
+      button {
+        background: #1d1f26;
+        color: var(--amber);
+        border: 1px solid #3a3d47;
+        padding: 4px 10px;
+        cursor: pointer;
+        font: inherit;
+      }
+      button:hover {
+        border-color: var(--amber);
+      }
+      #scheme {
+        color: #fff;
+        min-width: 84px;
+        text-align: center;
+      }
+      #readout {
+        margin-left: auto;
+        color: var(--dim);
+        white-space: pre;
+      }
+      canvas {
+        display: block;
+        image-rendering: pixelated;
+      }
+      #hint {
+        position: fixed;
+        bottom: 8px;
+        left: 12px;
+        color: var(--dim);
+        z-index: 2;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="bar">
+      <b>BUILDING BUILDER</b>
+      <span style="color: var(--dim)">single-building tier · futuristic exterior</span>
+      <button id="reseed">RESEED</button>
+      <button id="prevB">◀</button>
+      <span id="scheme">—</span>
+      <button id="nextB">▶</button>
+      <button id="rulers">RULERS: ON</button>
+      <div id="readout"></div>
+    </div>
+    <canvas id="c"></canvas>
+    <div id="hint">drag to rotate · wheel to zoom</div>
+
+    <script type="module">
+      import {
+        buildBuilding,
+        structureFaces,
+        structureBBox,
+      } from '../src/space/structureModels.js';
+      import { structurePalette, STRUCTURE_SCHEMES } from '../src/space/structurePalette.js';
+
+      let si = 0; // scheme index
+
+      // ── the game's own oblique projection + shading (tools/prop-spritebake.mjs).
+      //    Matching it exactly is the point: the tuner shows the baked look. ──
+      const DEPTH_K = 0.6;
+      const HEIGHT_K = 0.86;
+      const LIGHT = (() => {
+        const v = [-0.42, -0.58, 0.7];
+        const m = Math.hypot(...v);
+        return v.map((c) => c / m);
+      })();
+      function project(p, yaw) {
+        const c = Math.cos(yaw),
+          s = Math.sin(yaw);
+        const x = p[0] * c - p[1] * s;
+        const depth = p[0] * s + p[1] * c;
+        return { sx: x, sy: depth * DEPTH_K - p[2] * HEIGHT_K, depth };
+      }
+      function shadeStep(face) {
+        if (face.emit > 0.5) return 5; // emissive pins bright, ignores the sun
+        const d = face.n[0] * LIGHT[0] + face.n[1] * LIGHT[1] + face.n[2] * LIGHT[2];
+        const lam = (d * 0.5 + 0.5) * 5;
+        const bias = (face.step - 2.5) * 0.55;
+        return Math.max(0, Math.min(5, Math.round(lam + bias)));
+      }
+
+      // ── scale rulers: an on-foot figure (16.05u, exact) and the rover footprint
+      //    (26×12, exact; height approximate), drawn beside the building at the
+      //    SAME scale so proportion reads at a glance. ──
+      const FIGURE_H = 16.05;
+      const ROVER_LEN = 26,
+        ROVER_WID = 12,
+        ROVER_HGT = 11;
+      function boxFaces(x0, x1, y0, y1, z0, z1, col) {
+        const F = (p, n) => ({ p, n, col });
+        return [
+          F(
+            [
+              [x0, y0, z1],
+              [x1, y0, z1],
+              [x1, y1, z1],
+              [x0, y1, z1],
+            ],
+            [0, 0, 1],
+          ),
+          F(
+            [
+              [x0, y0, z0],
+              [x0, y1, z0],
+              [x1, y1, z0],
+              [x1, y0, z0],
+            ],
+            [0, 0, -1],
+          ),
+          F(
+            [
+              [x0, y0, z0],
+              [x1, y0, z0],
+              [x1, y0, z1],
+              [x0, y0, z1],
+            ],
+            [0, -1, 0],
+          ),
+          F(
+            [
+              [x1, y1, z0],
+              [x0, y1, z0],
+              [x0, y1, z1],
+              [x1, y1, z1],
+            ],
+            [0, 1, 0],
+          ),
+          F(
+            [
+              [x0, y1, z0],
+              [x0, y0, z0],
+              [x0, y0, z1],
+              [x0, y1, z1],
+            ],
+            [-1, 0, 0],
+          ),
+          F(
+            [
+              [x1, y0, z0],
+              [x1, y1, z0],
+              [x1, y1, z1],
+              [x1, y0, z1],
+            ],
+            [1, 0, 0],
+          ),
+        ];
+      }
+      function figureFaces(ox, oy) {
+        const H = FIGURE_H;
+        const col = [90, 150, 190];
+        const legH = H * 0.46,
+          torsoH = H * 0.32,
+          headH = H * 0.14;
+        const bw = 2.6,
+          lw = 1.3,
+          hw = 1.9;
+        return [
+          ...boxFaces(ox - bw, ox - 0.3, oy - lw, oy + lw, 0, legH, col),
+          ...boxFaces(ox + 0.3, ox + bw, oy - lw, oy + lw, 0, legH, col),
+          ...boxFaces(ox - bw, ox + bw, oy - bw, oy + bw, legH, legH + torsoH, col),
+          ...boxFaces(
+            ox - hw,
+            ox + hw,
+            oy - hw,
+            oy + hw,
+            legH + torsoH + H * 0.02,
+            legH + torsoH + H * 0.02 + headH,
+            col,
+          ),
+        ];
+      }
+      function roverFaces(ox, oy) {
+        return boxFaces(
+          ox - ROVER_LEN / 2,
+          ox + ROVER_LEN / 2,
+          oy - ROVER_WID / 2,
+          oy + ROVER_WID / 2,
+          0,
+          ROVER_HGT,
+          [70, 74, 84],
+        );
+      }
+
+      // ── render ──
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
+      let yaw = -0.7,
+        pix = 9,
+        showRulers = true,
+        palette = null,
+        seed = 0;
+
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        render();
+      }
+
+      function faceCol(face) {
+        if (face.col) {
+          // ruler solids: flat colour with a light per-face lambert
+          const d = face.n[0] * LIGHT[0] + face.n[1] * LIGHT[1] + face.n[2] * LIGHT[2];
+          const k = 0.55 + 0.45 * (d * 0.5 + 0.5);
+          return `rgb(${(face.col[0] * k) | 0},${(face.col[1] * k) | 0},${(face.col[2] * k) | 0})`;
+        }
+        const c = palette[face.slot][shadeStep(face)];
+        return `rgb(${c[0]},${c[1]},${c[2]})`;
+      }
+
+      function render() {
+        const W = canvas.width,
+          H = canvas.height;
+        ctx.fillStyle = '#0a0b0e'; // neutral ground — a building's colour is its own
+        ctx.fillRect(0, 0, W, H);
+
+        const bb = structureBBox();
+        const ox = W / 2,
+          oy = H * 0.66;
+
+        const faces = structureFaces.slice();
+        if (showRulers && bb) {
+          faces.push(...figureFaces(bb.mxx + 8, 0));
+          faces.push(...roverFaces(bb.mnx - 8 - ROVER_LEN / 2, 0));
+        }
+
+        const list = faces
+          .map((f) => {
+            const pts = f.p.map((v) => project(v, yaw));
+            let d = 0;
+            for (const p of pts) d += p.depth;
+            return { f, pts, d: d / pts.length };
+          })
+          .sort((a, b) => a.d - b.d);
+
+        ctx.imageSmoothingEnabled = false;
+        for (const { f, pts } of list) {
+          ctx.fillStyle = faceCol(f);
+          ctx.strokeStyle = ctx.fillStyle;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          pts.forEach((p, i) => {
+            const X = ox + p.sx * pix,
+              Y = oy + p.sy * pix;
+            if (i === 0) ctx.moveTo(X, Y);
+            else ctx.lineTo(X, Y);
+          });
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        updateReadout(bb);
+      }
+
+      function updateReadout(bb) {
+        document.getElementById('scheme').textContent = STRUCTURE_SCHEMES[si];
+        if (!bb) return;
+        document.getElementById('readout').textContent =
+          `size  x ${bb.sx.toFixed(1)}  y ${bb.sy.toFixed(1)}  z ${bb.sz.toFixed(1)} u\n` +
+          `tip ${(bb.sz / FIGURE_H).toFixed(2)}× person   footprint ${(bb.sx / ROVER_LEN).toFixed(2)}× rover   seed ${seed}   faces ${structureFaces.length}`;
+      }
+
+      function rebuild() {
+        buildBuilding(seed);
+        palette = structurePalette(STRUCTURE_SCHEMES[si]);
+        render();
+      }
+
+      // ── controls ──
+      document.getElementById('reseed').onclick = () => {
+        seed = (Math.random() * 1e6) | 0;
+        rebuild();
+      };
+      document.getElementById('prevB').onclick = () => {
+        si = (si - 1 + STRUCTURE_SCHEMES.length) % STRUCTURE_SCHEMES.length;
+        palette = structurePalette(STRUCTURE_SCHEMES[si]);
+        render();
+      };
+      document.getElementById('nextB').onclick = () => {
+        si = (si + 1) % STRUCTURE_SCHEMES.length;
+        palette = structurePalette(STRUCTURE_SCHEMES[si]);
+        render();
+      };
+      document.getElementById('rulers').onclick = (e) => {
+        showRulers = !showRulers;
+        e.target.textContent = `RULERS: ${showRulers ? 'ON' : 'OFF'}`;
+        render();
+      };
+
+      let dragging = false,
+        lastX = 0;
+      canvas.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        lastX = e.clientX;
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        yaw += (e.clientX - lastX) * 0.01;
+        lastX = e.clientX;
+        render();
+      });
+      canvas.addEventListener('pointerup', () => (dragging = false));
+      canvas.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          pix = Math.max(2, Math.min(30, pix * (e.deltaY < 0 ? 1.1 : 0.9)));
+          render();
+        },
+        { passive: false },
+      );
+      window.addEventListener('resize', resize);
+
+      rebuild();
+      resize();
+    </script>
+  </body>
+</html>

@@ -90,15 +90,24 @@ export class VoxField {
   }
 
   /** Drop any voxel not connected to the ground plane, so nothing floats. */
-  pruneFloating() {
+  /**
+   * Drop anything not connected to the anchor plane.
+   *
+   * `fromTop` exists because this seeded from z = 0 only, which is right for a prop
+   * growing off the ground and fatal for anything that HANGS. A stalactite touches
+   * nothing at the floor, so the whole form -- measured, 2,288 voxels -- was deleted as
+   * floating. The cavern formations need both planes, so the anchor is a parameter.
+   */
+  pruneFloating(fromTop = false) {
+    const z0 = fromTop ? this.h - 1 : 0;
     const seen = new Uint8Array(this.v.length);
     const stack = [];
     for (let y = 0; y < this.d; y++)
       for (let x = 0; x < this.w; x++) {
-        if (this.get(x, y, 0)) {
-          const i = this.idx(x, y, 0);
+        if (this.get(x, y, z0)) {
+          const i = this.idx(x, y, z0);
           seen[i] = 1;
-          stack.push([x, y, 0]);
+          stack.push([x, y, z0]);
         }
       }
     const N = [

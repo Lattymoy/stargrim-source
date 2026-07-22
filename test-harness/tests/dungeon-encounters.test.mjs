@@ -190,12 +190,18 @@ const chf = buildDungeonNav(comp, { x: 0, y: 0 });
     assert(e.arena && e.arena.radius > 0, `arena: every sealed zone has one (enc ${e.id})`);
     assert(
       e.arena.x === e.anchor.x && e.arena.y === e.anchor.y,
-      `arena: centred on the zone (enc ${e.id})`
+      `arena: centred on the zone (enc ${e.id})`,
     );
+    // CONTRACT CHANGED 2026-07-22 (Mac: match the fight band max, 200). Interior arenas
+    // used to sit wherever the room's half-span landed inside 130-200; they are now pinned
+    // to ZONE_R_MAX and the ring overhangs the walls, because cavern rooms are typically
+    // smaller than the surface band and clamping to the room made interior fights tighter
+    // than surface ones. So the assertion is no longer "somewhere in the band" -- it is "at
+    // least the band max", with the grow loop still free to push higher for a big wave.
     assert(
-      e.arena.radius >= ZONE_R_MIN && e.arena.radius <= ZONE_R_MAX,
-      `arena: sized in the surface's own band (enc ${e.id})`,
-      String(e.arena.radius)
+      e.arena.radius >= ZONE_R_MAX,
+      `arena: enlarged to at least the surface band max (enc ${e.id})`,
+      String(e.arena.radius),
     );
     // and the confinement itself: 4000 random 2u steps can never leave the radius
     let px = e.arena.x,
@@ -214,7 +220,7 @@ const chf = buildDungeonNav(comp, { x: 0, y: 0 });
     assert(
       worst <= e.arena.radius,
       `arena: the confinement holds against a random walk (enc ${e.id})`,
-      `${worst.toFixed(1)} vs ${e.arena.radius}`
+      `${worst.toFixed(1)} vs ${e.arena.radius}`,
     );
     // THE FIGHT MUST BE REACHABLE. The arena is a hard clamp on the player, so a spawn
     // outside it is an enemy that cannot be fought and a wave that cannot be cleared.
