@@ -1,3 +1,5 @@
+import { ROCK } from './composite.js';
+
 // ── THE CAVERN'S TERRAIN ─────────────────────────────────────────────────────────────────
 // Cavern Integration Arc, Phase 0, slice 5. The march and everything that owns a buffer,
 // moved verbatim from the walk view: the snapped camera, the column raymarch with its stone
@@ -13,11 +15,15 @@
 // pixel grid, and the buffer dimensions that carry the sub-pixel margin.
 export let RW = 270,
   RH = 480;
-export const ZV = 1.32,
+// Match the surface's on-foot world-to-screen scale. The previous 1.32 value made the
+// same 32u/s walk visibly slower underground before the larger cavern rooms were considered.
+export const ZV = 1.45,
   T_CT = 0.6,
   T_HS = 0.86;
 export const camZ = -12;
-export let HORIZON = RH;
+// The camera target belongs at the frame centre. HORIZON used to sit at the bottom edge,
+// forcing the sim to trail 120 world units behind the player merely to lift them into view.
+export let HORIZON = Math.round(RH / 2);
 // ── THE PIXEL GRID (dungeon pixel-art piece 1): the terrain renders into a buffer 1/PIX the
 // view size and upscales nearest -- one sample per PIX x PIX block, so the per-pixel grain
 // becomes a chunky mosaic. Sprites / telegraphs / UI stay at view res on top.
@@ -25,7 +31,7 @@ export const PIX = 3;
 export const ZVL = ZV / PIX;
 export let RWL = Math.round(RW / PIX),
   RHL = Math.round(RH / PIX),
-  HL = RHL; // the lo-space horizon (HORIZON = RH in view space)
+  HL = Math.round(HORIZON / PIX); // the centred lo-space projection origin
 // one lo pixel of margin on the right and bottom: what the sub-pixel slide exposes
 export let BW = RWL + 1,
   BH = RHL + 1;
@@ -48,10 +54,10 @@ export function resizeCavernView(W, H) {
   _viewH = h;
   RW = w;
   RH = h;
-  HORIZON = RH;
+  HORIZON = Math.round(RH / 2);
   RWL = Math.round(RW / PIX);
   RHL = Math.round(RH / PIX);
-  HL = RHL;
+  HL = Math.round(HORIZON / PIX);
   BW = RWL + 1;
   BH = RHL + 1;
   return true;
@@ -59,14 +65,12 @@ export function resizeCavernView(W, H) {
 const FALLOFF_STEPS = 4; // the slab's vertical falloff snaps to quarter steps
 const COURSE_H = 3.2, // wall stone course height, world units
   BRICK_W = 7; // course brick width
-// pixel-art piece 4: LEDGE INK. The rim keeps a WHISPER of the material beneath (INK_KEEP)
-// over a flat floor (INK_FLOOR), so the line reads as drawn rather than as a hole -- and the
-// blue floor is a touch higher so the ink sits cold against warm stone. These were bare
-// literals inside inkRow while a constant named INK sat unread in the prototype describing an
-// older design; the 2026-07-20 audit removed that one and named these (no value changed).
-const INK_KEEP = 0.14,
-  INK_FLOOR = 6,
-  INK_FLOOR_B = 8;
+// Collision rock is only 20u above the floor. At a centred presentation that left backdrop
+// visible between the wall top and HUD. Raise only the VISUAL solid-rock ceiling; navigation
+// and the sampled heightfield remain unchanged, and the ordinary wall shader paints the mass.
+const VISUAL_CEILING_RISE = 36;
+// Room boundaries are carried by the actual heightfield and material shading. A separate
+// greyscale crest pass outlined every room on the ground and is deliberately absent.
 
 export function createCavernTerrain({ field, surface }) {
   const loCanvas = document.createElement('canvas');
@@ -157,14 +161,6 @@ export function createCavernTerrain({ field, surface }) {
       // still breaks the moment a column is covered (sil <= 0), so the extra distance costs
       // only the samples it takes to hit the mass.
       const farEdge = camYs - 620;
-      const inkRow = (sx, yy) => {
-        // piece 4: LEDGE INK -- the rim row goes to a FLAT near-dark (keeps a whisper of
-        // the material hue), consistent regardless of the band beneath: a drawn line
-        const idx = (yy * BW + sx) * 4;
-        fb[idx] = fb[idx] * INK_KEEP + INK_FLOOR;
-        fb[idx + 1] = fb[idx + 1] * INK_KEEP + INK_FLOOR;
-        fb[idx + 2] = fb[idx + 2] * INK_KEEP + INK_FLOOR_B;
-      };
       const marchCols = (cx0, cx1) => {
         const t0 = performance.now();
         for (let sx = cx0; sx < cx1; sx++) {
@@ -178,16 +174,29 @@ export function createCavernTerrain({ field, surface }) {
             fb[di + 3] = 255;
           }
           const wx = camXs + (sx - RWL / 2) / ZVL;
-          let sil = BH;
-          let runRise = 0; // consecutive climbing rows (a wall face in progress)
-          // THE FIRST DRAWN SPAN IS CUT BY THE FRAME, NOT BY TERRAIN. sil starts at RHL, so
-          // the nearest sample fills from its projected top all the way to the bottom edge --
-          // a span whose height is set by where the VIEW ends. Feeding it to the crest tracker
-          // made every column believe a wall was climbing out of the bottom of the screen, and
-          // the next flat sample inked its rim: a full-width dark line riding a few rows above
-          // the bottom edge, moving with the camera (Mac, 2026-07-19). Measured 211 of 892 ink
-          // calls landing in the bottom 14 rows over 2.5s of walking; 0 after.
-          let clipped = true;
+          // THE MISSING FOREGROUND. The old march only walked toward -Y, then stretched its
+          // nearest sample from the horizon to the bottom edge. Material noise from one world
+          // point became a vertical screen column -- the distortion visible along the lower
+          // frame. Rows below the centred horizon represent +Y foreground, so solve each row's
+          // world point (two heightfield iterations are enough for the oblique projection) and
+          // shade that actual ground sample. The forward march can then start at the horizon.
+          const depthScale = T_CT * ZVL;
+          const heightScale = T_HS * ZVL;
+          for (let yy = Math.max(0, HL); yy < BH; yy++) {
+            let wy = camYs + (yy - HL) / depthScale;
+            for (let refine = 0; refine < 2; refine++) {
+              const zGuess = field.elev(wx, wy);
+              wy = camYs + (yy - HL + (zGuess - camZs) * heightScale) / depthScale;
+            }
+            const z = field.elev(wx, wy);
+            const base = surface.shade(wx, wy, z);
+            const idx = (yy * BW + sx) * 4;
+            fb[idx] = base[0];
+            fb[idx + 1] = base[1];
+            fb[idx + 2] = base[2];
+            fb[idx + 3] = 255;
+          }
+          let sil = HL;
           // THE DEPTH LATTICE IS WORLD-FIXED (Mac 2026-07-19: "still a lot of pixel movement
           // when moving around"). The column's x samples already are -- camXs moves in whole
           // 1/ZVL steps and the columns are spaced 1/ZVL apart -- but DEPTH started the walk
@@ -201,13 +210,14 @@ export function createCavernTerrain({ field, surface }) {
           // WHICH samples are on screen.
           for (let wy = Math.floor(camYs / STEP) * STEP; wy >= farEdge; wy -= STEP) {
             const z = field.elev(wx, wy);
-            let top = (HL + (wy - camYs) * T_CT * ZVL - (z - camZs) * T_HS * ZVL) | 0; // projY in lo space
+            const visualZ = z >= ROCK - 0.001 ? z + VISUAL_CEILING_RISE : z;
+            let top = (HL + (wy - camYs) * T_CT * ZVL - (visualZ - camZs) * T_HS * ZVL) | 0; // projY in lo space
             if (top < sil) {
               if (top < 0) top = 0;
               const base = surface.shade(wx, wy, z);
               const slabH = sil - top || 1;
               const A = HL + (wy - camYs) * T_CT * ZVL; // inverse-projY column term
-              const wall = slabH > 2; // a tall span = a wall face; slivers = floor surface
+              const wall = slabH > 2;
               for (let yy = top; yy < sil; yy++) {
                 const t = (yy - top) / slabH;
                 // the world-height BLOCK VARIATION rode the same Bayer lattice and goes with it
@@ -249,21 +259,10 @@ export function createCavernTerrain({ field, surface }) {
                 fb[idx + 1] = base[1] * f;
                 fb[idx + 2] = base[2] * f;
               }
-              // piece 4: the CREST -- a climbing run (>= 3 rows of wall) that flattens
-              // into floor gets one lo pixel of ink on its rim row, the terrain's answer
-              // to the sprites' rim line
-              if (slabH >= 2 && !clipped) runRise += slabH;
-              else {
-                if (runRise >= 4) inkRow(sx, sil); // sil is still the run's top row here
-                runRise = 0;
-              }
-              clipped = false;
               sil = top;
               if (sil <= 0) break;
             }
           }
-          // a run that meets the backdrop: the silhouette rim against the cavern dark
-          if (runRise >= 4 && sil >= 0 && sil < BH) inkRow(sx, sil);
         }
         perfMarchCols += cx1 - cx0;
         perfMarchMs += performance.now() - t0;

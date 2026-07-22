@@ -47,15 +47,13 @@ import {
  * @returns {{ runtime: Runtime, game: object }}
  */
 export function startRuntime(canvas, opts = {}) {
-  // ?cavern=SEED boots the presentation-repair state: the same game the live
-  // runtime uses, preloaded with that one cavern (src/game/cavernDebug.js). An
-  // explicit opts.game still wins -- a host that hands us a state owns it.
-  const cavernDbg =
-    typeof window !== 'undefined' && window.location
+  const debugCavernSeed =
+    !opts.game && typeof window !== 'undefined' && window.location
       ? cavernDebugSeed(window.location.search)
       : null;
   const game =
-    opts.game || (cavernDbg != null ? createCavernDebugGame(cavernDbg) : createGameState());
+    opts.game ||
+    (debugCavernSeed === null ? createGameState() : createCavernDebugGame(debugCavernSeed));
 
   // Player hull: one of the three designs, picked from the save's root seed --
   // random per new game, stable for a given save. Sets the shared vessel
@@ -104,12 +102,14 @@ export function startRuntime(canvas, opts = {}) {
   const atCore = q && q.get('atcore') === '1';
   const startAt = q && q.get('start');
   const KNOWN = ['map', 'flight', 'surface'];
+  const debugCavern = debugCavernSeed !== null && !opts.start && !startAt;
   // A SESSION THAT ENDED UNDERGROUND RESUMES UNDERGROUND (Cavern Integration Arc, Phase D).
   // game.caverns.inside holds the mouth CELL and the cavern's seed -- everything else about
   // the place rebuilds from those two, which is why nothing about its contents is saved. An
   // explicit ?start= or opts.start still wins: a debug flag should not be overruled by where
   // the player happened to be.
-  const underground = !opts.start && !startAt && game.caverns && game.caverns.inside;
+  const underground =
+    !debugCavern && !opts.start && !startAt && game.caverns && game.caverns.inside;
   if (underground) {
     const inside = game.caverns.inside;
     const lay = layoutFromSeed(inside.seed);
@@ -120,13 +120,12 @@ export function startRuntime(canvas, opts = {}) {
       biome: biomeForRolls(lay.biomeRoll, lay.variantRoll),
     };
   }
-  // the ?cavern= debug boot drops straight into its preloaded cavern; explicit
-  // ?start= / opts.start still outrank it, same as they outrank underground-resume
-  const debugCavern = cavernDbg != null && !opts.start && !startAt && !underground;
   runtime.goto(
-    underground || debugCavern
+    debugCavern
       ? 'cavern'
-      : opts.start || (startAt && KNOWN.includes(startAt) ? startAt : atCore ? 'map' : 'flight'),
+      : underground
+        ? 'cavern'
+        : opts.start || (startAt && KNOWN.includes(startAt) ? startAt : atCore ? 'map' : 'flight'),
   );
   runtime.start();
 

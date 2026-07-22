@@ -590,11 +590,25 @@ export class CavernScene extends Scene {
 
   pointerMove(id, x, y) {
     if (id !== this._touchId) return;
-    const dx = x - this._jx0,
-      dy = y - this._jy0;
-    const m = Math.hypot(dx, dy);
-    const c = Math.min(1, m / 42); // the stick's throw, in client px
-    this._joy = m > 0.001 ? { x: (dx / m) * c, y: (dy / m) * c } : { x: 0, y: 0 };
+    // The surface joystick contract: same throw, deadzone and post-deadzone remap.
+    // Input direction now means exactly the same thing above and below ground.
+    const r = 46;
+    let nx = (x - this._jx0) / r,
+      ny = (y - this._jy0) / r;
+    const m = Math.hypot(nx, ny);
+    if (m > 1) {
+      nx /= m;
+      ny /= m;
+    }
+    const DZ = 0.12;
+    if (m < DZ) {
+      this._joy.x = 0;
+      this._joy.y = 0;
+    } else {
+      const k = Math.min(1, (m - DZ) / (1 - DZ)) / m;
+      this._joy.x = nx * m * k;
+      this._joy.y = ny * m * k;
+    }
   }
 
   pointerUp(id) {

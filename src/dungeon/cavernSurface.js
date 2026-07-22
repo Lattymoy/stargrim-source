@@ -74,7 +74,7 @@ const AP_BITE = 5.5; // world units of rock biting into the opening's edge
 // both the scene and the prototype compute `apHeight` from it, and a number that must agree
 // across two files with nothing making it agree is how the entry radius drifted from the hole
 // it was supposed to match (2026-07-21). It lives with the aperture it sizes.
-export const MOUTH_H = 4.6;
+export const MOUTH_H = 1.6;
 export function createCavernSurface(deps) {
   const S = {
     // set once per frame by the caller

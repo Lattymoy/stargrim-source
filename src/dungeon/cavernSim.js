@@ -61,16 +61,12 @@ import { componentAt } from './encounters.js';
 import { makeFoe, updateFoe, updateShot, hitFoe, killFoe } from './foes.js';
 import { findDungeonPath, dungeonNavWalkable, WALK_T } from './dungeonNav.js';
 
-export const CAM_BACK = 120; // the follow distance behind the player
-// THE CAVERN MOVES AS THE SURFACE DOES, from the same function. Sharing only the top speed
-// was not enough -- a screen was crossed in 6.39s against the surface's 7.20s, but the START
-// and the STOP and the TURN were a vehicle's, not a person's. driveFoot is the whole motion.
-// The residual difference in crossing time is that this view shows 205 world units across
-// against the surface's 230, which is a projection difference rather than a pace one, and is
-// what the enlarged rooms answer.
+export const CAM_BACK = 0; // the player is the camera target, not a point 120u behind them
+// Cavern modules are physically larger than surface traversal features. Preserve driveFoot's
+// instant human response and gait, but give the underground route an explicit readable pace.
+export const CAVERN_FOOT_SPEED = 48;
 const DEFEAT_S = 1.4; // the surface's freeze before release
 const DEFEAT_FLASH_S = 0.6; // and its red wash
-const CAM_TAU = 0.11; // seconds; the surface walker's 0.14-per-frame retention at 60fps
 
 /**
  * @param {object} o
@@ -206,7 +202,14 @@ export function createCavernSim({
     // nothing else: it ramped over ~200ms, coasted on release and eased its turn at 18, where
     // a person starts, stops and turns instantly. Same ceiling, different machine. driveFoot
     // IS the surface's on-foot motion, gait and all.
-    const speedNow = driveFoot(S.player, mx, my, dt, (x, y) => field.walkable(x, y));
+    const speedNow = driveFoot(
+      S.player,
+      mx,
+      my,
+      dt,
+      (x, y) => field.walkable(x, y),
+      CAVERN_FOOT_SPEED,
+    );
     // THE ARENA CONFINES, exactly as it does on the surface: a hard clamp to the seal's
     // radius, applied after the move. No gates, no doors, nothing to leak through.
     if (S.enc && S.enc.arena) {
@@ -410,9 +413,11 @@ export function createCavernSim({
     // scalar in time: it rises when a component seals and falls when it releases, and the
     // doors are held through the fade-out so the band can leave rather than vanish.
     S.gateFade += ((S.enc ? 1 : 0) - S.gateFade) * (1 - Math.exp(-dt / 0.22));
-    const k = 1 - Math.exp(-dt / CAM_TAU);
-    S.camX += (S.player.x - S.camX) * k;
-    S.camY += (S.player.y + CAM_BACK - S.camY) * k;
+    // The terrain and every overlay project through this same target. Direct assignment
+    // keeps the character centred during motion instead of allowing follow lag to reintroduce
+    // the offset that CAM_BACK removed. Impact shake is added later by the scene.
+    S.camX = S.player.x;
+    S.camY = S.player.y + CAM_BACK;
   }
   // ── the fight sim (Phase C: foes.js framework owns every kind; the harness only
   // spawns, feeds context, applies player damage, and reports to the zone ladder).
