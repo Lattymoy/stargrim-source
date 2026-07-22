@@ -268,7 +268,15 @@ export class CavernScene extends Scene {
 
   render(ctx, W, H, game) {
     if (!this._built) return;
-    const { field, surface, terrain, overlay, bodies, morph, sim } = this._w;
+    // Track the display size like the surface. Resize the terrain's buffers FIRST (this
+    // updates RW/RH and rebuilds the lo buffers, zero-filling the backdrop to stay in
+    // bounds), THEN re-set the backdrop at the new size -- order matters, a backdrop set
+    // before the buffer rebuild would be discarded by it.
+    const { terrain } = this._w;
+    if (terrain.resize(W, H)) {
+      terrain.setBackdrop(this._backdrop());
+    }
+    const { field, surface, overlay, bodies, morph, sim } = this._w;
     const tod = todFor(this._t, this._tod);
     const el = sunElFor(tod),
       day = dayAmtFor(el);
@@ -314,7 +322,7 @@ export class CavernScene extends Scene {
 
     // the shake rides the CAMERA, not the drawing: the whole frame moves together, which is
     // what the surface does (camShX is added to its camera, not to each sprite)
-    terrain.render(ctx, sim.camX + (sim.shakeX || 0), sim.camY);
+    terrain.render(ctx, sim.camX + (sim.shakeX || 0), sim.camY, W, H);
     overlay.drawArena(ctx);
     bodies.draw(ctx);
     morph.draw(ctx);

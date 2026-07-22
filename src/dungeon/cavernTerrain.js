@@ -11,24 +11,51 @@
 //
 // The view's geometry lives here too, since the march defines it: the projection scales, the
 // pixel grid, and the buffer dimensions that carry the sub-pixel margin.
-export const RW = 270,
+export let RW = 270,
   RH = 480;
 export const ZV = 1.32,
   T_CT = 0.6,
   T_HS = 0.86;
-export const camZ = -12,
-  HORIZON = RH;
+export const camZ = -12;
+export let HORIZON = RH;
 // ── THE PIXEL GRID (dungeon pixel-art piece 1): the terrain renders into a buffer 1/PIX the
 // view size and upscales nearest -- one sample per PIX x PIX block, so the per-pixel grain
 // becomes a chunky mosaic. Sprites / telegraphs / UI stay at view res on top.
 export const PIX = 3;
 export const ZVL = ZV / PIX;
-export const RWL = Math.round(RW / PIX),
+export let RWL = Math.round(RW / PIX),
   RHL = Math.round(RH / PIX),
   HL = RHL; // the lo-space horizon (HORIZON = RH in view space)
 // one lo pixel of margin on the right and bottom: what the sub-pixel slide exposes
-export const BW = RWL + 1,
+export let BW = RWL + 1,
   BH = RHL + 1;
+
+// DYNAMIC VIEW (Mac 2026-07-22: "the screen view is too small, it doesn't utilize the full
+// screen ... utilize the way the surface works"). RW/RH were fixed at 270x480 -- a portrait
+// keyhole -- so on a wider screen the cavern rendered a small box and the world scrolled
+// through a narrow window, which is also why movement felt tiny (visible span ~204 world
+// units regardless of screen). resizeCavernView tracks the real canvas the way the
+// surface's sizeBuffers(w, h) does; ES-module live bindings mean every importer sees the
+// new values without re-import. ZV/T_CT/T_HS/PIX/camZ are the unchanged look -- only SIZE
+// tracks the screen.
+let _viewW = RW,
+  _viewH = RH;
+export function resizeCavernView(W, H) {
+  const w = Math.max(1, Math.round(W)),
+    h = Math.max(1, Math.round(H));
+  if (w === _viewW && h === _viewH) return false;
+  _viewW = w;
+  _viewH = h;
+  RW = w;
+  RH = h;
+  HORIZON = RH;
+  RWL = Math.round(RW / PIX);
+  RHL = Math.round(RH / PIX);
+  HL = RHL;
+  BW = RWL + 1;
+  BH = RHL + 1;
+  return true;
+}
 const FALLOFF_STEPS = 4; // the slab's vertical falloff snaps to quarter steps
 const COURSE_H = 3.2, // wall stone course height, world units
   BRICK_W = 7; // course brick width
@@ -46,14 +73,32 @@ export function createCavernTerrain({ field, surface }) {
   loCanvas.width = BW;
   loCanvas.height = BH;
   const loCtx = loCanvas.getContext('2d');
-  const frame = loCtx.createImageData(BW, BH);
-  const fb = frame.data;
+  let frame = loCtx.createImageData(BW, BH);
+  let fb = frame.data;
   let cacheKey = null; // { xB, yB, zB } in block units
   let perfMarchCols = 0,
     perfMarchMs = 0,
     perfFrames = 0;
   // the backdrop, banded like everything else, precomputed once
-  const bgFill = new Uint8ClampedArray(BW * BH * 4);
+  let bgFill = new Uint8ClampedArray(BW * BH * 4);
+  let _bw = BW,
+    _bh = BH;
+  // Rebuild the size-dependent buffers when the view changed. The backdrop is owned by the
+  // scene (it is biome-coloured), so a resize drops the cached columns AND the old backdrop;
+  // the scene re-sets a correctly-sized backdrop next frame via setBackdrop. Until it does,
+  // bgFill is the right length (zero-filled) so the march never reads out of bounds.
+  function ensureSize() {
+    if (BW === _bw && BH === _bh) return false;
+    _bw = BW;
+    _bh = BH;
+    loCanvas.width = BW;
+    loCanvas.height = BH;
+    frame = loCtx.createImageData(BW, BH);
+    fb = frame.data;
+    bgFill = new Uint8ClampedArray(BW * BH * 4);
+    cacheKey = null;
+    return true;
+  }
   const T = {
     get perf() {
       return { marchCols: perfMarchCols, marchMs: +perfMarchMs.toFixed(2), frames: perfFrames };
@@ -62,11 +107,27 @@ export function createCavernTerrain({ field, surface }) {
       bgFill.set(fill);
       cacheKey = null; // a new backdrop invalidates every cached column
     },
+    // Resize the view to a W x H display and rebuild the size-dependent buffers. Returns
+    // true when the size changed, so the SCENE re-sets a correctly-sized backdrop AFTER
+    // this (the terrain zero-fills bgFill on a size change to keep the march in bounds, so
+    // the backdrop must be re-set afterward, never before). render() also calls
+    // resizeCavernView + ensureSize, but the scene calls this first so the ordering is
+    // deterministic; both are idempotent within a frame.
+    resize(viewW, viewH) {
+      if (viewW != null && viewH != null) resizeCavernView(viewW, viewH);
+      return ensureSize();
+    },
     invalidate() {
       cacheKey = null;
     },
     // Draws the terrain and returns the DISPLAY camera the overlays must project through.
-    render(vctx, camX, camY) {
+    render(vctx, camX, camY, viewW, viewH) {
+      // Track the display size the way the surface does. When the canvas changed, RW/RH and
+      // the derived lo dims update, and ensureSize rebuilds the buffers to match before any
+      // march reads them. Callers that omit viewW/viewH keep whatever size is current (the
+      // headless oracle and any incremental caller), so this is backward compatible.
+      if (viewW != null && viewH != null) resizeCavernView(viewW, viewH);
+      ensureSize();
       // ── the SNAPPED terrain camera (jitter fix): the lo-res pass quantizes each camera
       // axis to its own lo-pixel quantum (x: 1/ZVL, depth: 1/(T_CT*ZVL), height:
       // 1/(T_HS*ZVL)). Between quantum crossings the raster is IDENTICAL frame to frame;

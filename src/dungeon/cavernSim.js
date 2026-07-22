@@ -44,6 +44,7 @@ import {
   STOP_SPEED,
   ENEMY_R,
 } from '../space/combatCore.js';
+import { RW, ZV } from './cavernTerrain.js';
 import { confineToArena } from '../space/encounterZones.js';
 import {
   enemyHit,
@@ -93,8 +94,9 @@ export function createCavernSim({
   // WHERE A SOUND IS, left to right. The surface asks panFromScreenX with a projected x; the
   // sim has no projection, so it works from the world offset to the camera over the view's own
   // half-width -- the same -1..1 the audio bus wants, arrived at without a renderer.
-  const VIEW_HALF_W = 102; // world units either side of centre (RW / ZV / 2)
-  const panFor = (wx) => Math.max(-1, Math.min(1, (wx - S.camX) / VIEW_HALF_W));
+  // world units either side of centre, from the LIVE view (was a fixed 102 = 270/1.32/2,
+  // which mispanned once the view started tracking the screen). RW/ZV are live bindings.
+  const panFor = (wx) => Math.max(-1, Math.min(1, (wx - S.camX) / (RW / ZV / 2)));
   const S = {
     // the walking state driveFoot mutates: position, facing, and the gait it drives
     player: { x: 0, y: 0, heading: 0, mov: 0, run: 0, phase: 0 },
