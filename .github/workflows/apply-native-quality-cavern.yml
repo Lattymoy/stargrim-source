@@ -1,0 +1,44 @@
+name: Apply native quality cavern integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - tools/apply-native-quality-cavern.mjs
+      - .github/workflows/apply-native-quality-cavern.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]' && github.head_ref == 'agent/native-surface-quality'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: agent/native-surface-quality
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: node tools/apply-native-quality-cavern.mjs
+      - run: npx prettier --write src/space/surfaceScene.js src/dungeon/cavernScene.js test-harness/tests/cavern-scene-contract.test.mjs test-harness/tests/surface-quality-contract.test.mjs tools/apply-native-quality-cavern.mjs
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run lint
+      - run: npm run build
+
+      - name: Commit the validated integration
+        run: |
+          rm .github/workflows/apply-native-quality-cavern.yml
+          rm tools/apply-native-quality-cavern.mjs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Share graphics settings with the cavern HUD"
+          git push origin HEAD:agent/native-surface-quality
