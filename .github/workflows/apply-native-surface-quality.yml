@@ -1,0 +1,10 @@
+name: Native smoothing validation placeholder
+
+on:
+  workflow_dispatch:
+
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - run: true
