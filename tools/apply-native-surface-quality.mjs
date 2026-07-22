@@ -7,6 +7,7 @@ function run(command, args) {
   if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} exited ${result.status}`);
 }
 
+run('npx', ['playwright', 'install', '--with-deps', 'chromium']);
 run('npm', ['run', 'build']);
 const perf = spawnSync('npm', ['run', 'test:perf'], {
   encoding: 'utf8',
