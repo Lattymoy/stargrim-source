@@ -1,0 +1,41 @@
+name: Apply native surface quality
+
+on:
+  push:
+    branches: [agent/native-surface-quality]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: agent/native-surface-quality
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: node tools/apply-native-surface-quality.mjs
+      - run: npx prettier --write src/game/graphicsSettings.js src/space/surfaceWorld.js src/space/surfaceScene.js src/ui/surfaceHud.js test-harness/tests/graphics-settings.test.mjs test-harness/tests/surface-quality-contract.test.mjs tools/apply-native-surface-quality.mjs
+      - run: npm test
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+
+      - name: Commit the validated patch
+        run: |
+          rm .github/workflows/apply-native-surface-quality.yml
+          rm tools/apply-native-surface-quality.mjs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Make surface quality player-controlled"
+          git push origin HEAD:agent/native-surface-quality
