@@ -1,9 +1,15 @@
 # Gate Housekeeping Arc
 
-**Status:** OPENED (2026-07-22, Mac: "the gates seem to be a huge issue... a proper
-housekeeping arc"). Scope is GATHERING — S1–S3 are defined below from the recorded
-evidence; Mac is adding more before the execution order locks. Nothing has shipped
-under this arc yet.
+**Status:** EXECUTING (opened 2026-07-22, Mac; handed to the session same day:
+"lead this like its your baby"). Order LOCKED: **S8 → S1 → S2 → S3**, the S4 survey
+read-only in parallel, S5–S7 and S9 sequenced after. Decisions locked: golden
+splits by scenario group + SUITE-OWNERS ledger (1); `harness.ok` throws on
+non-boolean once S3 lands (2); hollowness blocks immediately, the 12 strips ship
+with the gate (3); S9 numbers derived at ~2x measured worst for Mac to adjust (4);
+S6 ships the ledger for Mac's one-pass ruling (6); `test:fast` stays manual (7).
+**S8 SHIPPED 2026-07-22**: tree-wide marker scan + the bible gate in the
+pre-commit hook, gated by `precommit-hook.test.mjs`, proven red both ways (a
+planted marker blocked a real commit; gutting the bible line failed the gate).
 
 Related: [[Instruments]] · [[Codebase Audit 2026-07-21c]] · [[Codebase Audit 2026-07-22]] ·
 [[Codebase Audit 2026-07-22c]] · [[Props Removal Audit 2026-07-22]]

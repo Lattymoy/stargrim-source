@@ -1,1 +1,20 @@
+# S8 (Gate Housekeeping Arc): the hook is the one enforcement point every session
+# shares, so the two recorded incident classes close HERE.
+#
+# (1) TREE-WIDE conflict-marker scan. Markers were pushed to main (691455c6)
+# because this hook checked only src/ lint/format/typecheck -- a botched
+# autostash in docs/ walked straight through. Line-start "<<<<<<< " and
+# ">>>>>>> " are unambiguous (mid-line prose quoting them is fine).
+MARKERS=$(grep -rln "^<<<<<<< \|^>>>>>>> " src/ docs/ public/ test-harness/ tools/ prototypes/ editors/ scripts/ 2>/dev/null || true)
+if [ -n "$MARKERS" ]; then
+  echo "pre-commit: conflict markers in:"
+  echo "$MARKERS"
+  exit 1
+fi
+
+# (2) The bible gate rides the hook: sub-second, and it would have caught the
+# same push (split wikilinks, status-shape drift).
+node test-harness/tests/bible.test.mjs || exit 1
+
+# test:fast stays MANUAL (decision 7): 80s per commit is a workflow tax.
 npm run check
