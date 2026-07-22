@@ -101,7 +101,16 @@ export function rollEncounters(comp, chf, seed, opts = {}) {
       (c.bbox.x1 - c.bbox.x0 + 1) * CELL * 0.5,
       (c.bbox.y1 - c.bbox.y0 + 1) * CELL * 0.5,
     );
-    let radius = Math.max(ZONE_R_MIN, Math.min(ZONE_R_MAX, halfSpan));
+    // INTERIOR ARENAS MATCH THE SURFACE BAND MAX (Mac 2026-07-22: "enlarge the combat
+    // arenas in the interior of caverns... match the fight band max, 200"). Cavern rooms
+    // are often SMALLER than the surface band -- a typical room's half-span is ~120, below
+    // even ZONE_R_MIN -- so clamping the arena to halfSpan made interior fights markedly
+    // tighter than surface ones. The arena is now pinned to ZONE_R_MAX and the ring is
+    // allowed to OVERHANG the room walls, exactly as a surface arena overhangs terrain:
+    // confinement is a radius the player cannot cross, not a claim about where the rock is.
+    // The grow loop below can still push past 200 when a big wave needs the room, same as
+    // before. halfSpan is no longer a ceiling -- it only bounds the grow loop's target.
+    let radius = ZONE_R_MAX;
     const inRing = (r) => {
       let n = 0;
       for (let i = 0; i < cand.length; i += 2) {
