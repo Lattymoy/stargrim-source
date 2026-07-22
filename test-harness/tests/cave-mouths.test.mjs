@@ -310,5 +310,28 @@ function assert(ok, what, got) {
   }
 }
 
+// ── THE MOUTH IS MADE OF LOCAL ROCK ────────────────────────────────────────
+// Mac: the sinkhole should blend into each planet's terrain. Both colours were
+// hardcoded -- rubble (78,70,60) and hole (26,30,38), which are effectively BARREN's own
+// tones -- so an ice sinkhole had a warm brown lip and a scorched one had a blue hole
+// punched in red rock. Measured hue error against the surrounding ground: LUNAR 22 deg,
+// VERDANT 17 deg. Both now sample the active albedo ramp and sit at 3 and 2.
+//
+// COMMENTS ARE STRIPPED before matching. The 2026-07-21c audit found 12 of 17
+// source-scanning gates that do not, and this gate's own prose names the very literals it
+// forbids -- without the strip it would pass on the broken code by quoting it.
+{
+  const raw = readFileSync(new URL('../../src/space/surfaceWorld.js', import.meta.url), 'utf8');
+  const code = raw.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+  const at = code.indexOf('function renderCaveMouths');
+  const block = at < 0 ? '' : code.slice(at, at + 3000);
+
+  assert(block.length > 500, 'mouths: the render block was found');
+  assert(/rub\s*=\s*pRamp/.test(block), 'mouths: the rubble lip comes off the active ramp');
+  assert(/hb\s*=\s*pRamp/.test(block), 'mouths: the hole colour comes off the active ramp');
+  assert(!/78\s*\*\s*v/.test(block), 'mouths: no hardcoded rubble tone survives');
+  assert(!/\b26\s*\*\s*v/.test(block), 'mouths: no hardcoded blue-black hole tone survives');
+}
+
 console.log(`\ncave-mouths: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

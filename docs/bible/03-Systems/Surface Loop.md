@@ -785,3 +785,47 @@ parked machine sit on the ground the same way.
 > was clipped. Instrumenting the branch settled it in one run — it fires, once, at alpha
 > 0.46. The lesson is the arc's own, for the fourth time: a correct measurement of the
 > wrong quantity reads exactly like evidence.
+
+---
+
+## The sinkhole is made of local rock (2026-07-21 — Mac)
+
+> *"With the sinkhole design I want it to blend into each planet's terrain."*
+
+Both of its colours were hardcoded: the rubble lip at `(78,70,60)` and the hole at
+`(26,30,38)`. Those are effectively BARREN's own tones, so **an ice sinkhole had a warm
+brown lip and a scorched one had a blue-black hole punched in red rock**.
+
+Both now sample `pRamp`, the active variant's six-stop albedo ramp:
+
+- **Rubble** takes ramp index 2, the mid-dark stone on every biome — BARREN `84,68,47`,
+  ICE `84,112,127`, LUNAR `82,82,90`. It is the same rock the hole was torn through, and
+  index 2 lands at the brightness the old constant did while carrying the world's hue.
+- **The hole** derives from index 0, the darkest stop: the lip catches a little light at
+  `1.25x` and the bands fall to `0.25x`, so it goes black through the **local** stone
+  rather than through someone else's.
+
+Measured hue error between the mouth and the ground around it:
+
+| | before | after |
+| --- | --- | --- |
+| LUNAR | 22° | **3°** |
+| VERDANT | 17° | **2°** |
+| SCORCHED | 8° | 8° |
+| ICE | 5° | 3° |
+| BARREN | 1° | 0° |
+
+BARREN barely moves, which is the tell that the old constants were BARREN's all along.
+
+**Legibility was checked, not assumed.** A sinkhole still has to read as a hole, and
+SCORCHED's ramp is far darker than the old constant. Contrast against the surrounding
+ground stays essentially where it was — 0.66–0.88 darker on four biomes, 1.12 brighter on
+SCORCHED — so nothing became invisible in the blend.
+
+### The golden has never covered cave mouths
+
+Disabling `renderCaveMouths` entirely moves **0 of 16 parity scenarios**. That is the same
+shape as the wreck-render finding in [[Codebase Audit 2026-07-20]]: a render path with no
+coverage at the layer that reaches the screen. `cave-mouths.test.mjs` now asserts the
+colour SOURCE at least, and **strips comments before matching** — the 2026-07-21c audit
+found 12 gates that do not, and this gate's own prose names the very literals it forbids.

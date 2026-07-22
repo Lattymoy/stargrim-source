@@ -1911,6 +1911,26 @@ if (typeof window !== 'undefined')
     }
     return false;
   };
+// dev/test: stand the player at the nearest cave mouth, so a capture can look at one
+// without hunting for it. Sibling of __gotoWreck and __forceWave.
+if (typeof window !== 'undefined')
+  window['__gotoMouth'] = (back = 0) => {
+    const near = mouthsNear(buggy.x, buggy.y, MOUTH_CELL, SEED, null, 6)
+      .filter((m) => mouthSpotOk(m))
+      .map((m) => ({ m, d: Math.hypot(m.x - buggy.x, m.y - buggy.y) }))
+      .sort((a, b) => a.d - b.d);
+    if (!near.length) return null;
+    const { m } = near[0];
+    const px = m.x;
+    const py = m.y - Math.max(1, back);
+    buggy.x = px;
+    buggy.y = py;
+    buggy.z = elevAt(px, py);
+    buggy.vz = 0;
+    cam.x = px;
+    cam.y = py;
+    return { dist: Math.hypot(m.x - px, m.y - py), w: m.w };
+  };
 // dev/test: put the player a chosen distance from the nearest wreck of a given state, so
 // a capture can show the same site at several LODs without driving to it. `back` is how
 // far short of the site to stop, along the approach line. Side-effect only; the render
@@ -2599,17 +2619,30 @@ function renderCaveMouths() {
       // the far lip catches the light, the near lip is in its own shadow
       const v = 0.5 + Math.max(0, -Math.sin(a)) * 0.5;
       const k = 0.35 + 0.65 * lit;
-      gctx.fillStyle = `rgb(${(78 * v * k) | 0},${(70 * v * k) | 0},${(60 * v * k) | 0})`;
+      // THE RUBBLE IS LOCAL ROCK. This was a hardcoded (78,70,60) -- effectively BARREN's
+      // own mid tone -- so an ice sinkhole had a warm brown lip and a lunar one had a
+      // brown lip on grey ground. It is the same stone the hole was torn through, so it
+      // comes off the active albedo ramp: index 2 is the mid-dark rock on every biome
+      // (BARREN 84,68,47 / ICE 84,112,127 / LUNAR 82,82,90), which lands at the same
+      // brightness the constant did while carrying the world's hue.
+      const rub = pRamp ? pRamp[2] : [78, 70, 60];
+      gctx.fillStyle = `rgb(${(rub[0] * v * k) | 0},${(rub[1] * v * k) | 0},${(rub[2] * v * k) | 0})`;
       const sz = (4 + ((m.ci * 13 + i * 5) % 6)) * ZV * 0.5;
       gctx.fillRect(px - sz / 2, py - sz / 2, sz, sz);
     }
 
     // THE HOLE: falling inward in flat bands, so it posterises with the ground rather than
     // being a smooth vignette laid over it.
+    // THE HOLE KEEPS THE WORLD'S HUE. This was a fixed (26,30,38) blue-black, which read
+    // as a blue hole punched in red rock on SCORCHED and as a cold pit on a warm world.
+    // Derived instead from the ramp's DARKEST stop: the lip still catches a little light
+    // at 1.25x it, and the bands fall to 0.25x, so the hole goes black through the local
+    // stone rather than through someone else's.
+    const hb = pRamp ? pRamp[0] : [26, 30, 38];
     for (let b = 0; b < 5; b++) {
       const t = b / 5;
-      const v = 0.42 - t * 0.36;
-      gctx.fillStyle = `rgb(${(26 * v * 4) | 0},${(30 * v * 4) | 0},${(38 * v * 4) | 0})`;
+      const f = 1.25 - t * 1.25;
+      gctx.fillStyle = `rgb(${(hb[0] * f) | 0},${(hb[1] * f) | 0},${(hb[2] * f) | 0})`;
       gctx.beginPath();
       gctx.ellipse(
         sx,
