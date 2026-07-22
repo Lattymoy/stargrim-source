@@ -105,6 +105,10 @@
         BUILDING_TYPES,
       } from '../src/space/structureModels.js';
       import { structurePalette, STRUCTURE_SCHEMES } from '../src/space/structurePalette.js';
+      import { buildFigure, figurePalette, FIGURE_H } from '../src/ui/figure.js';
+
+      // the REAL on-foot NPC, built once — the honest scale ruler (z 0..FIGURE_H).
+      const FIG = buildFigure(figurePalette(), { mov: 0, phase: 0, run: 0 });
 
       let ti = 0; // building-type index
       let si = 0; // scheme index
@@ -133,10 +137,9 @@
         return Math.max(0, Math.min(5, Math.round(lam + bias)));
       }
 
-      // ── scale rulers: an on-foot figure (16.05u, exact) and the rover footprint
-      //    (26×12, exact; height approximate), drawn beside the building at the
+      // ── scale rulers: the REAL on-foot NPC (buildFigure, 16.05u) and the rover
+      //    footprint (26×12 exact, height approximate), beside the building at the
       //    SAME scale so proportion reads at a glance. ──
-      const FIGURE_H = 16.05;
       const ROVER_LEN = 26,
         ROVER_WID = 12,
         ROVER_HGT = 11;
@@ -199,29 +202,14 @@
           ),
         ];
       }
+      // the real NPC, translated to stand at world (ox, oy). Its faces carry a
+      // base colour `b`; map it to `col` so the shared painter shades it.
       function figureFaces(ox, oy) {
-        const H = FIGURE_H;
-        const col = [90, 150, 190];
-        const legH = H * 0.46,
-          torsoH = H * 0.32,
-          headH = H * 0.14;
-        const bw = 2.6,
-          lw = 1.3,
-          hw = 1.9;
-        return [
-          ...boxFaces(ox - bw, ox - 0.3, oy - lw, oy + lw, 0, legH, col),
-          ...boxFaces(ox + 0.3, ox + bw, oy - lw, oy + lw, 0, legH, col),
-          ...boxFaces(ox - bw, ox + bw, oy - bw, oy + bw, legH, legH + torsoH, col),
-          ...boxFaces(
-            ox - hw,
-            ox + hw,
-            oy - hw,
-            oy + hw,
-            legH + torsoH + H * 0.02,
-            legH + torsoH + H * 0.02 + headH,
-            col,
-          ),
-        ];
+        return FIG.map((f) => ({
+          p: f.p.map((v) => [v[0] + ox, v[1] + oy, v[2]]),
+          n: f.n,
+          col: f.b,
+        }));
       }
       function roverFaces(ox, oy) {
         return boxFaces(

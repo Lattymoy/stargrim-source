@@ -27,12 +27,13 @@
 // therefore FREE: face count is bake time, the runtime draws a billboard. Budget
 // goes all the way in.
 //
-// SCALE. Voxels emit at STRUCT_SCALE world-units each (matched to the prop scale
-// so a building shares the surface's world-unit space). Rulers it is tuned
-// against: the on-foot figure is 16.05 world units tall; the rover footprint is
-// ROVER.EXT = 13 half-length (~26 long) x TY = 6 half-track. Each type reads at a
-// different size on purpose -- a tall silo, a low wide hangar -- but all sit in
-// the "single building" band next to a rover.
+// SCALE. Voxels emit at STRUCT_SCALE world-units each. Buildings run larger than
+// scatter props -- a person is 16 world units, and against that the tower stands
+// ~6x a person, a hangar admits a rover with clearance. Rulers this is tuned
+// against: the real on-foot figure (buildFigure, 16.05 world units) and the rover
+// footprint (ROVER.EXT = 13 half-length, ~26 long; TY = 6 half-track). Each type
+// reads at its own size -- a tall silo, a low wide hangar -- all clearly "a
+// building" beside a person and a rover.
 //
 // Origin is the GROUND PLANE (z = 0); a building sits on terrain by translation.
 // -------------------------------------------------------------
@@ -43,8 +44,10 @@ import { SLOT } from './propModels.js';
 /** Emitted faces of the last-built structure. buildBuilding() clears + refills. */
 export const structureFaces = [];
 
-/** World units per voxel -- matched to the prop scale. */
-export const STRUCT_SCALE = 0.62;
+/** World units per voxel. Buildings are LARGER than scatter props (a rock and an
+ *  outpost are not the same size), so this runs bigger than the prop scale: at 1.0
+ *  a person (16 world units) stands about a sixth of the tower's height. */
+export const STRUCT_SCALE = 1.0;
 
 /** The building-type family, in the order the tuner cycles them. */
 export const BUILDING_TYPES = ['tower', 'dome', 'hangar', 'silo', 'pod'];
