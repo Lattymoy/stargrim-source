@@ -27,6 +27,21 @@ jobs:
           git reset --hard origin/main
       - name: Install dependencies
         run: npm ci
+      - name: Narrow the render-loop anchor
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p = Path('.github/scripts/found-morph-entry-repair.py')
+          s = p.read_text()
+          old_a = '    "  for (const w of near) {\\n    if (!wreckSpotOk(w)) continue;",'
+          new_a = '    "  near.sort((a, b) => a.y - b.y);\\n  const bucket = Math.floor(t * 8);\\n  for (const w of near) {\\n    if (!wreckSpotOk(w)) continue;",'
+          old_b = '    "  for (const w of near) {\\n    if (claimedSites.has(w.key)) continue; // its machine is now the player, not a wreck beneath them\\n    if (!wreckSpotOk(w)) continue;",'
+          new_b = '    "  near.sort((a, b) => a.y - b.y);\\n  const bucket = Math.floor(t * 8);\\n  for (const w of near) {\\n    if (claimedSites.has(w.key)) continue; // its machine is now the player, not a wreck beneath them\\n    if (!wreckSpotOk(w)) continue;",'
+          if s.count(old_a) != 1 or s.count(old_b) != 1:
+              raise SystemExit('repair-script render anchor drift')
+          p.write_text(s.replace(old_a, new_a, 1).replace(old_b, new_b, 1))
+          PY
       - name: Apply repair
         id: repair
         continue-on-error: true
