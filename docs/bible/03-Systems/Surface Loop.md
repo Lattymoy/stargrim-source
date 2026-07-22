@@ -765,16 +765,23 @@ time. This module had no equivalent, which is exactly why the same class of faul
 here undisturbed. It has one now, thresholded at 8u — chosen because the original fault
 sat at 18/13/27 and fires decisively, **not** as a claim of perfect attachment.
 
-### Ground shadow — landed, not right yet
+### Ground shadow
 
-A wreck cast no shadow at all, so it sat on the terrain without touching it. One is now
-built from the hull only (flame and smoke are not solid, and a hard silhouette of a smoke
-column would read as a second wreck) using the player's own `renderRoverShadow` recipe,
-with alpha from sun elevation.
+A wreck cast none at all, so it sat on the terrain without touching it. One is now built
+from the **hull only** — flame and smoke are not solid, and a hard silhouette of a smoke
+column on the ground would read as a second wreck lying beside the first — using the
+player's own `renderRoverShadow` recipe with alpha from sun elevation.
 
-**It renders into its buffer correctly — 504px, well inside it — but reaches the screen
-only near the ground contact point.** `depthClipDraw` is clipping it against the very
-terrain it lies on. The player's version passes ground height and works, so the fix is
-likely in how the wreck's `gz` and the shadow's vertical anchor relate; the player renders
-at `ROVER_SCALE * ZV` and blits native, while this renders at `ROVER_SCALE` and scales at
-blit time, which is the other candidate. **Recorded rather than claimed as done.**
+**Verified working:** 251 px changed under a buggy husk, a 40x14 footprint, mean darkening
+6%. Alpha 0.46, the same formula `renderParkedMorph` uses, so a wreck and the player's
+parked machine sit on the ground the same way.
+
+> **A correction worth keeping.** This was first recorded as *"landed, not right yet —
+> `depthClipDraw` is clipping it against the terrain it lies on."* That diagnosis was
+> **wrong**, and it was wrong because it was reasoned from a pixel count instead of a
+> look. Two things misled it: a *ship's* shadow changes only ~67 px because the sprite
+> sits on top of most of it, which is what a contact shadow does; and the 400u capture
+> reported nothing because the site is simply **off screen** at that range, not because it
+> was clipped. Instrumenting the branch settled it in one run — it fires, once, at alpha
+> 0.46. The lesson is the arc's own, for the fourth time: a correct measurement of the
+> wrong quantity reads exactly like evidence.
