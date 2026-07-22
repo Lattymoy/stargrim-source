@@ -48,6 +48,10 @@ import { createRoster } from './morphRoster.js';
  *   builds buildRover's hero. Owning nothing and driving the starter are one state.
  * @property {object} gates   the neutron-gate network: { home, field, lastWarp, traversals }
  * @property {object} caverns what the player did underground: { found, cleared, inside }
+ * @property {object|null} cavern TRANSIENT descent payload for CavernScene:
+ *   { instances, connectors, biome, seed } -- set at the mouth (startRuntime /
+ *   surfaceScene / cavernDebug), consumed on mount, NEVER persisted. What the
+ *   player DID underground persists in `caverns`; what a cavern IS derives.
  *   -- where the return valves are and the bookmark home sends you back to
  *   (src/space/neutronGates.js). Persistent: placement IS run state, not terrain.
  * @property {object} progress persistent run progress (discovered, missions, flags)
@@ -92,6 +96,7 @@ export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
     // they are if the session ends down there. Nothing about a cavern's CONTENT is stored;
     // that all derives from the planet's seed and the mouth's cell (see [[Cavern Integration Arc]]).
     caverns: createCavernState(),
+    cavern: null, // transient descent payload (see typedef) -- never saved
     crew: { starfarers: [], activeId: null }, // seeded by StargazeScene when the player picks
     // MORPHS: what the player owns, bounded by the hangar. Starts EMPTY with nothing
     // equipped, which is the issued machine -- surfaceWorld's playerSpec is null until a

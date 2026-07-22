@@ -1442,6 +1442,27 @@ function buildArrivalClouds() {
     cloudLayers.push(layer);
   }
 }
+/** Cruise cloud-field placement. Splits the field's continuous screen origin into
+ *  an integer TEXEL anchor for the pattern fill and an integer SCREEN origin for
+ *  the blit. The anchor keeps nearest-neighbour sampling on a stable texel grid
+ *  (no shimmer); the screen origin carries the sub-texel remainder, so the field
+ *  advances in whole screen pixels (no texel-sized lurch). Pure, gated by
+ *  cloud-motion.test.mjs: max error against the continuous position is half a
+ *  screen pixel, everywhere. */
+export function cloudFieldPlacement(e, f, sa, sd, w, h) {
+  const tx = -e / sa, // texel offset of screen x=0 into the field
+    ty = -f / sd;
+  const ti = Math.floor(tx), // whole-texel anchor: the pattern fill translate
+    tj = Math.floor(ty);
+  const bw = Math.ceil(w / sa) + 4, // +4: two spare texels each side of the view
+    bh = Math.ceil(h / sd) + 4;
+  // buf pixel 0 holds field texel (ti-2, tj-2); its screen position keeps the
+  // sub-texel remainder, rounded to a whole screen pixel
+  const sx0 = Math.round(e + sa * (ti - 2)),
+    sy0 = Math.round(f + sd * (tj - 2));
+  return { ti, tj, bw, bh, sx0, sy0 };
+}
+
 // the arrival atmosphere: cloud planes warped through the projection + altitude haze
 function renderArrivalAtmo(ctx, w, h) {
   // cloud deck on cloud-bearing biomes whenever the ship is airborne: the lowest layer is the
@@ -1509,22 +1530,25 @@ function renderArrivalAtmo(ctx, w, h) {
       ctx.save();
       ctx.globalAlpha = clamp01(op);
       if (cruise) {
-        // snap the field's screen origin to whole pixels. The tiled pattern is nearest-neighbour
-        // sampled (pixelArt), so a sub-pixel scroll re-quantises the texels every frame and
-        // shimmers; whole-pixel steps keep the sampling stable between steps, killing the flicker.
-        const ex = Math.round(e),
-          fy = Math.round(f);
-        ctx.transform(sa, 0, 0, sd, ex, fy); // compose the affine onto the scene transform
-        const tx0 = -ex / sa,
-          ty0 = -fy / sd;
-        const bw = Math.ceil(w / sa) + 4,
-          bh = Math.ceil(h / sd) + 4;
+        // ANCHOR AND ORIGIN ARE SPLIT (cloudFieldPlacement). The field's continuous
+        // screen offset becomes an integer texel anchor for the pattern fill plus an
+        // integer screen origin for the blit. History: the field was first snapped to
+        // whole SCREEN pixels to kill the sub-pixel scroll shimmer (nearest-neighbour
+        // resampling flickered under fractional origins), and the 1:1-tiling rework
+        // below then cancelled the fractional screen offset entirely -- all motion
+        // moved into the pattern translate, which nearest-neighbour quantises to
+        // whole TEXELS, so the deck stalled and lurched ~a texel (~4-9 px) at a time
+        // in flight. Anchoring the fill at a whole texel keeps sampling stable
+        // between frames (no shimmer), and rounding the blit origin to a whole
+        // screen pixel keeps the motion quantum at 1 px (no lurch). Measured by
+        // test-harness/cloud-motion-probe.mjs.
+        const { ti, tj, bw, bh, sx0, sy0 } = cloudFieldPlacement(e, f, sa, sd, w, h);
         // TILE AT 1:1, THEN SCALE ONCE. This used to fillRect the pattern with the ~9x scale
         // already on the transform, so the browser resampled the pattern per DESTINATION pixel
         // -- a full-viewport per-pixel resample every frame, with imageSmoothingEnabled false
         // keeping it off the fast path. Tiling into a texel-sized buffer first makes the repeat
         // work ~7k pixels instead of the whole viewport, and the magnification becomes a single
-        // drawImage. Nearest-neighbour either way, so the result is identical.
+        // drawImage. Nearest-neighbour either way.
         const buf = cloudTileBuf(bw, bh);
         if (buf) {
           const bx = buf.getContext('2d');
@@ -1539,11 +1563,14 @@ function renderArrivalAtmo(ctx, w, h) {
           if (pat) {
             bx.imageSmoothingEnabled = false;
             bx.save();
-            bx.translate(-(tx0 - 2), -(ty0 - 2)); // put texel (tx0-2, ty0-2) at buffer pixel 0
+            // integer translate: the pattern lands exactly on buffer pixels, so the
+            // fill is byte-stable however the sub-texel remainder moves
+            bx.translate(-(ti - 2), -(tj - 2));
             bx.fillStyle = pat;
-            bx.fillRect(tx0 - 2, ty0 - 2, bw, bh);
+            bx.fillRect(ti - 2, tj - 2, bw, bh);
             bx.restore();
-            ctx.drawImage(buf, 0, 0, bw, bh, tx0 - 2, ty0 - 2, bw, bh);
+            ctx.transform(1, 0, 0, 1, sx0, sy0); // whole-screen-pixel placement
+            ctx.drawImage(buf, 0, 0, bw, bh, 0, 0, bw * sa, bh * sd);
           }
         }
       } else {

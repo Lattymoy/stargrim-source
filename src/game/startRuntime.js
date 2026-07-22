@@ -13,6 +13,7 @@
 
 import { Runtime } from './Runtime.js';
 import { createGameState, setLocation } from './gameState.js';
+import { cavernDebugSeed, createCavernDebugGame } from './cavernDebug.js';
 import { selectDesign, DESIGNS } from '../vessel/vessel.js';
 import { StargazeScene } from './stargazeScene.js';
 import { MapScene } from '../space/map/mapScene.js';
@@ -46,7 +47,15 @@ import {
  * @returns {{ runtime: Runtime, game: object }}
  */
 export function startRuntime(canvas, opts = {}) {
-  const game = opts.game || createGameState();
+  // ?cavern=SEED boots the presentation-repair state: the same game the live
+  // runtime uses, preloaded with that one cavern (src/game/cavernDebug.js). An
+  // explicit opts.game still wins -- a host that hands us a state owns it.
+  const cavernDbg =
+    typeof window !== 'undefined' && window.location
+      ? cavernDebugSeed(window.location.search)
+      : null;
+  const game =
+    opts.game || (cavernDbg != null ? createCavernDebugGame(cavernDbg) : createGameState());
 
   // Player hull: one of the three designs, picked from the save's root seed --
   // random per new game, stable for a given save. Sets the shared vessel
@@ -111,8 +120,11 @@ export function startRuntime(canvas, opts = {}) {
       biome: biomeForRolls(lay.biomeRoll, lay.variantRoll),
     };
   }
+  // the ?cavern= debug boot drops straight into its preloaded cavern; explicit
+  // ?start= / opts.start still outrank it, same as they outrank underground-resume
+  const debugCavern = cavernDbg != null && !opts.start && !startAt && !underground;
   runtime.goto(
-    underground
+    underground || debugCavern
       ? 'cavern'
       : opts.start || (startAt && KNOWN.includes(startAt) ? startAt : atCore ? 'map' : 'flight'),
   );

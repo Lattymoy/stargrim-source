@@ -14,7 +14,7 @@ t.ok('the debug game carries a complete live cavern specification', () => {
     Array.isArray(game.cavern.instances) &&
     game.cavern.instances.length > 0 &&
     Array.isArray(game.cavern.connectors) &&
-    game.cavern.biome
+    !!game.cavern.biome // harness.ok demands the literal true; an object tail reads as FAIL
   );
 });
 
