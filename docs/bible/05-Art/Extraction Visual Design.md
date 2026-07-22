@@ -440,4 +440,5 @@ player's, same geometry so it reads as ours, amber so it can never be mistaken f
 enemy's, going red at the same 30% threshold. The waist band is a glance; the bar is what you
 actually decide on.
 
-See [[Surface Props]] for the bake pipeline this shares.
+See [[Surface Props]] for the record of the bake pipeline this grew from (that system
+is since REMOVED; the pipeline itself lives on in the extractor and cavern bakes).
