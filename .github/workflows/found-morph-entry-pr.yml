@@ -28,7 +28,23 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Apply repair
-        run: python .github/scripts/found-morph-entry-repair.py
+        id: repair
+        continue-on-error: true
+        shell: bash
+        run: python .github/scripts/found-morph-entry-repair.py > repair.log 2>&1
+      - name: Upload repair diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: found-morph-repair-diagnostics-${{ github.event.pull_request.head.sha }}
+          path: repair.log
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Enforce repair application
+        if: steps.repair.outcome != 'success'
+        run: |
+          cat repair.log
+          exit 1
       - name: Format changed sources
         run: npx prettier --write src/space/surfaceWorld.js src/space/surfaceScene.js test-harness/tests/found-morph-entry.test.mjs
       - name: Run targeted morph gates
