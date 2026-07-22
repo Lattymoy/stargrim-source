@@ -92,12 +92,17 @@
       <button id="endB" class="val">cap</button>
       <span class="lab">SURF</span>
       <button id="scheme" class="val">asphalt</button>
+      <span class="lab">NODE Z</span>
+      <button id="nDn">−</button>
+      <button id="nUp">+</button>
       <button id="rulers">ROVER: ON</button>
       <button id="reset">RESET CURVE</button>
       <div id="readout"></div>
     </div>
     <canvas id="c"></canvas>
-    <div id="hint">drag a node to shape the curve · drag elsewhere to rotate · pinch to zoom</div>
+    <div id="hint">
+      drag a node to move it · NODE Z ± raises the selected node into a highway · pinch to zoom
+    </div>
 
     <script type="module">
       import { buildRoad, roadFaces, roadBBox, DEFAULT_ROAD } from '../src/space/roadModels.js';
@@ -167,7 +172,7 @@
         const corner = (fl, fw, z) => [
           cxp + ux * fl * (ROVER_LEN / 2) + px * fw * (ROVER_WID / 2),
           cyp + uy * fl * (ROVER_LEN / 2) + py * fw * (ROVER_WID / 2),
-          z,
+          (mid[2] ?? 0) + z,
         ];
         const P = (fl, fw, z) => corner(fl, fw, z);
         const F = (a2, b2, c2, d2, n) => ({ p: [a2, b2, c2, d2], n, col });
@@ -279,12 +284,12 @@
         }
         // control-point handles
         ctrl.forEach((p, i) => {
-          const q = project([p[0], p[1], 0], yaw);
+          const q = project([p[0], p[1], p[2] ?? 0], yaw);
           const X = ox + q.sx * pix,
             Y = oy + q.sy * pix;
           ctx.beginPath();
           ctx.arc(X, Y, 7, 0, Math.PI * 2);
-          ctx.fillStyle = i === grabbed ? '#ffb64a' : '#14151a';
+          ctx.fillStyle = i === selected ? '#ffb64a' : '#14151a';
           ctx.fill();
           ctx.lineWidth = 2;
           ctx.strokeStyle = '#ffb64a';
@@ -301,7 +306,7 @@
         const bb = roadBBox();
         if (!bb) return;
         document.getElementById('readout').textContent =
-          `length ${bb.sx.toFixed(0)}u   width ${width}u (${(width / 14).toFixed(1)}× rover)   faces ${roadFaces.length}`;
+          `length ${bb.sx.toFixed(0)}u   width ${width}u   node ${selected} z=${(ctrl[selected][2] ?? 0).toFixed(0)}u   faces ${roadFaces.length}`;
       }
 
       function rebuild() {
@@ -339,13 +344,22 @@
       };
       document.getElementById('reset').onclick = () => {
         ctrl = DEFAULT_ROAD.map((p) => [...p]);
+        selected = 0;
         rebuild();
       };
+      const setNodeZ = (dz) => {
+        const p = ctrl[selected];
+        p[2] = Math.max(0, Math.min(120, (p[2] ?? 0) + dz));
+        rebuild();
+      };
+      document.getElementById('nUp').onclick = () => setNodeZ(8);
+      document.getElementById('nDn').onclick = () => setNodeZ(-8);
 
       // ── input: drag a node to edit the curve, else rotate; pinch to zoom ──
       const ptrs = new Map();
       let pinchDist = 0,
-        grabbed = null;
+        grabbed = null,
+        selected = 0;
       const pdist = () => {
         const v = [...ptrs.values()];
         return Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y);
@@ -366,7 +380,7 @@
         let best = -1,
           bd = 16;
         ctrl.forEach((p, i) => {
-          const q = project([p[0], p[1], 0], yaw);
+          const q = project([p[0], p[1], p[2] ?? 0], yaw);
           const d = Math.hypot(ox + q.sx * pix - X, oy + q.sy * pix - Y);
           if (d < bd) {
             bd = d;
@@ -384,6 +398,7 @@
         ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (ptrs.size === 1) {
           grabbed = nearestNode(e.clientX, e.clientY);
+          if (grabbed >= 0) selected = grabbed;
           render();
         } else if (ptrs.size === 2) {
           grabbed = null;
@@ -405,7 +420,8 @@
           pinchDist = d;
           render();
         } else if (grabbed >= 0) {
-          ctrl[grabbed] = screenToGround(e.clientX, e.clientY);
+          const g = screenToGround(e.clientX, e.clientY);
+          ctrl[grabbed] = [g[0], g[1], ctrl[grabbed][2] ?? 0];
           buildRoad({ points: ctrl, width, endA, endB });
           render();
         } else {

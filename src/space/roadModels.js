@@ -28,12 +28,12 @@ import { cellEdge, fbm, vnoise, ss } from './terrainKernel.js';
 /** Emitted faces of the last-built road. buildRoad() clears + refills. */
 export const roadFaces = [];
 
-/** A default S-curve path (world units) for the tuner. */
+/** A default S-curve path (world units) with a raised middle span [x, y, height]. */
 export const DEFAULT_ROAD = [
-  [-150, -46],
-  [-64, 26],
-  [40, -34],
-  [150, 44],
+  [-150, -46, 0],
+  [-64, 26, 46],
+  [40, -34, 46],
+  [150, 44, 0],
 ];
 
 /** Sample a Catmull-Rom spline through pts. Returns centre-line points with a
@@ -57,12 +57,14 @@ function sampleSpline(pts, perSeg) {
         (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
       const dx = (a, b, c, d) =>
         0.5 * (-a + c + 2 * (2 * a - 5 * b + 4 * c - d) * t + 3 * (-a + 3 * b - 3 * c + d) * t2);
+      const hz = (p) => (p.length > 2 ? p[2] : 0);
       const x = cx(p0[0], p1[0], p2[0], p3[0]);
       const y = cx(p0[1], p1[1], p2[1], p3[1]);
+      const h = cx(hz(p0), hz(p1), hz(p2), hz(p3));
       const tx = dx(p0[0], p1[0], p2[0], p3[0]);
       const ty = dx(p0[1], p1[1], p2[1], p3[1]);
       const tl = Math.hypot(tx, ty) || 1;
-      out.push({ x, y, px: -ty / tl, py: tx / tl });
+      out.push({ x, y, h: Math.max(0, h), px: -ty / tl, py: tx / tl });
     }
   }
   return out;
@@ -89,6 +91,12 @@ function quad(a, b, c, d, slot, step) {
     nz = -nz;
   }
   roadFaces.push({ p: [a, b, c, d], n: [nx, ny, nz], slot, step });
+}
+
+/** Push a quad/tri face with an EXPLICIT normal -- for undersides, deck edges,
+ *  barriers and pillars, whose faces are not up-facing. */
+function quadNrm(pts, n, slot, step) {
+  roadFaces.push({ p: pts, n, slot, step });
 }
 
 // ── surface DETAIL, world-aligned, reusing the terrain's own texture primitives
@@ -141,10 +149,15 @@ export function buildRoad(opts = {}) {
   const SHOULDER_DROP = 2; // shoulder outer edge sits this far below the paving
   const K = Math.min(22, Math.floor(n * 0.3)); // end-transition length, in samples
   const DEPTH = 30; // how deep a 'burrow' end digs in
+  // raised-highway structure
+  const DECK_THICK = 5; // raised deck slab thickness
+  const BARRIER_H = 7; // edge parapet height on raised sections
+  const SLAB_MIN = 5; // deck height above which we build a slab (vs ground shoulders)
+  const PILLAR_MIN = 16; // deck height above which support pillars appear
 
-  // per-sample profile: half-width, height, surface material
+  // per-sample profile: half-width, height (deck z = spline height), material
   const hw = new Array(n).fill(half);
-  const z = new Array(n).fill(0);
+  const z = cl.map((s) => s.h);
   const slot = new Array(n).fill(ROAD_SLOT.PAVED);
 
   const applyEnd = (style, atStart) => {
@@ -153,7 +166,7 @@ export function buildRoad(opts = {}) {
       const u = j / K; // 0 at the very end -> 1 at K samples in
       const su = u * u * (3 - 2 * u);
       if (style === 'burrow') {
-        z[i] = -DEPTH * (1 - su);
+        z[i] = cl[i].h - DEPTH * (1 - su);
         hw[i] = Math.min(hw[i], half * (0.4 + 0.6 * su));
       } else if (style === 'dirt') {
         if (u < 0.55) slot[i] = ROAD_SLOT.DIRT;
@@ -190,25 +203,83 @@ export function buildRoad(opts = {}) {
       const m = dirtEnd ? dirtMat(cwx, cwy) : pavedMat(cwx, cwy);
       quad(AL, BL, BR, AR, m[0], m[1]);
     }
-    // gravel shoulders each side, sloping down to blend into the ground
-    const shTiles = 2;
-    for (const side of [1, -1]) {
-      for (let k = 0; k < shTiles; k++) {
-        const t0 = k / shTiles,
-          t1 = (k + 1) / shTiles;
-        const wA0 = hwA + (shoulderW - hwA) * t0,
-          wA1 = hwA + (shoulderW - hwA) * t1;
-        const wB0 = hwB + (shoulderW - hwB) * t0,
-          wB1 = hwB + (shoulderW - hwB) * t1;
-        const IN = [A.x + A.px * side * wA0, A.y + A.py * side * wA0, zA - SHOULDER_DROP * t0];
-        const OUT = [A.x + A.px * side * wA1, A.y + A.py * side * wA1, zA - SHOULDER_DROP * t1];
-        const IN2 = [B.x + B.px * side * wB0, B.y + B.py * side * wB0, zB - SHOULDER_DROP * t0];
-        const OUT2 = [B.x + B.px * side * wB1, B.y + B.py * side * wB1, zB - SHOULDER_DROP * t1];
-        const cwx = (A.x + B.x) / 2 + ((A.px + B.px) / 2) * side * ((wA0 + wB1) / 2);
-        const cwy = (A.y + B.y) / 2 + ((A.py + B.py) / 2) * side * ((wA0 + wB1) / 2);
-        const m = shoulderMat(cwx, cwy);
-        quad(IN, IN2, OUT2, OUT, m[0], m[1]);
+
+    if ((zA + zB) / 2 <= SLAB_MIN) {
+      // GROUND: gravel shoulders sloping down to blend into the ground
+      const shTiles = 2;
+      for (const side of [1, -1]) {
+        for (let k = 0; k < shTiles; k++) {
+          const t0 = k / shTiles,
+            t1 = (k + 1) / shTiles;
+          const wA0 = hwA + (shoulderW - hwA) * t0,
+            wA1 = hwA + (shoulderW - hwA) * t1;
+          const wB0 = hwB + (shoulderW - hwB) * t0,
+            wB1 = hwB + (shoulderW - hwB) * t1;
+          const IN = [A.x + A.px * side * wA0, A.y + A.py * side * wA0, zA - SHOULDER_DROP * t0];
+          const OUT = [A.x + A.px * side * wA1, A.y + A.py * side * wA1, zA - SHOULDER_DROP * t1];
+          const IN2 = [B.x + B.px * side * wB0, B.y + B.py * side * wB0, zB - SHOULDER_DROP * t0];
+          const OUT2 = [B.x + B.px * side * wB1, B.y + B.py * side * wB1, zB - SHOULDER_DROP * t1];
+          const cwx = (A.x + B.x) / 2 + ((A.px + B.px) / 2) * side * ((wA0 + wB1) / 2);
+          const cwy = (A.y + B.y) / 2 + ((A.py + B.py) / 2) * side * ((wA0 + wB1) / 2);
+          const m = shoulderMat(cwx, cwy);
+          quad(IN, IN2, OUT2, OUT, m[0], m[1]);
+        }
       }
+    } else {
+      // RAISED: a deck slab (underside + side edges) with edge barriers
+      const AL = [A.x + A.px * hwA, A.y + A.py * hwA, zA],
+        AR = [A.x - A.px * hwA, A.y - A.py * hwA, zA];
+      const BL = [B.x + B.px * hwB, B.y + B.py * hwB, zB],
+        BR = [B.x - B.px * hwB, B.y - B.py * hwB, zB];
+      const dAL = [AL[0], AL[1], zA - DECK_THICK],
+        dAR = [AR[0], AR[1], zA - DECK_THICK];
+      const dBL = [BL[0], BL[1], zB - DECK_THICK],
+        dBR = [BR[0], BR[1], zB - DECK_THICK];
+      quadNrm([dAL, dAR, dBR, dBL], [0, 0, -1], ROAD_SLOT.EDGE, 0); // underside
+      quadNrm([AL, BL, dBL, dAL], [A.px, A.py, 0], ROAD_SLOT.EDGE, 1); // left edge
+      quadNrm([AR, dAR, dBR, BR], [-A.px, -A.py, 0], ROAD_SLOT.EDGE, 1); // right edge
+      // edge barriers (parapet walls rising above the deck)
+      const bAL = [AL[0], AL[1], zA + BARRIER_H],
+        bBL = [BL[0], BL[1], zB + BARRIER_H];
+      const bAR = [AR[0], AR[1], zA + BARRIER_H],
+        bBR = [BR[0], BR[1], zB + BARRIER_H];
+      quadNrm([AL, bAL, bBL, BL], [A.px, A.py, 0], ROAD_SLOT.PAVED, 2); // left barrier
+      quadNrm([AR, BR, bBR, bAR], [-A.px, -A.py, 0], ROAD_SLOT.PAVED, 2); // right barrier
+    }
+  }
+
+  // SUPPORT PILLARS under the raised deck, at intervals along the centre line
+  const PILLAR_SPACING = 46,
+    PILLAR_HW = 5;
+  let acc = PILLAR_SPACING;
+  for (let i = 1; i < n; i++) {
+    acc += Math.hypot(cl[i].x - cl[i - 1].x, cl[i].y - cl[i - 1].y);
+    if (acc < PILLAR_SPACING || z[i] <= PILLAR_MIN) continue;
+    acc = 0;
+    const c = cl[i],
+      top = z[i] - DECK_THICK;
+    const ux = c.py,
+      uy = -c.px, // tangent
+      px = c.px,
+      py = c.py; // perp
+    const cor = (a, b, zz) => [
+      c.x + ux * PILLAR_HW * a + px * PILLAR_HW * b,
+      c.y + uy * PILLAR_HW * a + py * PILLAR_HW * b,
+      zz,
+    ];
+    const sides = [
+      [-1, -1, 1, -1, [px, py, 0]],
+      [1, -1, 1, 1, [ux, uy, 0]],
+      [1, 1, -1, 1, [-px, -py, 0]],
+      [-1, 1, -1, -1, [-ux, -uy, 0]],
+    ];
+    for (const [a0, b0, a1, b1, nrm] of sides) {
+      quadNrm(
+        [cor(a0, b0, 0), cor(a1, b1, 0), cor(a1, b1, top), cor(a0, b0, top)],
+        nrm,
+        ROAD_SLOT.EDGE,
+        1,
+      );
     }
   }
 
