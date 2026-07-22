@@ -53,7 +53,23 @@ jobs:
           tail -n 160 cavern-full-suite.log
           exit 1
       - name: Run repository verification
-        run: npm run verify
+        id: verify
+        continue-on-error: true
+        shell: bash
+        run: npm run verify > cavern-verify.log 2>&1
+      - name: Upload verification diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cavern-verify-${{ github.event.pull_request.head.sha }}
+          path: cavern-verify.log
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce repository verification
+        if: steps.verify.outcome != 'success'
+        run: |
+          tail -n 160 cavern-verify.log
+          exit 1
       - name: Install browser
         run: npx playwright install --with-deps chromium
       - name: Run built-game cavern capture
@@ -84,7 +100,7 @@ jobs:
           rm -f .github/scripts/cavern-presentation-contract-fix.py
           rm -f .github/workflows/cavern-presentation-repair.yml
           rm -f .github/cavern-presentation-rerun
-          rm -f cavern-full-suite.log
+          rm -f cavern-full-suite.log cavern-verify.log
           git config user.name 'Fable'
           git config user.email 'actions@users.noreply.github.com'
           git add -A
