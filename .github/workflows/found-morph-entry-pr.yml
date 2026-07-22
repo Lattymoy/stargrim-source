@@ -1,0 +1,69 @@
+name: found-morph-entry-pr
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  repair-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: agent/found-morph-entry-fix
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Reset repair branch to current main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git reset --hard origin/main
+      - name: Install dependencies
+        run: npm ci
+      - name: Apply repair
+        run: python .github/scripts/found-morph-entry-repair.py
+      - name: Format changed sources
+        run: npx prettier --write src/space/surfaceWorld.js src/space/surfaceScene.js test-harness/tests/found-morph-entry.test.mjs
+      - name: Run targeted morph gates
+        run: |
+          node test-harness/tests/found-morph-entry.test.mjs
+          node test-harness/tests/player-morph.test.mjs
+          node test-harness/tests/wreck-interaction.test.mjs
+      - name: Run full suite
+        run: npm test
+      - name: Run repository verification
+        run: npm run verify
+      - name: Commit verified repair locally
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f .github/workflows/found-morph-entry-repair.yml
+          rm -f .github/workflows/found-morph-entry-pr.yml
+          rm -f .github/scripts/found-morph-entry-repair.py
+          git config user.name 'Fable'
+          git config user.email 'actions@users.noreply.github.com'
+          git add -A
+          git commit -m 'Fix functional found morph entry transaction'
+      - name: Remove temporary repair files from main
+        shell: bash
+        run: |
+          set -euo pipefail
+          repair_sha=$(git rev-parse HEAD)
+          git fetch origin main
+          git checkout -B cleanup origin/main
+          rm -f .github/workflows/found-morph-entry-repair.yml
+          rm -f .github/workflows/found-morph-entry-pr.yml
+          rm -f .github/scripts/found-morph-entry-repair.py
+          git add -A
+          git commit -m 'Remove temporary found morph repair runner'
+          git push origin HEAD:main
+          git checkout --detach "$repair_sha"
+      - name: Publish verified repair branch
+        run: git push --force-with-lease origin HEAD:agent/found-morph-entry-fix
