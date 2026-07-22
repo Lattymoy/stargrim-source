@@ -50,6 +50,24 @@ function replaceOne(content, from, to, label) {
     `//      gate for the terrain-kernel extraction + the off-thread worker -- a saved golden is not\n//      reproducible for a running frame (camera drift + the nowT clock still move), so the\n//      in-frame differential remains the practical check. Resolution itself is player-owned\n//      and static now; this rig reports the selected RS without changing it.`,
     'perf harness governor comment',
   );
+  s = replaceOne(
+    s,
+    `  let p = decodeURIComponent(req.url.split('?')[0]).replace(/^\\/project-pace/, '') || '/';`,
+    `  // Vite emits absolute asset URLs under /stargrim-source/. Strip the deployed\n  // base before reading dist; retain the old project-pace alias for local links.\n  let p =\n    decodeURIComponent(req.url.split('?')[0]).replace(/^\\/(?:stargrim-source|project-pace)/, '') ||\n    '/';`,
+    'perf server base path',
+  );
+  s = replaceOne(
+    s,
+    "  await page.goto(`http://localhost:${PORT}/project-pace/index.html`, { waitUntil: 'networkidle' });",
+    "  await page.goto(`http://localhost:${PORT}/stargrim-source/index.html`, { waitUntil: 'networkidle' });",
+    'perf page base path',
+  );
+  s = replaceOne(
+    s,
+    `  await page.waitForFunction(\n    () => window.__runtime && window.__forceWave && window.__terrainParity,\n    {\n      timeout: 20000,\n    },\n  );`,
+    `  await page.waitForFunction(\n    () => window.__runtime && window.__forceWave && window.__terrainParity,\n    null,\n    { timeout: 20000 },\n  );`,
+    'perf readiness timeout contract',
+  );
   write(path, s);
 }
 
