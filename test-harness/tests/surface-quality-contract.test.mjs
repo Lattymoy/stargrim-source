@@ -22,6 +22,8 @@ const scene = read('src/space/surfaceScene.js');
 const cavern = read('src/dungeon/cavernScene.js');
 const hud = read('src/ui/surfaceHud.js');
 const settings = read('src/game/graphicsSettings.js');
+const parity = read('test-harness/surface-parity.mjs');
+const perf = read('test-harness/surface-perf.mjs');
 
 assert(
   /surfaceResolution:\s*'native'/.test(settings),
@@ -52,6 +54,10 @@ assert(
 );
 assert(!/const\s+SMOOTH_TERRAIN/.test(world), 'the old query-only smoothing flag is gone');
 assert(/renderGraphicsSettings/.test(hud), 'shared HUD renders the graphics panel');
+assert(
+  /const dy = panelBot - botFull/.test(hud) && /y: y0 \+ dy/.test(hud),
+  'animated graphics hitboxes track the visible translated rows',
+);
 assert(/renderGraphicsSettings/.test(scene), 'surface scene uses the shared graphics panel');
 assert(/setGraphicsSettings/.test(scene), 'surface graphics taps write the persistent store');
 assert(/renderGraphicsSettings/.test(cavern), 'cavern uses the same graphics panel');
@@ -63,6 +69,14 @@ assert(
 assert(
   /_graphicsOpen/.test(scene) && /_graphicsPending/.test(scene),
   'settings panel owns explicit scene state',
+);
+assert(
+  /QUALITY\/performance/.test(parity) && /QUALITY\/low/.test(parity),
+  'every player-visible resolution preset has a deterministic visual baseline',
+);
+assert(
+  /staticQualityOk = flight\.rs === 1 && perf\.rs === 1/.test(perf),
+  'the live harness fails if load changes Native resolution',
 );
 
 console.log(`\nsurface-quality-contract: ${pass} passed, ${fail} failed`);

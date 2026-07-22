@@ -864,3 +864,9 @@ ground they occupy was never somewhere to stand.
 The surface renders at the player's selected static resolution for the entire session. **Native (RS 1)** is the default. Movement, flight, combat, explosions, and low frame rate never reduce resolution automatically. The top-bar **SETTINGS** row opens the persistent graphics panel and changes take effect immediately.
 
 Resolution presets are Native (1), Classic (2), Performance (3), and Low (4). Distant Terrain is a separate Crisp/Smooth presentation choice; Crisp is default. Smooth routes only the far band through a fixed half-display-resolution presentation buffer before interpolation, so it remains visible and independent even at Native RS 1. The perspective march LOD is retained because it maps sampling to output pixels and removing it was measured to cost substantially more without adding visible distant detail.
+
+### Audit follow-up — 2026-07-22
+
+[[Surface Quality Audit 2026-07-22]] verified the ownership change and corrected two edge defects: animated graphics-row hitboxes now follow the visible panel translation, and Performance/Low now have the same deterministic framebuffer coverage as the other player-visible modes. The live rig also fails if sustained flight or combat changes Native away from RS 1.
+
+The remaining release obligation is target-device measurement. CI timing is diagnostic only; a slow device may require the player to select Classic, Performance, or Low, but the runtime must never make that choice invisibly.

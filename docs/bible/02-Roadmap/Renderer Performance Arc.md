@@ -419,3 +419,7 @@ budget is the binding bar, desktop confirms the headroom.
 The adaptive render-scale governor is removed. Surface resolution no longer changes because the player moves, combat becomes expensive, or a frame-time EMA crosses a threshold. The default is **Native (RS 1)**. **Classic (RS 2)**, **Performance (RS 3)**, and **Low (RS 4)** are explicit persistent in-game presets.
 
 Distant-terrain presentation is independent: **Crisp** is the default; **Smooth** interpolates only the far band. Perspective-aware march spacing remains because flattening it previously added about 50% raster cost without changing measured far- or mid-band output. Frame timing remains observable, but it has no authority over image quality.
+
+## 2026-07-22 audit follow-up: static quality gate
+
+[[Surface Quality Audit 2026-07-22]] adds the missing enforcement: the live flight/combat rig now fails unless Native remains RS 1 under load. Performance remains measurable, but it cannot mutate visual quality. Performance and Low also join the deterministic framebuffer golden, and the animated settings hitboxes now share the panel's draw translation.

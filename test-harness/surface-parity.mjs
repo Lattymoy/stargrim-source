@@ -77,6 +77,24 @@ const SCENARIOS = [
     distantTerrain: 'crisp',
   },
   {
+    name: 'QUALITY/performance',
+    biome: 'VERDANT',
+    vi: 0,
+    arrival: false,
+    time: 0,
+    surfaceResolution: 'performance',
+    distantTerrain: 'crisp',
+  },
+  {
+    name: 'QUALITY/low',
+    biome: 'VERDANT',
+    vi: 0,
+    arrival: false,
+    time: 0,
+    surfaceResolution: 'low',
+    distantTerrain: 'crisp',
+  },
+  {
     name: 'QUALITY/smooth',
     biome: 'VERDANT',
     vi: 0,
@@ -324,11 +342,13 @@ for (const r of rows)
 const qualityHashes = [
   runA.VERDANT.hash,
   runA['QUALITY/classic'].hash,
+  runA['QUALITY/performance'].hash,
+  runA['QUALITY/low'].hash,
   runA['QUALITY/smooth'].hash,
 ];
 if (new Set(qualityHashes).size !== qualityHashes.length) {
   console.error(
-    `\nQUALITY MODES COLLAPSED — native/classic/smooth must produce distinct frames: ${qualityHashes.join(', ')}`,
+    `\nQUALITY MODES COLLAPSED — native/classic/performance/low/smooth must produce distinct frames: ${qualityHashes.join(', ')}`,
   );
   process.exit(1);
 }
