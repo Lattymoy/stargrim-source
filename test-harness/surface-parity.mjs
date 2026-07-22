@@ -6,16 +6,14 @@
 //   differential (__terrainParity): terrain rendered twice on one frame's inputs,
 //   diffed byte-for-byte. That proves the raster is deterministic per input. It
 //   cannot prove a code change preserved behaviour, because it never compares
-//   across a change — and a saved golden is genuinely NOT reproducible there, for
-//   the reason its header gives: camera drift, the nowT clock and the render-scale
-//   governor all move a RUNNING frame.
+//   across a change — and a running frame still carries camera drift and nowT.
 //
 //   This harness captures a frame that is not running. Fresh createSurface(), one
-//   renderSurface() call, time injected via opts.time. At that point all three
-//   sources are pinned: the camera has not been ticked, nowT is ours, and RS is
-//   still RS_BASE because the governor only coarsens after dtEMA climbs past 24ms,
-//   which needs several slow frames it has not had. So the frame IS reproducible,
-//   and a golden is the right instrument.
+//   renderSurface() call, time injected via opts.time. The camera has not been
+//   ticked, nowT is ours, and the graphics setting is explicitly selected before
+//   each capture. Resolution no longer has a frame-time governor, so the same
+//   setting remains fixed for the whole scenario. The frame IS reproducible, and a
+//   golden is the right instrument.
 //
 //   That claim is not taken on faith. Every run renders each scenario twice inside
 //   one page (in-run determinism) AND repeats the whole sweep in a second, separate
@@ -66,6 +64,27 @@ const SCENARIOS = [
   { name: 'VERDANT+arrival', biome: 'VERDANT', vi: 0, arrival: true, time: 0 },
   // GAS takes the terrain-free backdrop branch of renderSurface entirely
   { name: 'GAS/jovian', biome: 'GAS', vi: 0, arrival: true, time: 0 },
+
+  // Player-owned quality paths: the default is native + crisp, but the explicit
+  // lower-resolution and far-band smoothing choices must remain deterministic too.
+  {
+    name: 'QUALITY/classic',
+    biome: 'VERDANT',
+    vi: 0,
+    arrival: false,
+    time: 0,
+    surfaceResolution: 'classic',
+    distantTerrain: 'crisp',
+  },
+  {
+    name: 'QUALITY/smooth',
+    biome: 'VERDANT',
+    vi: 0,
+    arrival: false,
+    time: 0,
+    surfaceResolution: 'native',
+    distantTerrain: 'smooth',
+  },
 
   // ── DRIVEN: these tick the sim so updateMorph and the combat/flight branches of
   // renderMorph are actually exercised. Without them the golden guards 29% of
@@ -163,6 +182,7 @@ import {
   createSurface, renderSurface, updateMorph, resetMorphState, setPlayerWeapon,
 } from '/stargrim-source/src/space/surfaceWorld.js';
 import { BIOME_VARIANTS } from '/stargrim-source/src/space/biomePalettes.js';
+import { setGraphicsSettings } from '/stargrim-source/src/game/graphicsSettings.js';
 
 // The sim path calls Math.random 126 times — particles, flame flicker, dust, spark
 // scatter, loot rolls. A ticked capture is only reproducible if that stream is. Swap in
@@ -209,6 +229,10 @@ window.__capture = (scn) => {
   reseed(scn.seed ?? 12345);
   const vs = BIOME_VARIANTS[scn.biome] || [];
   const variant = vs[scn.vi] ?? vs[0] ?? null;
+  setGraphicsSettings({
+    surfaceResolution: scn.surfaceResolution || 'native',
+    distantTerrain: scn.distantTerrain || 'crisp',
+  });
   createSurface(scn.biome, variant, scn.arrival);
   // Driven scenarios tick the sim before the frame is taken, so updateMorph and the
   // combat/flight branches of renderMorph are actually entered. A static capture leaves
