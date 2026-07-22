@@ -3356,6 +3356,31 @@ function renderMorph() {
           dh = chh * k;
         const ox = (propMan.originX || cw / 2) / cw;
         const oy = (propMan.originY || chh) / chh;
+        // ── CONTACT SHADOW ────────────────────────────────────────────────────
+        // A prop cast none, so however well its colours matched the ground it read as
+        // pasted ON the world rather than standing IN it. Same fault the wrecks had this
+        // morning, and the same cue fixes it: something dark where the object meets the
+        // ground.
+        //
+        // An ellipse rather than a baked silhouette. A prop is small on screen and its
+        // footprint is roughly round, so a silhouette would cost an atlas column and a
+        // second blit to say the same thing. Alpha follows the SUN'S ELEVATION using the
+        // formula renderParkedMorph uses, so a prop, a wreck and the player's machine all
+        // sit on the ground the same way -- and a low sun lifts every shadow together.
+        const hz = Math.hypot(SUN.dir[0], SUN.dir[1]) || 1e-4;
+        const tEl = Math.max(0.32, SUN.dir[2] / hz);
+        const shA = 0.34 * Math.max(0.3, Math.min(1, tEl * 1.6));
+        if (shA > 0.012) {
+          const srx = dw * 0.34;
+          gctx.globalAlpha = shA;
+          gctx.fillStyle = '#05070e';
+          gctx.beginPath();
+          // T_CT is the camera's own vertical squash, so the pool lies flat in the same
+          // plane as every other ground ellipse
+          gctx.ellipse(sx, sy, srx, srx * T_CT, 0, 0, Math.PI * 2);
+          gctx.fill();
+          gctx.globalAlpha = 1;
+        }
         gctx.drawImage(lit, pr.yaw * cw, cell.y, cw, chh, sx - dw * ox, sy - dh * oy, dw, dh);
       }
     }
