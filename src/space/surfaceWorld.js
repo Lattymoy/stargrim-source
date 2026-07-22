@@ -2431,7 +2431,12 @@ let morphBlits = 0,
 // what gets built.
 function setPlayerMorph(spec) {
   playerSpec = spec || null;
-  roverFaces = null; // force the cached buggy geometry to rebuild against the new spec
+  // Identity, geometry, atlas and suspension are one machine. Invalidating only the
+  // geometry left the old parked morph's runtime paired with the newly claimed spec,
+  // then renderMorph consumed `roverFaces = null` on re-entry.
+  roverFaces = null;
+  morphAtlas = null;
+  buggy.susp = wheelOffsets().map(() => 0);
   return playerSpec;
 }
 
@@ -2584,7 +2589,7 @@ export function wreckInReach() {
   let bestD = WRECK_REACH * WRECK_REACH;
   for (const w of near) {
     if (!wreckSpotOk(w)) continue; // a site the ground rejected was never drawn
-    if (lootedSites.has(w.key)) continue; // already stripped
+    if (lootedSites.has(w.key) || claimedSites.has(w.key)) continue; // already resolved
     const d = (w.x - px) * (w.x - px) + (w.y - py) * (w.y - py);
     // NEAREST, not first. Two sites can overlap in reach, and acting on whichever the
     // cell walk happened to yield first would make the button unpredictable exactly
@@ -2601,6 +2606,92 @@ export function wreckInReach() {
 // seed), so nothing about a site is stored -- this is the one fact that cannot be
 // derived, and it lives exactly as long as the visit does.
 const lootedSites = new Set();
+// Functional finds are resolved too. Keeping this separate from lootedSites preserves
+// the design distinction (machine vs contents) while giving both one disappearance law.
+const claimedSites = new Set();
+
+// Validate the whole transaction BEFORE the roster mutates. The scene calls this
+// immediately before claim(), synchronously, so a successful roster claim cannot be
+// stranded on foot beside a machine the runtime never mounted.
+function canEnterFoundMorph(site) {
+  if (!site || site.state !== 'FUNCTIONAL' || arena || !onFoot) return false;
+  if (claimedSites.has(site.key) || lootedSites.has(site.key)) return false;
+  return Math.hypot(buggy.x - site.x, buggy.y - site.y) <= WRECK_REACH;
+}
+
+// Claiming a functional find is one world-state transaction: abandon the parked
+// machine, install the new identity, consume the site, and put the pilot into the
+// found machine in the form it was discovered. No frame may observe a new spec with
+// the old parked morph still acting as the mount target.
+function enterFoundMorph(site, spec) {
+  if (!spec || !canEnterFoundMorph(site)) return false;
+
+  setPlayerMorph(spec);
+  claimedSites.add(site.key);
+  onFoot = false;
+
+  const heading = Number.isFinite(site.heading) ? site.heading : 0;
+  const z = elevAt(site.x, site.y);
+  parkX = site.x;
+  parkY = site.y;
+  parkHeading = heading;
+  buggy.x = site.x;
+  buggy.y = site.y;
+  buggy.z = z;
+  buggy.prevGz = z;
+  buggy.vx = 0;
+  buggy.vy = 0;
+  buggy.vz = 0;
+  buggy.air = false;
+  buggy.lavaSink = 0;
+  buggy.heading = heading;
+  buggy.facing = Math.cos(heading) >= 0 ? 1 : -1;
+  buggy.wheelRot = 0;
+  buggy.pitch = 0;
+  buggy.pitchOut = 0;
+  buggy.roll = 0;
+  buggy.rollOut = 0;
+  buggy.sq = 0;
+  buggy.prevSpeed = 0;
+  buggy.prevHeading = heading;
+  buggy.accSm = 0;
+  buggy.accPitch = 0;
+  buggy.turnRoll = 0;
+  buggy.brake = 0;
+  buggy.walkPh = 0;
+  buggy.airAnim = 0;
+  buggy.rollBoost = false;
+  buggy.boostHeat = 0;
+  buggy.morphRoute = null;
+
+  const ship = site.form === 'ship';
+  const bot = site.form === 'bot';
+  buggy.form = bot ? 1 : 0;
+  buggy.morph = bot ? 1 : 0;
+  buggy.formS = ship ? 1 : 0;
+  buggy.morphS = ship ? 1 : 0;
+  buggy.flightFloor = ship ? z : null;
+  buggy.hoverZ = 0;
+  buggy.climbS = 0;
+  buggy.bankS = 0;
+  buggy.gearS = 1;
+  buggy.susp = wheelOffsets().map(() => 0);
+  buggy.wasAir = true;
+
+  arrivalT = null;
+  exitT = null;
+  cam.x = site.x;
+  cam.y = site.y;
+  camZ = z;
+  camVert = 0;
+  camShX = 0;
+  camBob = 0;
+  camBobV = 0;
+  camShakeAmp = 0;
+  camKickX = 0;
+  camKickY = 0;
+  return true;
+}
 
 // A world-space text pop, so the world can say what just happened where it happened
 // rather than the scene guessing. Wreck loot needs this: "you recovered its cargo" and
@@ -2794,6 +2885,7 @@ function renderWreckSites(t) {
   near.sort((a, b) => a.y - b.y);
   const bucket = Math.floor(t * 8);
   for (const w of near) {
+    if (claimedSites.has(w.key)) continue; // its machine is now the player, not a wreck beneath them
     if (!wreckSpotOk(w)) continue;
     let gz = roverGroundH(w.x, w.y);
     if (tempAmt > 0 && gz < WATER_FLOOR) gz = WATER_FLOOR;
@@ -2925,7 +3017,10 @@ function renderWreckSites(t) {
 }
 
 function renderMorph() {
-  if (!roverBuf) sizeMorphBuffers();
+  // A claimed morph changes identity at runtime. Rebuild when either the buffers do
+  // not exist OR setPlayerMorph invalidated the geometry; a null face list is not a
+  // drawable fallback.
+  if (!roverBuf || !roverFaces) sizeMorphBuffers();
   if (onFoot) {
     // the parked morph stays visible; draw it and the figure back-to-front by depth
     if (parkY >= buggy.y) {
@@ -6579,6 +6674,8 @@ function updateMorph(dt, joy) {
 function resetMorphState() {
   onFoot = false; // always seed a fresh surface in the morph, never on foot
   parkX = parkY = parkHeading = 0;
+  lootedSites.clear();
+  claimedSites.clear();
   figMov = figPhase = figRun = 0;
   buggy.x = 0;
   buggy.y = 0;
@@ -7184,6 +7281,8 @@ export {
   startSurfaceExit,
   exitMorph,
   enterMorph,
+  canEnterFoundMorph,
+  enterFoundMorph,
   shipFlightMotion,
   setPlayerMorph,
   getPlayerMorph,
