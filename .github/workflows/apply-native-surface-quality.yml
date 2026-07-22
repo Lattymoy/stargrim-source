@@ -37,14 +37,14 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          npm run typecheck 2>&1 | tee tools/native-quality-typecheck.log
+          npm run typecheck 2>&1 | tee tools/native-quality-typecheck.txt
 
       - name: Publish typecheck diagnostic
         if: steps.typecheck.outcome == 'failure'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tools/native-quality-typecheck.log
+          git add tools/native-quality-typecheck.txt
           git commit -m "Record native quality typecheck failure"
           git push origin HEAD:agent/native-surface-quality
           exit 1
@@ -58,7 +58,7 @@ jobs:
           rm .github/workflows/apply-native-surface-quality.yml
           rm tools/apply-native-surface-quality.mjs
           rm tools/native-quality.trigger
-          rm -f tools/native-quality-typecheck.log
+          rm -f tools/native-quality-typecheck.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
