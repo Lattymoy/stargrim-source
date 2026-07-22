@@ -708,21 +708,29 @@ export class SurfaceScene extends Scene {
       // derelict within reach -- and the alternative is a second text line competing for
       // the same few pixels. The state IS the prompt, because the state is the promise:
       // Q6 makes reading it on approach the decision the player is being asked to make.
-      extract: this._wreckInReach
-        ? this._wreckInReach.state === 'FUNCTIONAL'
-          ? 'FUNCTIONAL MORPH — TAKE IT'
-          : this._wreckInReach.state === 'CRITICAL'
-            ? 'BURNING WRECK — RECOVER CARGO'
-            : 'HUSK — SALVAGE'
-        : exs
-          ? exs.state === 'between'
-            ? exs.wave >= exs.waves
-              ? 'SEAM SPENT — DRAG TO RECALL'
-              : `WAVE ${exs.wave}/${exs.waves} — DRAG TO RECALL`
-            : null
-          : isOnFoot() && inDepositZone()
-            ? 'ACTIVATE EXTRACTION'
-            : null,
+      // ENTER CAVERN is checked FIRST, matching _onActionButton's precedence: at a mouth
+      // the button descends before any other job, so its prompt has to win the slot too.
+      // Any form -- a machine at the rim enters the same as on foot, because it cannot
+      // drive in. A label the handler contradicts is worse than no label.
+      extract: this._mouthInReach
+        ? 'ENTER CAVERN'
+        : this._wreckInReach
+          ? this._wreckInReach.state === 'FUNCTIONAL'
+            ? 'FUNCTIONAL MORPH — TAKE IT'
+            : this._wreckInReach.state === 'CRITICAL'
+              ? 'BURNING WRECK — RECOVER CARGO'
+              : 'HUSK — SALVAGE'
+          : exs
+            ? exs.state === 'between'
+              ? exs.wave >= exs.waves
+                ? 'SEAM SPENT — DRAG TO RECALL'
+                : `WAVE ${exs.wave}/${exs.waves} — DRAG TO RECALL`
+              : null
+            : // extraction arms from the morph too (Mac): no isOnFoot() gate, the prompt
+              // shows whenever an unarmed ring is underfoot, matching the handler
+              inDepositZone()
+              ? 'ACTIVATE EXTRACTION'
+              : null,
     });
 
     if (this._menuProg > 0.001) {
@@ -752,10 +760,21 @@ export class SurfaceScene extends Scene {
       if (!isOnFoot()) requestSmash(); // morph-combat: the charged coup. On foot: no ability.
       return;
     }
-    // Standing in a deposit ring, on foot, the button becomes ACTIVATE EXTRACTION.
-    // It takes precedence over the suit toggle because it is the rarer, more
-    // deliberate act -- you walked here to do this.
-    if (isOnFoot() && inDepositZone()) {
+    // AT A CAVE MOUTH, the button DESCENDS -- in any form, overriding the suit toggle
+    // (Mac, 2026-07-21: "the interaction button should be used for entering. Overriding
+    // the dismount"). This is checked before everything else on the ground because it is
+    // the most deliberate act available and the rarest place to be standing: a machine
+    // cannot drive into the hole, so the button is the only way through. enteredMouth
+    // returns the mouth in reach regardless of form.
+    if (this._mouthInReach) {
+      this._enterCaveMouth();
+      return;
+    }
+    // Standing in a deposit ring the button ACTIVATES EXTRACTION, overriding the suit
+    // toggle for the same reason (Mac, 2026-07-21: "#3 also applies to extraction
+    // activation"). Dropped the isOnFoot() gate: you may arrive in the morph, and the
+    // deliberate act should win the button whichever form you are in.
+    if (inDepositZone()) {
       placeExtractor();
       return;
     }

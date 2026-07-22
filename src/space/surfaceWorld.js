@@ -2457,9 +2457,13 @@ export function mouthScreenPos(m) {
 }
 
 export function enteredMouth() {
-  if (!isOnFoot()) return null;
-  // on foot, driveFigure moves `buggy` -- the parked machine is drawn at parkX/parkY and
-  // buggy carries the WALKING player, in both modes. One position, not two to keep in step.
+  // ANY FORM (Mac, 2026-07-21: "the interact button should be used for entering"). This
+  // used to return null unless on foot, which is why the descend handler could never fire
+  // from the morph and the machine appeared to drive straight over a mouth it should not
+  // cross. Entry is a BUTTON, not a mode: standing a machine at the rim and pressing the
+  // interact control walks the pilot down, the same as on foot. The morph is still blocked
+  // from driving INTO the hole -- inCaveHole gates movement -- so the only way across is
+  // the button, which is the point.
   const px = buggy.x,
     py = buggy.y;
   const near = mouthsNear(px, py, MOUTH_CELL, SEED, null, 1);
@@ -3088,10 +3092,16 @@ function renderMorph() {
   if ((lmGround || lmFlight) && !gasGiantMode) {
     const G = '120,240,150';
     for (const M of mouthsNear(cam.x, cam.y, MOUTH_CELL, SEED, null, 2)) {
+      // 1:1 WITH THE OPENING (Mac, 2026-07-21). The hole render skips a mouth mouthSpotOk
+      // rejects -- one under water, or on a cliff face -- so the marker must skip the same
+      // ones, or the green beacon points at ground where there is no hole to enter. The
+      // fight and seam markers already gate on the same verdict their sites do.
+      if (!mouthSpotOk(M)) continue;
       const mdx = M.x - cam.x,
         mdy = M.y - cam.y;
 
       if (Math.hypot(mdx, mdy) > 1600) continue;
+
       const mz = elevAt(M.x, M.y);
       const mx0 = projX(M.x),
         my0 = projY(M.y, mz);
@@ -5111,9 +5121,17 @@ function updateMorph(dt, joy) {
   {
     const mnx = buggy.x + buggy.vx * dt;
     const mny = buggy.y + buggy.vy * dt;
-    if (!shipLock && inDeepWater(mnx, buggy.y)) buggy.vx = 0;
+    // A GROUNDED MORPH DOES NOT DRIVE OVER A SINKHOLE (Mac, 2026-07-21: "You shouldnt be
+    // able to walk over it in the morph"). The on-foot path already blocks the hole, and
+    // deep water is blocked here; the mouth was the one gap -- a machine could roll
+    // straight across the opening it is supposed to descend into. Gated the same way as
+    // water and lifted by the same shipLock, because the ship FLIES over both. Entry from
+    // the morph is the interact button (enteredMouth), not driving in.
+    const blockX = !shipLock && (inDeepWater(mnx, buggy.y) || inCaveHole(mnx, buggy.y));
+    const blockY = !shipLock && (inDeepWater(buggy.x, mny) || inCaveHole(buggy.x, mny));
+    if (blockX) buggy.vx = 0;
     else buggy.x = mnx;
-    if (!shipLock && inDeepWater(buggy.x, mny)) buggy.vy = 0;
+    if (blockY) buggy.vy = 0;
     else buggy.y = mny;
   }
   const speed = Math.hypot(buggy.vx, buggy.vy);

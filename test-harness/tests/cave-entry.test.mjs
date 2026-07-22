@@ -48,13 +48,25 @@ function assert(ok, what, got) {
   // the slice must EXIST before anything negative is asserted about it: "the world does not
   // transition itself" is satisfied by an empty string, so a rename of enteredMouth would
   // turn that check into an assertion about nothing. Three of those shipped green this arc.
-  assert(body.length > 100, 'entry: the enteredMouth body is where the test thinks it is', String(body.length));
-  assert(/isOnFoot\(\)/.test(body), 'entry: you walk into a cave, you do not drive into one');
+  assert(
+    body.length > 100,
+    'entry: the enteredMouth body is where the test thinks it is',
+    String(body.length),
+  );
+  // CONTRACT CHANGED 2026-07-21 (Mac: "the interaction button should be used for
+  // entering"). This used to require isOnFoot() -- "you walk into a cave, you do not drive
+  // into one" -- but entry is now a BUTTON in any form: a machine at the rim descends the
+  // same as on foot, because inCaveHole blocks it from driving in. So the OLD assertion is
+  // inverted: enteredMouth must NOT gate on form.
+  assert(
+    !/isOnFoot\(\)/.test(body),
+    'entry: works in any form -- the button descends, it is not a mode',
+  );
   assert(/nearMouth\(/.test(body), 'entry: it asks about the RIM, not the hole');
   assert(/mouthSpotOk\(/.test(body), 'entry: a mouth the ground rejected cannot be entered');
   assert(
     !/requestTransition|setScene/.test(body),
-    'entry: the WORLD does not change scene -- that decision is the scene\'s',
+    "entry: the WORLD does not change scene -- that decision is the scene's",
   );
 }
 
@@ -89,7 +101,11 @@ function assert(ok, what, got) {
     const comp = bakeComposite(lay.instances, lay.connectors, -13, biome.type === 'STATION');
     if (comp.GW > 0 && comp.openings.length && biome.rgb && biome.rgb.length) built++;
   }
-  assert(built === seeds.length, 'entry: every mouth opens a cavern that bakes and is coloured', `${built}/${seeds.length}`);
+  assert(
+    built === seeds.length,
+    'entry: every mouth opens a cavern that bakes and is coloured',
+    `${built}/${seeds.length}`,
+  );
 }
 
 // ── A SINKHOLE IS A HOLE (Mac 2026-07-21) ──
@@ -125,7 +141,11 @@ function assert(ok, what, got) {
   const drive = readFileSync(new URL('../../src/morph/drive.js', import.meta.url), 'utf8');
   const dStart = drive.indexOf('export function driveFoot');
   const dBody = dStart < 0 ? '' : drive.slice(dStart, drive.indexOf('\n}', dStart));
-  assert(dBody.length > 200, 'hole: driveFoot is where the test thinks it is', String(dBody.length));
+  assert(
+    dBody.length > 200,
+    'hole: driveFoot is where the test thinks it is',
+    String(dBody.length),
+  );
   assert(
     /free\(nx, st\.y\)/.test(dBody) && /free\(st\.x, ny\)/.test(dBody),
     'hole: and the shared motion applies it PER AXIS, so you slide along a rim',
@@ -150,6 +170,73 @@ function assert(ok, what, got) {
     assert(atMouth(m, 1000 + r - 1, 1000), `entry: anywhere in the hole enters (w=${w})`);
     assert(!atMouth(m, 1000 + r + 2, 1000), `entry: outside the hole does not (w=${w})`);
   }
+}
+
+// ── Mac's four fixes, 2026-07-21: marker parity, morph block, button entry, form-agnostic
+// extraction. All in browser-only code, so checked at source. Comments stripped so the
+// gate does not match its own prose.
+{
+  const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+  const w = strip(read('src/space/surfaceWorld.js'));
+  const sc = strip(read('src/space/surfaceScene.js'));
+  const bodyOf = (text, decl) => {
+    const i = text.indexOf(decl);
+    if (i < 0) return '';
+    const j = text.indexOf('{', i);
+    let d = 0;
+    for (let k = j; k < text.length; k++) {
+      if (text[k] === '{') d++;
+      else if (text[k] === '}' && --d === 0) return text.slice(j, k + 1);
+    }
+    return '';
+  };
+
+  // #1 the marker filters on the same verdict the hole does, or the beacon lies
+  const green = w.indexOf("'120,240,150'");
+  assert(green > 0, '#1: the green mouth marker block is present');
+  assert(
+    /if \(!mouthSpotOk\([A-Za-z]+\)\) continue;/.test(w.slice(green, green + 1200)),
+    '#1: the marker filters on mouthSpotOk, so it is 1:1 with the drawn hole',
+  );
+  assert(
+    /if \(!mouthSpotOk\(/.test(bodyOf(w, 'function renderCaveMouths()')),
+    '#1: the hole render still filters on the same verdict',
+  );
+
+  // #2 a grounded morph blocks the hole beside deep water, under the same shipLock
+  assert(
+    /const blockX = !shipLock &&[^;]*inCaveHole\(/.test(w) &&
+      /const blockY = !shipLock &&[^;]*inCaveHole\(/.test(w),
+    '#2: the morph collision blocks inCaveHole, lifted by shipLock like deep water',
+  );
+
+  // #3 the button enters, before the suit toggle, with a matching label
+  const btn = bodyOf(sc, '\n  _onActionButton()');
+  const mouthAt = btn.indexOf('_mouthInReach');
+  const enterAt = btn.indexOf('_enterCaveMouth()');
+  const toggleAt = btn.indexOf('enterMorph()');
+  assert(mouthAt >= 0 && enterAt > mouthAt, '#3: the button descends at a mouth');
+  assert(toggleAt > enterAt, '#3: and it does so BEFORE the suit toggle (overrides dismount)');
+  const label = sc.indexOf('ENTER CAVERN');
+  assert(
+    label >= 0 &&
+      label < sc.indexOf('FUNCTIONAL MORPH') &&
+      label < sc.indexOf('ACTIVATE EXTRACTION'),
+    '#3: ENTER CAVERN is the first label, matching the handler precedence',
+  );
+
+  // #4 extraction arms in any form: no isOnFoot gate on the branch or the label
+  assert(
+    /if \(inDepositZone\(\)\) \{[\s\S]*?placeExtractor\(\);/.test(btn) &&
+      !/isOnFoot\(\) && inDepositZone\(\)/.test(btn),
+    '#4: the extraction branch is guarded by inDepositZone alone',
+  );
+  assert(
+    !/isOnFoot\(\) && inDepositZone\(\)[\s\S]*?'ACTIVATE EXTRACTION'/.test(
+      read('src/space/surfaceScene.js'),
+    ),
+    '#4: and the ACTIVATE EXTRACTION label is not gated on isOnFoot either',
+  );
 }
 
 console.log(`\ncave-entry: ${pass} passed, ${fail} failed`);
