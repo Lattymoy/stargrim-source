@@ -95,6 +95,8 @@
       <button id="pD">−</button><span id="pV" class="val">26</span><button id="pU">+</button>
       <span class="lab">SURF</span>
       <button id="scheme" class="val">concrete</button>
+      <button id="mode" class="val">CITY</button>
+      <button id="reseed">RESEED</button>
       <button id="rulers">ROVER: ON</button>
       <div id="readout"></div>
     </div>
@@ -107,8 +109,12 @@
         cityFaces,
         cityBBox,
         cityPlots,
+        cityStreets,
       } from '../src/space/cityModels.js';
       import { roadPalette, ROAD_SCHEMES } from '../src/space/roadPalette.js';
+      import { buildBuilding, structureBBox } from '../src/space/structureModels.js';
+      import { structurePalette, STRUCTURE_SCHEMES } from '../src/space/structurePalette.js';
+      import { buildRoad, roadFaces } from '../src/space/roadModels.js';
 
       let gx = 3,
         gy = 3,
@@ -117,7 +123,29 @@
         plinth = 26,
         si = 1, // 'concrete'
         showRover = true,
+        showCity = true,
+        seed = 1,
         palette = roadPalette('concrete');
+      let buildingFaces = [],
+        roadFaces2 = [];
+      const roadPal = roadPalette('asphalt');
+      // a spread of city-appropriate types, assigned across the plots
+      const CITY_MIX = [
+        'tower',
+        'spire',
+        'cooling',
+        'reactor',
+        'dome',
+        'stack',
+        'ziggurat',
+        'gate',
+        'silo',
+        'crystal',
+        'hangar',
+        'pod',
+        'bunker',
+        'ring',
+      ];
 
       const DEPTH_K = 0.6,
         HEIGHT_K = 0.86;
@@ -181,6 +209,35 @@
         };
       }
 
+      // massing proxy for a building (its real footprint + height as a box). The
+      // tuner shows the city LAYOUT/skyline; the full voxel buildings are what bake
+      // to sprites in-game (rendering 9 in full would be hundreds of thousands of
+      // faces). Coloured by the building's own palette so each block reads distinct.
+      function massing(cx, cy, baseZ, w, d, h, col) {
+        const hx = w / 2,
+          hy = d / 2,
+          z0 = baseZ,
+          z1 = baseZ + h;
+        const P = (sx, sy, z) => [cx + sx * hx, cy + sy * hy, z];
+        const F = (a, b, c, dd, n) => ({ p: [a, b, c, dd], n, col });
+        return [
+          F(P(-1, -1, z1), P(1, -1, z1), P(1, 1, z1), P(-1, 1, z1), [0, 0, 1]),
+          F(P(-1, -1, z0), P(1, -1, z0), P(1, -1, z1), P(-1, -1, z1), [0, -1, 0]),
+          F(P(-1, 1, z0), P(-1, 1, z1), P(1, 1, z1), P(1, 1, z0), [0, 1, 0]),
+          F(P(-1, -1, z0), P(-1, -1, z1), P(-1, 1, z1), P(-1, 1, z0), [-1, 0, 0]),
+          F(P(1, -1, z0), P(1, 1, z0), P(1, 1, z1), P(1, -1, z1), [1, 0, 0]),
+        ];
+      }
+      // resolve slot/step faces to rgb (via a palette) and lift by dz
+      function resolveAt(faces, dz, pal) {
+        const out = [];
+        for (const f of faces) {
+          const c = pal[f.slot][shadeStep(f)];
+          out.push({ p: f.p.map((v) => [v[0], v[1], v[2] + dz]), n: f.n, col: c });
+        }
+        return out;
+      }
+
       const canvas = document.getElementById('c');
       const ctx = canvas.getContext('2d');
       let yaw = -0.7,
@@ -226,40 +283,43 @@
         return `rgb(${c[0]},${c[1]},${c[2]})`;
       }
 
+      function drawOne(f) {
+        const pp = f.p.map((v) => project(v, yaw));
+        ctx.fillStyle = faceCol(f);
+        ctx.strokeStyle = ctx.fillStyle;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        pp.forEach((q, i) => {
+          const X = ox + q.sx * pix,
+            Y = oy + q.sy * pix;
+          if (i === 0) ctx.moveTo(X, Y);
+          else ctx.lineTo(X, Y);
+        });
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
       function render() {
         const W = canvas.width,
           H = canvas.height;
         ctx.fillStyle = '#0a0b0e';
         ctx.fillRect(0, 0, W, H);
-        const faces = [groundFace(), ...cityFaces];
+        ctx.imageSmoothingEnabled = false;
+        drawOne(groundFace()); // fixed backdrop -- NOT depth-sorted (that painted it over the front)
+        const faces = [...cityFaces, ...buildingFaces, ...roadFaces2];
         if (showRover) faces.push(...roverFaces());
-        const list = faces
+        faces
           .map((f) => {
             const pp = f.p.map((v) => project(v, yaw));
             let d = 0;
             for (const q of pp) d += q.depth;
-            return { f, pp, d: d / pp.length };
+            return { f, d: d / pp.length };
           })
-          .sort((a, b) => a.d - b.d);
-        ctx.imageSmoothingEnabled = false;
-        for (const { f, pp } of list) {
-          ctx.fillStyle = faceCol(f);
-          ctx.strokeStyle = ctx.fillStyle;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          pp.forEach((q, i) => {
-            const X = ox + q.sx * pix,
-              Y = oy + q.sy * pix;
-            if (i === 0) ctx.moveTo(X, Y);
-            else ctx.lineTo(X, Y);
-          });
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        }
+          .sort((a, b) => a.d - b.d)
+          .forEach(({ f }) => drawOne(f));
         const bb = cityBBox();
         document.getElementById('readout').textContent = bb
-          ? `${bb.sx.toFixed(0)}×${bb.sy.toFixed(0)}u  (${(bb.sx / 26).toFixed(0)} rovers)  lots ${cityPlots.length}  faces ${cityFaces.length}`
+          ? `${bb.sx.toFixed(0)}×${bb.sy.toFixed(0)}u  (${(bb.sx / 26).toFixed(0)} rovers)  lots ${cityPlots.length}  faces ${cityFaces.length + buildingFaces.length + roadFaces2.length}`
           : '';
       }
 
@@ -272,6 +332,29 @@
           streetW: street,
           plinthH: plinth,
         });
+        buildingFaces = [];
+        roadFaces2 = [];
+        if (showCity) {
+          const STREET_Z = plinth;
+          cityPlots.forEach((plot, i) => {
+            buildBuilding(CITY_MIX[i % CITY_MIX.length], (seed + i * 13) >>> 0);
+            const bb = structureBBox();
+            const bPal = structurePalette(STRUCTURE_SCHEMES[i % STRUCTURE_SCHEMES.length]);
+            buildingFaces.push(...massing(plot.cx, plot.cy, plot.z, bb.sx, bb.sy, bb.sz, bPal[1][3]));
+          });
+          cityStreets.forEach((s) => {
+            buildRoad({
+              points: [
+                [s.x0, s.y0],
+                [s.x1, s.y1],
+              ],
+              width: Math.min(96, s.w - 16),
+              endA: 'cap',
+              endB: 'cap',
+            });
+            roadFaces2.push(...resolveAt(roadFaces, STREET_Z, roadPal));
+          });
+        }
         document.getElementById('gx').textContent = gx;
         document.getElementById('gy').textContent = gy;
         document.getElementById('bV').textContent = block;
@@ -293,6 +376,15 @@
       bind('sU', () => ((street = Math.min(240, street + 10)), rebuild()));
       bind('pD', () => ((plinth = Math.max(0, plinth - 4)), rebuild()));
       bind('pU', () => ((plinth = Math.min(120, plinth + 4)), rebuild()));
+      bind('mode', () => {
+        showCity = !showCity;
+        document.getElementById('mode').textContent = showCity ? 'CITY' : 'BASE';
+        rebuild();
+      });
+      bind('reseed', () => {
+        seed = (Math.random() * 1e6) | 0;
+        rebuild();
+      });
       bind('scheme', () => {
         si = (si + 1) % ROAD_SCHEMES.length;
         palette = roadPalette(ROAD_SCHEMES[si]);

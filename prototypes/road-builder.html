@@ -255,19 +255,9 @@
         ctx.fillStyle = '#0a0b0e';
         ctx.fillRect(0, 0, W, H);
 
-        const faces = [groundFace(), ...roadFaces];
-        if (showRover) faces.push(...roverFaces());
-        const list = faces
-          .map((f) => {
-            const pp = f.p.map((v) => project(v, yaw));
-            let d = 0;
-            for (const q of pp) d += q.depth;
-            return { f, pp, d: d / pp.length };
-          })
-          .sort((a, b) => a.d - b.d);
-
         ctx.imageSmoothingEnabled = false;
-        for (const { f, pp } of list) {
+        const draw1 = (f) => {
+          const pp = f.p.map((v) => project(v, yaw));
           ctx.fillStyle = faceCol(f);
           ctx.strokeStyle = ctx.fillStyle;
           ctx.lineWidth = 1;
@@ -281,7 +271,19 @@
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
-        }
+        };
+        draw1(groundFace()); // fixed backdrop -- NOT sorted (that painted it over the front)
+        const faces = [...roadFaces];
+        if (showRover) faces.push(...roverFaces());
+        faces
+          .map((f) => {
+            const pp = f.p.map((v) => project(v, yaw));
+            let d = 0;
+            for (const q of pp) d += q.depth;
+            return { f, d: d / pp.length };
+          })
+          .sort((a, b) => a.d - b.d)
+          .forEach(({ f }) => draw1(f));
         // control-point handles
         ctrl.forEach((p, i) => {
           const q = project([p[0], p[1], p[2] ?? 0], yaw);
