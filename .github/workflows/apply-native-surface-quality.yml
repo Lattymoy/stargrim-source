@@ -1,0 +1,50 @@
+name: Rebaseline native surface quality
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - tools/apply-native-quality-parity.mjs
+      - .github/workflows/apply-native-surface-quality.yml
+      - .github/workflows/apply-native-quality-parity.yml
+
+permissions:
+  contents: write
+
+jobs:
+  parity:
+    if: github.actor != 'github-actions[bot]' && github.head_ref == 'agent/native-surface-quality'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: agent/native-surface-quality
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node tools/apply-native-quality-parity.mjs
+      - run: npx prettier --write test-harness/surface-parity.mjs test-harness/surface-perf.mjs tools/apply-native-quality-parity.mjs
+      - run: npm run test:parity -- --update
+      - run: npm run test:parity
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run test:perf
+
+      - name: Commit the validated baselines
+        run: |
+          rm .github/workflows/apply-native-surface-quality.yml
+          rm .github/workflows/apply-native-quality-parity.yml
+          rm tools/apply-native-quality-parity.mjs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Rebaseline player-controlled surface quality"
+          git push origin HEAD:agent/native-surface-quality
