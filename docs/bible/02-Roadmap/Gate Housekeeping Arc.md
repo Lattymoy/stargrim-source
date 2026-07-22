@@ -70,12 +70,22 @@ surface sessions stop colliding on one un-mergeable file. Mechanics (an OWNERS m
 vs per-arc suite prefixes vs something lighter) are an open decision below. This is
 the item every audit since the third has named as the largest unpaid tax.
 
-**S2 — Promote the meta-instruments to gates.** `gate-hollowness` moves from
-on-demand instrument into `test:fast` so a prose-satisfiable gate fails RED the day
-the comment lands, not at the next audit; plus a source-tie law — a gate asserting a
-formula or placement must import the REAL export (the extraction-loop lesson;
-`cloud-motion.test.mjs` is the template: numeric laws on the real function plus a
-comment-stripped tie to the render).
+**S2 — Codify the gate laws, and promote the meta-instruments that enforce them.**
+`gate-hollowness` moves from on-demand instrument into `test:fast` so a
+prose-satisfiable gate fails RED the day the comment lands, not at the next audit.
+With it, the laws every gate answers to, written down once and enforced mechanically
+where possible: (a) source-scanning gates STRIP COMMENTS first; (b) a gate asserting
+a formula or placement imports the REAL export, never a reimplementation (the
+extraction-loop lesson; `cloud-motion.test.mjs` is the template — numeric laws on
+the real function plus a comment-stripped tie to the render); (c) `allOf` on every
+COMPUTED collection (the vacuous-pass fix, applied by law rather than by memory);
+(d) a behavioural FLOOR for bake-gated models — finite coords, nonzero faces,
+in-bounds — closing [[Codebase Audit 2026-07-22c]]'s standing question, since "a
+model is gated by its bake" currently lets a degenerate mesh pass; (e) every
+instrument promoted to a gate ships with PLANTED-FIXTURE PROOFS BOTH WAYS — proven
+red against a planted violation AND green against planted innocence — because
+07-22b's two false REDs showed an instrument's own claim needs the same scepticism
+as the code it audits.
 
 **S3 — One harness idiom.** Migrate the ~30 hand-rolled counters onto
 `lib/harness.mjs`, and settle `ok`'s return contract (coerce truthy vs throw loudly
@@ -103,13 +113,59 @@ on a baseline two sessions cannot merge multiplies the collision tax. Survey fir
 ledger locked with Mac, then one module at a time; if the surfaceWorld extraction
 alone proves arc-sized, it spins into its own arc the way Phase E did.
 
-**S5+ — RESERVED.** Mac is adding scope. Candidates already on the record, none
-committed: the golden's feature blind spots (wrecks, cave mouths, and props all
-shipped invisible to it — a feature can render live and never move a golden pixel);
-the per-frame PERFORMANCE BUDGET gate 07-21b called for, the first gate needing a
-number from Mac rather than from the code; the dark-set decision (~20 paint-only
-modules, tracked but ungated); and the "a model is gated by its bake" convention
-question from [[Codebase Audit 2026-07-22c]].
+**S5 — The golden feature-coverage law, and the dark set's fate.** Three features
+have now shipped invisible to the parity golden — the wreck render (07-20, "zero
+assertions in the layer where the value reaches the screen"), cave mouths (07-21,
+"disabling renderCaveMouths moves 0 of 16 scenarios"), and props (whose removal
+moved no golden pixel because their async atlas never loaded in a fresh capture).
+The law: every renderable surface feature must MOVE at least one golden scenario —
+enforced by a coverage instrument that toggles each feature off and asserts a hash
+changes, run as a gate. The same mechanism settles the DARK SET: the ~20
+paint-only modules ([[Codebase Audit 2026-07-22]]: "paint all the way down") each
+either move a golden pixel somewhere or enter an explicit UNGATED-BY-DESIGN ledger
+— so the dark surface becomes a list of decisions instead of a drift metric.
+
+**S6 — The dead-code ledger, then dead-functions becomes a gate.** The instruments
+already know: 15 uncalled functions across 10 files (measured this session),
+38 dead exports at the fifth audit "all benign, cleanup value" — including
+`renderBackdrop` (97 lines rendering a view the game no longer has),
+`universeRender.js` (272 lines alive only through an editor import), and redundant
+accessors like `isWreckLooted`. One pass, Mac's verdict per item — DELETE or a
+documented KNOWN entry, nothing in between — then `dead-functions` joins
+`test:fast` against that ledger so new dead code fails red the day it lands instead
+of accumulating for the next audit.
+
+**S7 — The bible↔code drift gate.** [[Codebase Audit 2026-07-21c]] found 37 stale
+symbols across 10 live system docs, and a doc calling a gate "WIRED" on a symbol
+that did not exist. The constant-name collisions make it worse: `CELL_H` is
+exported by three modules at 8/9/10, so any bible sentence quoting it is
+unverifiable by construction. The gate: every backticked code symbol in a LIVE doc
+(03-Systems and 05-Art prose; audits and archive are records and exempt) must
+exist in src, and the collision set gets a ledger with renames where the collision
+is real ambiguity — the `WRECK_JITTER` rename is the precedent. This is the
+mechanical half of "bible documents govern intent; instruments prove the code is
+self-consistent."
+
+**S8 — Pre-commit hardening.** Two recorded incident classes get closed at the
+hook, the one enforcement point every session shares: (a) a TREE-WIDE conflict-
+marker scan — this session pushed markers to main because the hook checks only
+src/ lint/format/typecheck and a hand-run grep was mis-chained (`691455c6`, cleaned
+in `fd2544bd`); a marker anywhere in docs/, public/ or test-harness/ must block the
+commit; (b) the bible gate joins the hook — it runs in under a second and would
+have caught the same push. `test:fast` stays manual (80s is a workflow decision,
+recorded below for Mac).
+
+**S9 — Performance budget gates.** [[Codebase Audit 2026-07-21b]]'s conclusion,
+promoted from candidate to stage: every gate today answers "is it right" and none
+answers "is it affordable" — two correct, gated changes once ate a third of the
+frame. The substrate exists (`__perf` per-pass sampling, the placement density
+budgets, the 3s cavern-entry freeze budget as the class precedent); what is
+missing is THE NUMBERS, per render pass and per entry path, and those come from
+Mac, not from the code (open decision 4).
+
+**S10+ — RESERVED.** Mac may add more; every prior candidate on the record has now
+been admitted to a stage above (golden blind spots → S5, dark set → S5, model-bake
+floor → S2(d), performance budget → S9).
 
 ## Open decisions (Mac)
 
@@ -123,6 +179,11 @@ question from [[Codebase Audit 2026-07-22c]].
 5. **S4's execution order and boundaries** — the survey proposes the ranked ledger
    and the split seams; which module goes first and where its seams fall is Mac's
    lock, one module at a time, bulk design forbidden as ever.
+6. **S6's per-item verdicts** — DELETE vs KNOWN is Mac's call per entry; the pass
+   proposes, he disposes.
+7. **Whether `test:fast` ever joins the pre-commit hook** — 80 seconds per commit
+   is a workflow tax only Mac can price; S8 ships the marker scan and the bible
+   gate either way.
 
 ## Out of scope
 
