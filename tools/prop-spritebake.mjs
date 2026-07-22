@@ -46,7 +46,10 @@ const SS = 3; // supersample factor
 const PIXEL = 1.0;
 const SCALE = PIXEL * SS;
 /** Variations baked per (biome, kind). Enough that a field does not look cloned. */
-const VARIANTS = 3;
+// Enough to cover the widest family. VERDANT landmarks are six distinct tree
+// SPECIES (see TREE_SPECIES), and a forest is recognisable by its mix rather than
+// by any one shape, so the bake has to carry all of them.
+const VARIANTS = 6;
 
 const LIGHT = (() => {
   const v = [-0.42, -0.58, 0.7];

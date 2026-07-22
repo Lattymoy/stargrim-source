@@ -11,6 +11,7 @@ import {
   PROP_KINDS,
   SLOT,
   propFaces,
+  TREE_SPECIES,
 } from '../../src/space/propModels.js';
 import { BIOME_VARIANTS } from '../../src/space/biomePalettes.js';
 
@@ -174,6 +175,47 @@ ok('landmarks carry the most detail (they are read from furthest)', () => {
 ok('interior faces are culled, not built', () => {
   const { voxels, faces } = propStats('SCORCHED', 0, 1);
   return faces < voxels * 6 * 0.4; // a solid volume would be 6 per voxel
+});
+
+// ── THE TREES ──
+// A forest is recognisable by its MIX, not by any one shape. Six species that all
+// came out looking alike would be six times the bake for no gain.
+ok('every tree species builds', () => {
+  for (let i = 0; i < TREE_SPECIES.length; i++) {
+    if (propStats('VERDANT', 0, i).faces < 400) return false;
+  }
+  return true;
+});
+
+ok('the species differ in SILHOUETTE, not just proportion', () => {
+  const shapes = TREE_SPECIES.map((_, i) => {
+    const faces = buildProp('VERDANT', 0, i);
+    let mnx = 1e9,
+      mxx = -1e9,
+      mxz = -1e9;
+    for (const f of faces)
+      for (const v of f.p) {
+        mnx = Math.min(mnx, v[0]);
+        mxx = Math.max(mxx, v[0]);
+        mxz = Math.max(mxz, v[2]);
+      }
+    return { w: mxx - mnx, h: mxz };
+  });
+  // no two species may share both a width and a height band
+  const key = (s) => `${Math.round(s.w / 3)}:${Math.round(s.h / 3)}`;
+  return new Set(shapes.map(key)).size >= 4;
+});
+
+// A tree that tops out well short of the others reads as a bush and breaks the
+// size ladder the whole family depends on. The willow did exactly this.
+ok('no species is stunted against the rest', () => {
+  const hs = TREE_SPECIES.map((_, i) => {
+    let mx = 0;
+    for (const f of buildProp('VERDANT', 0, i)) for (const v of f.p) mx = Math.max(mx, v[2]);
+    return mx;
+  });
+  const tallest = Math.max(...hs);
+  return hs.every((h) => h > tallest * 0.7);
 });
 
 console.log(`prop-bake: ${pass} passed, ${fail} failed`);

@@ -297,38 +297,191 @@ function scorched(kind, f, n) {
 // VERDANT — the only biome whose props GREW. Everything else in the game formed;
 // these branch, and that difference is the point of the family.
 // ─────────────────────────────────────────────────────────────
-function verdant(kind, f, n) {
+// ─────────────────────────────────────────────────────────────
+// VERDANT — the only biome whose props GREW. Everything else in the game formed;
+// these branch, and that difference is the point of the family.
+//
+// SIX TREE SPECIES, chosen by the variant index. One tree shape repeated across a
+// world reads as wallpaper no matter how good the shape is, and a forest is
+// mostly recognisable by the MIX -- a canopy next to a spire next to a bare snag
+// is what says "woodland" rather than "an asset placed 40 times".
+//
+// They are deliberately different in SILHOUETTE, not just proportion, because at
+// sprite size that is the only channel with any resolution left.
+// ─────────────────────────────────────────────────────────────
+
+/** Species per verdant landmark variant. */
+export const TREE_SPECIES = ['crown', 'spire', 'parasol', 'bottle', 'weeping', 'snag'];
+
+function treeTrunk(f, n, opts) {
+  const { w, d, h } = f;
+  const cx = w / 2,
+    cy = d / 2;
+  const {
+    top = 0.62,
+    rad = 0.085,
+    taper = 0.45,
+    fork = 0.34,
+    spread = 0.11,
+    lean = 0,
+    flare = 0.1,
+  } = opts;
+  f.sculpt((x, y, z) => {
+    const t = z / h;
+    if (t >= top) return null;
+    const bend = lean * t * t * w;
+    const split = fork < 1 ? Math.max(0, (t - fork) / Math.max(0.05, top - fork)) : 0;
+    const off = split * w * spread;
+    const r0 = w * rad * (1 - t * taper) + 0.6;
+    const gnarl = fbm(n, x * 0.3, y * 0.3, z * 0.22, 3) * 1.1;
+    for (const sgn of [-1, 1]) {
+      const px = x - cx - bend - sgn * off;
+      const py = y - cy - sgn * off * 0.4;
+      if (Math.hypot(px, py) < r0 - gnarl + 0.9) return [SLOT.DARK, 1];
+    }
+    if (flare > 0 && t < 0.08) {
+      const ang = Math.atan2(y - cy, x - cx);
+      const fl = w * flare * (1 - t / 0.08) * (0.6 + 0.7 * Math.abs(Math.cos(ang * 3)));
+      if (Math.hypot(x - cx, y - cy) < w * rad + fl) return [SLOT.DARK, 0];
+    }
+    return null;
+  });
+}
+
+function verdant(kind, f, n, variant = 0) {
   const { w, d, h } = f;
   const cx = w / 2,
     cy = d / 2;
   if (kind === 0) {
-    f.sculpt((x, y, z) => {
-      const t = z / h;
-      if (t < 0.62) {
-        const split = Math.max(0, (t - 0.34) / 0.28);
-        const off = split * w * 0.11;
-        const rad = w * 0.085 * (1 - t * 0.45) + 0.6;
-        const gnarl = fbm(n, x * 0.3, y * 0.3, z * 0.22, 3) * 1.1;
-        for (const s of [-1, 1]) {
-          if (Math.hypot(x - cx - s * off, y - cy - s * off * 0.4) < rad - gnarl + 0.9)
-            return [SLOT.DARK, 1];
-        }
-        if (t < 0.08) {
-          const ang = Math.atan2(y - cy, x - cx);
-          const flare = w * 0.1 * (1 - t / 0.08) * (0.6 + 0.7 * Math.abs(Math.cos(ang * 3)));
-          if (Math.hypot(x - cx, y - cy) < w * 0.085 + flare) return [SLOT.DARK, 0];
-        }
-      }
-      if (t > 0.44) {
+    const species = TREE_SPECIES[variant % TREE_SPECIES.length];
+
+    if (species === 'crown') {
+      // BROADLEAF: forking trunk, lobed canopy wider than its base. The default
+      // "tree", and the only one whose silhouette overhangs its own roots.
+      treeTrunk(f, n, { top: 0.62, rad: 0.085, fork: 0.34, spread: 0.11 });
+      f.sculpt((x, y, z) => {
+        const t = z / h;
+        if (t <= 0.44) return null;
         const ct = (t - 0.44) / 0.56;
         const dx = (x - cx) / (w * 0.44),
           dy = (y - cy) / (d * 0.44);
         const lobe = 0.62 + 0.5 * fbm(n, dx * 2.6, dy * 2.6, ct * 3, 3);
         if (Math.hypot(dx, dy) < Math.sin(ct * Math.PI) * lobe)
           return [SLOT.ACCENT, ct > 0.55 ? 4 : 2];
-      }
-      return null;
-    });
+        return null;
+      });
+    } else if (species === 'spire') {
+      // CONIFER: a tall narrow cone in tiers. Reads at the smallest size of any
+      // of them, so it is the one that carries a distant treeline.
+      treeTrunk(f, n, { top: 0.9, rad: 0.055, taper: 0.6, fork: 1, flare: 0.05 });
+      f.sculpt((x, y, z) => {
+        const t = z / h;
+        if (t < 0.1) return null;
+        const ct = (t - 0.1) / 0.9;
+        const dx = (x - cx) / (w * 0.34),
+          dy = (y - cy) / (d * 0.34);
+        // tiers: the radius steps down in bands so branches read as layers
+        const tier = Math.floor(ct * 7) / 7;
+        const shell = (1 - tier) * (0.72 + 0.34 * fbm(n, dx * 3, dy * 3, tier * 9, 2));
+        const droop = ((ct * 7) % 1) * 0.22; // each tier sags toward its lower edge
+        if (Math.hypot(dx, dy) < shell - droop) return [SLOT.ACCENT, ct > 0.5 ? 4 : 2];
+        return null;
+      });
+    } else if (species === 'parasol') {
+      // PALM: a bare leaning stem with fronds only at the very top. Nearly all
+      // negative space, which is why a stand of them reads as sparse and hot.
+      treeTrunk(f, n, { top: 0.82, rad: 0.05, taper: 0.3, fork: 1, lean: 0.1, flare: 0.06 });
+      f.sculpt((x, y, z) => {
+        const t = z / h;
+        if (t < 0.74) return null;
+        const bend = 0.1 * 0.82 * 0.82 * w;
+        const dx = x - cx - bend,
+          dy = y - cy;
+        const r = Math.hypot(dx, dy);
+        const ang = Math.atan2(dy, dx);
+        // discrete fronds radiating out, each drooping as it goes
+        const frond = Math.abs(Math.cos(ang * 3.5));
+        const reach = w * 0.46 * frond * (1 - Math.abs(t - 0.86) * 5);
+        if (r < reach && r > 1) return [SLOT.ACCENT, r > reach * 0.6 ? 2 : 4];
+        return null;
+      });
+    } else if (species === 'bottle') {
+      // BAOBAB: a fat water-storing trunk with a sparse crown. The widest base of
+      // any tree here, so it reads as old.
+      f.sculpt((x, y, z) => {
+        const t = z / h;
+        if (t > 0.66) return null;
+        const dx = (x - cx) / (w * 0.3),
+          dy = (y - cy) / (d * 0.3);
+        // barrel profile: fattest around a third of the way up
+        const barrel = Math.sin((0.18 + t * 0.9) * Math.PI) * (1 - t * 0.32);
+        const gnarl = fbm(n, x * 0.24, y * 0.24, z * 0.18, 3) * 0.3;
+        if (Math.hypot(dx, dy) < barrel - gnarl) return [SLOT.DARK, t > 0.4 ? 2 : 1];
+        return null;
+      });
+      f.sculpt((x, y, z) => {
+        const t = z / h;
+        if (t < 0.6) return null;
+        const ct = (t - 0.6) / 0.4;
+        const dx = (x - cx) / (w * 0.4),
+          dy = (y - cy) / (d * 0.4);
+        // a thin flat crown: branches more than leaves
+        const shell = Math.sin(ct * Math.PI) * (0.5 + 0.6 * fbm(n, dx * 4, dy * 4, ct * 5, 2));
+        if (Math.hypot(dx, dy) < shell && fbm(n, x * 0.5, y * 0.5, z * 0.4, 2) > 0.42)
+          return [SLOT.ACCENT, 3];
+        return null;
+      });
+    } else if (species === 'weeping') {
+      // WILLOW: a short trunk under a curtain that falls almost to the ground.
+      // The only tree whose mass is BELOW its widest point.
+      treeTrunk(f, n, { top: 0.6, rad: 0.075, fork: 0.3, spread: 0.09 });
+      f.sculpt((x, y, z) => {
+        const t = z / h;
+        const dx = (x - cx) / (w * 0.46),
+          dy = (y - cy) / (d * 0.46);
+        const r = Math.hypot(dx, dy);
+        if (t > 0.52) {
+          // the dome, reaching the same crown height as the other species -- at
+          // 0.5 it topped out half as tall as everything else and read as a bush
+          const ct = (t - 0.52) / 0.48;
+          const shell =
+            Math.sqrt(Math.max(0, 1 - ct * ct)) * (0.8 + 0.3 * fbm(n, dx * 3, dy * 3, ct * 4, 2));
+          if (r < shell) return [SLOT.ACCENT, ct > 0.4 ? 4 : 2];
+        }
+        // the CURTAIN: strands hanging off the dome's edge, thinning downward
+        if (t > 0.12 && t < 0.72 && r > 0.4 && r < 1) {
+          const strand = fbm(n, Math.atan2(dy, dx) * 5, r * 3, 0, 2);
+          if (strand > 0.48 && t < 0.72 - (strand - 0.48) * 1.5) return [SLOT.ACCENT, 2];
+        }
+        return null;
+      });
+    } else {
+      // SNAG: a dead tree. Bare forking limbs, no canopy at all. A verdant world
+      // with nothing dead in it looks manicured, and this is also the only tree
+      // that reads instantly as "something happened here".
+      f.sculpt((x, y, z) => {
+        const t = z / h;
+        if (t > 0.86) return null;
+        const lean = 0.06 * t * t * w;
+        // three limbs diverging as they rise
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * 6.283 + 0.4;
+          const split = Math.max(0, (t - 0.3) / 0.56);
+          const ox = Math.cos(a) * split * w * 0.2;
+          const oy = Math.sin(a) * split * w * 0.2;
+          const rad = w * 0.07 * (1 - t * 0.72) * (i === 0 ? 1.25 : 0.85) + 0.5;
+          const gnarl = fbm(n, x * 0.4, y * 0.4, z * 0.3, 3) * 1.2;
+          if (Math.hypot(x - cx - lean - ox, y - cy - oy) < rad - gnarl + 0.7)
+            return [SLOT.DARK, t > 0.5 ? 2 : 1];
+        }
+        if (t < 0.07) {
+          const ang = Math.atan2(y - cy, x - cx);
+          const fl = w * 0.09 * (1 - t / 0.07) * (0.6 + 0.7 * Math.abs(Math.cos(ang * 3)));
+          if (Math.hypot(x - cx, y - cy) < w * 0.07 + fl) return [SLOT.DARK, 0];
+        }
+        return null;
+      });
+    }
     f.pruneFloating();
   } else if (kind === 1) {
     f.sculpt((x, y, z) => {
@@ -373,7 +526,7 @@ export function buildProp(biome, kind, seed = 0) {
   if (!fam) return propFaces;
   const G = GRID[kind];
   const f = new VoxField(G.w, G.d, G.h);
-  fam(kind, f, makeNoise(seed * 7919 + kind * 104729 + 1));
+  fam(kind, f, makeNoise(seed * 7919 + kind * 104729 + 1), seed);
   f.emit(propFaces, G.w / 2, G.d / 2, G.s);
   return propFaces;
 }
@@ -383,7 +536,7 @@ export function propStats(biome, kind, seed = 0) {
   const G = GRID[kind];
   const f = new VoxField(G.w, G.d, G.h);
   const fam = FAMILIES[biome];
-  if (fam) fam(kind, f, makeNoise(seed * 7919 + kind * 104729 + 1));
+  if (fam) fam(kind, f, makeNoise(seed * 7919 + kind * 104729 + 1), seed);
   const voxels = f.filled();
   const faces = f.emit([], G.w / 2, G.d / 2, G.s).length;
   return { voxels, faces };
