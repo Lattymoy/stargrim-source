@@ -41,7 +41,8 @@ import {
   wreckInReach,
   lootWreck,
   wreckFloater,
-  setPlayerMorph,
+  canEnterFoundMorph,
+  enterFoundMorph,
   isOnFoot,
   forceDismount,
   inDepositZone,
@@ -362,6 +363,9 @@ export class SurfaceScene extends Scene {
 
     // ── FUNCTIONAL: you take the MACHINE ────────────────────────────────────
     if (site.state === 'FUNCTIONAL') {
+      // Validate before claim() mutates the roster. Claim + mount are synchronous and
+      // no frame can observe the new identity while the old parked morph remains active.
+      if (!canEnterFoundMorph(site)) return true;
       const roster = this._game.morphs || (this._game.morphs = createRoster());
       const cap = hangarCapacity((this._game.ship && this._game.ship.hangarLevel) || 0);
       const outcome = claimOutcome(roster, cap);
@@ -375,8 +379,7 @@ export class SurfaceScene extends Scene {
         return true;
       }
       const res = claim(roster, spec, cap, false);
-      if (res.ok) {
-        setPlayerMorph(spec);
+      if (res.ok && enterFoundMorph(site, spec)) {
         wreckFloater(site, 'CLAIMED', '150,220,255');
       }
       return true;
@@ -404,10 +407,9 @@ export class SurfaceScene extends Scene {
   _confirmWreckClaim() {
     const c = this._wreckConfirm;
     this._wreckConfirm = null;
-    if (!c || !this._game) return;
+    if (!c || !this._game || !canEnterFoundMorph(c.site)) return;
     const res = claim(this._game.morphs, c.spec, c.cap, true);
-    if (res.ok) {
-      setPlayerMorph(c.spec);
+    if (res.ok && enterFoundMorph(c.site, c.spec)) {
       wreckFloater(c.site, 'CLAIMED', '150,220,255');
     }
   }
