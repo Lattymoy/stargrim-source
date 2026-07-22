@@ -23,11 +23,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Apply cavern presentation repair
-        run: python .github/scripts/cavern-presentation-repair.py
+        run: |
+          python .github/scripts/cavern-presentation-repair.py
+          python .github/scripts/cavern-presentation-contract-fix.py
       - name: Format changed sources
-        run: npx prettier --write src/morph/drive.js src/dungeon/cavernTerrain.js src/dungeon/cavernSim.js src/dungeon/cavernPlayer.js src/dungeon/cavernScene.js test-harness/tests/cavern-presentation.test.mjs test-harness/cavern-presentation-smoke.mjs
+        run: npx prettier --write index.html src/game/startRuntime.js src/morph/drive.js src/dungeon/cavernTerrain.js src/dungeon/cavernSim.js src/dungeon/cavernPlayer.js src/dungeon/cavernScene.js test-harness/tests/cavern-debug.test.mjs test-harness/tests/cavern-view.test.mjs test-harness/tests/cavern-presentation.test.mjs test-harness/cavern-presentation-smoke.mjs
       - name: Run targeted cavern gates
-        run: node test-harness/tests/cavern-presentation.test.mjs
+        run: |
+          node test-harness/tests/cavern-debug.test.mjs
+          node test-harness/tests/cavern-view.test.mjs
+          node test-harness/tests/cavern-presentation.test.mjs
+          node test-harness/tests/shell.test.mjs
       - name: Run full suite
         id: full_suite
         continue-on-error: true
@@ -75,6 +81,7 @@ jobs:
         run: |
           set -euo pipefail
           rm -f .github/scripts/cavern-presentation-repair.py
+          rm -f .github/scripts/cavern-presentation-contract-fix.py
           rm -f .github/workflows/cavern-presentation-repair.yml
           rm -f .github/cavern-presentation-rerun
           rm -f cavern-full-suite.log
@@ -90,7 +97,7 @@ jobs:
           git commit -m 'Remove temporary cavern presentation repair gate'
           git push origin HEAD:main
           git checkout -B final origin/main
-          git checkout "$repair_sha" -- src/morph/drive.js src/dungeon/cavernTerrain.js src/dungeon/cavernSim.js src/dungeon/cavernPlayer.js src/dungeon/cavernScene.js test-harness/tests/cavern-presentation.test.mjs test-harness/cavern-presentation-smoke.mjs
+          git checkout "$repair_sha" -- index.html src/game/startRuntime.js src/morph/drive.js src/dungeon/cavernTerrain.js src/dungeon/cavernSim.js src/dungeon/cavernPlayer.js src/dungeon/cavernScene.js test-harness/tests/cavern-debug.test.mjs test-harness/tests/cavern-view.test.mjs test-harness/tests/cavern-presentation.test.mjs test-harness/cavern-presentation-smoke.mjs
           git add -A
           git commit -m 'Fix cavern camera movement and floor presentation'
           git push --force origin HEAD:agent/cavern-presentation-parity
