@@ -1,0 +1,32 @@
+<!doctype html><meta charset="utf-8"><title>Cavern formations</title>
+<style>
+ body{background:#14141a;color:#ddd;font:14px/1.6 system-ui,sans-serif;margin:0;padding:26px}
+ h1{font-size:19px;margin:0 0 6px} h2{font-size:14px;margin:26px 0 6px;color:#9fb}
+ p{color:#9a9aa4;max-width:76ch;margin:0 0 14px}
+ img{image-rendering:pixelated;border:1px solid #333;display:block;margin:10px 0}
+ table{border-collapse:collapse;margin:8px 0 18px} td,th{padding:3px 16px 3px 0;text-align:left}
+ th{color:#9fb} .n{color:#e6b96b}
+</style>
+<h1>Cavern formations — first voxlight slice</h1>
+<p>Five sculpted voxel volumes on the same pipeline as the props and the extractor:
+<b>palette-indexed</b> pixels (R = ramp slot, G = shade step), so one bake serves every
+cavern and a formation can never drift from the rock around it. Below, the same atlas
+resolved against two very different biome palettes.</p>
+
+<img src="formations.png" width="1070">
+
+<h2>What is in the bake</h2>
+<table>
+<tr><th>kind</th><th>voxels</th><th>faces</th></tr>
+<tr><td>stalagmite</td><td class=n>2,231</td><td>1,913</td></tr>
+<tr><td>stalactite</td><td class=n>1,438</td><td>1,395</td></tr>
+<tr><td>column</td><td class=n>7,666</td><td>4,940</td></tr>
+<tr><td>rubble</td><td class=n>3,273</td><td>1,861</td></tr>
+<tr><td>crystal</td><td class=n>748</td><td>1,101</td></tr>
+</table>
+<p>Atlas is 264&times;2250, cell 33&times;75, 30 rows &times; 8 yaws = 240 cells. Face count
+costs bake time only &mdash; the runtime draws a rectangle.</p>
+
+<h2>Not yet wired</h2>
+<p>Nothing places these in a cavern yet. This is the bake and the look, for review before
+the placement and the shading path are touched.</p>
