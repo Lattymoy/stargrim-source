@@ -16,7 +16,10 @@
 //
 // THESE ARE BUILT, AND THEY LOOK IT. A building does NOT take the planet's rock
 // colour -- it carries its own MANUFACTURED palette (see structurePalette.js):
-// steel hull, lit trim, a faction accent stripe, and emissive windows. No
+// steel hull, lit trim, and a faction accent stripe. Buildings are SEALED: no
+// visible entrances and no windows anywhere (Mac) -- nothing emissive is painted,
+// so a building reads as a large solid monolith with hard-surface relief and its
+// faction band, nothing more. No
 // weathering -- clean edges; the RUINED state is a later pass on the same sculpt.
 //
 // METHOD IS THE PROP PIPELINE. Every type is a voxel VOLUME (VoxField): sculpted
@@ -47,7 +50,7 @@ export const structureFaces = [];
 /** World units per voxel. Buildings are LARGER than scatter props (a rock and an
  *  outpost are not the same size), so this runs bigger than the prop scale: at 1.0
  *  a person (16 world units) stands about a sixth of the tower's height. */
-export const STRUCT_SCALE = 1.0;
+export const STRUCT_SCALE = 2.0;
 
 /** The building-type family, in the order the tuner cycles them. */
 export const BUILDING_TYPES = [
@@ -118,7 +121,7 @@ function inSphere(x, y, z, cx, cy, cz, r) {
 }
 
 /** Repaint only OUTER-SKIN voxels (an exposed vertical face) in a z-band to a
- *  slot -- how accent stripes and emissive window BANDS wrap any hull shape
+ *  slot -- how the faction accent stripe and dark seam bands wrap any hull shape
  *  without touching interior volume. */
 function paintSkinBand(f, z0, z1, slot, step) {
   for (let z = z0; z <= z1; z++)
@@ -135,29 +138,18 @@ function paintSkinBand(f, z0, z1, slot, step) {
       }
 }
 
-/** Paint a rectangular patch of the FRONT (-y) skin -- discrete lit windows and
- *  door frames. Only the frontmost skin voxel of each column is touched. */
-function paintFrontPatch(f, x0, x1, z0, z1, slot, step) {
-  for (let z = z0; z <= z1; z++)
-    for (let x = x0; x <= x1; x++)
-      for (let y = 0; y < f.d; y++) {
-        if (!f.get(x, y, z)) continue;
-        if (!f.get(x, y - 1, z)) {
-          f.set(x, y, z, slot, step);
-          break;
-        }
-      }
-}
-
-/** A thin vertical antenna mast with an emissive beacon tip. Shared by the tower
- *  and the pod. (No cross-arm: a horizontal bar on the vertical mast reads as a
- *  crucifix, so the mast is a plain column capped by the beacon.) */
+/** A thin vertical antenna mast with a non-glowing tip. Shared by the tower and
+ *  the pod. (No cross-arm: a horizontal bar reads as a crucifix, so the mast is a
+ *  plain column.) Buildings present no visible windows or entrances, so nothing
+ *  emissive is painted anywhere -- the tip is hull trim, not a beacon light. */
 function mast(f, mx, my, z0, z1) {
   f.sculpt((x, y, z) =>
     z >= z0 && z < z1 && Math.abs(x - mx) <= 1 && Math.abs(y - my) <= 1 ? [SLOT.LIGHT, 4] : null,
   );
   f.sculpt((x, y, z) =>
-    z >= z1 - 2 && z < z1 && Math.abs(x - mx) <= 1 && Math.abs(y - my) <= 1 ? [SLOT.EMIT, 5] : null,
+    z >= z1 - 2 && z < z1 && Math.abs(x - mx) <= 1 && Math.abs(y - my) <= 1
+      ? [SLOT.LIGHT, 4]
+      : null,
   );
 }
 
@@ -221,19 +213,9 @@ function sculptTower(f, rnd) {
       (x - cx) % 8 === 0 &&
       z % 2 === 0,
   );
-  f.carve(
-    (x, y, z) =>
-      Math.abs(x - cx) <= 4 && z >= PL && z <= 26 && y >= cy - HY - 1 && y <= cy - HY + 8,
-  );
 
   paintSkinBand(f, LOW_TOP - 2, LOW_TOP - 1, SLOT.DARK, 0);
   paintSkinBand(f, 30, 33, SLOT.ACCENT, 3);
-  paintSkinBand(f, 16, 18, SLOT.EMIT, 5);
-  paintSkinBand(f, 52, 54, SLOT.EMIT, 5);
-  paintFrontPatch(f, cx - 14, cx - 9, 8, 22, SLOT.EMIT, 5);
-  paintFrontPatch(f, cx + 9, cx + 14, 8, 22, SLOT.EMIT, 5);
-  paintFrontPatch(f, cx - 5, cx - 5, PL, 26, SLOT.EMIT, 5);
-  paintFrontPatch(f, cx + 5, cx + 5, PL, 26, SLOT.EMIT, 5);
 }
 
 // -- TYPE: DOME -- cylindrical drum + faceted dome cap ---------
@@ -271,13 +253,7 @@ function sculptDome(f, rnd) {
   }
   mast(f, cx, cy, DRUM_TOP + DOME_R - 2, DRUM_TOP + DOME_R + 12);
 
-  f.carve(
-    (x, y, z) => Math.abs(x - cx) <= 4 && z >= PL && z <= 22 && y >= cy - R - 1 && y <= cy - R + 8,
-  );
   paintSkinBand(f, PL + 1, PL + 3, SLOT.ACCENT, 3);
-  paintSkinBand(f, 13, 16, SLOT.EMIT, 5);
-  paintFrontPatch(f, cx - 5, cx - 5, PL, 22, SLOT.EMIT, 5);
-  paintFrontPatch(f, cx + 5, cx + 5, PL, 22, SLOT.EMIT, 5);
 }
 
 // -- TYPE: HANGAR -- wide barrel-vaulted depot -----------------
@@ -322,23 +298,11 @@ function sculptHangar(f) {
     });
   }
 
-  f.carve(
-    (x, y, z) =>
-      Math.abs(x - cx) <= 12 &&
-      z >= PL &&
-      z <= WALL_TOP - 2 &&
-      y >= cy - HY - 1 &&
-      y <= cy - HY + 6,
-  );
   paintSkinBand(f, PL + 1, PL + 3, SLOT.ACCENT, 3);
-  paintSkinBand(f, WALL_TOP - 5, WALL_TOP - 3, SLOT.EMIT, 5);
-  paintFrontPatch(f, cx - 13, cx - 13, PL, WALL_TOP - 2, SLOT.EMIT, 5);
-  paintFrontPatch(f, cx + 13, cx + 13, PL, WALL_TOP - 2, SLOT.EMIT, 5);
-  paintFrontPatch(f, cx - 12, cx + 12, WALL_TOP - 2, WALL_TOP - 2, SLOT.EMIT, 5);
 }
 
 // -- TYPE: SILO -- banded storage cylinder with a capped top ---
-function sculptSilo(f, rnd) {
+function sculptSilo(f) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 4,
@@ -367,10 +331,6 @@ function sculptSilo(f, rnd) {
 
   paintSkinBand(f, BODY_TOP - 8, BODY_TOP - 6, SLOT.ACCENT, 4);
   paintSkinBand(f, PL + 1, PL + 3, SLOT.ACCENT, 3);
-  for (let i = 0; i < 4; i++) {
-    const z0 = PL + 8 + Math.round(rnd() * (BODY_TOP - PL - 20));
-    paintFrontPatch(f, cx - 2, cx + 2, z0, z0 + 2, SLOT.EMIT, 5);
-  }
 }
 
 // -- TYPE: POD -- compact twin-pod habitat + antenna -----------
@@ -413,9 +373,6 @@ function sculptPod(f, rnd) {
   mast(f, AX, cy, A_TOP, A_TOP + 14);
 
   paintSkinBand(f, 22, 24, SLOT.ACCENT, 3);
-  paintFrontPatch(f, AX - 9, AX - 5, 12, 20, SLOT.EMIT, 5);
-  paintFrontPatch(f, AX + 5, AX + 9, 12, 20, SLOT.EMIT, 5);
-  paintFrontPatch(f, BX - 5, BX - 1, 10, 16, SLOT.EMIT, 5);
   const vx = Math.round(AX + (rnd() * 2 - 1) * (A_HX - 4));
   f.sculpt((x, y, z) =>
     z >= A_TOP &&
@@ -448,13 +405,10 @@ function sculptSpire(f) {
     const he = Math.max(TIP_HX, Math.round(BASE_HX - (BASE_HX - TIP_HX) * band));
     return inPlate(x, y, cx, cy, he, he, Math.min(CH, Math.max(1, he - 1))) ? [SLOT.MID, 3] : null;
   });
-  // glowing rings up the shaft + an emissive tip
-  paintSkinBand(f, 20, 21, SLOT.EMIT, 5);
-  paintSkinBand(f, 44, 45, SLOT.EMIT, 5);
-  paintSkinBand(f, 68, 69, SLOT.EMIT, 5);
+  // a plain hull tip caps the shaft (no lights)
   f.sculpt((x, y, z) =>
     z >= TOP - 3 && z <= TOP && Math.abs(x - cx) <= 1 && Math.abs(y - cy) <= 1
-      ? [SLOT.EMIT, 5]
+      ? [SLOT.LIGHT, 4]
       : null,
   );
   paintSkinBand(f, PL + 4, PL + 6, SLOT.ACCENT, 3);
@@ -483,18 +437,6 @@ function sculptBunker(f) {
   f.sculpt((x, y, z) =>
     z >= TOP && z < TOP + 6 && inPlate(x, y, cx, cy, 10, 8, 3) ? [SLOT.MID, 2] : null,
   );
-  // slit windows + a wide low blast door
-  paintSkinBand(f, 14, 15, SLOT.EMIT, 5);
-  f.carve(
-    (x, y, z) =>
-      Math.abs(x - cx) <= 10 &&
-      z >= PL &&
-      z <= 18 &&
-      y >= cy - BASE_HY - 1 &&
-      y <= cy - BASE_HY + 7,
-  );
-  paintFrontPatch(f, cx - 11, cx - 11, PL, 18, SLOT.EMIT, 5);
-  paintFrontPatch(f, cx + 11, cx + 11, PL, 18, SLOT.EMIT, 5);
   paintSkinBand(f, TOP - 5, TOP - 3, SLOT.ACCENT, 3);
 }
 
@@ -526,9 +468,6 @@ function sculptReactor(f) {
         : null,
     );
   }
-  // emissive equator on the sphere + a base window ring
-  paintSkinBand(f, sphZ - 2, sphZ, SLOT.EMIT, 5);
-  paintSkinBand(f, 12, 14, SLOT.EMIT, 5);
   paintSkinBand(f, PL + 1, PL + 3, SLOT.ACCENT, 3);
 }
 
@@ -560,12 +499,11 @@ function sculptRing(f) {
     const onY = Math.abs(x - cx) <= 2 && Math.abs(y - cy) <= R_MAJ;
     return onX || onY ? [SLOT.LIGHT, 3] : null;
   });
-  // glowing window band around the ring level + hub accent + a hub beacon
-  paintSkinBand(f, ringZ - 1, ringZ + 1, SLOT.EMIT, 5);
+  // hub accent band + a plain hull nub on the hub top
   paintSkinBand(f, 20, 22, SLOT.ACCENT, 3);
   f.sculpt((x, y, z) =>
     z >= HUB_TOP && z < HUB_TOP + 3 && Math.abs(x - cx) <= 1 && Math.abs(y - cy) <= 1
-      ? [SLOT.EMIT, 5]
+      ? [SLOT.LIGHT, 4]
       : null,
   );
 }
@@ -590,10 +528,9 @@ function sculptZiggurat(f) {
     const he = BASE_HX - tier * 7;
     return inPlate(x, y, cx, cy, he, he, CH) ? [SLOT.MID, 3] : null;
   });
-  for (let i = 0; i < TIERS; i++) paintSkinBand(f, PL + i * TH + 3, PL + i * TH + 4, SLOT.EMIT, 5);
   const apexZ = PL + TIERS * TH;
   f.sculpt((x, y, z) =>
-    z >= apexZ && z < apexZ + 3 && inPlate(x, y, cx, cy, 4, 4, 1) ? [SLOT.EMIT, 5] : null,
+    z >= apexZ && z < apexZ + 3 && inPlate(x, y, cx, cy, 4, 4, 1) ? [SLOT.LIGHT, 4] : null,
   );
   paintSkinBand(f, PL + 1, PL + 2, SLOT.ACCENT, 3);
 }
@@ -620,7 +557,6 @@ function sculptCooling(f) {
   // open the top mouth so it reads as a hollow stack
   f.carve((x, y, z) => z > TOP - 5 && inDisc(x, y, cx, cy, R_TOP - 4));
   paintSkinBand(f, PL, PL + 1, SLOT.DARK, 0);
-  paintSkinBand(f, 10, 12, SLOT.EMIT, 5);
   paintSkinBand(f, 16, 18, SLOT.ACCENT, 3);
 }
 
@@ -649,19 +585,6 @@ function sculptSawtooth(f) {
     const roofH = WALL + Math.round((TOOTH * ph) / P);
     return z <= roofH ? [SLOT.MID, 3] : null;
   });
-  // glowing glazing along the high edge of each tooth (north light)
-  f.sculpt((x, y, z) => {
-    if (z < WALL || Math.abs(x - cx) > HX || Math.abs(y - cy) > HY) return null;
-    const ph = (((x - cx) % P) + P) % P;
-    const roofH = WALL + Math.round((TOOTH * ph) / P);
-    return z === roofH && ph >= P - 2 ? [SLOT.EMIT, 5] : null;
-  });
-  // wide low loading door on the front
-  f.carve(
-    (x, y, z) =>
-      Math.abs(x - cx) <= 10 && z >= PL && z <= WALL - 3 && y >= cy - HY - 1 && y <= cy - HY + 6,
-  );
-  paintSkinBand(f, WALL - 5, WALL - 4, SLOT.EMIT, 5);
   paintSkinBand(f, PL + 1, PL + 3, SLOT.ACCENT, 3);
 }
 
@@ -691,12 +614,11 @@ function sculptPad(f) {
   f.sculpt((x, y, z) =>
     z >= DECK_Z1 && z < DECK_Z1 + 9 && inDisc(x, y, cx, cy, HUB_R) ? [SLOT.MID, 2] : null,
   );
-  // glowing rim lights around the deck edge + hub accent + a beacon
-  paintSkinBand(f, DECK_Z0, DECK_Z1 - 1, SLOT.EMIT, 5);
+  // hub accent band + a plain hull nub (no rim lights)
   paintSkinBand(f, DECK_Z1 + 2, DECK_Z1 + 4, SLOT.ACCENT, 3);
   f.sculpt((x, y, z) =>
     z >= DECK_Z1 + 9 && z < DECK_Z1 + 12 && Math.abs(x - cx) <= 1 && Math.abs(y - cy) <= 1
-      ? [SLOT.EMIT, 5]
+      ? [SLOT.LIGHT, 4]
       : null,
   );
 }
@@ -723,7 +645,6 @@ function sculptGate(f) {
     f.sculpt((x, y, z) =>
       z >= PL && z < PYL_TOP && inPlate(x, y, px, cy, PYL_HX, PYL_HY, CH) ? [SLOT.MID, 3] : null,
     );
-    paintFrontPatch(f, px - 4, px + 4, 10, PYL_TOP - 6, SLOT.EMIT, 5);
     paintSkinBand(f, 20, 22, SLOT.ACCENT, 3);
   };
   pylon(px1);
@@ -737,8 +658,6 @@ function sculptGate(f) {
       ? [SLOT.MID, 3]
       : null,
   );
-  // glowing underside strip of the lintel
-  paintSkinBand(f, LINTEL_Z0, LINTEL_Z0 + 1, SLOT.EMIT, 5);
 }
 
 // -- TYPE: STACK -- offset stacked container modules ----------
@@ -760,8 +679,7 @@ function sculptStack(f) {
         ? [SLOT.MID, 3]
         : null,
     );
-    // a lit window strip on each module + an accent band on one
-    paintSkinBand(f, b.z0 + 4, b.z0 + 5, SLOT.EMIT, 5);
+    // an accent band on one module
     if (b.acc) paintSkinBand(f, b.z1 - 3, b.z1 - 2, SLOT.ACCENT, 3);
   }
 }
@@ -789,11 +707,10 @@ function sculptCrystal(f) {
       const he = Math.max(1, Math.round(s.base * (1 - t)));
       return inPlate(x, y, sx, sy, he, he, he) ? [SLOT.MID, 3] : null;
     });
-    // an emissive vein up the shard and a glowing tip
-    paintFrontPatch(f, sx, sx, s.z0 + 4, s.z1 - 4, SLOT.EMIT, 5);
+    // a plain hull tip caps each shard
     f.sculpt((x, y, z) =>
       z >= s.z1 - 3 && z <= s.z1 && Math.abs(x - sx) <= 1 && Math.abs(y - sy) <= 1
-        ? [SLOT.EMIT, 5]
+        ? [SLOT.LIGHT, 4]
         : null,
     );
   }
