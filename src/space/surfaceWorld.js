@@ -529,6 +529,11 @@ export function placeExtractor() {
   extractor = {
     x: depositNode.x,
     y: depositNode.y,
+    // FIXED FACING, set once here and never touched again. Derived from the seam's
+    // own key rather than the player's heading, so the same seam always lands the
+    // machine the same way round and revisiting a half-worked deposit does not
+    // show it mysteriously turned.
+    bodyYaw: (((depositNode.key % 8) + 8) % 8) * (Math.PI / 4),
     state: 'falling',
     t: 0,
     z: 1,
@@ -597,25 +602,14 @@ function stepExtractor(dt) {
   // it while drawing, which was fine for primitives and useless for a sprite: the
   // baked yaw has to be a piece of STATE the frame can read, or the machine faces
   // one direction forever.
-  {
-    let best = null,
-      bd = 1e9;
-    for (const e of enemies) {
-      if (e.dead) continue;
-      const d = Math.hypot(e.x - E.x, e.y - E.y);
-      if (d < bd) {
-        bd = d;
-        best = e;
-      }
-    }
-    const want = best ? Math.atan2(best.y - E.y, best.x - E.x) : E.headYaw || 0;
-    // ease, so it SWEEPS onto a target rather than snapping -- a turret that snaps
-    // reads as a cursor, one that sweeps reads as a machine
-    let dA = want - (E.headYaw || 0);
-    while (dA > Math.PI) dA -= 6.283;
-    while (dA < -Math.PI) dA += 6.283;
-    E.headYaw = (E.headYaw || 0) + dA * Math.min(1, dt * 3.4);
-  }
+  // NO HEAD TRACKING. I had the head sweep onto the nearest enemy, which was the
+  // wrong thing driven by the right idea: the baked yaw index selects one of 8
+  // WHOLE-BODY views, so tracking a target span the entire machine -- legs, feet,
+  // chassis -- around on the spot. A latched extractor is bolted to the ground.
+  //
+  // Its facing is fixed at placement and never changes again. Animating the head
+  // alone would need the head as its own bake axis (8 body yaws x 8 head yaws),
+  // and that is not worth 64 rows for a detail read at sprite size.
   if (E.state === 'countdown') {
     const was = cdDigit(E.cd);
     E.cd += dt;
@@ -3360,7 +3354,8 @@ function renderMorph() {
     if (cell) {
       const [ebx, eby] = w2sG(E.x, E.y);
       const lift = 150 * T_HS * ZV * E.z;
-      const yawI = ((Math.round((E.headYaw || 0) / (Math.PI / 4)) % 8) + 8) % 8;
+      // the machine's FIXED facing, chosen once at placement. It does not rotate.
+      const yawI = ((Math.round((E.bodyYaw || 0) / (Math.PI / 4)) % 8) + 8) % 8;
       const c = cell[yawI] || cell[0];
       // worldHeight maps model units to world units, so the machine is the size it
       // was authored at rather than a pixel guess
@@ -4724,6 +4719,35 @@ function renderMorph() {
       gctx.fillStyle = '#cfe3ee';
       gctx.font = '11px monospace';
       gctx.fillText('HP', pad, barTop + barH + 14);
+
+      // ── THE EXTRACTOR'S OWN BAR ──────────────────────────────────────────
+      // A second bar directly under the player's, because during an extraction
+      // there are TWO things that can die and only one of them was legible. The
+      // waist band on the model shows it too, but that is 8 hard steps read at
+      // sprite size across a battlefield -- fine for a glance, useless for a
+      // decision. This is the one you actually watch.
+      //
+      // FRIENDLY, and it has to look it: same geometry and position as the player
+      // bar so it reads as ours, AMBER so it never reads as an enemy's. The colour
+      // contract holds -- amber is what you put into the world.
+      if (extractor && extractor.state !== 'falling') {
+        const eTop = barTop + barH + 20;
+        gctx.fillStyle = 'rgba(6,10,16,0.7)';
+        gctx.fillRect(pad - 3, eTop - 3, barW + 6, barH + 6);
+        gctx.fillStyle = '#3a2c18';
+        gctx.fillRect(pad, eTop, barW, barH);
+        const eK = Math.max(0, extractor.hp / 100);
+        // it goes RED at the same threshold the player's does, so "about to lose
+        // this" is one colour everywhere rather than two conventions
+        gctx.fillStyle = eK > 0.3 ? '#f7b34d' : '#ff5a4a';
+        gctx.fillRect(pad, eTop, barW * eK, barH);
+        // the wave marks: how much of this bar one more wave might cost
+        gctx.fillStyle = 'rgba(10,14,20,0.55)';
+        for (let i = 1; i < 4; i++) gctx.fillRect(pad + (barW * i) / 4, eTop, 1, barH);
+        gctx.fillStyle = '#e8c98a';
+        gctx.font = '11px monospace';
+        gctx.fillText('EXTRACTOR', pad, eTop + barH + 14);
+      }
       // enemies remaining
       const left = enemies.filter((e) => !e.dead).length;
       gctx.textAlign = 'right';
