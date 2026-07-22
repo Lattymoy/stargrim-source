@@ -5,6 +5,8 @@ function run(command, args, opts = {}) {
   return spawnSync(command, args, { encoding: 'utf8', shell: false, ...opts });
 }
 
+run('git', ['config', 'user.name', 'github-actions[bot]']);
+run('git', ['config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com']);
 run('git', ['fetch', 'origin', 'main']);
 const merge = run('git', ['merge', '--no-commit', '--no-ff', 'origin/main']);
 const conflicts = run('git', ['diff', '--name-only', '--diff-filter=U']);
