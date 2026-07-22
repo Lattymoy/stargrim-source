@@ -617,6 +617,20 @@ function stepExtractor(dt) {
     return;
   }
   if (cdRing >= 0) cdRing = cdRing < 1 ? cdRing + dt : -1;
+  // WALK-OUT AUTO-RECALL (Mac, 2026-07-22): between waves the wall is down and you are free
+  // to leave -- and leaving IS the recall. Rather than making you walk back to the seam and
+  // press the button, stepping clear of the deposit radius sends the machine back to orbit on
+  // its own, and the seam ring goes with it (recall -> rising -> the extractor is nulled at
+  // the top of the climb, and a spent seam stops drawing its ring). Only in 'between': during
+  // a wave the wall holds you in, and the other states are transitions that own the machine.
+  if (E.state === 'between' && depositNode) {
+    const dx = buggy.x - E.x,
+      dy = buggy.y - E.y;
+    if (dx * dx + dy * dy > depositNode.radius * depositNode.radius) {
+      recallExtractor();
+      return;
+    }
+  }
   if (E.state === 'rising') {
     // THE MIRROR OF THE DESCENT: the same 1.6s and the same smoothstep, read backwards,
     // so leaving weighs what arriving weighed. The machine is only removed at the top --
@@ -1894,11 +1908,9 @@ const buggy = {
 // zone is in range. side-effect only -- the real seal + spawn run through the live update path.
 if (typeof window !== 'undefined')
   window['__forceWave'] = () => {
-    // the seal only fires in the grounded, fully-morphed WALKER form -> force it
-    buggy.form = 1;
-    buggy.morph = 1;
-    buggy.morphS = 0;
-    buggy.air = false;
+    // the seal only fires in the grounded, fully-morphed WALKER form -> force it (shared
+    // with the extraction begin path via forceWalker, so the recipe lives in one place)
+    forceWalker();
     const walk = (x, y) => {
       const z = elevAt(x, y);
       if (tempAmt > 0 && z < WATER_LVL + 2) return false;
@@ -2342,6 +2354,29 @@ function enterMorph() {
 }
 function isOnFoot() {
   return onFoot;
+}
+// FLIGHT is the ship axis being past halfway (morphS > 0.5): a ground form (rover or walker,
+// morphS <= 0.5) or on foot is NOT flying. The extraction prompt and the begin action gate on
+// this -- you cannot arm a seam from the air, only over it.
+function isFlying() {
+  return !onFoot && buggy.morphS > 0.5;
+}
+// Force the grounded WALKER (bot) form from wherever you are -- on foot, in the rover, or in
+// flight. The extraction seal only fires in the fully-morphed walker on the ground (the drive
+// spells this out where it forces a wave), so beginning an extraction has to put you there or
+// the encounter cannot seal. This is the recipe the __forceWave debug hook used, lifted out so
+// the begin path and the hook share ONE definition instead of drifting: pin both morph axes to
+// the walker and clear the ship axis and the air flag, so updateMorph holds the bot pose rather
+// than easing back toward whatever you were. If you were on foot, climb back into the machine
+// first (it is parked where you left it), because the walker is a form of the machine.
+function forceWalker() {
+  if (onFoot) onFoot = false; // re-take the parked machine; the walker is the machine's form
+  buggy.form = 1; // walker target
+  buggy.morph = 1; // transformation complete
+  buggy.morphS = 0; // ground axis, not ship
+  buggy.formS = 0; // ship-axis target cleared, so it does not ease back toward flight
+  buggy.air = false;
+  buggy.vx = buggy.vy = buggy.vz = 0;
 }
 // Unconditional dismount for the cavern descent (Mac 2026-07-22: "you can't take your morph
 // into a cavern ... entering forces you out of the morph automatically"). exitMorph refuses
@@ -3344,6 +3379,13 @@ function renderMorph() {
     // learn and consistent across all node types. drawEventRing is shared, so a fight, a
     // seam and a cavern are literally the same primitive with a different rgb.
     for (const D of depositsNear(cam.x, cam.y, DEPOSIT_CELL, SEED, 2, ZONE_CELL)) {
+      // While an extractor is working THIS seam, its ring is the extractor itself (plus the
+      // sealed wall during a wave), so the idle deposit ring underneath would be a second ring
+      // saying the same thing -- suppress it. The moment the event completes (recall/rising ->
+      // the extractor is nulled) the seam falls back to the normal ring, and a worked-out seam
+      // simply has no units left to offer. Keyed on the seam key, so only the occupied seam is
+      // hidden and neighbouring seams still show.
+      if (extractor && depositNode && D.key === depositNode.key) continue;
       const dx0 = D.x - cam.x,
         dy0 = D.y - cam.y;
       if (Math.hypot(dx0, dy0) < 1600) {
@@ -7273,6 +7315,8 @@ export {
   getCombatHud,
   takePendingLoot,
   isOnFoot,
+  isFlying,
+  forceWalker,
   forceDismount,
   isArriving,
   flightDebug,

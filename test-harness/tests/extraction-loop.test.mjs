@@ -175,5 +175,64 @@ ok('the launch mirrors the descent and only then removes it', () => {
   return fall && rise && /if \(k >= 1\) extractor = null/.test(b);
 });
 
+// ── Bug fixes (Mac, 2026-07-22): flight gate, auto-morph-to-bot, walk-out recall ──
+
+// Bug 1: the begin prompt and the begin action must both be GROUND-ONLY. You cannot arm a
+// seam you are flying over. Both gate on !isFlying(), and isFlying is morphS>0.5 (ship axis).
+ok('surfaceWorld exposes an isFlying predicate (ship axis)', () => {
+  const b = bodyOf(world, 'function isFlying()');
+  return !!b && /morphS\s*>\s*0\.5/.test(b);
+});
+ok('the ACTIVATE EXTRACTION prompt is withheld in flight', () => {
+  // the prompt string is only reachable when inDepositZone() && !isFlying()
+  return /inDepositZone\(\)\s*&&\s*!isFlying\(\)[\s\S]{0,60}ACTIVATE EXTRACTION/.test(scene);
+});
+ok('the begin ACTION is withheld in flight', () => {
+  // the placeExtractor branch guards on !isFlying()
+  return /if\s*\(\s*inDepositZone\(\)\s*&&\s*!isFlying\(\)\s*\)\s*\{[\s\S]{0,120}placeExtractor\(\)/.test(
+    scene,
+  );
+});
+
+// Bug 2: beginning the encounter TRANSITIONS YOU TO THE BOT. The seal only fires in the
+// grounded walker, so the begin path calls forceWalker (which pins form/morph to the walker
+// and clears the ship axis) before placing the extractor.
+ok('surfaceWorld exposes forceWalker that pins the walker form', () => {
+  const b = bodyOf(world, 'function forceWalker()');
+  return (
+    !!b &&
+    /form\s*=\s*1/.test(b) &&
+    /morph\s*=\s*1/.test(b) &&
+    /morphS\s*=\s*0/.test(b) &&
+    /formS\s*=\s*0/.test(b)
+  );
+});
+ok('begin forces the walker before placing the extractor', () => {
+  // forceWalker() appears in the same begin branch, before placeExtractor()
+  return /!isFlying\(\)\s*\)\s*\{\s*forceWalker\(\)\s*;\s*placeExtractor\(\)/.test(scene);
+});
+ok('the force-walker recipe lives in ONE place (the debug hook reuses it)', () => {
+  // __forceWave must call forceWalker rather than re-inline form=1;morph=1;morphS=0
+  const fw = bodyOf(world, "window['__forceWave'] = () =>");
+  return !!fw && /forceWalker\(\)/.test(fw);
+});
+
+// Bug 3: between waves the wall is down, so walking clear of the deposit radius auto-recalls
+// the machine (recall -> rising -> nulled), and the occupied seam's idle ring is suppressed
+// while the extractor works it, so the ring goes with the event.
+ok('walking out of the zone between waves auto-recalls', () => {
+  const b = bodyOf(world, 'function stepExtractor(dt)');
+  // in the 'between' branch, a distance-past-radius test calls recallExtractor()
+  return /E\.state === 'between'[\s\S]{0,240}radius \* [A-Za-z.]*radius[\s\S]{0,120}recallExtractor\(\)/.test(
+    b,
+  );
+});
+ok('the occupied seam ring is suppressed while extracting', () => {
+  // the deposit-ring loop skips the seam the extractor is on (keyed on depositNode.key)
+  return /extractor\s*&&\s*depositNode\s*&&\s*D\.key === depositNode\.key\s*\)\s*continue/.test(
+    world,
+  );
+});
+
 console.log(`extraction-loop: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

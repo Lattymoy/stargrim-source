@@ -227,11 +227,14 @@ function assert(ok, what, got) {
     '#3: ENTER CAVERN is the first label, matching the handler precedence',
   );
 
-  // #4 extraction arms in any form: no isOnFoot gate on the branch or the label
+  // #4 extraction arms from any GROUND form (rover or walker), no isOnFoot gate on the
+  // branch or the label -- but it is now withheld in FLIGHT (Mac 2026-07-22): you cannot arm
+  // a seam you are flying over. So the branch guards on inDepositZone() && !isFlying(), never
+  // on isOnFoot().
   assert(
-    /if \(inDepositZone\(\)\) \{[\s\S]*?placeExtractor\(\);/.test(btn) &&
+    /if \(inDepositZone\(\) && !isFlying\(\)\) \{[\s\S]*?placeExtractor\(\);/.test(btn) &&
       !/isOnFoot\(\) && inDepositZone\(\)/.test(btn),
-    '#4: the extraction branch is guarded by inDepositZone alone',
+    '#4: the extraction branch is guarded by inDepositZone and the flight check, not isOnFoot',
   );
   assert(
     !/isOnFoot\(\) && inDepositZone\(\)[\s\S]*?'ACTIVATE EXTRACTION'/.test(

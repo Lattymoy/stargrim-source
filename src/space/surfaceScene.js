@@ -44,6 +44,8 @@ import {
   canEnterFoundMorph,
   enterFoundMorph,
   isOnFoot,
+  isFlying,
+  forceWalker,
   forceDismount,
   inDepositZone,
   placeExtractor,
@@ -779,9 +781,11 @@ export class SurfaceScene extends Scene {
                 ? 'SEAM SPENT — DRAG TO RECALL'
                 : `WAVE ${exs.wave}/${exs.waves} — DRAG TO RECALL`
               : null
-            : // extraction arms from the morph too (Mac): no isOnFoot() gate, the prompt
-              // shows whenever an unarmed ring is underfoot, matching the handler
-              inDepositZone()
+            : // extraction arms over the seam from the rover or the walker (Mac: no
+              // isOnFoot() gate), but NOT from the air -- you cannot drop the machine on a
+              // seam you are flying over, so the prompt is withheld in flight and shows only
+              // on the ground, matching the handler's own flight guard.
+              inDepositZone() && !isFlying()
               ? 'ACTIVATE EXTRACTION'
               : null,
     });
@@ -836,9 +840,14 @@ export class SurfaceScene extends Scene {
     }
     // Standing in a deposit ring the button ACTIVATES EXTRACTION, overriding the suit
     // toggle for the same reason (Mac, 2026-07-21: "#3 also applies to extraction
-    // activation"). Dropped the isOnFoot() gate: you may arrive in the morph, and the
-    // deliberate act should win the button whichever form you are in.
-    if (inDepositZone()) {
+    // activation"). Armed from the rover or the walker, but NOT from the air (Mac,
+    // 2026-07-22): you cannot drop the machine on a seam you are flying over, so a flight
+    // press falls through rather than arming. And beginning the encounter TRANSITIONS YOU
+    // TO THE BOT (Mac): the extraction seal only fires in the grounded walker form, so
+    // forceWalker puts you there whether you began on foot, in the rover, or in flight --
+    // the encounter starting is itself the morph into the bot.
+    if (inDepositZone() && !isFlying()) {
+      forceWalker();
       placeExtractor();
       return;
     }
