@@ -109,7 +109,7 @@ counted or spent):
   route does not fail at the door: it carries you as far as your cores reach and
   **HALTS you at the last system you made**. The purse is the range — which is
   what a flat per-jump cost means over a multi-hop graph.
-- **The core descent costs one** (`CORES_PER_DESCENT`), blocked at zero.
+- **The core descent costs one** warp core, blocked at zero. (`CORES_PER_DESCENT` never existed as a named constant; the cost lives in the descent path itself.)
 - **`spendCores` is all-or-nothing**: a short purse changes nothing at all, so no
   caller can leave the ship half-paid. Emptied stacks are removed, never left at
   qty 0.
@@ -159,7 +159,7 @@ Engineering (REACTOR) = how cheaply you can cross it** — where you *can* go vs
 | Solar → galaxy warp (orbit star → WARP → map)    | **IN-RUNTIME** (`vesselScene.js`)           |
 | Universe galaxy↔galaxy link web                  | **IN-RUNTIME** (`linkGraph.rngEdges` RNG, hyperlane look) |
 | Galaxy system↔system link-graph + lines          | **IN-RUNTIME** (`linkGraph.js`, MST + loops + 4 core spokes) |
-| Galaxy → universe gate (galactic core)           | **WIRED** (instant `enterUniverse` switch); cinematic gate **OPEN** |
+| Galaxy → universe gate (galactic core)           | **REMOVED 2026-07** — the universe view is gone (`galaxyMap.js`: *"always 'galaxy' now (universe view removed)"*). Replaced by the black-hole-core descent into a new random galaxy (`mapScene.js`). No `enterUniverse` exists. |
 | Warp Cores (item, sources, cost, carry)          | **BUILDING** (2026-06-20): cargo item, flat 1/lateral jump (solar + galaxy), combat-drop source; scaling + Engineering deferred |
 | Fog of war + Piloting reveal                     | **OPEN**                                    |
 | Engineering cost factor                          | **OPEN**                                    |
