@@ -2449,6 +2449,12 @@ function forceDismount() {
 const wreckCache = new Map(); // key -> { faces, buf, bucket }
 const wreckWalkCache = new Map(); // key -> boolean (terrain is static, as with zones)
 const WRECK_FULL_DIST = 620; // inside this, draw the machine; outside, plume only
+// In FLIGHT the ground is surveyed from altitude, so the 620 ground cutoff would hide most
+// wrecks (see renderWreckSites). The on-screen bounds cull is the real limiter there, so this
+// is set well past the widest on-screen ground extent at cruise: any wreck that is visible at
+// all draws its full hull rather than degrading to plume-or-nothing. The sprite is cached, so
+// the extra draws are blits, not rebuilds.
+const WRECK_FLIGHT_DIST = 6000;
 const WRECK_PX = 46; // buffer half-size for a wreck sprite
 // Ground-contact row as a FRACTION of the buffer, so the render and the blit read one
 // number. Low, because the smoke column needs headroom above the hull.
@@ -2958,7 +2964,18 @@ function renderWreckSites(t) {
     const dy = w.y - buggy.y;
     const dist = Math.hypot(dx, dy);
 
-    if (dist > WRECK_FULL_DIST) {
+    // LOD BY DISTANCE, but only ON THE GROUND. Past WRECK_FULL_DIST a driven-up wreck is a
+    // few pixels and degrades to its smoke plume (and a cold one to nothing) -- the right
+    // read when you close on it over the surface. IN FLIGHT that read inverts into a bug (Mac,
+    // 2026-07-22: "morph wreckage disappears when in flight"): you survey the ground from
+    // altitude, so a wreck sitting below you is routinely past 620 units of the ship, and
+    // since only fresh wrecks burn, most are cold and vanish entirely -- no hull, no plume.
+    // The off-screen bounds cull above already dropped anything not on screen, and the sprite
+    // is cached (a cold hull is built once, then blitted), so a visible wreck costs a blit.
+    // In flight we therefore keep drawing the hull for anything that survived the bounds cull:
+    // the flight LOD distance is large enough that on-screen == full sprite.
+    const fullDist = isFlying() ? WRECK_FLIGHT_DIST : WRECK_FULL_DIST;
+    if (dist > fullDist) {
       if (isBurning(w)) {
         drawWreckPlume(w, sx, sy, t);
         if (_sight) {

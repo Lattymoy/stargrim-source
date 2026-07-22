@@ -123,5 +123,30 @@ ok('the ground anchor is a single named constant', () => {
   return /anchorY:\s*N\s*\*\s*WRECK_ANCHOR/.test(block) && /WRECK_ANCHOR\s*\*\s*dh/.test(block);
 });
 
+// FLIGHT keeps the wreck a full sprite (Mac, 2026-07-22: "morph wreckage disappears when in
+// flight"). The LOD-by-distance cutoff (past WRECK_FULL_DIST a wreck degrades to its plume,
+// and a COLD one to nothing) is a ground-approach read; in flight you survey from altitude, so
+// a wreck below you sits past 620 units and vanishes. The full-sprite distance is therefore
+// form-aware: WRECK_FLIGHT_DIST in flight, WRECK_FULL_DIST on the ground.
+ok('the full-sprite distance is form-aware, not a bare WRECK_FULL_DIST', () => {
+  const block = code.slice(code.indexOf('function renderWreckSites'));
+  // the cutoff the distance test compares against is chosen by isFlying()
+  return (
+    /const\s+fullDist\s*=\s*isFlying\(\)\s*\?\s*WRECK_FLIGHT_DIST\s*:\s*WRECK_FULL_DIST/.test(
+      block,
+    ) && /if\s*\(\s*dist\s*>\s*fullDist\s*\)/.test(block)
+  );
+});
+ok('the flight cutoff is a named constant well past the ground one', () => {
+  const g = code.match(/const\s+WRECK_FULL_DIST\s*=\s*(\d+)/);
+  const f = code.match(/const\s+WRECK_FLIGHT_DIST\s*=\s*(\d+)/);
+  return !!g && !!f && Number(f[1]) > Number(g[1]) * 4;
+});
+ok('the old bare cutoff is gone from the distance test', () => {
+  const block = code.slice(code.indexOf('function renderWreckSites'));
+  // the raw `dist > WRECK_FULL_DIST` form must not survive -- that was the bug
+  return !/dist\s*>\s*WRECK_FULL_DIST/.test(block);
+});
+
 console.log(`wreck-render: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
