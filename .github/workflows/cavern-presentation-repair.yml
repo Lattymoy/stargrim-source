@@ -29,7 +29,23 @@ jobs:
       - name: Run targeted cavern gates
         run: node test-harness/tests/cavern-presentation.test.mjs
       - name: Run full suite
-        run: npm test
+        id: full_suite
+        continue-on-error: true
+        shell: bash
+        run: npm test > cavern-full-suite.log 2>&1
+      - name: Upload full-suite diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cavern-full-suite-${{ github.event.pull_request.head.sha }}
+          path: cavern-full-suite.log
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce full suite
+        if: steps.full_suite.outcome != 'success'
+        run: |
+          tail -n 160 cavern-full-suite.log
+          exit 1
       - name: Run repository verification
         run: npm run verify
       - name: Install browser
@@ -60,6 +76,7 @@ jobs:
           set -euo pipefail
           rm -f .github/scripts/cavern-presentation-repair.py
           rm -f .github/workflows/cavern-presentation-repair.yml
+          rm -f cavern-full-suite.log
           git config user.name 'Fable'
           git config user.email 'actions@users.noreply.github.com'
           git add -A
