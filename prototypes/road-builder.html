@@ -110,7 +110,7 @@
 
       const ENDS = ['cap', 'burrow', 'dirt'];
       let ctrl = DEFAULT_ROAD.map((p) => [...p]);
-      let width = 52,
+      let width = 96,
         endA = 'cap',
         endB = 'cap',
         si = 0,
@@ -321,7 +321,7 @@
         rebuild();
       };
       document.getElementById('wUp').onclick = () => {
-        width = Math.min(96, width + 4);
+        width = Math.min(160, width + 4);
         rebuild();
       };
       document.getElementById('endA').onclick = () => {
