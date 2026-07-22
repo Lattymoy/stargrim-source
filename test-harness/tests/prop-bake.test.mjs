@@ -1,0 +1,147 @@
+// The prop models and their palette-indexed bake.
+//
+// The bake itself needs a canvas, but the things most likely to be silently wrong
+// are checkable here: that every prop actually builds, that none floats or sinks,
+// that the slot vocabulary is legal, and that the size ladder the design depends
+// on is real rather than asserted in a comment.
+import { buildProp, PROP_BIOMES, PROP_KINDS, SLOT, propFaces } from '../../src/space/propModels.js';
+import { BIOME_VARIANTS } from '../../src/space/biomePalettes.js';
+
+let pass = 0,
+  fail = 0;
+const ok = (name, fn) => {
+  let r = false;
+  try {
+    r = fn();
+  } catch (e) {
+    r = false;
+    if (process.env.VERBOSE) console.error(name, e);
+  }
+  if (r) pass++;
+  else {
+    fail++;
+    console.log('FAIL:', name);
+  }
+};
+
+const bounds = (faces) => {
+  const mn = [1e9, 1e9, 1e9],
+    mx = [-1e9, -1e9, -1e9];
+  for (const f of faces)
+    for (const v of f.p)
+      for (let i = 0; i < 3; i++) {
+        mn[i] = Math.min(mn[i], v[i]);
+        mx[i] = Math.max(mx[i], v[i]);
+      }
+  return { mn, mx };
+};
+
+ok(
+  'every landable biome has a prop family',
+  () => PROP_BIOMES.length === 5 && !PROP_BIOMES.includes('GAS'),
+);
+
+ok('every biome x kind builds real geometry', () => {
+  for (const b of PROP_BIOMES)
+    for (let k = 0; k < PROP_KINDS.length; k++) {
+      if (buildProp(b, k, 0).length < 6) return false;
+    }
+  return true;
+});
+
+// A prop that floats or sinks is the classic scatter bug and it is invisible in a
+// screenshot taken from above.
+ok('every prop sits ON the ground plane, none floating or buried', () => {
+  for (const b of PROP_BIOMES)
+    for (let k = 0; k < PROP_KINDS.length; k++)
+      for (let v = 0; v < 3; v++) {
+        const { mn } = bounds(buildProp(b, k, v));
+        if (Math.abs(mn[2]) > 0.001) return false;
+      }
+  return true;
+});
+
+ok('every face uses a legal slot', () => {
+  const legal = new Set(Object.values(SLOT));
+  for (const b of PROP_BIOMES)
+    for (let k = 0; k < PROP_KINDS.length; k++) {
+      for (const f of buildProp(b, k, 0)) if (!legal.has(f.slot)) return false;
+    }
+  return true;
+});
+
+ok('every face step is inside the ramp', () => {
+  for (const b of PROP_BIOMES)
+    for (let k = 0; k < PROP_KINDS.length; k++) {
+      for (const f of buildProp(b, k, 0)) if (f.step < 0 || f.step > 5) return false;
+    }
+  return true;
+});
+
+// THE SIZE LADDER is the whole reason there are three kinds. If clutter ever grows
+// to landmark size the plain loses its depth cue and every world looks tiled.
+ok('clutter is smaller than the landmark in every biome', () => {
+  for (const b of PROP_BIOMES) {
+    const L = bounds(buildProp(b, 0, 0));
+    const C = bounds(buildProp(b, 2, 0));
+    const lv = Math.max(L.mx[2], (L.mx[0] - L.mn[0]) * 0.5);
+    const cv = Math.max(C.mx[2], (C.mx[0] - C.mn[0]) * 0.5);
+    if (cv >= lv) return false;
+  }
+  return true;
+});
+
+ok('variants within a kind actually differ', () => {
+  for (const b of PROP_BIOMES) {
+    const a = JSON.stringify(buildProp(b, 0, 0).map((f) => f.p));
+    const c = JSON.stringify(buildProp(b, 0, 1).map((f) => f.p));
+    if (a === c) return false;
+  }
+  return true;
+});
+
+ok('the same seed always rebuilds the same prop', () => {
+  const a = JSON.stringify(buildProp('BARREN', 0, 2).map((f) => f.p));
+  buildProp('ICE', 1, 5);
+  const b = JSON.stringify(buildProp('BARREN', 0, 2).map((f) => f.p));
+  return a === b;
+});
+
+// Emissive is the biome signal for ICE and SCORCHED; if it silently stopped being
+// authored those two worlds would lose the thing that identifies them.
+ok('ICE and SCORCHED carry emissive faces, others do not', () => {
+  const hasEmit = (b) => {
+    for (let k = 0; k < 3; k++) if (buildProp(b, k, 0).some((f) => f.emit > 0.4)) return true;
+    return false;
+  };
+  return hasEmit('ICE') && hasEmit('SCORCHED') && !hasEmit('LUNAR') && !hasEmit('BARREN');
+});
+
+ok('VERDANT props use the ACCENT slot (they are the living ones)', () =>
+  buildProp('VERDANT', 0, 0).some((f) => f.slot === SLOT.ACCENT),
+);
+
+// The point of indexing: one bake, every variant.
+ok('the palette set the bake must serve is what biomePalettes actually carries', () => {
+  let n = 0;
+  for (const b of PROP_BIOMES) n += (BIOME_VARIANTS[b] || []).length;
+  return n === 58;
+});
+
+ok('every biome variant defines the ramp and accent a prop resolves against', () => {
+  for (const b of PROP_BIOMES)
+    for (const v of BIOME_VARIANTS[b]) {
+      if (!v.ramp || v.ramp.length < 6 || !v.accent) return false;
+    }
+  return true;
+});
+
+ok('propFaces is reset per build, not appended', () => {
+  buildProp('LUNAR', 0, 0);
+  const n = propFaces.length;
+  buildProp('LUNAR', 0, 0);
+  return propFaces.length === n;
+});
+
+console.log(`prop-bake: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

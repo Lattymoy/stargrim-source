@@ -1,0 +1,175 @@
+// ─────────────────────────────────────────────────────────────
+// PROP SPRITE BAKE — palette-indexed, one atlas for every variant.
+//
+// Same pipeline as the extractor bake (stargrim's oblique projection, shelf
+// packed, manifest merged into public/foes/) with one difference that matters:
+// the pixels are INDICES, not colours.
+//
+//     R = ramp slot (see SLOT in propModels.js)
+//     G = shade step 0..5
+//     B = 0
+//     A = 255 where painted
+//
+// biomePalettes carries 58 colour variants across 5 landable biomes. Baking a
+// prop per variant would be 58 copies of identical geometry. Instead every prop
+// bakes ONCE and the variant's own ramp + accent is applied when a surface loads,
+// so a prop is always coloured by the same palette as the ground beneath it and
+// cannot drift from its world. Technique proven in tools/palette-bake-proof.mjs.
+//
+// USAGE:  node tools/prop-spritebake.mjs
+// WRITES: public/foes/props.png + merges "props" into stargrim-sprites.json
+// ─────────────────────────────────────────────────────────────
+
+import { writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createCanvas } from 'canvas';
+import { buildProp, propFaces, PROP_BIOMES, PROP_KINDS } from '../src/space/propModels.js';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const OUT_DIR = resolve(HERE, '../public/foes');
+
+const ANGLES = 8;
+const DEPTH_K = 0.6; // stargrim oblique
+const HEIGHT_K = 0.86;
+const PAD = 2;
+const SCALE = 2.0;
+/** Variations baked per (biome, kind). Enough that a field does not look cloned. */
+const VARIANTS = 3;
+
+const LIGHT = (() => {
+  const v = [-0.42, -0.58, 0.7];
+  const m = Math.hypot(...v);
+  return v.map((c) => c / m);
+})();
+
+/** Lambert -> a shade OFFSET, applied to the face's authored step. */
+function shadeStep(face) {
+  if (face.emit > 0.5) return 5; // emissive pins to the top of its slot
+  const d = face.n[0] * LIGHT[0] + face.n[1] * LIGHT[1] + face.n[2] * LIGHT[2];
+  const lit = Math.round((d * 0.5 + 0.5) * 2) - 1; // -1, 0, +1
+  return Math.max(0, Math.min(5, face.step + lit));
+}
+
+function project(v, yaw) {
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw);
+  const x = v[0] * c - v[1] * s;
+  const depth = v[0] * s + v[1] * c;
+  return { sx: x, sy: depth * DEPTH_K - v[2] * HEIGHT_K, depth };
+}
+
+function drawFaces(ctx, yaw, ox, oy) {
+  const list = propFaces
+    .map((f) => {
+      const pts = f.p.map((v) => project(v, yaw));
+      let d = 0;
+      for (const p of pts) d += p.depth;
+      return { f, pts, d: d / pts.length };
+    })
+    .sort((a, b) => a.d - b.d);
+  for (const { f, pts } of list) {
+    // THE INDEX IS THE PIXEL
+    ctx.fillStyle = `rgb(${f.slot},${shadeStep(f)},0)`;
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      const X = ox + p.sx * SCALE;
+      const Y = oy + p.sy * SCALE;
+      if (i === 0) ctx.moveTo(X, Y);
+      else ctx.lineTo(X, Y);
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+}
+
+/** One cell size for every prop, measured across all of them. */
+function measure() {
+  let mnx = 1e9,
+    mny = 1e9,
+    mxx = -1e9,
+    mxy = -1e9;
+  for (const biome of PROP_BIOMES) {
+    for (let k = 0; k < PROP_KINDS.length; k++) {
+      for (let v = 0; v < VARIANTS; v++) {
+        buildProp(biome, k, v);
+        for (let a = 0; a < ANGLES; a++) {
+          const yaw = (a / ANGLES) * Math.PI * 2;
+          for (const f of propFaces) {
+            for (const p of f.p) {
+              const q = project(p, yaw);
+              mnx = Math.min(mnx, q.sx * SCALE);
+              mxx = Math.max(mxx, q.sx * SCALE);
+              mny = Math.min(mny, q.sy * SCALE);
+              mxy = Math.max(mxy, q.sy * SCALE);
+            }
+          }
+        }
+      }
+    }
+  }
+  return { mnx, mny, mxx, mxy };
+}
+
+function bake() {
+  const b = measure();
+  const cellW = Math.ceil(b.mxx - b.mnx) + PAD * 2;
+  const cellH = Math.ceil(b.mxy - b.mny) + PAD * 2;
+  const originX = -b.mnx + PAD;
+  const originY = -b.mny + PAD;
+
+  const rows = [];
+  for (const biome of PROP_BIOMES)
+    for (let k = 0; k < PROP_KINDS.length; k++)
+      for (let v = 0; v < VARIANTS; v++) rows.push({ biome, kind: k, variant: v });
+
+  const W = cellW * ANGLES;
+  const H = cellH * rows.length;
+  const canvas = createCanvas(W, H);
+  const ctx = canvas.getContext('2d');
+  // hard edges: an antialiased index is a MEANINGLESS index, not just a soft one --
+  // a blended pixel between slot 1 and slot 3 decodes as slot 2, a colour nothing
+  // authored. This is why an index bake must never be smoothed.
+  ctx.antialias = 'none';
+  ctx.patternQuality = 'nearest';
+
+  const index = {};
+  rows.forEach((row, r) => {
+    buildProp(row.biome, row.kind, row.variant);
+    for (let a = 0; a < ANGLES; a++) {
+      drawFaces(ctx, (a / ANGLES) * Math.PI * 2, a * cellW + originX, r * cellH + originY);
+    }
+    const key = `${row.biome}:${PROP_KINDS[row.kind]}`;
+    (index[key] = index[key] || []).push({ y: r * cellH, w: cellW, h: cellH });
+  });
+
+  writeFileSync(resolve(OUT_DIR, 'props.png'), canvas.toBuffer('image/png'));
+
+  const mPath = resolve(OUT_DIR, 'stargrim-sprites.json');
+  const m = existsSync(mPath) ? JSON.parse(readFileSync(mPath, 'utf8')) : { angles: ANGLES, factions: {} };
+  m.factions = m.factions || {};
+  m.factions.props = {
+    atlas: 'props.png',
+    indexed: true, // the runtime MUST resolve a palette; raw pixels are not colours
+    angles: ANGLES,
+    cellW,
+    cellH,
+    originX: Math.round(originX),
+    originY: Math.round(originY),
+    variants: VARIANTS,
+    kinds: PROP_KINDS,
+    index,
+  };
+  writeFileSync(mPath, JSON.stringify(m, null, 1));
+
+  console.log(`props.png  ${W}x${H}  cell ${cellW}x${cellH}`);
+  console.log(`  ${rows.length} rows x ${ANGLES} yaws = ${rows.length * ANGLES} cells`);
+  console.log(`  ${PROP_BIOMES.length} biomes x ${PROP_KINDS.length} kinds x ${VARIANTS} variants`);
+  console.log(`  origin (${Math.round(originX)},${Math.round(originY)}) — foot plane inside the cell`);
+  console.log(`  INDEXED: one atlas serves all 58 colour variants`);
+}
+
+bake();
