@@ -27,6 +27,7 @@ import {
   renderFloatingStick,
   renderActionButton,
   renderSettingsMenu,
+  renderGraphicsSettings,
   renderInventoryDropdown,
 } from '../ui/surfaceHud.js';
 import { bakeComposite, ROCK } from './composite.js';
@@ -46,6 +47,14 @@ import { playUiTap, playUiOpen, playUiClose } from '../audio/uiAudio.js';
 import { markCleared, leaveCavern } from './cavernProgress.js';
 import { todFor, sunElFor, dayAmtFor } from './cavernDay.js';
 import { GREATSWORD_COMBO, comboAnim, ENEMY_R } from '../space/combatCore.js';
+import {
+  distantTerrainLabel,
+  getGraphicsSettings,
+  nextDistantTerrain,
+  nextSurfaceResolution,
+  setGraphicsSettings,
+  surfaceResolutionLabel,
+} from '../game/graphicsSettings.js';
 
 const CLIMB_PAD = 26; // how far from an opening the climb is offered: you stand AT it
 
@@ -75,6 +84,10 @@ export class CavernScene extends Scene {
     this._invOpen = false;
     this._invProg = 0;
     this._invPending = false;
+    this._graphicsOpen = false;
+    this._graphicsProg = 0;
+    this._graphicsPending = false;
+    this._graphicsItems = null;
     this._caveMouth = null; // where that opening sat on screen
     this._tod = null; // null = run the day on the clock; a number pins it
     this._t = 0;
@@ -89,6 +102,16 @@ export class CavernScene extends Scene {
     this._ctx = ctx;
     this._game = game;
     this._climbing = false;
+    this._menuOpen = false;
+    this._menuProg = 0;
+    this._menuItems = null;
+    this._invOpen = false;
+    this._invProg = 0;
+    this._invPending = false;
+    this._graphicsOpen = false;
+    this._graphicsProg = 0;
+    this._graphicsPending = false;
+    this._graphicsItems = null;
     const spec = (game && game.cavern) || null;
     if (!spec) return; // nothing to build; render() will no-op
     const station = spec.biome && spec.biome.type === 'STATION';
@@ -189,19 +212,25 @@ export class CavernScene extends Scene {
     const anim = sim.comboActive ? comboAnim(sim.combo, sim.comboT) : null;
     stepRing(this._ring, sim.combo, anim, ENEMY_R, s);
 
-    // the dropdowns' eases, the surface's rates exactly: the menu tucks away FAST when a
-    // selection has queued the inventory, so the two never render over each other
+    // The shared top-bar panels use the surface's rates and never overlap.
     const target = this._menuOpen ? 1 : 0;
-    const menuRate = this._invPending ? s * 24 : s * 12;
+    const menuRate = this._invPending || this._graphicsPending ? s * 24 : s * 12;
     this._menuProg += (target - this._menuProg) * Math.min(1, menuRate);
     if (Math.abs(target - this._menuProg) < 0.01) this._menuProg = target;
     if (this._invPending && this._menuProg <= 0.001) {
       this._invOpen = true;
       this._invPending = false;
     }
+    if (this._graphicsPending && this._menuProg <= 0.001) {
+      this._graphicsOpen = true;
+      this._graphicsPending = false;
+    }
     const itgt = this._invOpen ? 1 : 0;
     this._invProg += (itgt - this._invProg) * Math.min(1, s * 12);
     if (Math.abs(itgt - this._invProg) < 0.01) this._invProg = itgt;
+    const gtgt = this._graphicsOpen ? 1 : 0;
+    this._graphicsProg += (gtgt - this._graphicsProg) * Math.min(1, s * 12);
+    if (Math.abs(gtgt - this._graphicsProg) < 0.01) this._graphicsProg = gtgt;
 
     // WHAT THE SWEEP DELIVERED goes to the on-person stash, exactly as the surface stows it:
     // glint and cores are the same items in the same list, so loot found underground is loot
@@ -370,6 +399,17 @@ export class CavernScene extends Scene {
     } else {
       this._menuItems = null;
     }
+    if (this._graphicsProg > 0.001) {
+      const graphics = getGraphicsSettings();
+      const res = renderGraphicsSettings(ctx, W, H, cfg, {
+        progress: this._graphicsProg,
+        resolution: surfaceResolutionLabel(graphics.surfaceResolution),
+        distant: distantTerrainLabel(graphics.distantTerrain),
+      });
+      this._graphicsItems = res ? res.items : null;
+    } else {
+      this._graphicsItems = null;
+    }
     if (this._invProg > 0.001) {
       renderInventoryDropdown(ctx, W, H, cfg, {
         progress: this._invProg,
@@ -378,9 +418,15 @@ export class CavernScene extends Scene {
     }
   }
 
-  /** a menu row was chosen: INVENTORY defers until the menu has closed, as on the surface */
+  /** A shared menu row was chosen; child panels wait for the menu to close. */
   _onMenuItem(id) {
-    if (id === 'inventory') this._invPending = true;
+    if (id === 'inventory') {
+      this._graphicsPending = false;
+      this._invPending = true;
+    } else if (id === 'settings') {
+      this._invPending = false;
+      this._graphicsPending = true;
+    }
   }
 
   /**
@@ -468,9 +514,29 @@ export class CavernScene extends Scene {
     const bx = x * d,
       by = y * d;
     const hit = (r) => r && bx >= r.x && bx <= r.x + r.w && by >= r.y && by <= r.y + r.h;
-    // THE DROPDOWNS GET THE TAP FIRST, in the surface's own order: an open inventory closes
-    // on any tap; an open menu selects a row or closes; the top bar opens the menu. Only then
-    // does the action button, and only then the joystick.
+    // THE DROPDOWNS GET THE TAP FIRST, in the surface's own order: an open child panel
+    // owns the tap; an open menu selects a row or closes; the top bar opens the menu. Only
+    // then does the action button, and only then the joystick.
+    if (this._graphicsOpen) {
+      const row = (this._graphicsItems || []).find(
+        (it) => bx >= it.x && bx <= it.x + it.w && by >= it.y && by <= it.y + it.h,
+      );
+      if (row) {
+        const current = getGraphicsSettings();
+        if (row.id === 'resolution')
+          setGraphicsSettings({
+            surfaceResolution: nextSurfaceResolution(current.surfaceResolution),
+          });
+        else if (row.id === 'distant')
+          setGraphicsSettings({ distantTerrain: nextDistantTerrain(current.distantTerrain) });
+        playUiTap();
+      } else {
+        this._graphicsOpen = false;
+        playUiClose();
+      }
+      this._hudTouch = id;
+      return;
+    }
     if (this._invOpen) {
       this._invOpen = false;
       playUiClose();
@@ -494,7 +560,8 @@ export class CavernScene extends Scene {
     if (hit(this._barHit)) {
       this._menuOpen = true;
       playUiOpen();
-      this._invPending = false; // reopening the menu cancels a deferred inventory open
+      this._invPending = false; // reopening the menu cancels deferred child panels
+      this._graphicsPending = false;
       this._hudTouch = id;
       return;
     }

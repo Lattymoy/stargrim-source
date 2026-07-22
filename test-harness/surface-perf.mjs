@@ -6,8 +6,9 @@
 //   2. the terrain PARITY GATE (window.__terrainParity): renders terrain twice on the same
 //      frame inputs and asserts byte-identity (pixels + depth + height). This is the lossless
 //      gate for the terrain-kernel extraction + the off-thread worker -- a saved golden is not
-//      reproducible (camera drift + the nowT clock + the render-scale governor move a running
-//      frame), so the in-frame differential is the practical check.
+//      reproducible for a running frame (camera drift + the nowT clock still move), so the
+//      in-frame differential remains the practical check. Resolution itself is player-owned
+//      and static now; this rig reports the selected RS without changing it.
 //
 // Requires a built dist:  npm run build  &&  node test-harness/surface-perf.mjs
 // Exits non-zero if the parity gate detects any divergence.
@@ -36,7 +37,11 @@ const ANIMATED = { seed: 1337, body: 'planet_1' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const server = http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0]).replace(/^\/project-pace/, '') || '/';
+  // Vite emits absolute asset URLs under /stargrim-source/. Strip the deployed
+  // base before reading dist; retain the old project-pace alias for local links.
+  let p =
+    decodeURIComponent(req.url.split('?')[0]).replace(/^\/(?:stargrim-source|project-pace)/, '') ||
+    '/';
   if (p === '/') p = '/index.html';
   fs.readFile(path.join(DIST, p), (e, b) => {
     if (e) {
@@ -65,12 +70,13 @@ async function main() {
   const page = await browser.newPage({ viewport: { width: 400, height: 800 } });
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
-  await page.goto(`http://localhost:${PORT}/project-pace/index.html`, { waitUntil: 'networkidle' });
+  await page.goto(`http://localhost:${PORT}/stargrim-source/index.html`, {
+    waitUntil: 'networkidle',
+  });
   await page.waitForFunction(
     () => window.__runtime && window.__forceWave && window.__terrainParity,
-    {
-      timeout: 20000,
-    },
+    null,
+    { timeout: 20000 },
   );
   await page.mouse.click(200, 400);
   await sleep(500);

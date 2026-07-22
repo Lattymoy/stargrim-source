@@ -858,3 +858,9 @@ in a lava flow is not somewhere you walk up to and loot.
 Lava worlds therefore carry ~20% fewer mouths and wrecks than other biomes. That is a
 consequence worth knowing rather than a cost worth fixing: the rivers are large, and the
 ground they occupy was never somewhere to stand.
+
+## Surface graphics quality (LOCKED 2026-07-22)
+
+The surface renders at the player's selected static resolution for the entire session. **Native (RS 1)** is the default. Movement, flight, combat, explosions, and low frame rate never reduce resolution automatically. The top-bar **SETTINGS** row opens the persistent graphics panel and changes take effect immediately.
+
+Resolution presets are Native (1), Classic (2), Performance (3), and Low (4). Distant Terrain is a separate Crisp/Smooth presentation choice; Crisp is default. Smooth routes only the far band through a fixed half-display-resolution presentation buffer before interpolation, so it remains visible and independent even at Native RS 1. The perspective march LOD is retained because it maps sampling to output pixels and removing it was measured to cost substantially more without adding visible distant detail.

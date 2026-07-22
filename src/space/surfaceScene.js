@@ -71,6 +71,7 @@ import {
   renderFloatingStick,
   renderActionButton,
   renderSettingsMenu,
+  renderGraphicsSettings,
   renderInventoryDropdown,
   renderExitConfirm,
 } from '../ui/surfaceHud.js';
@@ -83,6 +84,14 @@ import {
 } from '../audio/uiAudio.js';
 import { createRoster, hangarCapacity, claimOutcome, claim } from '../game/morphRoster.js';
 import { generateMorphSpec } from '../morph/morphgen.js';
+import {
+  distantTerrainLabel,
+  getGraphicsSettings,
+  nextDistantTerrain,
+  nextSurfaceResolution,
+  setGraphicsSettings,
+  surfaceResolutionLabel,
+} from '../game/graphicsSettings.js';
 
 const ACTION_DRAG_HOLD_MS = 100;
 const ACTION_DRAG_MIN_PX = 34;
@@ -119,6 +128,10 @@ export class SurfaceScene extends Scene {
     this._invOpen = false; // inventory dropdown (on-person stash)
     this._invProg = 0;
     this._invPending = false; // INVENTORY selected: open after the menu finishes closing
+    this._graphicsOpen = false; // persistent graphics settings dropdown
+    this._graphicsProg = 0;
+    this._graphicsPending = false; // SETTINGS selected: open after the menu closes
+    this._graphicsItems = null;
     this._hudClaimed = new Set();
     this._barHit = null;
     this._btnHit = null;
@@ -196,6 +209,10 @@ export class SurfaceScene extends Scene {
     this._invOpen = false;
     this._invProg = 0;
     this._invPending = false;
+    this._graphicsOpen = false;
+    this._graphicsProg = 0;
+    this._graphicsPending = false;
+    this._graphicsItems = null;
     this._exitConfirm = false;
     this._exitProg = 0;
     this._wasExiting = false;
@@ -288,9 +305,9 @@ export class SurfaceScene extends Scene {
     // the surface HUD is held back through the arrival descent AND the exit ascent, then fades in
     this._arrFade = isArriving() || isExiting() ? 0 : Math.min(1, (this._arrFade || 0) + dts / 0.5);
     const target = this._menuOpen ? 1 : 0;
-    // when a selection has queued the inventory, tuck the menu away fast so the
-    // dropdown follows promptly -- no dead pause between the two
-    const menuRate = this._invPending ? dts * 24 : dts * 12;
+    // When a selection has queued either child panel, tuck the menu away fast so
+    // the dropdown follows promptly -- no dead pause between the two.
+    const menuRate = this._invPending || this._graphicsPending ? dts * 24 : dts * 12;
     this._menuProg += (target - this._menuProg) * Math.min(1, menuRate);
     if (Math.abs(target - this._menuProg) < 0.01) this._menuProg = target;
     // a menu selection that opens the inventory waits for the menu to finish
@@ -299,9 +316,16 @@ export class SurfaceScene extends Scene {
       this._invOpen = true;
       this._invPending = false;
     }
+    if (this._graphicsPending && this._menuProg <= 0.001) {
+      this._graphicsOpen = true;
+      this._graphicsPending = false;
+    }
     const itgt = this._invOpen ? 1 : 0;
     this._invProg += (itgt - this._invProg) * Math.min(1, dts * 12);
     if (Math.abs(itgt - this._invProg) < 0.01) this._invProg = itgt;
+    const gtgt = this._graphicsOpen ? 1 : 0;
+    this._graphicsProg += (gtgt - this._graphicsProg) * Math.min(1, dts * 12);
+    if (Math.abs(gtgt - this._graphicsProg) < 0.01) this._graphicsProg = gtgt;
     // TAKE OFF confirm modal fade
     const etgt = this._exitConfirm ? 1 : 0;
     this._exitProg += (etgt - this._exitProg) * Math.min(1, dts * 12);
@@ -471,6 +495,26 @@ export class SurfaceScene extends Scene {
       this._hudClaimed.add(id);
       return;
     }
+    if (this._graphicsOpen) {
+      const hit = (this._graphicsItems || []).find(
+        (it) => bx >= it.x && bx <= it.x + it.w && by >= it.y && by <= it.y + it.h,
+      );
+      if (hit) {
+        const current = getGraphicsSettings();
+        if (hit.id === 'resolution')
+          setGraphicsSettings({
+            surfaceResolution: nextSurfaceResolution(current.surfaceResolution),
+          });
+        else if (hit.id === 'distant')
+          setGraphicsSettings({ distantTerrain: nextDistantTerrain(current.distantTerrain) });
+        playUiTap();
+      } else {
+        this._graphicsOpen = false;
+        playUiClose();
+      }
+      this._hudClaimed.add(id);
+      return;
+    }
     if (this._invOpen) {
       // the inventory dropdown is read-only; any tap dismisses it
       this._invOpen = false;
@@ -496,7 +540,8 @@ export class SurfaceScene extends Scene {
     if (inRect(this._barHit)) {
       this._menuOpen = true;
       playUiOpen();
-      this._invPending = false; // reopening the menu cancels a deferred inventory open
+      this._invPending = false; // reopening the menu cancels deferred dropdowns
+      this._graphicsPending = false;
       this._hudClaimed.add(id);
       return;
     }
@@ -739,6 +784,17 @@ export class SurfaceScene extends Scene {
     } else {
       this._menuItems = null;
     }
+    if (this._graphicsProg > 0.001) {
+      const graphics = getGraphicsSettings();
+      const res = renderGraphicsSettings(ctx, W, H, cfg, {
+        progress: this._graphicsProg,
+        resolution: surfaceResolutionLabel(graphics.surfaceResolution),
+        distant: distantTerrainLabel(graphics.distantTerrain),
+      });
+      this._graphicsItems = res ? res.items : null;
+    } else {
+      this._graphicsItems = null;
+    }
     if (this._invProg > 0.001) {
       renderInventoryDropdown(ctx, W, H, cfg, {
         progress: this._invProg,
@@ -798,9 +854,15 @@ export class SurfaceScene extends Scene {
     else exitMorph();
   }
 
-  // settings rows — INVENTORY opens the on-person inventory dropdown; SETTINGS + EXIT GAME are deferred stubs.
+  // Top-bar rows. Dropdowns open only after the menu has animated closed, so
+  // panels never overlap and the selected setting applies immediately.
   _onMenuItem(id) {
-    // defer the open until the menu has animated closed (see update)
-    if (id === 'inventory') this._invPending = true;
+    if (id === 'inventory') {
+      this._graphicsPending = false;
+      this._invPending = true;
+    } else if (id === 'settings') {
+      this._invPending = false;
+      this._graphicsPending = true;
+    }
   }
 }
