@@ -785,3 +785,10 @@ parked machine sit on the ground the same way.
 > was clipped. Instrumenting the branch settled it in one run — it fires, once, at alpha
 > 0.46. The lesson is the arc's own, for the fourth time: a correct measurement of the
 > wrong quantity reads exactly like evidence.
+
+
+## Surface graphics quality (LOCKED 2026-07-22)
+
+The surface renders at the player's selected static resolution for the entire session. **Native (RS 1)** is the default. Movement, flight, combat, explosions, and low frame rate never reduce resolution automatically. The top-bar **SETTINGS** row opens the persistent graphics panel and changes take effect immediately.
+
+Resolution presets are Native (1), Classic (2), Performance (3), and Low (4). Distant Terrain is a separate Crisp/Smooth presentation choice; Crisp is default. The perspective march LOD is retained because it maps sampling to output pixels and removing it was measured to cost substantially more without adding visible distant detail.

@@ -299,3 +299,8 @@ Fixing it took the sprite to **84 %**.
 So the arc's premise was correct and its mechanism worked. It was not kept
 because Mac judged the result not worth having, which is a different thing from
 it not working.
+
+
+## 2026-07-22 follow-up: static native surface quality
+
+This does not revive the reverted world-resolution-sprite experiment. It changes quality ownership instead: the terrain now defaults to native RS 1, the automatic resolution governor is gone, and any lower resolution or distant smoothing is an explicit persistent player setting. Sprites keep their existing render path.

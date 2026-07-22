@@ -412,3 +412,10 @@ budget is the binding bar, desktop confirms the headroom.
    a fixed sequence).
 4. Per piece: baseline -> implement -> **zero-diff parity proof** -> measured perf delta -> gates
    green -> lock -> next.
+
+
+## 2026-07-22: quality belongs to the player
+
+The adaptive render-scale governor is removed. Surface resolution no longer changes because the player moves, combat becomes expensive, or a frame-time EMA crosses a threshold. The default is **Native (RS 1)**. **Classic (RS 2)**, **Performance (RS 3)**, and **Low (RS 4)** are explicit persistent in-game presets.
+
+Distant-terrain presentation is independent: **Crisp** is the default; **Smooth** interpolates only the far band. Perspective-aware march spacing remains because flattening it previously added about 50% raster cost without changing measured far- or mid-band output. Frame timing remains observable, but it has no authority over image quality.

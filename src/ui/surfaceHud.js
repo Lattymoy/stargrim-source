@@ -466,7 +466,7 @@ export function renderActionButton(ctx, cfg, cx, cy, opts) {
 
 const MENU_ITEMS = [
   { id: 'inventory', label: 'INVENTORY' },
-  { id: 'settings', label: 'SETTINGS', deferred: true },
+  { id: 'settings', label: 'SETTINGS' },
   { id: 'exit', label: 'EXIT GAME', deferred: true },
 ];
 
@@ -744,6 +744,142 @@ export function renderSettingsMenu(ctx, W, H, cfg, opts = {}) {
   ctx.strokeStyle = P.edgeDim;
   ctx.lineWidth = 1;
   ctx.globalAlpha = eased;
+  ctx.beginPath();
+  ctx.moveTo(x0 + 0.5, topY);
+  ctx.lineTo(x0 + 0.5, panelBot - rad);
+  ctx.moveTo(x0 + w - 0.5, topY);
+  ctx.lineTo(x0 + w - 0.5, panelBot - rad);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.restore();
+  return { x: x0, y: topY, w, h: panelBot - topY, items };
+}
+
+/**
+ * Graphics settings dropdown. Quality is explicit and persistent: tapping a row
+ * cycles its value, while tapping outside closes the panel. The caller owns state.
+ *
+ * @param {{ progress?: number, resolution?: string, distant?: string }} opts
+ */
+export function renderGraphicsSettings(ctx, W, H, cfg, opts = {}) {
+  const prog = opts.progress != null ? opts.progress : 1;
+  if (prog <= 0.001) return null;
+  const P = PALETTE;
+  const ts = cfg.labelScale || 1;
+  const cap = GLYPH_H * ts;
+  const pad = Math.max(8, Math.round(cfg.topPad || 14));
+  const aw = Math.max(1, cfg.accentW || 1.5);
+  const glow = cfg.glow != null ? cfg.glow : 1;
+  const trk = 2;
+  const eased = menuSmooth(menuClamp01(prog));
+  const rad = 9;
+  const fl = Math.max(18, Math.round(cap * 2.0));
+  const x0 = pad;
+  const w = W - pad * 2;
+  const topY = pad + fl;
+  const rows = [
+    { id: 'resolution', label: 'SURFACE RESOLUTION', value: opts.resolution || 'NATIVE' },
+    { id: 'distant', label: 'DISTANT TERRAIN', value: opts.distant || 'CRISP' },
+  ];
+  const rowH = Math.max(28, Math.round(cap * 2.7));
+  const fieldPadY = Math.round(cap * 0.5);
+  const fieldMargin = Math.round(cap * 0.7);
+  const fieldMarginX = Math.round(cap * 1.0);
+  const noteH = Math.max(18, Math.round(cap * 1.5));
+  const fieldH = rowH * rows.length + fieldPadY * 2 + noteH;
+  const dropH = fieldMargin * 2 + fieldH;
+  const botFull = topY + dropH;
+  const fieldX = x0 + fieldMarginX;
+  const fieldW = w - fieldMarginX * 2;
+  const fieldY = topY + fieldMargin;
+  const panelBot = Math.round(topY + (botFull - topY) * eased);
+  const items = [];
+
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.save();
+  roundBottomRect(ctx, x0, topY, w, panelBot - topY, rad);
+  ctx.clip();
+  ctx.translate(0, panelBot - botFull);
+  const fg = ctx.createLinearGradient(0, fieldY, 0, fieldY + fieldH);
+  fg.addColorStop(0, P.panelTop);
+  fg.addColorStop(1, P.panelBot);
+  ctx.globalAlpha = eased * 0.72;
+  ctx.fillStyle = MENU_VOID;
+  ctx.fillRect(fieldX, fieldY, fieldW, fieldH);
+  ctx.globalAlpha = eased * 0.6;
+  ctx.fillStyle = fg;
+  ctx.fillRect(fieldX, fieldY, fieldW, fieldH);
+  ctx.globalAlpha = eased;
+  ctx.strokeStyle = P.edgeDim;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(fieldX + 0.5, fieldY + 0.5, fieldW - 1, fieldH - 1);
+
+  const padX = Math.round(cap * 1.0);
+  let y0 = fieldY + fieldPadY;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const cy = Math.round(y0 + rowH / 2);
+    const ty = cy - Math.round(cap / 2);
+    drawText(ctx, row.label, fieldX + padX, ty, {
+      scale: ts,
+      color: P.labelActive,
+      align: 'left',
+      baseline: 'top',
+      tracking: trk,
+    });
+    drawText(ctx, row.value, fieldX + fieldW - padX, ty, {
+      scale: ts,
+      color: P.accentBright,
+      align: 'right',
+      baseline: 'top',
+      tracking: trk,
+    });
+    ctx.strokeStyle = P.divider;
+    ctx.globalAlpha = eased * 0.4;
+    ctx.beginPath();
+    ctx.moveTo(fieldX + padX, y0 + rowH + 0.5);
+    ctx.lineTo(fieldX + fieldW - padX, y0 + rowH + 0.5);
+    ctx.stroke();
+    ctx.globalAlpha = eased;
+    items.push({ id: row.id, x: fieldX, y: y0, w: fieldW, h: rowH });
+    y0 += rowH;
+  }
+  drawText(ctx, 'TAP A ROW TO CHANGE', fieldX + fieldW / 2, y0 + Math.round(noteH * 0.35), {
+    scale: ts,
+    color: P.edgeDim,
+    align: 'center',
+    baseline: 'top',
+    tracking: 1,
+  });
+  ctx.restore();
+
+  const botEdge = () => {
+    ctx.beginPath();
+    ctx.moveTo(x0, panelBot - rad);
+    ctx.arcTo(x0, panelBot, x0 + rad, panelBot, rad);
+    ctx.lineTo(x0 + w - rad, panelBot);
+    ctx.arcTo(x0 + w, panelBot, x0 + w, panelBot - rad, rad);
+  };
+  if (glow > 0) {
+    ctx.strokeStyle = P.accent;
+    ctx.globalAlpha = eased * 0.14 * glow;
+    ctx.lineWidth = 7;
+    botEdge();
+    ctx.stroke();
+    ctx.globalAlpha = eased * 0.24 * glow;
+    ctx.lineWidth = 3;
+    botEdge();
+    ctx.stroke();
+  }
+  ctx.globalAlpha = eased;
+  ctx.strokeStyle = P.edge;
+  ctx.lineWidth = aw;
+  botEdge();
+  ctx.stroke();
+  ctx.strokeStyle = P.edgeDim;
+  ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(x0 + 0.5, topY);
   ctx.lineTo(x0 + 0.5, panelBot - rad);

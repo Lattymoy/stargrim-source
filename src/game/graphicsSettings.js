@@ -43,9 +43,7 @@ const DISTANT_IDS = new Set(DISTANT_TERRAIN_MODES.map((p) => p.id));
  */
 export function normalizeGraphicsSettings(value) {
   const v =
-    value && typeof value === 'object'
-      ? /** @type {Partial<GraphicsSettings>} */ (value)
-      : {};
+    value && typeof value === 'object' ? /** @type {Partial<GraphicsSettings>} */ (value) : {};
   return Object.freeze({
     surfaceResolution:
       v.surfaceResolution && RESOLUTION_IDS.has(v.surfaceResolution)
@@ -93,8 +91,9 @@ export function nextSurfaceResolution(id) {
  */
 export function nextDistantTerrain(id) {
   const i = DISTANT_TERRAIN_MODES.findIndex((p) => p.id === id);
-  return DISTANT_TERRAIN_MODES[(i + 1 + DISTANT_TERRAIN_MODES.length) % DISTANT_TERRAIN_MODES.length]
-    .id;
+  return DISTANT_TERRAIN_MODES[
+    (i + 1 + DISTANT_TERRAIN_MODES.length) % DISTANT_TERRAIN_MODES.length
+  ].id;
 }
 
 /** @returns {Storage|null} */

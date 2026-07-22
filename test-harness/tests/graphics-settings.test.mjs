@@ -56,7 +56,9 @@ function memoryStorage(seed = null) {
 }
 
 {
-  const storage = memoryStorage(JSON.stringify({ surfaceResolution: 'classic', distantTerrain: 'smooth' }));
+  const storage = memoryStorage(
+    JSON.stringify({ surfaceResolution: 'classic', distantTerrain: 'smooth' }),
+  );
   const store = createGraphicsSettings(storage);
   assert(store.get().surfaceResolution === 'classic', 'stored resolution loads');
   assert(store.get().distantTerrain === 'smooth', 'stored distant mode loads');
@@ -65,8 +67,14 @@ function memoryStorage(seed = null) {
 {
   const badJson = createGraphicsSettings(memoryStorage('{bad'));
   assert(badJson.get() === DEFAULT_GRAPHICS_SETTINGS, 'bad JSON fails closed to defaults');
-  const badValues = normalizeGraphicsSettings({ surfaceResolution: 'automatic', distantTerrain: 'blur' });
-  assert(badValues.surfaceResolution === 'native', 'invalid resolution cannot enable automatic scaling');
+  const badValues = normalizeGraphicsSettings({
+    surfaceResolution: 'automatic',
+    distantTerrain: 'blur',
+  });
+  assert(
+    badValues.surfaceResolution === 'native',
+    'invalid resolution cannot enable automatic scaling',
+  );
   assert(badValues.distantTerrain === 'crisp', 'invalid distant mode falls back to crisp');
 }
 

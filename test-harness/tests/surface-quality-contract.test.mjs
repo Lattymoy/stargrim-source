@@ -22,9 +22,15 @@ const scene = read('src/space/surfaceScene.js');
 const hud = read('src/ui/surfaceHud.js');
 const settings = read('src/game/graphicsSettings.js');
 
-assert(/surfaceResolution:\s*'native'/.test(settings), 'native resolution is the persisted default');
+assert(
+  /surfaceResolution:\s*'native'/.test(settings),
+  'native resolution is the persisted default',
+);
 assert(/distantTerrain:\s*'crisp'/.test(settings), 'distant terrain defaults to crisp');
-assert(/surfaceResolutionScale\(_surfaceGraphics\.surfaceResolution\)/.test(world), 'renderer reads the player setting');
+assert(
+  /surfaceResolutionScale\(_surfaceGraphics\.surfaceResolution\)/.test(world),
+  'renderer reads the player setting',
+);
 assert(/subscribeGraphicsSettings/.test(world), 'renderer reacts to explicit setting changes');
 assert(/workerInvalidate\(\)/.test(world), 'a resolution change invalidates stale worker buffers');
 assert(/sizeBuffers\(BW, BH\)/.test(world), 'a resolution change rebuilds terrain/depth buffers');
@@ -43,8 +49,14 @@ assert(!/const\s+SMOOTH_TERRAIN/.test(world), 'the old query-only smoothing flag
 assert(/renderGraphicsSettings/.test(hud), 'shared HUD renders the graphics panel');
 assert(/renderGraphicsSettings/.test(scene), 'surface scene uses the shared graphics panel');
 assert(/setGraphicsSettings/.test(scene), 'graphics taps write the persistent store');
-assert(/id:\s*'settings',\s*label:\s*'SETTINGS'\s*}/.test(hud), 'SETTINGS is no longer a deferred stub');
-assert(/_graphicsOpen/.test(scene) && /_graphicsPending/.test(scene), 'settings panel owns explicit scene state');
+assert(
+  /id:\s*'settings',\s*label:\s*'SETTINGS'\s*}/.test(hud),
+  'SETTINGS is no longer a deferred stub',
+);
+assert(
+  /_graphicsOpen/.test(scene) && /_graphicsPending/.test(scene),
+  'settings panel owns explicit scene state',
+);
 
 console.log(`\nsurface-quality-contract: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
