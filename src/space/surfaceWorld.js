@@ -2677,7 +2677,7 @@ function wreckFaces(w) {
   // this site forever, and only the fire reads phase. Repainting through the full
   // pass spent 90% of every repaint recomputing a hull that could not change --
   // measured 1.84 ms against 0.18 ms for the fire alone.
-  rec = { base, prep: null, buf: null, bucket: -1 };
+  rec = { base, prep: null, buf: null, bucket: -1, shadow: null };
   wreckCache.set(w.key, rec);
   return rec;
 }
@@ -2755,6 +2755,27 @@ function renderWreckSites(t) {
       rec.buf = document.createElement('canvas');
       rec.buf.width = rec.buf.height = WRECK_PX * 2;
     }
+    // The shadow is cast by the HULL only, and it never changes, so it is built once
+    // and kept -- unlike the sprite, which repaints while the fire burns. Flame and
+    // smoke are excluded on purpose: they are not solid, and a hard silhouette of a
+    // smoke column on the ground would read as a second wreck lying beside the first.
+    if (!rec.shadow) {
+      rec.shadow = document.createElement('canvas');
+      rec.shadow.width = rec.shadow.height = WRECK_PX * 2;
+      if (!rec.prep) rec.prep = prepareWreck(rec.base, { state: w.state, seed: w.wreckSeed });
+      const shc = rec.shadow.getContext('2d');
+      renderRoverShadow(shc, rec.prep.hull, {
+        heading: w.heading,
+        pitch: 0,
+        roll: 0,
+        susp: null,
+        scale: ROVER_SCALE,
+        ox: rec.shadow.width * 0.5,
+        oy: rec.shadow.height * WRECK_ANCHOR,
+        sunDir: SUN.dir,
+        color: '#05070e',
+      });
+    }
     // only a burning wreck needs repainting; a cold one is drawn once and kept
     const needsPaint = rec.bucket < 0 || (isBurning(w) && rec.bucket !== bucket);
     if (needsPaint) {
@@ -2776,6 +2797,38 @@ function renderWreckSites(t) {
       });
     }
     const N = rec.buf.width;
+    // ── GROUND SHADOW ────────────────────────────────────────────────────────
+    // The player's machine casts one (renderParkedMorph does the same thing with
+    // shadowBuf) and a wreck did not, so a derelict sat on the terrain without touching
+    // it -- the one cue that says an object is ON the ground rather than pasted over it.
+    //
+    // Same recipe as the player's, deliberately: renderRoverShadow projecting the HULL
+    // onto the ground plane, alpha from the sun's elevation so a low sun throws a
+    // fainter, longer-reading shadow. Only the hull casts -- flame and smoke are not
+    // solid and a hard silhouette of a smoke column would read as a second wreck.
+    if (rec.shadow) {
+      const sbw = rec.shadow.width,
+        sbh = rec.shadow.height;
+      const sox = sbw * 0.5,
+        soy = sbh * WRECK_ANCHOR;
+      const hz = Math.hypot(SUN.dir[0], SUN.dir[1]) || 1e-4;
+      const tEl = Math.max(0.32, SUN.dir[2] / hz);
+      const shA = 0.46 * Math.max(0.3, Math.min(1, tEl * 1.6));
+      if (shA > 0.012) {
+        gctx.globalAlpha = shA;
+        depthClipDraw(
+          rec.shadow,
+          Math.round(sx - sox * ZV),
+          Math.round(sy + 1 - soy * ZV),
+          sbw * ZV,
+          sbh * ZV,
+          w.y - cam.y,
+          gz,
+          undefined,
+        );
+        gctx.globalAlpha = 1;
+      }
+    }
     // The blit scales with ZV, exactly as the player's does (`w2 = blitBuf.width * ZV`).
     // It was drawn at a fixed N x N, so a wreck held one screen size no matter where the
     // camera was -- it did not grow as you descended toward it, and it did not shrink

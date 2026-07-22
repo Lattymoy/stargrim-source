@@ -297,6 +297,79 @@ for (const [form, base] of Object.entries(FORMS)) {
   });
 }
 
+// ── BREACHES MUST BE ON THE HULL ───────────────────────────────────────────
+// They were placed by lerping inside the bounding box, which for a non-convex machine
+// is mostly AIR -- a ship's wings, a walker's legs, the gap under a chassis. The hole
+// opened in empty space and the fire and smoke rooted on it burned there too. Measured
+// at the time: 71% of a ship's breaches sat off the hull, the worst 13.5 units clear.
+//
+// morphgen has carried a "no floaters: every detail roots on the body" gate for a long
+// time. This module had no equivalent, which is why the same class of fault lived here
+// undisturbed.
+function offHull(faces, fireFaces) {
+  // nearest distance from each flame ROOT cluster to any hull face box. The lowest
+  // flame vertices are the roots; higher ones legitimately rise away.
+  const hull = faces.filter((f) => !f.fire);
+  if (!hull.length || !fireFaces.length) return 0;
+  const boxes = hull.map((f) => {
+    const xs = f.p.map((p) => p[0]);
+    const ys = f.p.map((p) => p[1]);
+    const zs = f.p.map((p) => p[2]);
+    return [
+      Math.min(...xs),
+      Math.max(...xs),
+      Math.min(...ys),
+      Math.max(...ys),
+      Math.min(...zs),
+      Math.max(...zs),
+    ];
+  });
+  const zs = fireFaces.flatMap((f) => f.p.map((p) => p[2]));
+  const floor = Math.min(...zs);
+  // only the faces sitting in the bottom tenth of the fire are roots
+  const band = floor + (Math.max(...zs) - floor) * 0.1;
+  let worst = 0;
+  for (const f of fireFaces) {
+    const lowest = f.p.reduce((a, p) => (p[2] < a[2] ? p : a));
+    if (lowest[2] > band) continue;
+    let best = Infinity;
+    for (const b of boxes) {
+      const dx = Math.max(b[0] - lowest[0], 0, lowest[0] - b[1]);
+      const dy = Math.max(b[2] - lowest[1], 0, lowest[1] - b[3]);
+      const dz = Math.max(b[4] - lowest[2], 0, lowest[2] - b[5]);
+      const d = Math.hypot(dx, dy, dz);
+      if (d < best) best = d;
+    }
+    if (best > worst) worst = best;
+  }
+  return worst;
+}
+
+// FORMS holds built face lists, not builders -- the seed varies the WRECK, not the body,
+// which is the right axis here: one machine torn open forty different ways.
+for (const [form, base] of Object.entries(FORMS)) {
+  ok(`${form}: fire roots on the hull, not in the air beside it`, () => {
+    for (let s = 0; s < 40; s++) {
+      const fs = wreckMorph(base, { state: WRECK_STATE.CRITICAL, seed: s, phase: 0.3 });
+      const fire = fireOf(fs);
+      if (!fire.length) continue;
+      // 8 units, and the number is deliberate rather than aspirational. The original
+      // fault -- breaches lerped inside the bounding box -- put roots 18, 13 and 27 units
+      // clear on buggy, bot and ship, so this fires decisively on it. After anchoring
+      // breach centres to hull faces and clamping the tongue radius, the worst case is
+      // 3.2 / 5.1 / 6.9 with medians near 2-3.
+      //
+      // It is NOT a claim of perfect attachment. Some of the residue is real rim
+      // overhang, which is fine -- fire at the edge of a hole does lick past the metal --
+      // and some is this metric reading a thin angled face's AABB as further away than it
+      // looks. Tightening it further would be tuning the measurement rather than the
+      // fire.
+      if (offHull(fs, fire) > 8) return false;
+    }
+    return true;
+  });
+}
+
 ok('flame is hot at the root and smokes out at the tip', () => {
   const f = fireOf(wreckMorph(FORMS.ship, { state: WRECK_STATE.CRITICAL, seed: 7, phase: 0.3 }));
   if (f.length < 8) return false;

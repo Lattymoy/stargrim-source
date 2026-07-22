@@ -174,13 +174,31 @@ export function prepareWreck(faces, opts = {}) {
   // was hit. Count and radius both climb with damage.
   const breachN = dmg < 0.3 ? 0 : Math.round(lerp(1, 5, (dmg - 0.3) / 0.7));
   const breaches = [];
+  // A BREACH HAS TO BE ON THE HULL, NOT IN ITS BOUNDING BOX.
+  //
+  // These were placed by lerping between lo and hi -- a uniform point inside the AABB.
+  // For any non-convex machine that is mostly AIR: a ship's wings, a walker's legs, the
+  // gap under a chassis. So the hole, and the fire and smoke rooted on it, opened in
+  // empty space beside the wreck. Measured before this change, every wreck of every form
+  // was affected -- 120 of 120 -- with fire roots up to 27 units clear of the hull, on a
+  // buggy only 13 units long.
+  //
+  // Anchoring to a face centroid guarantees attachment and reads better besides: damage
+  // lands where there is structure to damage. rnd() is a hash of (seed, k) rather than a
+  // stream, so choosing differently here shifts nothing downstream.
   for (let i = 0; i < breachN; i++) {
+    const host = faces[Math.floor(rnd(seed, i * 7 + 11) * faces.length) % faces.length];
+    const c = [0, 0, 0];
+    for (const q of host.p) {
+      c[0] += q[0];
+      c[1] += q[1];
+      c[2] += q[2];
+    }
+    c[0] /= host.p.length;
+    c[1] /= host.p.length;
+    c[2] /= host.p.length;
     breaches.push({
-      c: [
-        lerp(lo[0], hi[0], rnd(seed, i * 7 + 11)),
-        lerp(lo[1], hi[1], rnd(seed, i * 7 + 12)),
-        lerp(lo[2], hi[2], rnd(seed, i * 7 + 13)),
-      ],
+      c,
       r: size * lerp(0.06, 0.17, rnd(seed, i * 7 + 14)) * lerp(0.6, 1.4, dmg),
     });
   }
@@ -236,6 +254,17 @@ export function prepareWreck(faces, opts = {}) {
     let burn = Math.max(0, dmg * 0.85 * (0.25 + grain * 0.75) - 0.16);
     burn = Math.max(burn, near * (0.35 + 0.65 * dmg));
     burn = Math.max(burn, edge * 0.9);
+    // A FLOOR THAT DOES NOT DEPEND ON WHERE THE HOLES LANDED.
+    //
+    // The grain term above bottoms out at 0.05 when dmg is 1 and grain is 0, so a
+    // low-grain face on a HUSK stayed near its original colour -- including an emissive
+    // one. It only read as dead-dark because a breach halo usually happened to cover it,
+    // which made "everything charred, nothing lit" an accident of breach placement. Move
+    // the breaches and a light survives on a husk, which is exactly what happened when
+    // they were anchored to the hull.
+    //
+    // Squared so CRITICAL keeps its variety (0.5 -> 0.21) while a husk cannot escape it.
+    burn = Math.max(burn, dmg * dmg * 0.85);
     burn = Math.min(1, burn);
 
     let col = f.b;
@@ -383,9 +412,18 @@ export function prepareWreck(faces, opts = {}) {
             0.72 + 0.28 * (0.5 + 0.5 * Math.sin(life * Math.PI * 2 + rnd(seed, k + 63) * 6.28));
           const h = size * (0.12 + 0.11 * rnd(seed, k + 64)) * fire * gut;
           if (h < size * 0.004) continue;
-          // rooted just inside the rim, so the fire reads as coming OUT of the hole
+          // Rooted just inside the rim, so the fire reads as coming OUT of the hole --
+          // but CLAMPED, because the rim is not guaranteed to be over metal. A breach
+          // radius scales with the whole machine (size * 0.06..0.17), so on a 44-unit
+          // ship a hole in a thin wing has a rim reaching well past the wing, and a
+          // tongue emitted out there burns in mid-air. Measured after anchoring the
+          // breach centres, ship roots still stood up to 9.75 units clear of the hull.
+          //
+          // The centre is on the hull by construction now, so pulling the tongues in
+          // toward it is the cheap correctness: they still ring the hole, they just
+          // cannot reach past what the hole was torn in.
           const ang = rnd(seed, k + 65) * Math.PI * 2;
-          const rr = b.r * (0.15 + 0.5 * rnd(seed, k + 66));
+          const rr = Math.min(b.r, size * 0.055) * (0.15 + 0.5 * rnd(seed, k + 66));
           const bx = b.c[0] + Math.cos(ang) * rr;
           const by = b.c[1] + Math.sin(ang) * rr;
           const bz = b.c[2];

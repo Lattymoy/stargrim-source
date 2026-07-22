@@ -723,3 +723,58 @@ a row returned "no change", and three of those were true nulls while one was an
 edit that never ran. The only way to tell them apart is a CONTROL that forces an
 unmissable result through the same code path. Without it, a dead experiment and a
 real null are indistinguishable — and I read several of each before building one.
+
+---
+
+## Wreck details were burning in mid-air (2026-07-20 — Mac)
+
+> *"The wreck details like flame/smoke can be disconnected from the morph itself."*
+
+**Breaches were placed by lerping inside the bounding box.** For a non-convex machine that
+is mostly AIR — a ship's wings, a walker's legs, the gap under a chassis — so the hole
+opened in empty space and the fire and smoke rooted on it burned there too. Measured
+against the hull:
+
+| form | breaches off-hull, before | after |
+| --- | --- | --- |
+| buggy | 13% | **0%** |
+| bot | 34% | **0%** |
+| ship | **71%** (worst 13.5u clear) | **0%** |
+
+Anchoring each breach to a hull face centroid guarantees attachment, and reads better
+besides: damage lands where there is structure to damage. `rnd()` is a hash of
+`(seed, k)` rather than a stream, so choosing differently shifts nothing downstream.
+
+**The tongue radius needed clamping too.** Tongues ring the breach rim, and a breach
+radius scales with the whole machine (`size * 0.06..0.17`), so a hole torn in a thin wing
+had a rim reaching well past the wing. Clamped to `size * 0.055`, which brought worst-case
+fire roots from **27u → 6.9u on a ship**, medians near 2–3.
+
+### What this exposed: a husk's darkness was an accident
+
+Moving the breaches broke *"HUSK is dead-dark"*, and the reason is worth keeping. The
+per-face `burn` floor comes from a grain term that bottoms out at **0.05** when damage is
+1 and grain is 0, so a low-grain face — including an emissive one — stayed near its
+original colour. It only ever read as dark because a breach halo usually happened to cover
+it. **"Everything charred, nothing lit" was depending on where the holes landed.** Now
+floored explicitly at `dmg² * 0.85`, squared so CRITICAL keeps its variety while a husk
+cannot escape it.
+
+`morphgen` has carried a *"no floaters: every detail roots on the body"* gate for a long
+time. This module had no equivalent, which is exactly why the same class of fault lived
+here undisturbed. It has one now, thresholded at 8u — chosen because the original fault
+sat at 18/13/27 and fires decisively, **not** as a claim of perfect attachment.
+
+### Ground shadow — landed, not right yet
+
+A wreck cast no shadow at all, so it sat on the terrain without touching it. One is now
+built from the hull only (flame and smoke are not solid, and a hard silhouette of a smoke
+column would read as a second wreck) using the player's own `renderRoverShadow` recipe,
+with alpha from sun elevation.
+
+**It renders into its buffer correctly — 504px, well inside it — but reaches the screen
+only near the ground contact point.** `depthClipDraw` is clipping it against the very
+terrain it lies on. The player's version passes ground height and works, so the fix is
+likely in how the wreck's `gz` and the shadow's vertical anchor relate; the player renders
+at `ROVER_SCALE * ZV` and blits native, while this renders at `ROVER_SCALE` and scales at
+blit time, which is the other candidate. **Recorded rather than claimed as done.**

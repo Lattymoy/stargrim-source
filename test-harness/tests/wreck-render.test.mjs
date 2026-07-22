@@ -94,7 +94,10 @@ ok('the blit passes those scaled dimensions, not the raw buffer size', () => {
   // Match to the CLOSING paren of the call, not the first inner one. The arguments
   // contain their own parens (Math.round(...)), so a lazy [\s\S]{0,300}?\) stopped
   // after the first argument and the assertion failed on correct code.
-  const at = block.indexOf('depthClipDraw(');
+  // The SPRITE's blit specifically. A second depthClipDraw now precedes it -- the ground
+  // shadow, which legitimately passes its own scaled dimensions -- so finding the first
+  // call in the block matched the wrong one and failed on correct code.
+  const at = block.indexOf('depthClipDraw(\n      rec.buf,');
   if (at < 0) return false;
   let d = 0;
   let end = at;

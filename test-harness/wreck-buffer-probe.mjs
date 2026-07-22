@@ -16,6 +16,7 @@ const PAGE = `<!doctype html><meta charset="utf-8">
 <script type="module">
 import { makePalette, buildShip, renderRoverSprite } from '/stargrim-source/src/morph/rover.js';
 import { prepareWreck } from '/stargrim-source/src/morph/wreck.js';
+import { renderRoverShadow } from '/stargrim-source/src/morph/rover.js';
 
 const c = document.getElementById('c');
 window.__shot = (scale, N, anchor, phase) => {
@@ -30,6 +31,22 @@ window.__shot = (scale, N, anchor, phase) => {
     heading: 0.6, scale, sun: 40, bands: 4, anchorY: N * anchor,
   });
   // count what actually landed on the canvas
+  // how much of the buffer does the SHADOW actually fill, and where?
+  const sc = document.createElement('canvas');
+  sc.width = sc.height = N;
+  renderRoverShadow(sc.getContext('2d'), prep.hull, {
+    heading: 0.6, pitch: 0, roll: 0, susp: null, scale,
+    ox: N * 0.5, oy: N * anchor, sunDir: [0.5, 0.4, 0.75], color: '#05070e',
+  });
+  const sd = sc.getContext('2d').getImageData(0, 0, N, N).data;
+  let sPix = 0, sMinY = N, sMaxY = 0, sMinX = N, sMaxX = 0;
+  for (let i = 0; i < sd.length; i += 4) {
+    if (sd[i + 3] < 8) continue;
+    sPix++;
+    const px = (i / 4) % N, py = Math.floor(i / 4 / N);
+    if (py < sMinY) sMinY = py; if (py > sMaxY) sMaxY = py;
+    if (px < sMinX) sMinX = px; if (px > sMaxX) sMaxX = px;
+  }
   const d = ctx.getImageData(0, 0, N, N).data;
   let hot = 0, lit = 0;
   for (let i = 0; i < d.length; i += 4) {
@@ -37,8 +54,8 @@ window.__shot = (scale, N, anchor, phase) => {
     lit++;
     if (d[i] > 120 && d[i] > d[i + 2] + 40) hot++;
   }
-  return { faces: faces.length, flame: faces.filter(f => f.fire && !f.smoke).length,
-           smoke: faces.filter(f => f.smoke).length, painted: lit, hot };
+  return { faces: faces.length, painted: lit,
+           shadowPx: sPix, shadowBox: [sMinX, sMinY, sMaxX, sMaxY], N };
 };
 window.__ready = true;
 </script>`;
@@ -66,8 +83,7 @@ for (const [name, scale, N, anchor] of [
   const el = await page.$('#c');
   writeFileSync(join(OUT, name + '.png'), await el.screenshot());
   console.log(
-    `  ${name.padEnd(18)} faces ${r.faces} (flame ${r.flame}, smoke ${r.smoke})  ` +
-      `painted ${r.painted}px  HOT ${r.hot}px`,
+    `  ${name.padEnd(18)} buffer ${r.N}px  sprite ${r.painted}px  SHADOW ${r.shadowPx}px  box ${JSON.stringify(r.shadowBox)}`,
   );
 }
 
