@@ -49,25 +49,41 @@ export const FOE_BUILD = {
 const lum = (c) => (c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114) / 255;
 const clamp255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v));
 
-// Tint a base swatch toward a hue while KEEPING ITS LUMINANCE. Replacing the swatch outright
-// would flatten the figure into a coloured cut-out -- the shading that makes it read as a body
-// lives in the value differences between suit/suitD/gear/boot, and those have to survive. So
-// the hue is normalised to the swatch's own brightness before it is mixed in: colour changes,
-// value does not.
-function tint(base, hue, amount) {
-  const hl = lum(hue) || 1;
-  const bl = lum(base);
+// THE PALETTE IS BUILT TO A LEGIBILITY TARGET, NOT DAMPED DOWN FROM THE PLAYER'S.
+//
+// The first cut tinted the player's own swatches toward each kind's hue, normalising the hue
+// to the SWATCH's luminance to protect the body's shading. Rendered, it failed outright. The
+// player's suit is near-black (40,43,51), so normalising a bright amber to that value and then
+// mixing 30% of the way produced grey: measured off real frames, a husk body came out
+// (96,94,90) and a flicker (97,98,100), and across all six kinds the CLOSEST pair of suits sat
+// 3 apart out of a possible 441. Six archetypes you are meant to name on sight were one dark
+// shape, with hue surviving only on the visor, across a pixel or two of a 33x53 body.
+//
+// The player is lit up close on an open surface; a foe has to be named at distance in a dark
+// cave. So the suit is built AT a target value FROM the hue, and the shading is rebuilt as
+// ratios beneath it: the body still reads as a person, but as a person you can identify.
+// NEUTRAL_MIX pulls back toward grey so it reads as cloth rather than paint. All four are
+// look dials and none of them is locked -- Mac's eye owns the final values.
+const SUIT_L = 0.4; // target suit luminance; the player's own sits near 0.17
+const NEUTRAL_MIX = 0.22;
+const DARK_STEP = 0.66; // suitD beneath the suit
+const BOOT_STEP = 0.46; // boot beneath that
+
+function atLuminance(hue, L) {
+  const k = L / (lum(hue) || 1);
+  const g = 255 * L;
   return [
-    clamp255(base[0] + ((hue[0] / hl) * bl - base[0]) * amount),
-    clamp255(base[1] + ((hue[1] / hl) * bl - base[1]) * amount),
-    clamp255(base[2] + ((hue[2] / hl) * bl - base[2]) * amount),
+    clamp255(hue[0] * k + (g - hue[0] * k) * NEUTRAL_MIX),
+    clamp255(hue[1] * k + (g - hue[1] * k) * NEUTRAL_MIX),
+    clamp255(hue[2] * k + (g - hue[2] * k) * NEUTRAL_MIX),
   ];
 }
+const scale = (c, k) => [clamp255(c[0] * k), clamp255(c[1] * k), clamp255(c[2] * k)];
 
 /**
- * The kind's palette: the NPC figure's own swatches, tinted. `vesselCrew` already proves the
- * palette is a free parameter (it passes a wholly custom CRT_AMBER), so nothing in figure.js
- * needs to change to give every archetype its own colour.
+ * The kind's palette. `vesselCrew` already proves the palette is a free parameter (it passes a
+ * wholly custom CRT_AMBER), so nothing in figure.js needs to change to give every archetype
+ * its own colour.
  *
  * @param {string} kind
  * @returns {object} a full figure palette (skin/suit/suitD/gear/boot/helm/visor)
@@ -75,20 +91,15 @@ function tint(base, hue, amount) {
 export function foePalette(kind) {
   const hue = FOE_HUE[kind] || FOE_HUE.slammer;
   const B = figurePalette();
+  const suit = atLuminance(hue, SUIT_L);
   return {
-    // the suit stays mostly the NPC's own dark grey: these are characters, not colour swatches
-    suit: tint(B.suit, hue, 0.3),
-    suitD: tint(B.suitD, hue, 0.3),
-    helm: tint(B.helm, hue, 0.38),
-    boot: tint(B.boot, hue, 0.18),
-    // gear and visor carry the identity. The visor is lifted well clear of the suit's value so
-    // it stays legible as a bright point when the body itself is a dark shape in a dark cave.
-    gear: tint(B.gear, hue, 0.72),
-    visor: [
-      clamp255(hue[0] * 0.85 + 30),
-      clamp255(hue[1] * 0.85 + 30),
-      clamp255(hue[2] * 0.85 + 30),
-    ],
+    suit,
+    suitD: scale(suit, DARK_STEP),
+    boot: scale(suit, BOOT_STEP),
+    helm: scale(suit, 0.86),
+    // gear and visor stay the brightest points, so identity survives where the suit shadows
+    gear: atLuminance(hue, SUIT_L * 1.35),
+    visor: [clamp255(hue[0] * 0.9 + 25), clamp255(hue[1] * 0.9 + 25), clamp255(hue[2] * 0.9 + 25)],
     skin: B.skin,
   };
 }

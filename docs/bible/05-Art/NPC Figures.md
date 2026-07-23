@@ -267,6 +267,15 @@ rollout/bugfix commits do not need one.
   player's own world-units-per-gait-radian, and the foe phase advances on distance
   covered, so a foot plants instead of skating at any speed. Gated. Changing it
   desyncs foes from the player and should not be a look decision.
+- **The palette was rebuilt after the FIRST PLAYTEST, 2026-07-23.** The first cut
+  tinted the player's swatches toward each kind's hue, normalising the hue to the
+  swatch's luminance. Rendered, it produced grey: a husk body measured `(96,94,90)`
+  and a flicker `(97,98,100)`, and across all six kinds the closest pair of suits
+  sat **3 apart out of 441**. The suit is built AT a target luminance FROM the hue
+  now, shading rebuilt as ratios beneath it -- closest pair 19, rendered separation
+  4 -> 38. `SUIT_L` / `NEUTRAL_MIX` / `DARK_STEP` / `BOOT_STEP` are the dials.
+  Gallery: `public/visual-changes/foe-figures/`. **Husk and idol remain the closest
+  pair**, which is inherent in amber against pale gold rather than in the maths.
 - **`run: 0.55` while walking IS a dial** (`foeFigures.foePose`). It blends the run
   pose -- longer reach, higher knee, more forward lean -- into a chasing foe, so the
   roster reads as advancing rather than strolling. Mac's eye owns it; it has never
