@@ -58,7 +58,7 @@ export function figureGait(opt = {}) {
   const legX = 0.92 * hipW;
   // a run reaches further per step (longer stride) and lifts the knees higher
   // (toward a flight phase); frantic is a touch longer + irregular
-  const stride = 1 + 0.6 * run + 0.28 * frantic;
+  const stride = 1 + 1.1 * run + 0.28 * frantic;
   const Shalf = 1.55 * stride * mov;
   const SFRAC = 0.6;
   const TAU = Math.PI * 2;
@@ -75,7 +75,7 @@ export function figureGait(opt = {}) {
     } else {
       const u = (fn - SFRAC) / (1 - SFRAC);
       footY = Shalf * (2 * u - 1);
-      lift = Math.pow(Math.sin(u * Math.PI), 0.8) * (1.25 + 1.15 * run + 0.45 * frantic) * mov;
+      lift = Math.pow(Math.sin(u * Math.PI), 0.78) * (1.25 + 1.7 * run + 0.45 * frantic) * mov;
       planted = false;
     }
     feet.push({ pos: [s * legX, footY, 0.72 * T + lift], planted, lift });
@@ -280,6 +280,10 @@ export function buildFigure(P, opt = {}) {
   // rifle + arms jerk back and the muzzle climbs (recoil), then settle. Zero
   // by default. The recoil drives the rifle through the hands (the rule).
   const shoot = Math.max(0, Math.min(1, opt.shoot || 0));
+  // RIFLE (0..1): a carried two-handed low-ready weapon. `shoot` raises the same weapon to
+  // the sights; rifle alone keeps both hands on it while idle, walking and sprinting.
+  const rifleCarry = Math.max(0, Math.min(1, opt.rifle || 0));
+  const rifleHold = Math.max(rifleCarry, shoot);
   // KNOCKDOWN / DEAD (0..1): downed states. Both tip the figure to the ground
   // (shared with LAY) with collapsed limb poses -- knockdown = just-floored
   // (limbs flung, a knee up), dead = limp sprawl. `life` stills the idle when
@@ -374,7 +378,7 @@ export function buildFigure(P, opt = {}) {
     argJab * 0.1 * argue + // lean in to argue, lunge on each jab
     hug * 0.12 + // lean into the embrace
     tinker * 0.24 + // lean over the console to work it
-    run * 0.36 + // pitched forward into the sprint
+    run * 0.48 + // committed forward sprint, weight over the lead foot
     frantic * (0.16 + Math.sin(idT * 7.3) * 0.34) + // lurching, off-balance
     pistol * 0.1 - // settles into the aim
     recoil * 0.22 - // rocks back on the shot
@@ -391,7 +395,7 @@ export function buildFigure(P, opt = {}) {
   // bob: dips at each plant (ph = 0, PI), peaks mid-swing; both legs feed it
   const bob =
     Math.pow(Math.abs(sinp), 1.5) * 0.42 * mov +
-    Math.pow(Math.abs(sinp), 1.5) * 0.5 * run + // heavier pound per stride at a sprint
+    Math.pow(Math.abs(sinp), 1.35) * 0.72 * run + // stronger airborne lift and plant at a sprint
     Math.sin(idT * 9.3) * 0.32 * frantic + // erratic vertical jolts
     breath +
     Math.sin(idT * 7.0) * 0.3 * str +
@@ -406,14 +410,16 @@ export function buildFigure(P, opt = {}) {
     2.6 * buckle; // knees give out mid-collapse
   const sway =
     sinp * 0.5 * mov +
-    sinp * 0.22 * run + // wider torso roll at speed
+    sinp * 0.32 * run + // wider weight transfer at speed
     Math.sin(idT * 6.1) * 0.6 * frantic + // lurching side to side
     Math.sin(idT * 0.8) * 0.16 * rdy +
     Math.sin(idT * 5.3 + 0.5) * 0.55 * str; // writhe side to side
   const hipYaw =
-    sinp * 0.1 * mov + Math.sin(idT * 0.7) * 0.025 * rdy + Math.sin(idT * 5.1 + 1) * 0.22 * str;
+    sinp * (0.1 * mov + 0.1 * run) +
+    Math.sin(idT * 0.7) * 0.025 * rdy +
+    Math.sin(idT * 5.1 + 1) * 0.22 * str;
   const shYaw =
-    -sinp * 0.14 * mov +
+    -sinp * (0.14 * mov + 0.08 * run) * (1 - 0.65 * rifleHold) +
     Math.sin(idT * 0.9) * 0.04 * rdy +
     Math.sin(idT * 6.3) * 0.26 * str +
     0.12 * fix + // turn slightly toward the work
@@ -634,6 +640,7 @@ export function buildFigure(P, opt = {}) {
   for (const s of [-1, 1]) {
     // arm swings with the OPPOSITE leg: right arm uses left-leg phase
     const armPh = ph + (s > 0 ? Math.PI : 0);
+    const toolArm = s > 0;
     let theta = 0.4 * Math.sin(armPh) * mov; // +theta = hand forward (+y)
     if (str > 0) {
       // flail: arms wave around fast and asymmetrically (theta sweeps past the
@@ -643,8 +650,15 @@ export function buildFigure(P, opt = {}) {
       theta = theta + (thetaStr - theta) * str;
     }
     if (run > 0) {
-      // a hard sprint: arms drive fore/aft with a big pump (elbows bent below)
-      theta = theta + (1.0 * Math.sin(armPh) - theta) * run;
+      // unarmed sprint: arms drive fore/aft with a big pump (elbows bent below)
+      theta = theta + (1.0 * Math.sin(armPh) - theta) * run * (1 - rifleHold);
+    }
+    if (rifleCarry > 0) {
+      // Armed sprint: both hands stay on the rifle. The support hand leads, the trigger hand
+      // stays tucked, and a small gait pulse keeps the hold alive without windmilling it.
+      const brace = Math.sin(armPh) * 0.08 * run;
+      const target = (toolArm ? 1.02 : 1.18) + brace;
+      theta = theta + (target - theta) * rifleCarry;
     }
     if (frantic > 0) {
       // panic: arms thrown up OVER THE HEAD, waving fast + asymmetrically
@@ -662,7 +676,6 @@ export function buildFigure(P, opt = {}) {
     // front; the tool arm pumps with the work cadence.
     const workPh = idT * 6.0;
     const stirPh = idT * 4.4; // stirring cadence
-    const toolArm = s > 0;
     if (fix > 0) {
       // the ARM pumps -- this is what works the tool. (slightly irregular)
       const target = toolArm
@@ -718,6 +731,8 @@ export function buildFigure(P, opt = {}) {
     const stirReach = toolArm && cook > 0 ? 1 + 0.16 * Math.cos(stirPh) * cook : 1;
     // rifle hold: left hand forward on the foregrip, right hand pulled in to
     // the trigger; both pull back on recoil
+    let rifleReach = 1;
+    if (rifleCarry > 0) rifleReach = 1 - (1 - (toolArm ? 0.52 : 0.9)) * rifleCarry;
     let shootReach = 1;
     if (shoot > 0) shootReach = 1 - (1 - (toolArm ? 0.42 : 0.96)) * shoot - 0.16 * kick;
     let meleeReach = 1;
@@ -740,12 +755,17 @@ export function buildFigure(P, opt = {}) {
     if (hug > 0) talkReach = talkReach * (1 + 0.12 * hug); // reach around the other
     const reach =
       (au1 + au2 - 0.1) *
-      (1 - 0.24 * fix - 0.2 * cook - 0.3 * sit - 0.32 * run) *
+      (1 - 0.24 * fix - 0.2 * cook - 0.3 * sit - 0.32 * run * (1 - rifleHold)) *
       stirReach *
+      rifleReach *
       shootReach *
       meleeReach *
       talkReach;
     let hx = shoulderD[0];
+    if (rifleCarry > 0) {
+      const xT = toolArm ? 0.46 : -0.12;
+      hx = hx + (xT - hx) * rifleCarry;
+    }
     if (shoot > 0) {
       // SHOULDERED aim: rear (right/trigger) hand pulls in near the shoulder,
       // front (left/support) hand reaches forward to the foregrip. Each elbow
@@ -829,22 +849,23 @@ export function buildFigure(P, opt = {}) {
   // ── RIFLE (silhouette, two-handed) -- lies along the line THROUGH both
   // hands (rear -> front), extended to the stock and muzzle, so both hands
   // read as gripping it. Recoil moves the hands, which carries the rifle. ──
-  if (shoot > 0.02 && handL && handR) {
+  if (rifleHold > 0.02 && handL && handR) {
     // horizontal aim line through the hands; muzzle climbs on recoil
     let vx = handL[0] - handR[0],
       vy = handL[1] - handR[1];
     const Lh = Math.hypot(vx, vy) || 1;
     vx /= Lh;
     vy /= Lh;
+    const lowReady = rifleCarry * (1 - shoot);
     const baseZ = (handL[2] + handR[2]) / 2;
     const at = (hand, t, dz = 0) => [hand[0] + vx * t, hand[1] + vy * t, baseZ + dz];
     // receiver + barrel: from just behind the trigger hand, forward past the
     // support hand to a long muzzle
     const breech = at(handR, -0.9),
-      muzzle = at(handL, 5.6, kick * 1.1);
+      muzzle = at(handL, 5.6, kick * 1.1 - lowReady * 0.75);
     seg(breech, muzzle, 0.3, 0.34, P.boot, P.boot); // barrel
     // STOCK: angles back + up from the breech into the shoulder pocket
-    const butt = [handR[0] + 0.95, handR[1] - 2.4 * vy, baseZ + 0.75];
+    const butt = [handR[0] + 0.95, handR[1] - 2.4 * vy, baseZ + 0.75 - lowReady * 0.3];
     seg(breech, butt, 0.46, 0.66, P.boot, P.boot);
     // pistol grip: down from the trigger hand
     seg(handR, [handR[0], handR[1] - 0.1, handR[2] - 1.25], 0.3, 0.34, P.boot, P.boot);

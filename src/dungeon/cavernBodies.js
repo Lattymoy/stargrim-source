@@ -12,12 +12,13 @@
 // is judged against the terrain frame as a control: the pixels that differ between them ARE
 // the bodies. If this stops drawing, that count collapses.
 import { PIX, ZV, T_HS } from './cavernTerrain.js';
+import { PLAYER_HEIGHT_U } from './cavernPlayer.js';
 
 export const SPRITES = { manifest: null, img: {}, ready: false };
 
-// a standing body's height in stargrim units. 33 = the measured player match (playerPx 29);
-// Mac tuned upward from there -- the foes loom over the human.
-export const FOE_HEIGHT_U = 42;
+// One standing-body scale for the cavern roster. 33u is the measured match to the
+// player's rendered figure; enemy identity comes from silhouette, not arbitrary size inflation.
+export const FOE_HEIGHT_U = PLAYER_HEIGHT_U;
 
 // The atlas + manifest come from project-final tools/stargrim-spritebake.mjs, committed
 // under public/foes/. Loaded once; slabs remain the fallback until it lands (and for
@@ -259,10 +260,12 @@ export function createFoeRender({ field, view }) {
         }
         if (f.hitT > 0) col = 'rgba(255, 255, 255, ' + a + ')'; // flinch flash
         vctx.fillStyle = col;
-        const crouch = f.kind === 'husk' && f.atk === 'root' ? 3 : 0;
-        vctx.fillRect(sx - 3, sy - 8 + crouch, 6, 8 - crouch);
+        const bodyH = Math.max(PIX * 4, Math.round((FOE_HEIGHT_U * T_HS * ZV) / PIX) * PIX);
+        const bodyW = Math.max(PIX * 2, Math.round((bodyH * 0.42) / PIX) * PIX);
+        const crouch = f.kind === 'husk' && f.atk === 'root' ? Math.round(bodyH * 0.22) : 0;
+        vctx.fillRect(sx - bodyW / 2, sy - bodyH + crouch, bodyW, bodyH - crouch);
         vctx.fillStyle = 'rgba(20, 24, 32, ' + a * 0.9 + ')';
-        vctx.fillRect(sx - 1, sy - 6 + crouch, 2, 2);
+        vctx.fillRect(sx - PIX / 2, sy - bodyH * 0.72 + crouch, PIX, PIX);
       }
       // the volleys: bright rounds riding their lanes
       vctx.fillStyle = 'rgba(240, 200, 255, 1)';
