@@ -71,6 +71,7 @@ import {
   roverGroundH,
   tempAmt,
 } from './terrainKernel.js';
+import { planGapHop } from '../morph/drive.js';
 import { V } from './surfaceView.js';
 import { clearDynamicWrecks } from './wreckSites.js';
 
@@ -142,6 +143,31 @@ let GRAV,
   inDeepWater,
   wheelOffsets,
   bakeWorkerTick;
+
+// the gap-hop planner's impulse ceilings (tunable): the walker's booster hop and
+// the rover's launch, the latter under the grounded vz clamp of 44
+const HOP_CAP_WALKER = 34,
+  HOP_CAP_ROVER = 40;
+// the planner's landing-safety predicate: ground that would sink the machine
+// (a lava band, molten pools, any water on temperate -- a hop must come down
+// DRY; wading stays legal for the wheels, not for a landing chosen from 90u out)
+function hopHazard(x, y) {
+  if (lavaAmt > 0) {
+    roverGroundH(x, y, _terrAux);
+    if (_terrAux.riverLava > 0.25) return true;
+    return lavaHeat(x, y) > 0.25;
+  }
+  if (tempAmt > 0) return roverGroundH(x, y) < WATER_LVL;
+  return false;
+}
+// the surface the machine actually LANDS on: the bed clamped to the buoyant
+// waterline on temperate, the same clamp the landing check applies. Marching
+// the raw bed let a plan's parabola "clear" deep-water samples while
+// descending below the SEA SURFACE.
+function hopGround(x, y) {
+  const g = roverGroundH(x, y);
+  return tempAmt > 0 && g < WATER_FLOOR ? WATER_FLOOR : g;
+}
 
 export function initSurfaceDrive(deps) {
   ({
@@ -399,14 +425,20 @@ export function updateMorph(dt, joy) {
     // straight across the opening it is supposed to descend into. Gated the same way as
     // water and lifted by the same shipLock, because the ship FLIES over both. Entry from
     // the morph is the interact button (enteredMouth), not driving in.
-    const blockX = !shipLock && (inDeepWater(mnx, buggy.y) || inCaveHole(mnx, buggy.y));
-    const blockY = !shipLock && (inDeepWater(buggy.x, mny) || inCaveHole(buggy.x, mny));
+    // AIRBORNE machines pass over: the wall is for GROUND traversal. Ungated, a
+    // hop over a water gap had its horizontal velocity zeroed at the shoreline
+    // MID-FLIGHT and dropped straight in, at any impulse.
+    const blockX =
+      !shipLock && !buggy.air && (inDeepWater(mnx, buggy.y) || inCaveHole(mnx, buggy.y));
+    const blockY =
+      !shipLock && !buggy.air && (inDeepWater(buggy.x, mny) || inCaveHole(buggy.x, mny));
     if (blockX) buggy.vx = 0;
     else buggy.x = mnx;
     if (blockY) buggy.vy = 0;
     else buggy.y = mny;
   }
   const speed = Math.hypot(buggy.vx, buggy.vy);
+  let hopSeen = false; // set by the gap-hop planner: suppresses blind crest/drop-off launches
   if (Math.abs(buggy.vx) > 6) buggy.facing = buggy.vx > 0 ? 1 : -1;
   // heading eases toward the commanded direction (vehicle arc); idle holds the travel heading
   const jmag = Math.hypot(jx, jy);
@@ -454,21 +486,25 @@ export function updateMorph(dt, joy) {
     const slopeAcc = -GSLOPE * (walker ? 0.35 : 1) * slopeA; // strides shrug off grades
     buggy.vx += chh * slopeAcc * dt;
     buggy.vy += shh * slopeAcc * dt;
-    // ── auto-jump: striding toward a DEEP drop fires the booster hop across it (proto 2255-2269).
-    //    Probe along the actual velocity (not the eased heading) at three speed-scaled distances —
-    //    narrow chasms, off-angle and fast approaches all trigger; the deepest sample decides.
+    // ── auto-hop: moving toward a DEEP gap or hazard fires a booster hop SCALED
+    //    TO CLEAR IT (planGapHop: the closed-loop replacement for the fixed-impulse
+    //    probe, which measured depth to decide and then fired blind -- rivers
+    //    crossed at an angle grazed into the lava by fractions of a unit). BOTH
+    //    ground forms hop; a gap the plan cannot clear fires nothing.
     //    SUPPRESSED on ICE: the sheet is flat — its fracture network lives in elevAt as cosmetic
-    //    seams the walker bridges, not chasms it hops (mirrors the rover's iceAmt===0 launch gate). ──
-    if (walker && speed > 22 && iceAmt === 0) {
-      const ivx = buggy.vx / speed,
-        ivy = buggy.vy / speed;
-      const look = 8 + speed * 0.1;
-      let deep = 0;
-      for (const ds of [0.6, 1.0, 1.45]) {
-        const drop = buggy.z - elevAt(buggy.x + ivx * look * ds, buggy.y + ivy * look * ds);
-        if (drop > deep) deep = drop;
+    //    seams the machine bridges, not chasms it hops (mirrors the crest/drop-off iceAmt gate). ──
+    if ((walker ? speed > 22 : speed > 26) && iceAmt === 0) {
+      const plan = planGapHop(buggy.x, buggy.y, buggy.vx, buggy.vy, buggy.z, hopGround, hopHazard, {
+        grav: GRAV,
+        cap: walker ? HOP_CAP_WALKER : HOP_CAP_ROVER,
+      });
+      if (plan && (plan.vz || plan.hazard)) {
+        // planned launch, or hazard blocked: either way the blind launches yield.
+        // A DRY unclearable ledge leaves them live -- flying off a big cliff is
+        // play; open-loop into lava is the bug.
+        hopSeen = true;
+        if (plan.vz) doJump(plan.vz);
       }
-      if (deep > 7) doJump();
     }
   }
   // ── vertical motion: grounded the rover sticks to the surface + launches off a crest
@@ -620,7 +656,7 @@ export function updateMorph(dt, joy) {
       buggy.flightFloor = null; // next takeoff starts from fresh ground
       buggy.z = gz - buggy.lavaSink; // grounded rest, sunk into lava when in contact
     }
-    if (iceAmt === 0 && !walker && !shipLock) {
+    if (iceAmt === 0 && !walker && !shipLock && !hopSeen) {
       // crest: carried upward momentum outruns the ground falling away
       if (buggy.vz > 16 && buggy.vz > climb + 12) buggy.air = true;
       // or a steep drop-off at speed: fly off the lip and let gravity arc it in
@@ -2010,10 +2046,10 @@ export function startSurfaceExit() {
 // live in updateMorph; here we only set the target form + the kinetic-morph leap. (proto 5287-5294)
 // jump action (the walker auto-jump fires this; manual jump can wire to it later). Sets the
 // launch velocity + squash, fires the walker's liftoff blast, and kicks a ring of dust. (proto)
-function doJump() {
+function doJump(vz = JUMP_V) {
   if (!buggy.air) {
     buggy.air = true;
-    buggy.vz = JUMP_V;
+    buggy.vz = vz;
     buggy.sq = 0.12;
     if (buggy.morph > 0.5) walkerLaunchBlast(); // booster liftoff: blast ring + ember flash
     for (let d = 0; d < 12; d++)

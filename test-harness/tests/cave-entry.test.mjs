@@ -205,10 +205,13 @@ const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got :
   //  surface drive reads under its own name)
   const surfDrive = read('src/space/surfaceDrive.js');
   assert(
-  // [[SurfaceView Arc]] V4 moved updateMorph to surfaceDrive.js; the law spans the seam.
-    /const blockX = !shipLock &&[^;]*inCaveHole\(/.test(surfDrive) &&
-      /const blockY = !shipLock &&[^;]*inCaveHole\(/.test(surfDrive),
-    '#2: the morph collision blocks inCaveHole, lifted by shipLock like deep water',
+    // [[SurfaceView Arc]] V4 moved updateMorph to surfaceDrive.js; the law spans the
+    // seam. And the wall carries the gap-hop fix's AIR gate: it blocks GROUNDED
+    // machines only -- flight passes over both the hole and deep water
+    // (gap-hop's law owns the deep-water half; this one owns the hole half).
+    /const blockX =\s*!shipLock && !buggy\.air &&[^;]*inCaveHole\(/.test(surfDrive) &&
+      /const blockY =\s*!shipLock && !buggy\.air &&[^;]*inCaveHole\(/.test(surfDrive),
+    '#2: the morph collision blocks inCaveHole for GROUNDED machines, lifted by shipLock like deep water',
   );
 
   // #3 the button enters, before the suit toggle, with a matching label

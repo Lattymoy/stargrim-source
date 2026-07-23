@@ -44,6 +44,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | figure.test.mjs | UI |
 | foe-figures.test.mjs | CAVERN |
 | found-morph-entry.test.mjs | MORPH |
+| gap-hop.test.mjs | SURFACE |
 | gate-hollowness.test.mjs | META |
 | galaxy-field.test.mjs | SPACE |
 | game-state.test.mjs | SPINE |
