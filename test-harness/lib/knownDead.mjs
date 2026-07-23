@@ -28,8 +28,6 @@ export const KNOWN_DEAD = {
   'src/space/gameClock.js': {
     setElapsed: 'save-staging: the elapsed-restore hook for the greenfield persistence (ported clock API; the loader is what will call it)',
   },
-  'src/space/roadNetwork.js': {
-  },
   'src/dungeon/cavernBodies.js': {
     loadFoeAtlas:
       'parked 2026-07-23: dungeon bodies became buildFigure figures (Mac), so nothing draws from the baked voxlight atlases. The loader and SPRITES are kept whole and the atlases stay committed under public/foes/ -- re-wiring the billboard path is one call. Adopt or delete.',
