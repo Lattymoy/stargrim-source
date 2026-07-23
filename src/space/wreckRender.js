@@ -27,6 +27,7 @@ import {
 } from '../morph/rover.js';
 import { elevAt, roverGroundH, tempAmt, SUN, WATER_LVL, WATER_FLOOR } from './terrainKernel.js';
 import { RENDER_FEATURES } from './renderFeatures.js';
+import { V } from './surfaceView.js';
 
 // bind-once seam (set by surfaceWorld at boot)
 let cam,
@@ -39,8 +40,6 @@ let cam,
   projY,
   inRiverCorridor,
   claimedSites;
-// live-sync seam (reassigned over there; pushed here at each mutation site)
-let gctx, BW, BH, gasGiantMode, ZV;
 
 export function initWreckRender(deps) {
   ({
@@ -55,13 +54,6 @@ export function initWreckRender(deps) {
     inRiverCorridor,
     claimedSites,
   } = deps);
-}
-export function syncWreckView(v) {
-  if ('gctx' in v) gctx = v.gctx;
-  if ('BW' in v) BW = v.BW;
-  if ('BH' in v) BH = v.BH;
-  if ('gasGiantMode' in v) gasGiantMode = v.gasGiantMode;
-  if ('ZV' in v) ZV = v.ZV;
 }
 
 // ── WRECK SITES: derelict morphs found out on the surface ────────────────────
@@ -160,24 +152,24 @@ function wreckFaces(w) {
 // horizon full of smoke costs almost nothing.
 function drawWreckPlume(w, sx, sy, t) {
   const puffs = 7;
-  gctx.save();
+  V.gctx.save();
   for (let i = 0; i < puffs; i++) {
     const k = i / puffs;
     const drift = Math.sin(t * 0.6 + i * 1.7 + w.key * 0.001) * 5 * (0.3 + k);
     const px = sx + drift;
-    const py = sy - 8 - k * 52 * ZV;
-    const r = (2.5 + k * 11) * ZV;
+    const py = sy - 8 - k * 52 * V.ZV;
+    const r = (2.5 + k * 11) * V.ZV;
     // cools from the flame's smoke stop toward the sky as it climbs, matching
     // the geometry path's own ramp so near and far read as one effect
     const a = 0.3 * (1 - k) + 0.05;
-    gctx.globalAlpha = a;
-    gctx.fillStyle = `rgb(${54 - k * 18},${59 - k * 20},${68 - k * 22})`;
-    gctx.beginPath();
-    gctx.ellipse(px, py, r, r * 0.72, 0, 0, Math.PI * 2);
-    gctx.fill();
+    V.gctx.globalAlpha = a;
+    V.gctx.fillStyle = `rgb(${54 - k * 18},${59 - k * 20},${68 - k * 22})`;
+    V.gctx.beginPath();
+    V.gctx.ellipse(px, py, r, r * 0.72, 0, 0, Math.PI * 2);
+    V.gctx.fill();
   }
-  gctx.globalAlpha = 1;
-  gctx.restore();
+  V.gctx.globalAlpha = 1;
+  V.gctx.restore();
 }
 
 export function renderWreckSites(t) {
@@ -188,7 +180,7 @@ export function renderWreckSites(t) {
     typeof window !== 'undefined'
       ? (window['__wreckSightings'] = { drawn: 0, burning: 0, keys: [], hits: [] })
       : null;
-  if (gasGiantMode) return; // nothing has come down on a gas giant
+  if (V.gasGiantMode) return; // nothing has come down on a gas giant
   if (typeof window !== 'undefined' && window['__noWrecks']) return; // dev/test A-B
   const near = wrecksNear(cam.x, cam.y, WRECK_CELL, SEED, null, 2);
   if (!near.length) return;
@@ -202,7 +194,7 @@ export function renderWreckSites(t) {
     if (tempAmt > 0 && gz < WATER_FLOOR) gz = WATER_FLOOR;
     const sx = projX(w.x);
     const sy = projY(w.y, gz);
-    if (sx < -80 || sx > BW + 80 || sy < -120 || sy > BH + 120) continue;
+    if (sx < -80 || sx > V.BW + 80 || sy < -120 || sy > V.BH + 120) continue;
     const dx = w.x - buggy.x;
     const dy = w.y - buggy.y;
     const dist = Math.hypot(dx, dy);
@@ -234,7 +226,7 @@ export function renderWreckSites(t) {
       _sight.drawn++;
       if (isBurning(w)) _sight.burning++;
       _sight.keys.push(w.key);
-      _sight.hits.push({ d: dist, lod: 'full', px: Math.round(WRECK_PX * 2 * ZV) });
+      _sight.hits.push({ d: dist, lod: 'full', px: Math.round(WRECK_PX * 2 * V.ZV) });
     }
 
     const rec = wreckFaces(w);
@@ -302,18 +294,18 @@ export function renderWreckSites(t) {
       const tEl = Math.max(0.32, SUN.dir[2] / hz);
       const shA = 0.46 * Math.max(0.3, Math.min(1, tEl * 1.6));
       if (shA > 0.012) {
-        gctx.globalAlpha = shA;
+        V.gctx.globalAlpha = shA;
         depthClipDraw(
           rec.shadow,
-          Math.round(sx - sox * ZV),
-          Math.round(sy + 1 - soy * ZV),
-          sbw * ZV,
-          sbh * ZV,
+          Math.round(sx - sox * V.ZV),
+          Math.round(sy + 1 - soy * V.ZV),
+          sbw * V.ZV,
+          sbh * V.ZV,
           w.y - cam.y,
           gz,
           undefined,
         );
-        gctx.globalAlpha = 1;
+        V.gctx.globalAlpha = 1;
       }
     }
     // The blit scales with ZV, exactly as the player's does (`w2 = blitBuf.width * ZV`).
@@ -322,9 +314,9 @@ export function renderWreckSites(t) {
     // when the walker's wider zoom kicked in. ZV eases per form (rover 1.25 / walker
     // 1.45), so reading it here keeps a wreck locked to the same world scale the player
     // is drawn at.
-    const dw = N * ZV;
-    const dh = N * ZV;
-    gctx.imageSmoothingEnabled = false;
+    const dw = N * V.ZV;
+    const dh = N * V.ZV;
+    V.gctx.imageSmoothingEnabled = false;
     depthClipDraw(
       rec.buf,
       Math.round(sx - dw / 2),

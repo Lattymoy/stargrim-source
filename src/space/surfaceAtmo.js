@@ -25,40 +25,13 @@ import {
 } from './terrainKernel.js';
 import { GAS_RAMPS } from './celestial/palette.js';
 import { RENDER_FEATURES } from './renderFeatures.js';
+import { V } from './surfaceView.js';
 
 // bind-once seam (set by surfaceWorld at boot)
 let buggy, cam, tod, clamp01, fbmC, fbmT, gasRamp, ARRIVAL_GLIDE;
-// live-sync seam (reassigned over there; pushed here at each mutation site)
-let gasGiantMode = false,
-  onFoot = false,
-  arrivalT = 0,
-  nowT = 0,
-  ZV = 1.25,
-  HORIZON = 0,
-  T_CT = 1,
-  T_HS = 0,
-  camZ = 0,
-  camShX = 0,
-  BW = 0;
 
 export function initAtmo(deps) {
   ({ buggy, cam, tod, clamp01, fbmC, fbmT, gasRamp, ARRIVAL_GLIDE } = deps);
-}
-export function syncAtmoView(v) {
-  // one combined push per frame at each render entry -- the doctrine's slice-2
-  // upgrade: view state is re-derived every frame, so per-site scatter is
-  // noise and a single fresh push at the entry is the truth
-  if ('gasGiantMode' in v) gasGiantMode = v.gasGiantMode;
-  if ('onFoot' in v) onFoot = v.onFoot;
-  if ('arrivalT' in v) arrivalT = v.arrivalT;
-  if ('nowT' in v) nowT = v.nowT;
-  if ('ZV' in v) ZV = v.ZV;
-  if ('HORIZON' in v) HORIZON = v.HORIZON;
-  if ('T_CT' in v) T_CT = v.T_CT;
-  if ('T_HS' in v) T_HS = v.T_HS;
-  if ('camZ' in v) camZ = v.camZ;
-  if ('camShX' in v) camShX = v.camShX;
-  if ('BW' in v) BW = v.BW;
 }
 
 let arrivalAtmo = true; // false on airless bodies (moons): no cloud/haze deck during the descent
@@ -218,7 +191,7 @@ function gasCloudPalette() {
   return { skyTop: rgb(R[0]), skyBot: rgb(R[3]), cloud: rgb(R[4]) };
 }
 function cloudPalette() {
-  if (gasGiantMode) return gasCloudPalette();
+  if (V.gasGiantMode) return gasCloudPalette();
   return lavaAmt > 0
     ? CLOUD_PAL.lava
     : iceAmt > 0
@@ -246,7 +219,7 @@ export function primeArrivalClouds() {
 }
 function buildArrivalClouds() {
   const pal = cloudPalette();
-  const n = gasGiantMode ? GAS_CLOUD_LAYERS : CLOUD.layers;
+  const n = V.gasGiantMode ? GAS_CLOUD_LAYERS : CLOUD.layers;
   cloudLayers = [];
   for (let i = 0; i < n; i++) {
     const k = n === 1 ? 0.5 : i / (n - 1);
@@ -258,7 +231,7 @@ function buildArrivalClouds() {
       texTop: tintCloudTex(base, alt, pal, true),
       texUnder: tintCloudTex(base, alt, pal, false),
     };
-    if (i === 0 || gasGiantMode) {
+    if (i === 0 || V.gasGiantMode) {
       // the persistent cruise deck is an infinite tiled field -> seamless (tileable) texture. Gas
       // giants make EVERY deck persistent (you cruise among them all), so all of them get the field.
       const baseT = buildCloudTex(cloudSeed + i * 13, true);
@@ -294,27 +267,27 @@ export function renderArrivalAtmo(ctx, w, h) {
   if (!RENDER_FEATURES.atmo) return;
   // cloud deck on cloud-bearing biomes whenever the ship is airborne: the lowest layer is the
   // persistent surface-flight deck, the high layer + whiteout only show during the arrival drop.
-  if (!arrivalAtmo || onFoot || buggy.morphS <= 0.5) return;
+  if (!arrivalAtmo || V.onFoot || buggy.morphS <= 0.5) return;
   if (!cloudLayers) buildArrivalClouds();
   const pal = cloudPalette();
   // anchor the deck to the EASED flight floor, not the raw terrain under the camera: elevAt jumps
   // as you fly over ridges/cliffs, which lurched the deck (the terrain render uses smooth camZ, so
   // only the clouds jumped). flightFloor glides, so the deck holds a steady altitude. During the
   // arrival flightFloor == the landing-column floor, so the descent is unchanged.
-  const camAlt = camZ - buggy.flightFloor;
+  const camAlt = V.camZ - buggy.flightFloor;
   // fade the deck to clear by idle/hover altitude so settling drops below it onto the surface
   // and rising lifts back into it. During the arrival, camZ eases down behind the descent timer
   // and can lag, so the progress term also forces the deck to 0 exactly when arrivalT nulls.
   let gFade = clamp01((camAlt - 30) / 40);
-  if (arrivalT != null) {
+  if (V.arrivalT != null) {
     // force the deck to 0 as the glide completes (camZ can lag the descent timer)
-    const dprog = arrivalT / ARRIVAL_GLIDE;
+    const dprog = V.arrivalT / ARRIVAL_GLIDE;
     gFade = Math.min(gFade, clamp01((1 - dprog) / 0.15));
   }
   gFade *= clamp01((buggy.morphS - 0.5) / 0.4); // ease with the morph so the deck doesn't snap out/in
-  if (gasGiantMode) gFade = 1; // gas giant: the cloud deck IS the environment -- never fade it out
+  if (V.gasGiantMode) gFade = 1; // gas giant: the cloud deck IS the environment -- never fade it out
   if (gFade <= 0) return;
-  const t = nowT / 1000;
+  const t = V.nowT / 1000;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.globalAlpha = 1;
@@ -324,7 +297,7 @@ export function renderArrivalAtmo(ctx, w, h) {
     .sort((a, b) => b.d - a.d);
   for (let oi = 0; oi < order.length; oi++) {
     const L = order[oi].L;
-    if (!gasGiantMode && arrivalT == null && L.alt > CLOUD.botAlt + 1) continue; // high decks: arrival drop only (gas keeps all)
+    if (!V.gasGiantMode && V.arrivalT == null && L.alt > CLOUD.botAlt + 1) continue; // high decks: arrival drop only (gas keeps all)
     const dZ = L.alt - camAlt; // + = plane above the camera
     const above = camAlt > L.alt;
     const dist = Math.abs(dZ);
@@ -334,12 +307,12 @@ export function renderArrivalAtmo(ctx, w, h) {
     op *= gFade;
     const inside = clamp01(1 - dist / CLOUD.band) * gFade;
     if (op <= 0.004 && inside <= 0.004) continue;
-    const cruise = arrivalT == null; // persistent deck -> infinite tiled field (seamless, no runout)
+    const cruise = V.arrivalT == null; // persistent deck -> infinite tiled field (seamless, no runout)
     const tex = cruise ? (above ? L.texTiledTop : L.texTiledUnder) : above ? L.texTop : L.texUnder;
     const span = CLOUD.span;
     const texelW = span / tex.width;
-    const sa = ZV * texelW;
-    const sd = T_CT * ZV * texelW;
+    const sa = V.ZV * texelW;
+    const sd = V.T_CT * V.ZV * texelW;
     // wind + camera parallax as one world-space scroll. The cruise field tiles, so its offset
     // wraps over one texture span: same image (the field is periodic) but the fill coords stay
     // bounded when flying far. The arrival patch keeps the raw offset (its travel is tiny).
@@ -349,10 +322,10 @@ export function renderArrivalAtmo(ctx, w, h) {
       scrollX %= span;
       scrollY %= span;
     }
-    const e = BW / 2 + ZV * (scrollX - span / 2 - camShX);
+    const e = V.BW / 2 + V.ZV * (scrollX - span / 2 - V.camShX);
     // the deck is distant atmosphere: it ignores camVert (the speed rumble / landing bob) so it
     // stays steady instead of bobbing with the ship. camVert is ~0 during the arrival anyway.
-    const f = HORIZON - dZ * T_HS * ZV + T_CT * ZV * (scrollY - span / 2);
+    const f = V.HORIZON - dZ * V.T_HS * V.ZV + V.T_CT * V.ZV * (scrollY - span / 2);
     if (op > 0.004) {
       ctx.save();
       ctx.globalAlpha = clamp01(op);
@@ -406,7 +379,7 @@ export function renderArrivalAtmo(ctx, w, h) {
       }
       ctx.restore();
     }
-    if (inside > 0.01 && arrivalT != null) {
+    if (inside > 0.01 && V.arrivalT != null) {
       const wc = mixc([246, 249, 252], pal.cloud, 0.18);
       ctx.globalAlpha = 1;
       ctx.fillStyle = `rgba(${wc[0]},${wc[1]},${wc[2]},${(inside * 0.92).toFixed(3)})`;

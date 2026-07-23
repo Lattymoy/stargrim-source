@@ -75,7 +75,9 @@ ok('no bare numeric scale is used for the wreck sprite', () => {
 // (`w2 = blitBuf.width * ZV`), which eases per form, so the wreck must too.
 ok('the wreck blit scales with the camera', () => {
   const block = code.slice(code.indexOf('function renderWreckSites'));
-  return /const\s+dw\s*=\s*N\s*\*\s*ZV/.test(block) && /const\s+dh\s*=\s*N\s*\*\s*ZV/.test(block);
+  // [[SurfaceView Arc]] V1 renamed the slice's view reads onto the shared
+  // object; the law is unchanged, the spelling follows the code.
+  return /const\s+dw\s*=\s*N\s*\*\s*V\.ZV/.test(block) && /const\s+dh\s*=\s*N\s*\*\s*V\.ZV/.test(block);
 });
 
 ok('the blit passes those scaled dimensions, not the raw buffer size', () => {

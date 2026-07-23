@@ -1,13 +1,33 @@
 # SurfaceView Arc
 
-**Status:** PROPOSED (2026-07-22, by the extraction arc's slice-5 survey; Mac
-locks the open). The [[SurfaceWorld Extraction Arc]] closed its sliceable work
+**Status:** EXECUTING (locked by Mac 2026-07-23 — "do what's next" — and V1
+shipped the same day; proposed 2026-07-22 by the extraction arc's slice-5
+survey). The [[SurfaceWorld Extraction Arc]] closed its sliceable work
 with the drive un-sliced — deliberately, on evidence — and this arc is the
 shape the evidence demands.
 
 Related: [[SurfaceWorld Extraction Arc]] · [[Monolith Survey 2026-07-22]] · [[Gate Laws]]
 
 ---
+
+## V1 — the object exists, the seams retire: SHIPPED 2026-07-23
+
+`src/space/surfaceView.js` exports the ONE object, `V` — 31 view and
+presentation names with their ownership rules in the header. All four slices'
+mirror-let blocks and sync functions are DELETED (107 seam lines gone) and
+every mirrored read renamed onto the object: 48 names across the four slices,
+including two `${}` template-interpolation reads the first rename pass's
+string masking protected and lint surfaced (the interpolation class got its
+own sweep across all four). surfaceWorld's four head sync calls collapsed to
+one `Object.assign(V, {...})` at the same proven early site, plus one
+leftover boot-time wreck sync deleted. The two extraction-arc boundary rules
+carry over unchanged and are stated in V's header: mid-frame refs (roverBuf)
+and renderMorph's frame-locals stay on the pose bag, never on V. One gate pin
+followed the spelling (wreck-render's `N * ZV` → `N * V.ZV`; the law
+unchanged). **Proof: parity 20/20 — re-verified after prettier — coverage all
+five flags, 88/88 suites with the exit read bare.** V1's payoff is
+structural: the slices no longer hold private copies of the view, so V2's
+writer migration touches one object, not four mirrors.
 
 ## Why the drive would not slice
 

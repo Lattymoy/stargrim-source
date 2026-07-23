@@ -73,20 +73,14 @@ let figMov = 0, // eased gait intensity 0..1 (on foot)
 import { zonesNear, ZoneRuntime, confineToArena } from './encounterZones.js';
 import { wrecksNear, WRECK_CELL } from './wreckSites.js';
 import { RENDER_FEATURES } from './renderFeatures.js';
-import {
-  renderArrivalAtmo,
-  configureAtmo,
-  initAtmo,
-  syncAtmoView,
-  GAS_CRUISE,
-} from './surfaceAtmo.js';
+import { V } from './surfaceView.js';
+import { renderArrivalAtmo, configureAtmo, initAtmo, GAS_CRUISE } from './surfaceAtmo.js';
 export { primeArrivalClouds, cloudFieldPlacement } from './surfaceAtmo.js';
 import {
   drawEventRing,
   drawCombatEnemies,
   drawCombatOverlays,
   initSurfaceCombat,
-  syncCombatView,
 } from './surfaceCombat.js';
 import {
   loadExtractorAtlas,
@@ -94,7 +88,6 @@ import {
   drawExtractorRing,
   drawExtractorSprite,
   initExtractorRig,
-  syncExtractorView,
 } from './extractorRig.js';
 export { RENDER_FEATURES } from './renderFeatures.js';
 import {
@@ -107,7 +100,7 @@ import {
   HOLE_FRAC,
   setMouthDryTest,
 } from './caveMouths.js';
-import { renderWreckSites, wreckSpotOk, initWreckRender, syncWreckView } from './wreckRender.js';
+import { renderWreckSites, wreckSpotOk, initWreckRender } from './wreckRender.js';
 import { wreckYield } from './wreckYield.js';
 import { buildProcBuggy } from '../morph/morphbody.js';
 import {
@@ -1158,24 +1151,32 @@ function renderSurface(ctx, w, h, opts) {
   // PREVIOUS scenario's view and GAS/jovian moved. The head is the only spot
   // that is early on both paths.
   gctx = ctx;
-  syncWreckView({ gctx, BW, BH, gasGiantMode, ZV });
-  syncAtmoView({ gasGiantMode, onFoot, arrivalT, nowT, ZV, HORIZON, T_CT, T_HS, camZ, camShX, BW });
-  syncExtractorView({ gctx, ZV, T_CT, T_HS, gasGiantMode, extractor, cdRing, depositNode, nowT });
-  syncCombatView({
+  // [[SurfaceView Arc]] V1: the four sync seams retired onto the ONE object.
+  // Same single early site the head-push doctrine proved; slices read V.
+  Object.assign(V, {
     gctx,
-    ZV,
-    T_CT,
-    T_HS,
     BW,
     BH,
     nowT,
+    dtReal,
+    ZV,
+    T_CT,
+    T_HS,
+    HORIZON,
+    camZ,
+    camShX,
+    gasGiantMode,
+    onFoot,
+    arrivalT,
     arena,
+    extractor,
+    cdRing,
+    depositNode,
     ROVER_ANCHOR,
     enemyBuf,
     enemyShadowBuf,
     enShCtx,
     ENEMY_PAL,
-    dtReal,
     defeatFlash,
     defeatT,
     playerHitFlash,
@@ -1184,7 +1185,6 @@ function renderSurface(ctx, w, h, opts) {
     wallStrike,
     wallStrikeAng,
     arenaPlayerHP,
-    extractor,
   });
 
   // Frame timing remains observable for the profiler, but it is diagnostic only.
@@ -2246,7 +2246,6 @@ initSurfaceCombat({
   drops,
   bankDrop,
 });
-syncWreckView({ gasGiantMode });
 
 // Validate the whole transaction BEFORE the roster mutates. The scene calls this
 // immediately before claim(), synchronously, so a successful roster claim cannot be
