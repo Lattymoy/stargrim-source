@@ -72,29 +72,14 @@ export function startRuntime(canvas, opts = {}) {
   runtime.register(new MapScene());
   runtime.register(new VesselScene()); // key 'flight' — the top-down in-system view
   runtime.register(new SurfaceScene()); // key 'surface' — the ground you land on (Surface Integration Arc)
-  // key 'cavern' — under that ground (Cavern Integration Arc, Phase 0). It builds only when
-  // game.cavern carries a layout to bake, and no-ops otherwise; Phase C is what will put one
-  // there, when a cavern's seed derives from the pair of surface mouths it connects.
   runtime.register(new CavernScene());
-  // The cockpit HUD is now a PERSISTENT OVERLAY (src/ui/cockpitHudController),
-  // drawn over the scenes that opt in — not a standalone scene. Boot into the
-  // system view (the HUD rides it); the bar's MAP takes you out to the galaxy.
-  // The boot location is just the universe seed (no galaxy / system). Drop the player into
-  // a real, coherent place -- a random galaxy, an outer-rim system -- so the flight view has a
-  // true location and warping out orbits the system they are actually in (otherwise the map
-  // cannot resolve it and falls back to the galactic core).
   if (game.location && game.location.systemSeed == null) {
     const uSeed =
       game.location.universeSeed != null ? game.location.universeSeed : DEFAULT_UNIVERSE_SEED;
     setLocation(game, randomOuterRimStart(uSeed));
   }
-  // NEUTRON GATES: the starting galaxy carries exactly ONE gate -- HOME -- seated
-  // now that the start system is known (the pick is relative to it). Every other
-  // rolled neutron in the game is overlaid away; see src/space/neutronGates.js.
   seatHomeGate(game);
   applyDebugFlags(game);
-  // ?atcore=1 boots straight to the map, already orbiting the core, so the jump
-  // is one tap away rather than a traversal you have to pay for
   const q =
     typeof window !== 'undefined' && window.location
       ? new URLSearchParams(window.location.search)
@@ -103,11 +88,6 @@ export function startRuntime(canvas, opts = {}) {
   const startAt = q && q.get('start');
   const KNOWN = ['map', 'flight', 'surface'];
   const debugCavern = debugCavernSeed !== null && !opts.start && !startAt;
-  // A SESSION THAT ENDED UNDERGROUND RESUMES UNDERGROUND (Cavern Integration Arc, Phase D).
-  // game.caverns.inside holds the mouth CELL and the cavern's seed -- everything else about
-  // the place rebuilds from those two, which is why nothing about its contents is saved. An
-  // explicit ?start= or opts.start still wins: a debug flag should not be overruled by where
-  // the player happened to be.
   const underground =
     !debugCavern && !opts.start && !startAt && game.caverns && game.caverns.inside;
   if (underground) {
@@ -118,7 +98,9 @@ export function startRuntime(canvas, opts = {}) {
       connectors: lay.connectors,
       seed: inside.seed,
       biome: biomeForRolls(lay.biomeRoll, lay.variantRoll),
+      entryKind: inside.entryKind || 'entrance',
     };
+    game.cavernEnds = inside.ends || null;
   }
   runtime.goto(
     debugCavern
@@ -129,25 +111,12 @@ export function startRuntime(canvas, opts = {}) {
   );
   runtime.start();
 
-  // expose for probes/debugging
   window['__runtime'] = runtime;
   window['__game'] = game;
 
   return { runtime, game };
 }
 
-// ── DEBUG FLAGS ──────────────────────────────────────────────────────────
-// Query-string only, and only ever ADD reach — nothing here changes a normal
-// boot. Following the house convention (surfaceWorld's ?worker / ?fieldcache).
-//
-//   ?start=KEY set the boot scene (map / flight / surface) — feeling a SURFACE
-//              flag otherwise means flying somewhere and landing first
-//   ?cores=N   set the Warp Core stash (lateral travel costs one a hop)
-//   ?atcore=1  boot ORBITING this galaxy's core black hole, so the jump is one
-//              tap on the centre button — otherwise reaching a core means
-//              traversing there and paying a core a hop to do it
-//
-// Example: ?atcore=1&cores=99
 function applyDebugFlags(game) {
   if (typeof window === 'undefined' || !window.location) return;
   const q = new URLSearchParams(window.location.search);
@@ -159,10 +128,6 @@ function applyDebugFlags(game) {
     else if (cores > 0) game.ship.cargo.push({ id: 'warpcore', qty: cores });
   }
 
-  // ?start=surface needs somewhere to STAND. A cold boot has no bodyId, so
-  // _resolveBody finds nothing and the surface renders black — which it did.
-  // Seed the first planet of the current system so the flag lands you on ground
-  // rather than in the void.
   if (q.get('start') === 'surface' && game.location && game.location.systemSeed != null) {
     const sys = getSystem(game.location.systemSeed >>> 0);
     const planet = sys && sys.planets && sys.planets.length ? sys.planets[0] : null;
@@ -170,8 +135,6 @@ function applyDebugFlags(game) {
   }
 
   if (q.get('atcore') === '1' && game.location && game.location.galaxySeed != null) {
-    // the core is node 0 of every galaxy (galaxyGen tags it core:true), so this
-    // is the same system isCoreSystem() recognises
     const nodes = generateGalaxy(game.location.galaxySeed >>> 0, null).nodes;
     if (nodes.length) {
       setLocation(game, withSystem(game.location, nodes[0].systemSeed >>> 0));
@@ -179,8 +142,6 @@ function applyDebugFlags(game) {
   }
 }
 
-// Seat the ONE home gate in the starting galaxy, relative to the start system.
-// Idempotent: an existing home gate (a loaded save) is never re-seated.
 function seatHomeGate(game) {
   if (!game.gates) game.gates = createGateState();
   if (game.gates.home) return;
@@ -189,26 +150,20 @@ function seatHomeGate(game) {
   const nodes = generateGalaxy(loc.galaxySeed >>> 0, null).nodes;
   const seed = pickHomeGate(nodes, loc.systemSeed >>> 0);
   if (seed != null) game.gates.home = { galaxySeed: loc.galaxySeed >>> 0, systemSeed: seed };
-  game.gates.origin = { ...loc }; // the system a field gate returns you to
+  game.gates.origin = { ...loc };
 }
 
-// Pick a coherent random start: a random galaxy within the map's universe search band, then
-// a random outer-rim system within it (a node far from centre, so never the galactic core).
 function randomOuterRimStart(universeSeed) {
   const cx = (Math.random() * 2 - 1) * 40;
   const cy = (Math.random() * 2 - 1) * 40;
   let gals = queryUniverse(universeSeed, cx - 4, cy - 4, cx + 4, cy + 4, 1);
   if (!gals.length) gals = queryUniverse(universeSeed, -8, -8, 8, 8, 1);
-  if (!gals.length) return universeLocation(universeSeed); // no galaxies found (should not happen)
+  if (!gals.length) return universeLocation(universeSeed);
   const gal = gals[Math.floor(Math.random() * gals.length)];
   const nodes = generateGalaxy(gal.galaxySeed >>> 0, null).nodes;
   if (!nodes.length) return universeLocation(universeSeed);
   const ranked = nodes
-    // (the old `starClass !== 'neutron_star'` filter is gone: since 2026-07-19 a
-    //  neutron is never generated terrain, so it never matched. What it protected
-    //  is now guaranteed at the source — pickHomeGate excludes the start system,
-    //  so the one gate in this galaxy can never be seated where you spawn.)
-    .map((n) => ({ seed: n.systemSeed >>> 0, r: Math.hypot(n.x, n.y) }))
+    .map((node) => ({ seed: node.systemSeed >>> 0, r: Math.hypot(node.x, node.y) }))
     .sort((a, b) => b.r - a.r);
   if (!ranked.length) return universeLocation(universeSeed);
   const rim = ranked.slice(0, Math.max(1, Math.ceil(ranked.length * 0.25)));

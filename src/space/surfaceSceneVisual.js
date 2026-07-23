@@ -1,16 +1,18 @@
-// SurfaceScene visual extension: keeps the base scene's input and interaction
-// contract intact, then draws the action button's live contextual state over the
-// shared HUD body.
+// SurfaceScene visual + cavern-transaction extension. The base scene keeps every input,
+// wreck, extraction and morph-swap behavior; this class owns the two cross-scene contracts
+// that only exist at the surface/cavern boundary.
 
 import { SurfaceScene as BaseSurfaceScene } from './surfaceScene.js';
 import {
   canTakeOff,
+  cavernForMouth,
   extractorState,
   flightDebug,
   getCombatHud,
   inDepositZone,
   isOnFoot,
 } from './surfaceWorld.js';
+import { bindCavernRoute } from '../dungeon/cavernProgress.js';
 import {
   isSurfaceGroundCloudOccluded,
   setSurfaceGroundCloudOccluded,
@@ -18,14 +20,19 @@ import {
 import { SURFACE_HUD_CFG } from '../ui/surfaceHud.js';
 import { renderSurfaceActionVisual } from '../ui/surfaceActionVisual.js';
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+const endpoint = (mouth) => ({
+  ci: mouth.ci,
+  cj: mouth.cj,
+  x: mouth.x,
+  y: mouth.y,
+  w: mouth.w,
+});
 
 function cloudCoverActive(resolved) {
   if (!resolved || !resolved.biome || resolved.biome === 'LUNAR') return false;
   const flight = flightDebug();
   if (!flight || flight.morphS <= 0.5 || flight.floor == null) return false;
-  // Gas giants have no physical ground objects, but leaving the cloud gate active
-  // keeps their permanent atmosphere consistent with ordinary cloud-bearing worlds.
   const altitude = flight.cz - flight.floor;
   const altitudeFade = clamp((altitude - 30) / 40, 0, 1);
   const morphFade = clamp((flight.morphS - 0.5) / 0.4, 0, 1);
@@ -33,10 +40,45 @@ function cloudCoverActive(resolved) {
 }
 
 export class SurfaceScene extends BaseSurfaceScene {
+  enter(game, ctx, W, H) {
+    const returningFromCavern = !!(game && game.cavernReturn);
+    const carried = returningFromCavern && Array.isArray(game.surfaceInv) ? game.surfaceInv : null;
+    super.enter(game, ctx, W, H);
+
+    // A scene instance is reused. The base latch is one descent per mount, not one descent for
+    // the lifetime of the object. Returning from a cavern is the same excursion, so restore the
+    // on-person stash after the base's new-landing reset and discard only transient route data.
+    this._descending = false;
+    if (returningFromCavern && game) {
+      game.surfaceInv = carried || [];
+      game.cavern = null;
+      game.cavernEnds = null;
+      game.cavernExit = null;
+    }
+  }
+
+  _enterCaveMouth() {
+    const mouth = this._mouthInReach;
+    const route = mouth && !this._descending ? cavernForMouth(mouth) : null;
+    super._enterCaveMouth();
+    if (!route || !this._game || !this._game.cavern) return;
+
+    // super() performs the existing dismount, layout build, progress entry and transition
+    // request. Before Runtime consumes that request, replace its mouth-private identity with
+    // the canonical pair contract shared by both ends.
+    const ends = {
+      entrance: endpoint(route.ends.entrance),
+      exit: endpoint(route.ends.exit),
+    };
+    this._game.cavern.seed = route.seed;
+    this._game.cavern.entryKind = route.entryKind;
+    this._game.cavernEnds = ends;
+    this._game.cavernReturn = { ...ends[route.entryKind] };
+    this._game.cavernExit = { ...ends.exit };
+    if (this._game.caverns) bindCavernRoute(this._game.caverns, route.entryKind, route.ends);
+  }
+
   render(ctx, W, H, game) {
-    // This flag exists only for the duration of the render. Update/proximity logic
-    // still sees the real wrecks and cave mouths, so cloud culling cannot change
-    // collision, interaction, or deterministic placement.
     const previous = isSurfaceGroundCloudOccluded();
     setSurfaceGroundCloudOccluded(cloudCoverActive(this._resolved));
     try {
@@ -62,9 +104,8 @@ export class SurfaceScene extends BaseSurfaceScene {
     if (takeoff) mode = 'takeoff';
     else if (combat.inCombat) mode = 'combat';
     else if (onFoot && inDepositZone()) mode = 'extract';
-    else if (extractor && extractor.state === 'between') {
+    else if (extractor && extractor.state === 'between')
       mode = extractor.wave >= extractor.waves ? 'recall' : 'next';
-    }
 
     const action = this._actionGesture;
     const dpr = this._dpr || 1;

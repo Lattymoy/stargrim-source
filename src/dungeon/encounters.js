@@ -19,7 +19,7 @@
 //      releases only when the LAST wave's corpses have faded (the surface law).
 //
 // The runtime owns no enemy simulation: the host feeds it the living/fading counts each
-// tick (Phase B probes today, the Phase C roster tomorrow -- the lifecycle never changes).
+// tick; the roster owns every enemy attack and death state.
 
 import { CELL } from './composite.js';
 // the dungeon seals the way the surface does -- one radius, one ring -- from the SAME module,
@@ -57,10 +57,13 @@ export function mulberry32(a) {
 // raster order, each takes a component-salted stream, and candidate cells are scanned in
 // member order, so (comp, chf, seed) -> byte-identical rolls, always.
 // opts.excludeAt {x, y}: the component containing this world point rolls NO encounter --
-// the entrance room is safe, the donor's spawn-room law.
+// the entered room is safe, whichever endpoint was used.
+// opts.disabled: retain the component grid but mount no encounters. A previously-cleared
+// cavern still needs its floor/component queries; it does not need another set of fights.
 export function rollEncounters(comp, chf, seed, opts = {}) {
   const { WXMIN, WYMIN } = comp;
   const { grid, comps } = combatComponents(comp);
+  if (opts.disabled) return { encounters: [], componentGrid: grid };
   const excludeId = opts.excludeAt
     ? componentAt(grid, comp, opts.excludeAt.x, opts.excludeAt.y)
     : 0;
@@ -149,8 +152,7 @@ export function rollEncounters(comp, chf, seed, opts = {}) {
           }
         }
         if (ok) {
-          // the kind roll: husk (locked 2026-07-12) is the spice on the slammer/lancer
-          // baseline (decision 4: the dungeon roster is ADDITIVE to the surface morphs)
+          // the kind roll: husk is spice on the slammer/lancer surface baseline
           const r = rnd();
           const kind =
             r < HUSK_CHANCE
@@ -171,25 +173,8 @@ export function rollEncounters(comp, chf, seed, opts = {}) {
       if (spawns.length) waves.push({ spawns });
     }
     if (waves.length) {
-      // THE SEAL IS CHOSEN BY PROOF, NOT BY FAITH. A door-derived gate is one clean bar
-      // across a passage and is what a seal should look like; the perimeter seal is
-      // exhaustive but walks the component's whole jagged rim, which draws as a staircase of
-      // fields at odd angles. So build the door gates, FLOOD the walkable space with them as
-      // walls, and only fall back to the perimeter for a zone whose doors genuinely fail to
-      // close it. Every zone is airtight either way, and most of them look right.
-      // ── THE SEAL IS AN ARENA, AS ON THE SURFACE (Mac 2026-07-19: "reuse the same system
-      // as the surface. Visuals and everything") ────────────────────────────────────────
-      // Everything before this sealed a zone by blocking its WAYS OUT, and every version of
-      // that failed in its own way: gates built from a door list missed openings the list
-      // never knew about (32 of 52 zones escapable), and gates built from the component's own
-      // rim were airtight but drew as a staircase of fields at odd angles. The surface never
-      // had either problem, because it does not seal exits at all -- it confines the player to
-      // a RADIUS (confineToArena) and draws one ring. Symmetric by construction, nothing to
-      // miss, one clean visual. The dungeon takes the same model, from the same module so the
-      // two cannot drift: the arena is centred on the component, sized to it, and clamped into
-      // the surface's own ZONE_R band so a dungeon fight is the same size as a surface one.
-      // the radius decided above, which the spawns were filtered against -- recomputing it
-      // here is how they came apart in the first place
+      // THE SEAL IS AN ARENA, AS ON THE SURFACE. Door-derived gates missed openings, and
+      // perimeter fields were visually jagged. A radius is symmetric, exhaustive and shared.
       encounters.push({
         id: c.id,
         anchor: c.anchor,
@@ -202,12 +187,7 @@ export function rollEncounters(comp, chf, seed, opts = {}) {
   return { encounters, componentGrid: grid };
 }
 
-// the world-space gate rects across an encounter's doors: a bar GATE_T deep along the
-// door's outward normal, spanning the opening width. Sealed = these are walls.
-// 6 -> 12 (Mac 2026-07-19: the band should be "thicker, matching the original cell size").
-// The seal's COLLISION and its band are one rect, so a gate blocks exactly as deep as it
-// reads; gateRects derives from this constant and the suite asserts against it, so both
-// follow. 12 is the floor cell's own size.
+/** The combat component containing a world point, or zero outside every component. */
 export function componentAt(componentGrid, comp, x, y) {
   const gx = Math.floor((x - comp.WXMIN) / CELL),
     gy = Math.floor((y - comp.WYMIN) / CELL);
@@ -234,6 +214,9 @@ export class DungeonZoneRuntime {
   }
   isCleared(id) {
     return this.stateOf(id) === 'cleared';
+  }
+  allCleared() {
+    return this.encounters.every((e) => this.isCleared(e.id));
   }
   // player stands at a component id (componentAt): seal an idle zone on entry, one at a
   // time. Returns the encounter just sealed (host spawns wave 0 via takeSpawn), else null.
@@ -270,5 +253,13 @@ export class DungeonZoneRuntime {
     this.active = null;
     this.waveI = 0;
     return 'cleared';
+  }
+  // A knockout releases only the active fight. Its zone returns to idle and can be retried;
+  // already-cleared zones remain cleared.
+  clearActive() {
+    if (this.active) this.states.delete(this.active.id);
+    this.active = null;
+    this.waveI = 0;
+    this.pendingSpawn = false;
   }
 }

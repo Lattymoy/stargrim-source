@@ -1,51 +1,29 @@
 // ── CAVERN PROGRESS ──────────────────────────────────────────────────────────────────────
-// Cavern Integration Arc, Phase D. What a cavern leaves behind on `game`, in the shape the
-// gates already use: a small state object, stable string keys, and helpers that own the
-// key-building so nobody writes one by hand.
-//
-// WHAT IS DELIBERATELY NOT STORED. Where mouths are, what a cavern's rooms look like, which
-// two mouths pair, what biome it wears -- all of it derives from a planet's seed and the
-// mouth's own cell, so storing any of it would create a second answer that can disagree with
-// the first. The arc has been bitten by exactly that four times (a flinch constant, a room
-// size, an entry radius, a hub test). Only what the player DID is written down:
-//
-//   found    mouths the player has stood at -- a map can draw them, and a mouth you have
-//            never seen should not be on it
-//   cleared  caverns whose fights are done, so a cleared cavern stays cleared
-//   inside   the address of the cavern the player is in, so closing the game underground and
-//            opening it again puts you back underground rather than on the surface above
-//
-// The address is a planet plus a CELL, never a position: a cell is the same fact on every
-// device and at every scale, where a position is a float that a later change to placement
-// would silently invalidate.
+// The serialisable cavern slice. Geometry, pairing and biome still derive from seeds; only
+// player-discovered and player-completed facts are stored. The project-wide save layer owns
+// whether this object survives a browser restart -- this module owns only its stable shape.
 
 /** @returns {{found: string[], cleared: string[], inside: object|null}} */
 export function createCavernState() {
   return {
-    found: [], // mouth keys the player has stood at
-    cleared: [], // cavern keys whose encounters are all done
-    inside: null, // { body, ci, cj, seed } while the player is underground
+    found: [],
+    cleared: [],
+    inside: null,
   };
 }
 
-/**
- * A mouth's address: the planet it is on, and the cell it sits in. `body` is whatever the
- * location spine calls the world -- the caller passes it, because this module has no opinion
- * about how a planet is named.
- */
 export function mouthKey(body, ci, cj) {
   return `${body}:${ci}:${cj}`;
 }
 
-/** A cavern's address: its seed, which the mouth PAIR already decides (Phase C). */
 export function cavernKey(body, seed) {
   return `${body}:${seed >>> 0}`;
 }
 
 export function markFound(state, body, mouth) {
-  const k = mouthKey(body, mouth.ci, mouth.cj);
-  if (!state.found.includes(k)) state.found.push(k);
-  return k;
+  const key = mouthKey(body, mouth.ci, mouth.cj);
+  if (!state.found.includes(key)) state.found.push(key);
+  return key;
 }
 
 export function hasFound(state, body, mouth) {
@@ -53,42 +31,73 @@ export function hasFound(state, body, mouth) {
 }
 
 export function markCleared(state, body, seed) {
-  const k = cavernKey(body, seed);
-  if (!state.cleared.includes(k)) state.cleared.push(k);
-  return k;
+  const key = cavernKey(body, seed);
+  if (!state.cleared.includes(key)) state.cleared.push(key);
+  return key;
 }
 
 export function isCleared(state, body, seed) {
   return state.cleared.includes(cavernKey(body, seed));
 }
 
-/**
- * Going under. Records where, so a session that ends down here resumes down here -- the mouth
- * cell is what a resume needs, because everything else about the cavern rebuilds from it.
- */
+/** Enter with the canonical cavern seed. Route metadata is bound immediately after resolution. */
 export function enterCavern(state, body, mouth, seed) {
   state.inside = { body, ci: mouth.ci, cj: mouth.cj, seed: seed >>> 0 };
   markFound(state, body, mouth);
   return state.inside;
 }
 
-/** Coming up. */
+/**
+ * Bind the canonical endpoint contract to the active cavern address. This is still derived
+ * data, but retaining it while inside makes an in-memory runtime restart resume through the
+ * same end and preserves the correct surface destinations without re-querying the surface.
+ */
+export function bindCavernRoute(state, entryKind, ends) {
+  if (!state || !state.inside || !ends) return null;
+  const kind = entryKind === 'exit' ? 'exit' : 'entrance';
+  const copy = (mouth) =>
+    mouth
+      ? {
+          ci: Number.isFinite(mouth.ci) ? mouth.ci | 0 : null,
+          cj: Number.isFinite(mouth.cj) ? mouth.cj | 0 : null,
+          x: Number(mouth.x) || 0,
+          y: Number(mouth.y) || 0,
+          w: Number(mouth.w) || 100,
+        }
+      : null;
+  state.inside.entryKind = kind;
+  state.inside.ends = {
+    entrance: copy(ends.entrance),
+    exit: copy(ends.exit),
+  };
+  return state.inside;
+}
+
 export function leaveCavern(state) {
   state.inside = null;
 }
 
-/**
- * Fold a loaded save into a fresh state, so an old save without this slice still boots and a
- * newer one keeps what it had. Same tolerance the rest of the spine gives its own slices.
- */
 export function sanitizeCavernState(raw) {
-  const s = createCavernState();
-  if (!raw || typeof raw !== 'object') return s;
-  if (Array.isArray(raw.found)) s.found = raw.found.filter((k) => typeof k === 'string');
-  if (Array.isArray(raw.cleared)) s.cleared = raw.cleared.filter((k) => typeof k === 'string');
-  const i = raw.inside;
-  if (i && typeof i === 'object' && Number.isFinite(i.ci) && Number.isFinite(i.cj)) {
-    s.inside = { body: String(i.body ?? ''), ci: i.ci | 0, cj: i.cj | 0, seed: i.seed >>> 0 };
+  const state = createCavernState();
+  if (!raw || typeof raw !== 'object') return state;
+  if (Array.isArray(raw.found)) state.found = raw.found.filter((key) => typeof key === 'string');
+  if (Array.isArray(raw.cleared))
+    state.cleared = raw.cleared.filter((key) => typeof key === 'string');
+  const inside = raw.inside;
+  if (
+    inside &&
+    typeof inside === 'object' &&
+    Number.isFinite(inside.ci) &&
+    Number.isFinite(inside.cj)
+  ) {
+    state.inside = {
+      body: String(inside.body ?? ''),
+      ci: inside.ci | 0,
+      cj: inside.cj | 0,
+      seed: inside.seed >>> 0,
+    };
+    if (inside.ends && typeof inside.ends === 'object')
+      bindCavernRoute(state, inside.entryKind, inside.ends);
   }
-  return s;
+  return state;
 }
