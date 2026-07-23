@@ -26,6 +26,7 @@ import { isScene } from './Scene.js';
 import { setLocation } from './gameState.js';
 import { advanceTravel } from './travelClock.js';
 import { CockpitHud } from '../ui/cockpitHudController.js';
+import { saveToStorage } from './saveGame.js';
 import {
   startWarp,
   tickWarp,
@@ -194,6 +195,8 @@ export class Runtime {
       if (report && report.departed.length) this._payrollReport = report;
     }
     this.game.scene = key;
+    // a scene switch is a settled moment -- the autosave rides it (Persistence Arc S1)
+    saveToStorage(this.game);
     this.active = next;
     this.resize(); // size the buffer for this scene (full-res opt-out honoured)
     next.enter(this.game, this.ctx, this.W, this.H);

@@ -13,6 +13,7 @@
 
 import { Runtime } from './Runtime.js';
 import { createGameState, setLocation } from './gameState.js';
+import { loadFromStorage, saveToStorage } from './saveGame.js';
 import { cavernDebugSeed, createCavernDebugGame } from './cavernDebug.js';
 import { selectDesign, DESIGNS } from '../vessel/vessel.js';
 import { StargazeScene } from './stargazeScene.js';
@@ -51,9 +52,14 @@ export function startRuntime(canvas, opts = {}) {
     !opts.game && typeof window !== 'undefined' && window.location
       ? cavernDebugSeed(window.location.search)
       : null;
+  // CONTINUE IF A SAVE EXISTS (Persistence Arc S1). Precedence: an explicitly passed game
+  // (tests, tools) beats the save; the save beats a fresh roll; the cavern-debug URL is a
+  // dev entry and deliberately ignores the save so a debug session cannot eat a real run.
   const game =
     opts.game ||
-    (debugCavernSeed === null ? createGameState() : createCavernDebugGame(debugCavernSeed));
+    (debugCavernSeed !== null
+      ? createCavernDebugGame(debugCavernSeed)
+      : loadFromStorage() || createGameState());
 
   // Player hull: one of the three designs, picked from the save's root seed --
   // random per new game, stable for a given save. Sets the shared vessel
@@ -68,6 +74,11 @@ export function startRuntime(canvas, opts = {}) {
   );
 
   const runtime = new Runtime(canvas, game);
+  // autosave when the tab hides or closes: the cheapest moment that still catches a quit
+  if (typeof window !== 'undefined')
+    window.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') saveToStorage(game);
+    });
   runtime.register(new StargazeScene());
   runtime.register(new MapScene());
   runtime.register(new VesselScene()); // key 'flight' — the top-down in-system view

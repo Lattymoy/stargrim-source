@@ -4,6 +4,10 @@
 // here, so new dead code goes red the day it lands. Full reasoning:
 // docs/bible/04-Tech/Dead Code Ledger 2026-07-22.md.
 export const KNOWN_DEAD = {
+  'src/game/saveGame.js': {
+    clearSave:
+      'designed-pending: the new-game/reset flow (Persistence Arc S3) is its caller. Ledgered rather than wired early -- a reset button is a lifecycle decision, not S1 plumbing.',
+  },
   'src/dungeon/navmesh.js': {
     syncNavObstacles:
       'staged donor API (the obstacle trio ports together); revisit when obstacles land',

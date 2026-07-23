@@ -75,6 +75,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | precommit-hook.test.mjs | META |
 | render-features.test.mjs | META |
 | prototype-hygiene.test.mjs | META |
+| save-game.test.mjs | CORE |
 | schematic-layout.test.mjs | SPACE |
 | shell.test.mjs | META |
 | ship-stats.test.mjs | VESSEL |

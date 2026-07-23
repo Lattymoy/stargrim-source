@@ -100,10 +100,7 @@ export function drawCockpitBayIcon(ctx, icon, cx, cy, maxW, maxH, primary, detai
   const rows = ICON_PIXELS[icon];
   if (!rows) return null;
 
-  const unit = Math.max(
-    1,
-    Math.floor(Math.min(maxW / COCKPIT_ICON_W, maxH / COCKPIT_ICON_H)),
-  );
+  const unit = Math.max(1, Math.floor(Math.min(maxW / COCKPIT_ICON_W, maxH / COCKPIT_ICON_H)));
   const w = COCKPIT_ICON_W * unit;
   const h = COCKPIT_ICON_H * unit;
   const x0 = Math.round(cx - w / 2);

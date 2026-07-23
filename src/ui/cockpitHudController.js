@@ -173,9 +173,7 @@ export class CockpitHud {
     }
     if (bx >= rWingStart && bx <= W - padX) {
       const w = (W - padX - rWingStart) / COCKPIT_LAYOUT.right.length;
-      return bx < rWingStart + w
-        ? COCKPIT_LAYOUT.right[0].id
-        : COCKPIT_LAYOUT.right[1].id;
+      return bx < rWingStart + w ? COCKPIT_LAYOUT.right[0].id : COCKPIT_LAYOUT.right[1].id;
     }
     return 'BAR';
   }

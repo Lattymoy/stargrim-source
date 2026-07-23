@@ -1,0 +1,72 @@
+// ── THE SAVE LAYER (Persistence Arc S1, Mac 2026-07-23) ─────────────────────────────────
+// Before this, NOTHING survived a page refresh: not the roster, not the modules, not
+// discovery -- only graphics settings persisted. Every session-scoped compromise in the
+// morph-swap arc (forfeited hulls vanishing, claimed flags resetting) traced here.
+//
+// The game tree is pure JSON by construction -- probed, not assumed: no functions, Sets,
+// Maps or typed arrays anywhere in createGameState's output, ~2KB fresh, ~3.7KB per rolled
+// spec in the roster. So the format IS the tree, wrapped in a version envelope.
+//
+// RESTORE FORWARD-FILLS: the saved tree is deep-merged OVER a fresh createGameState built
+// from the saved rootSeed, saved values winning, arrays replacing wholesale. A field added
+// to the game after a save was written therefore restores to its fresh default instead of
+// undefined -- old saves keep working across development without a migration per field.
+// A version MISMATCH refuses loudly (returns null) rather than guessing: the envelope
+// version only moves when the merge rule itself can no longer bridge the shapes.
+import { createGameState } from './gameState.js';
+
+export const SAVE_VERSION = 1;
+export const SAVE_KEY = 'stargrim-save-v1';
+
+/** saved wins; objects merge deep; arrays and scalars replace. */
+function merge(base, saved) {
+  if (Array.isArray(saved) || typeof saved !== 'object' || saved === null) return saved;
+  if (typeof base !== 'object' || base === null || Array.isArray(base)) base = {};
+  const out = { ...base };
+  for (const k of Object.keys(saved)) out[k] = merge(base[k], saved[k]);
+  return out;
+}
+
+export function serializeGame(game) {
+  return JSON.stringify({ v: SAVE_VERSION, at: Date.now(), game });
+}
+
+/** @returns {object|null} a full game tree, or null for anything unusable */
+export function restoreGame(json) {
+  let env;
+  try {
+    env = JSON.parse(json);
+  } catch {
+    return null; // corrupt text is not a save
+  }
+  if (!env || env.v !== SAVE_VERSION) return null; // wrong era: refuse loudly, never guess
+  const g = env.game;
+  if (!g || typeof g.rootSeed !== 'number' || !g.morphs || !Array.isArray(g.morphs.slots))
+    return null; // the spine of the tree must be present to call it a game
+  return merge(createGameState(g.rootSeed >>> 0), g);
+}
+
+const storage = () =>
+  typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
+
+export function saveToStorage(game) {
+  const st = storage();
+  if (!st) return false;
+  try {
+    st.setItem(SAVE_KEY, serializeGame(game));
+    return true;
+  } catch {
+    return false; // quota or privacy mode: the run continues unsaved rather than crashing
+  }
+}
+
+export function loadFromStorage() {
+  const st = storage();
+  if (!st) return null;
+  return restoreGame(st.getItem(SAVE_KEY) || '');
+}
+
+export function clearSave() {
+  const st = storage();
+  if (st) st.removeItem(SAVE_KEY);
+}
