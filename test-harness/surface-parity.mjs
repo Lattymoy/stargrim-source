@@ -52,6 +52,15 @@ const BASE_DIR = join(here, 'baselines', 'surface-render');
 const ui = process.argv.indexOf('--update');
 const UPDATE = ui >= 0;
 const UPDATE_GROUP = UPDATE ? process.argv[ui + 1] : null;
+// --group <G>: VERIFY a single partition group (no update). Landed with the
+// settlement sync-bake era: a full sweep now carries a real bake per scenario,
+// and per-group runs keep the sweep inside any tool or CI window.
+const gi = process.argv.indexOf('--group');
+const RUN_GROUP = gi >= 0 ? process.argv[gi + 1] : null;
+if (RUN_GROUP && !GROUPS[RUN_GROUP]) {
+  console.error(`unknown --group ${RUN_GROUP}; groups: ${Object.keys(GROUPS).join(', ')}`);
+  process.exit(1);
+}
 if (UPDATE && !(UPDATE_GROUP === 'all' || GROUPS[UPDATE_GROUP])) {
   console.error(
     'refusing --update without a group: name the group your change moved\n' +
@@ -330,7 +339,16 @@ async function capture(browser, scn) {
 
 async function sweep(browser) {
   const out = {};
-  for (const scn of SCENARIOS) out[scn.name] = await capture(browser, scn);
+  // SCN=<substring> limits a run to matching scenarios -- for window-bound
+  // sessions that must recut or verify in group-sized pieces. A plain full
+  // run is unchanged when SCN is unset.
+  const only = RUN_GROUP
+    ? SCENARIOS.filter((s) => groupOf(s.name) === RUN_GROUP).map((s) => s.name)
+    : (process.env.SCN || '').split(',').filter(Boolean);
+  for (const scn of SCENARIOS) {
+    if (only.length && !only.includes(scn.name)) continue;
+    out[scn.name] = await capture(browser, scn);
+  }
   return out;
 }
 
@@ -350,6 +368,7 @@ try {
 let bad = 0;
 const rows = [];
 for (const scn of SCENARIOS) {
+  if (!(scn.name in runA)) continue; // SCN subset run: absent by request
   const a = runA[scn.name],
     b = runB[scn.name];
   const stable = a.hash === b.hash;
@@ -363,18 +382,21 @@ for (const r of rows)
     `  ${r.name.padEnd(22)} ${r.hash}  ${String(r.ink).padStart(6)}   ${r.stable ? 'stable' : 'UNSTABLE'}`,
   );
 
-const qualityHashes = [
+const QUALITY_SET = ['VERDANT', 'QUALITY/classic', 'QUALITY/performance', 'QUALITY/low', 'QUALITY/smooth'];
+if (QUALITY_SET.every((n) => n in runA)) {
+  const qualityHashes = [
   runA.VERDANT.hash,
   runA['QUALITY/classic'].hash,
   runA['QUALITY/performance'].hash,
   runA['QUALITY/low'].hash,
   runA['QUALITY/smooth'].hash,
 ];
-if (new Set(qualityHashes).size !== qualityHashes.length) {
-  console.error(
-    `\nQUALITY MODES COLLAPSED — native/classic/performance/low/smooth must produce distinct frames: ${qualityHashes.join(', ')}`,
-  );
-  process.exit(1);
+  if (new Set(qualityHashes).size !== qualityHashes.length) {
+    console.error(
+      `\nQUALITY MODES COLLAPSED — native/classic/performance/low/smooth must produce distinct frames: ${qualityHashes.join(', ')}`,
+    );
+    process.exit(1);
+  }
 }
 
 if (bad) {
@@ -402,6 +424,13 @@ if (UPDATE) {
   mkdirSync(BASE_DIR, { recursive: true });
   const targets = UPDATE_GROUP === 'all' ? Object.keys(GROUPS) : [UPDATE_GROUP];
   for (const g of targets) {
+    const absent = GROUPS[g].filter((n) => !(n in current));
+    if (absent.length) {
+      console.error(
+        `refusing to update ${g}: ${absent.join(', ')} not captured this run — a group recut demands the whole group.`,
+      );
+      process.exit(1);
+    }
     const hashes = Object.fromEntries(GROUPS[g].map((n) => [n, current[n]]));
     writeFileSync(groupFile(g), JSON.stringify({ w: W, h: H, hashes }, null, 2) + '\n');
   }
@@ -417,13 +446,15 @@ for (const g of Object.keys(GROUPS)) {
   }
   Object.assign(base.hashes, JSON.parse(readFileSync(groupFile(g), 'utf8')).hashes);
 }
+const subset = Object.keys(current).length !== SCENARIOS.length;
 const diffs = Object.keys(current).filter((k) => base.hashes[k] !== current[k]);
 const added = Object.keys(current).filter((k) => !(k in base.hashes));
-const gone = Object.keys(base.hashes).filter((k) => !(k in current));
+const gone = subset ? [] : Object.keys(base.hashes).filter((k) => !(k in current));
 
 if (!diffs.length && !added.length && !gone.length) {
+  const n = Object.keys(current).length;
   console.log(
-    `\nPARITY HELD — ${SCENARIOS.length}/${SCENARIOS.length} scenarios match the baseline.`,
+    `\nPARITY HELD — ${n}/${n} scenarios match the baseline${subset ? ' (SCN subset run)' : ''}.`,
   );
   process.exit(0);
 }

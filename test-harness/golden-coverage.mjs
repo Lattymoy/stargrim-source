@@ -43,7 +43,10 @@ const PAGE = pageMatch[1].replace(/\$\{W\}/g, W).replace(/\$\{H\}/g, H);
 // eslint-disable-next-line no-new-func
 const SCENARIOS = new Function('return ' + scnMatch[1])();
 
-const FEATURES = ['wrecks', 'caveMouths', 'atmo', 'eventRings', 'extractor'];
+// Derived from the registry, never listed by hand: the S5 hardcode was a
+// latent copy and lagged the sixth flag (settlements) the day it landed.
+import { RENDER_FEATURES } from '../src/space/renderFeatures.js';
+const FEATURES = Object.keys(RENDER_FEATURES);
 
 const server = await createServer({
   root,
