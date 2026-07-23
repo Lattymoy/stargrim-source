@@ -107,6 +107,7 @@ let GRAV,
   buggy,
   cam,
   claimedSites,
+  departures,
   depositWorked,
   drops,
   dust,
@@ -176,6 +177,7 @@ export function initSurfaceDrive(deps) {
     buggy,
     cam,
     claimedSites,
+    departures,
     depositWorked,
     drops,
     dust,
@@ -1814,6 +1816,7 @@ export function resetMorphState() {
   V.parkX = V.parkY = V.parkHeading = 0;
   lootedSites.clear();
   claimedSites.clear();
+  departures.length = 0; // a machine mid-climb does not follow you to the next surface
   V.figMov = V.figPhase = V.figRun = 0;
   buggy.x = 0;
   buggy.y = 0;

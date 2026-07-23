@@ -22,6 +22,7 @@ import { hangarLevel, startingShip } from '../../src/vessel/moduleModel.js';
 import { ShipPanelController } from '../../src/ui/shipPanelController.js';
 import { generateMorphSpec } from '../../src/morph/morphgen.js';
 import {
+  launchMorphDeparture,
   resetMorphState,
   setPlayerMorph,
   forceDismount,
@@ -202,5 +203,62 @@ t.ok(
   'the scene derives capacity from the modules, not the phantom hangarLevel field',
   () => sceneSrc.includes('hangarCapacity(hangarLevel(') && !sceneSrc.includes('.hangarLevel)'),
 );
+
+// ── S4b: THE MACHINE YOU LEAVE FLIES ITSELF OFF ──────────────────────────────────────────
+// Free slot: the old morph is STORED, so it extracts itself -- flight form, off the surface,
+// under its own power. Forfeit: it is LOST, and a machine you lost has no self to extract.
+import('../../src/space/surfaceWorld.js').then(() => {});
+t.ok('launching a departure captures the leaving machine; a null spec launches nothing', () => {
+  resetMorphState();
+  return (
+    launchMorphDeparture(null) === false && launchMorphDeparture(generateMorphSpec(0xbeef)) === true
+  );
+});
+
+t.ok('the FREE-SLOT path launches the departure and the FORFEIT path does not', () => {
+  // the free-slot branch: capture-before-claim, launch-before-enter
+  const free = sceneSrc.slice(sceneSrc.indexOf('const leaving = equippedSpec(roster);'));
+  const launch = free.indexOf('launchMorphDeparture(leaving)');
+  const enter = free.indexOf('enterFoundMorph(site, spec)');
+  // the forfeit path: _confirmWreckClaim must not contain a launch at all
+  const forfeit = sceneSrc.slice(
+    sceneSrc.indexOf('_confirmWreckClaim() {'),
+    sceneSrc.indexOf('}', sceneSrc.indexOf("wreckFloater(c.site, 'CLAIMED'")),
+  );
+  return launch > -1 && enter > -1 && launch < enter && !forfeit.includes('launchMorphDeparture');
+});
+
+t.ok('a surface reset strands no mid-climb machine', () => {
+  const driveSrc = stripCode(readFileSync('src/space/surfaceDrive.js', 'utf8'));
+  const i = driveSrc.indexOf('claimedSites.clear();');
+  return i > -1 && driveSrc.slice(i, i + 200).includes('departures.length = 0;');
+});
+
+t.ok('the departure flies the exit ascent, not a curve of its own', () => {
+  const worldSrc2 = stripCode(readFileSync('src/space/surfaceWorld.js', 'utf8'));
+  const dep = worldSrc2.slice(worldSrc2.indexOf('for (let i = departures.length - 1'));
+  return (
+    dep.includes('d.t / EXIT_DUR') &&
+    dep.includes('ARRIVAL_SPEED * ge') &&
+    dep.includes('(ARRIVAL_ALT - 30) * ge')
+  );
+});
+
+// THE STEP LIVES IN THE RENDER, ON dtReal. Its first home was updateMorph, below the on-foot
+// early-return -- so a departure froze mid-air the moment the player stepped out of the new
+// machine, and the playtest caught it standing still. The render pass runs whatever the
+// player's state; the on-foot freeze class is what this assertion exists to keep dead.
+t.ok('the departure steps in the render pass, never in updateMorph', () => {
+  const worldSrc2 = stripCode(readFileSync('src/space/surfaceWorld.js', 'utf8'));
+  const driveSrc = stripCode(readFileSync('src/space/surfaceDrive.js', 'utf8'));
+  const inRender = worldSrc2.indexOf('function renderMorphDepartures()');
+  const step = worldSrc2.indexOf('for (let i = departures.length - 1');
+  return (
+    inRender > -1 &&
+    step > inRender &&
+    worldSrc2.slice(inRender, step + 200).includes('V.dtReal') &&
+    !driveSrc.includes('departures.length - 1')
+  );
+});
 
 t.done();

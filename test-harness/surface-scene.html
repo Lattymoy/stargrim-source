@@ -11,7 +11,7 @@
       import { createGameState } from '../src/game/gameState.js';
       import { equippedSpec } from '../src/game/morphRoster.js';
       import { generateMorphSpec, starterSpec } from '../src/morph/morphgen.js';
-      import { setPlayerMorph, flightDebug, isOnFoot, forceDismount, enterMorph, enterFoundMorph } from '../src/space/surfaceWorld.js';
+      import { setPlayerMorph, flightDebug, isOnFoot, forceDismount, enterMorph, enterFoundMorph, launchMorphDeparture } from '../src/space/surfaceWorld.js';
       const c = document.getElementById('c');
       // SIZED FROM THE VIEWPORT. It was hardcoded 390x844, so a "desktop" playwright viewport
       // still handed the scene W<H and it picked the MOBILE hud config -- the desktop shot
@@ -77,6 +77,9 @@
         );
         return { ok, name: spec.name || 'STARTER' };
       };
+      // fire the departure directly: the machine at the park flies itself off
+      window.__launchDeparture = (seed) =>
+        launchMorphDeparture(seed == null ? starterSpec() : generateMorphSpec(seed));
       window.__dismount = () => forceDismount();
       window.__mount = () => enterMorph();
       sc.enter(game, ctx, W, H);

@@ -44,6 +44,7 @@ import {
   canEnterFoundMorph,
   enterFoundMorph,
   hydratePlayerMorph,
+  launchMorphDeparture,
   isOnFoot,
   isFlying,
   forceWalker,
@@ -87,7 +88,13 @@ import {
   playUiOpen,
   playUiClose,
 } from '../audio/uiAudio.js';
-import { createRoster, hangarCapacity, claimOutcome, claim } from '../game/morphRoster.js';
+import {
+  createRoster,
+  hangarCapacity,
+  claimOutcome,
+  claim,
+  equippedSpec,
+} from '../game/morphRoster.js';
 import { hangarLevel } from '../vessel/moduleModel.js';
 import { generateMorphSpec } from '../morph/morphgen.js';
 import {
@@ -400,9 +407,17 @@ export class SurfaceScene extends Scene {
         this._openWreckConfirm(site, spec, outcome.forfeits, cap);
         return true;
       }
+      // THE FREE-SLOT SWAP: the machine being left is STORED, not lost, so it extracts
+      // itself -- flight form, off the surface, under its own power (Morph Design, the
+      // 2026-07-23 supersession). Captured BEFORE claim() re-equips the roster, launched
+      // BEFORE enterFoundMorph repoints the park to the claimed site: the departure flies
+      // from where the old machine actually stands. The forfeit path in _confirmWreckClaim
+      // deliberately does NOT launch -- a machine you lost has no self to extract.
+      const leaving = equippedSpec(roster);
       const res = claim(roster, spec, cap, false);
-      if (res.ok && enterFoundMorph(site, spec)) {
-        wreckFloater(site, 'CLAIMED', '150,220,255');
+      if (res.ok) {
+        launchMorphDeparture(leaving);
+        if (enterFoundMorph(site, spec)) wreckFloater(site, 'CLAIMED', '150,220,255');
       }
       return true;
     }

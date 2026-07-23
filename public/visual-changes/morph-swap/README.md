@@ -38,3 +38,19 @@ modal and machine checks above are **measurement against font metrics and pixel
 diffs, not a look**. The foe palette in `../foe-figures/` WAS looked at directly.
 If any of this is wrong, it will be wrong in a way measurement cannot see -- the
 same way the foe palette measured fine and rendered grey.
+
+## departure-*.png (S4b, 2026-07-23)
+
+The machine the player leaves on a free-slot swap extracting ITSELF: flight form,
+the player's own exit-ascent curve (`EXIT_DUR` 2.6s, smootherstep to
+`ARRIVAL_SPEED`, climb to `ARRIVAL_ALT`), despawn off the right edge. Frames at
++0s (parked), +0.4s (liftoff), +1.8s (climbing, up and right), +2.7s (gone --
+23px of ambient residue). `swap-mid.png` is the real sequence: launch then
+`enterFoundMorph` into the new machine in one action.
+
+**The first build froze mid-air.** The step lived in `updateMorph`, below its
+on-foot early-return -- and the player is ALWAYS on foot when a claim launches
+one, so stepping out of the new machine froze the old one where it hung. Caught
+by this playtest (four frames, zero movement), root-fixed by moving the step to
+the render pass on `V.dtReal` -- the combat overlays' own answer to the same
+problem -- and the freeze class is now a gate assertion.

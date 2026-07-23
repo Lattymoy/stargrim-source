@@ -621,6 +621,14 @@ const LANCER_BOLT = { dmg: 9, range: 260, knock: 70 }; // the Lancer's basic rou
 const lobShells = []; // mortar SHELLS in flight: { x, y, z, vx, vy, vz, dmg } (ballistic on world time)
 const aoeRings = []; // blast shock rings: { x, y, age }
 const sparks = []; // combat hit / bounce particles (screen-space): { x, y, vx, vy, life, c, sz }
+// MORPHS FLYING THEMSELVES OFF THE SURFACE (Mac 2026-07-23: with a free hangar slot, "the
+// other morph should switch to flight and fly off the planet surface by itself"). Each entry
+// is the machine the player just stepped OUT of: { spec, x, y, z, heading, t }. surfaceDrive
+// steps the motion (it owns dt); the draw below builds the SHIP form from the spec each frame
+// while the climb lasts -- the bake-removal precedent: live build is the correctness path,
+// and a departure lives 2.6 seconds.
+const departures = [];
+
 const floaters = []; // floating damage numbers (world-space): { x, y, z, vy, age, life, text, c, big }
 const slashes = []; // swing-arc crescents (world-space): { x, y, face, arc, range, age, life, heavy }
 const drops = []; // combat loot on the ground (world-space): { x, y, z, kind:'glint'|'core', amt, age, vx, vy, vz, vac, vt, sx, sy, sz, cx, cy }
@@ -1177,6 +1185,7 @@ function renderSurface(ctx, w, h, opts) {
   // a second. Seconds is the unit this renderer wants.
   renderCaveMouths(); // the ground opens before anything standing on it is drawn
   renderWreckSites(V.nowT / 1000); // world props before the player's machine
+  renderMorphDepartures(); // a machine flying itself off draws with the world props too
   renderMorph();
   const _ptMorph = _pp ? _now() : 0;
 
@@ -1742,6 +1751,104 @@ function renderFigure() {
 //    rover's last-rendered sprite + cast shadow (frozen in roverBuf / shadowBuf) at the
 //    snapshotted spot, projected through the live camera so it recedes and occludes with
 //    terrain as the figure walks off. A static pose is right for a parked machine.
+// The departing machine's own buffers, lazily created inside the draw so headless imports
+// (every gate that touches this module) never ask for a document. One pair serves every
+// concurrent departure -- each is blitted before the next builds, the per-KIND foe-buffer
+// precedent.
+let depBuf = null,
+  depShadowBuf = null;
+
+function renderMorphDepartures() {
+  if (!departures.length) return;
+  // ── STEP FIRST, DRAW SECOND -- and step EVERY entry, cull only the draw. ──
+  //
+  // The step lived in updateMorph, below its on-foot early-return, and updateMorph is the
+  // wrong organ for it: the player is ALWAYS on foot when a claim launches a departure, and
+  // stepping out of the new machine a second later would FREEZE the old one mid-air. Found by
+  // the playtest -- four frames after launch, the diff centre had not moved a pixel. The
+  // combat overlays already solved this exact problem for floaters: transient world FX ride
+  // V.dtReal in the RENDER pass, which runs whatever the player's state, and animate through
+  // the hitstop freeze for free. Same organ, same clock, deliberately.
+  //
+  // The motion itself is the exit ascent's own curve (EXIT_DUR / ARRIVAL_SPEED / smootherstep
+  // / the climb to ARRIVAL_ALT), so a machine extracting itself flies exactly like the player
+  // taking off. Despawn once clear of the right edge, full duration as the fallback -- the
+  // exit's own rule, so an off-camera launch still ends rather than leaking.
+  const dtD = V.dtReal || 0;
+  for (let i = departures.length - 1; i >= 0; i--) {
+    const d = departures[i];
+    d.t += dtD;
+    const g = Math.min(1, d.t / EXIT_DUR);
+    const ge = g * g * g * (g * (g * 6 - 15) + 10);
+    let dh = 0 - d.heading;
+    while (dh > Math.PI) dh -= 2 * Math.PI;
+    while (dh < -Math.PI) dh += 2 * Math.PI;
+    d.heading += dh * Math.min(1, dtD * 6);
+    d.x += ARRIVAL_SPEED * ge * dtD;
+    d.z = elevAt(d.x, d.y) + 30 + (ARRIVAL_ALT - 30) * ge;
+    if ((V.BW > 0 && (d.x - cam.x) * V.ZV > V.BW / 2 + 70) || d.t >= EXIT_DUR)
+      departures.splice(i, 1);
+  }
+  if (!departures.length) return;
+  if (!depBuf) {
+    depBuf = document.createElement('canvas');
+    depBuf.width = depBuf.height = 96;
+    depShadowBuf = document.createElement('canvas');
+    depShadowBuf.width = depShadowBuf.height = 168;
+  }
+  for (const d of departures) {
+    if (Math.abs(d.x - cam.x) > V.BW * 1.6 || Math.abs(d.y - cam.y) > V.BH * 1.6) continue;
+    const g = Math.min(1, d.t / EXIT_DUR);
+    const ge = g * g * g * (g * (g * 6 - 15) + 10); // the exit ascent's own smootherstep
+    const faces = buildShip(
+      RC,
+      // s:1 -- already fully the ship. Gear tucks and thrust builds with the climb, the same
+      // read the player's own exit gives.
+      { s: 1, t: V.nowT / 1000, gear: 1 - ge, thrust: ge, bank: 0 },
+      d.spec.body && d.spec.body.ship ? d.spec.body.ship.dims : undefined,
+      d.spec.body && d.spec.body.ship ? d.spec.body.ship.topo : undefined,
+    );
+    const gz = roverGroundH(d.x, d.y);
+    const airH = Math.max(0, d.z - gz);
+    // ── the detached shadow, the player-block recipe: anti-sun offset by height, fading out ──
+    const sw = depShadowBuf.width;
+    const sc2 = depShadowBuf.getContext('2d');
+    sc2.clearRect(0, 0, sw, sw);
+    renderRoverShadow(sc2, faces, {
+      heading: d.heading,
+      pitch: 0,
+      roll: 0,
+      susp: null,
+      scale: ROVER_SCALE * V.ZV,
+      ox: sw * 0.5,
+      oy: sw * 0.62,
+      sunDir: SUN.dir,
+      color: '#05070e',
+    });
+    const hz2 = Math.hypot(SUN.dir[0], SUN.dir[1]) || 1e-4;
+    const tEl = Math.max(0.32, SUN.dir[2] / hz2);
+    const offx = (-SUN.dir[0] / tEl) * airH * ROVER_SCALE;
+    const offy = (-SUN.dir[1] / tEl) * airH * ROVER_SCALE * V.T_CT;
+    const shK = 1 / (1 + ((airH * V.T_HS * V.ZV) / V.T_HS) * 0.12);
+    const shSY = projY(d.y, gz);
+    V.gctx.save();
+    V.gctx.globalAlpha = 0.5 * shK * Math.max(0.25, tEl);
+    V.gctx.drawImage(depShadowBuf, projX(d.x) - sw * 0.5 + offx, shSY - sw * 0.62 + offy);
+    V.gctx.restore();
+    // ── the machine itself ──
+    const bc = depBuf.getContext('2d');
+    bc.clearRect(0, 0, depBuf.width, depBuf.height);
+    renderRoverSprite(depBuf, faces, RC, {
+      heading: d.heading,
+      scale: ROVER_SCALE * V.ZV,
+      sun: (SUN.az * 180) / Math.PI,
+      bands: 4,
+      anchorY: depBuf.height * 0.62,
+    });
+    V.gctx.drawImage(depBuf, projX(d.x) - depBuf.width / 2, projY(d.y, d.z) - depBuf.height * 0.62);
+  }
+}
+
 function renderParkedMorph() {
   if (!roverBuf || !shadowBuf) return;
   if (Math.abs(V.parkY - cam.y) > V.BH * 1.5 || Math.abs(V.parkX - cam.x) > V.BW * 1.5) return;
@@ -2135,6 +2242,7 @@ initSurfaceDrive({
   buggy,
   cam,
   claimedSites,
+  departures,
   depositWorked,
   drops,
   dust,
@@ -2300,6 +2408,27 @@ function enterFoundMorph(site, spec) {
 // A world-space text pop, so the world can say what just happened where it happened
 // rather than the scene guessing. Wreck loot needs this: "you recovered its cargo" and
 // "you found some scrap" are different events and should not read the same.
+/**
+ * The machine the player is leaving extracts ITSELF: it converts to flight form and flies off
+ * under its own power (Morph Design, the 2026-07-23 supersession -- capacity is the whole
+ * price, so a stored morph costs nothing to swap out of).
+ *
+ * Pose is captured HERE, so the call must land BEFORE enterFoundMorph repoints the buggy and
+ * the park to the claimed site. On foot -- the only way to reach a wreck -- the leaving
+ * machine sits at the PARK, not under the player's feet.
+ *
+ * @param {object} spec the spec of the machine being left (null = nothing flies; false)
+ * @returns {boolean} whether a departure was launched
+ */
+export function launchMorphDeparture(spec) {
+  if (!spec) return false;
+  const x = V.onFoot ? V.parkX : buggy.x;
+  const y = V.onFoot ? V.parkY : buggy.y;
+  const heading = V.onFoot ? V.parkHeading : buggy.heading;
+  departures.push({ spec, x, y, z: elevAt(x, y), heading, t: 0 });
+  return true;
+}
+
 export function wreckFloater(site, txt, colour) {
   floaters.push({
     x: site.x,
