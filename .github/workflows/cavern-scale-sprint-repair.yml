@@ -77,6 +77,8 @@ jobs:
       - name: Install browser
         run: npx playwright install --with-deps chromium
       - name: Run built-game sprint capture
+        id: capture
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -88,14 +90,22 @@ jobs:
             if curl -fsS http://127.0.0.1:4173/stargrim-source/ >/dev/null; then break; fi
             sleep 0.5
           done
-          node test-harness/cavern-scale-sprint-smoke.mjs
-      - name: Upload sprint frame
+          node test-harness/cavern-scale-sprint-smoke.mjs > cavern-scale-sprint-capture.log 2>&1
+      - name: Upload sprint frame and diagnostics
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: cavern-scale-sprint-${{ github.event.pull_request.head.sha }}
-          path: test-harness/artifacts/cavern-scale-sprint.png
+          path: |
+            test-harness/artifacts/cavern-scale-sprint.png
+            cavern-scale-sprint-capture.log
           if-no-files-found: error
           retention-days: 14
+      - name: Enforce built-game sprint capture
+        if: steps.capture.outcome != 'success'
+        run: |
+          cat cavern-scale-sprint-capture.log
+          exit 1
       - name: Commit verified repair
         shell: bash
         run: |
@@ -104,7 +114,7 @@ jobs:
           rm -f .github/scripts/cavern-player-scale-contract.py
           rm -f .github/scripts/cavern-scale-sprint-contracts.py
           rm -f .github/cavern-scale-sprint-rerun
-          rm -f cavern-scale-sprint-targeted.log cavern-scale-sprint-full.log
+          rm -f cavern-scale-sprint-targeted.log cavern-scale-sprint-full.log cavern-scale-sprint-capture.log
           git config user.name 'Fable'
           git config user.email 'actions@users.noreply.github.com'
           git add -A
