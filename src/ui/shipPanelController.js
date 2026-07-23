@@ -12,6 +12,9 @@
 import { renderShipPanel } from './shipPanel.js';
 import { MODULES, moduleAt, placeValid, removeValid } from '../vessel/moduleModel.js';
 import { initCrew, stepCrew, stepCarry, crewAt, placeCrew, storeCrew } from './vesselCrew.js';
+import { renderHangarPanel } from './hangarPanel.js';
+import { equip, hangarCapacity } from '../game/morphRoster.js';
+import { hangarLevel } from '../vessel/moduleModel.js';
 import {
   playUiOpen,
   playUiClose,
@@ -29,6 +32,7 @@ export class ShipPanelController {
     // private and born empty before 2026-07-23 -- the layout died with the session.
     // The bare-[] fallback keeps headless construction (tests) working.
     this.ship = (game && game.ship && game.ship.modules) || [];
+    this._game = game || null; // the hangar view reads the roster off it (S6)
     this.crew = initCrew(this.ship);
     this.crew.forEach((k, i) => {
       storeCrew(k);
@@ -86,6 +90,53 @@ export class ShipPanelController {
       storeHint: false,
       layout: null,
     };
+    // ── HANGAR VIEW (S6): the first module feature panel. `hangar` truthy while open;
+    // `_hangarRects` the last-frame hit rects. Closed by BACK, tab switch, or panel close.
+    this.hangar = false;
+    this._hangarRects = null;
+  }
+
+  // A crew member STATIONED at any hangar module. The gate on every hangar action: an
+  // unmanned bay shows its slots and does nothing (Mac: "a crew member must be stationed
+  // to access the hangar features").
+  hangarCrewed() {
+    return this.crew.some(
+      (k) => !k.stored && this.ship[k.home] && this.ship[k.home].type === 'hangar',
+    );
+  }
+
+  openHangar() {
+    if (this.hangar) return;
+    this.hangar = true;
+    playUiOpen();
+  }
+  closeHangar() {
+    if (!this.hangar) return;
+    this.hangar = false;
+    this._hangarRects = null;
+    playUiClose();
+  }
+
+  /**
+   * Tap slot i in the hangar view. Pure action, headlessly testable: equips a FILLED slot
+   * when the bay is crewed; everything else is a refusal with the error tone. Takes effect
+   * on the next surface entry via hydratePlayerMorph -- the cockpit has no body to swap.
+   * @returns {boolean} whether an equip happened
+   */
+  hangarTapSlot(i) {
+    const roster = this._game && this._game.morphs;
+    if (!roster) return false;
+    if (!this.hangarCrewed() || i < 0 || i >= roster.slots.length) {
+      playUiError();
+      return false;
+    }
+    if (roster.equipped === i) {
+      playUiTap(); // already equipped: acknowledged, not an error
+      return false;
+    }
+    equip(roster, i);
+    playUiConfirm();
+    return true;
   }
 
   get active() {
@@ -100,6 +151,8 @@ export class ShipPanelController {
   close() {
     if (!this._open) return;
     this._open = false;
+    this.hangar = false;
+    this._hangarRects = null;
     playUiClose();
   }
   toggle() {
@@ -147,6 +200,18 @@ export class ShipPanelController {
     }));
 
     renderShipPanel(ctx, W, H, cfg, this.ship, o);
+    // the hangar view draws over the grid in the same chrome, and hands back its hit rects
+    if (this.hangar && this.tab === 'CREW') {
+      this._hangarRects = renderHangarPanel(ctx, W, H, cfg, {
+        progress: this._progress,
+        t: o.t,
+        roster: (this._game && this._game.morphs) || { slots: [], equipped: -1 },
+        cap: hangarCapacity(hangarLevel(this.ship)),
+        crewed: this.hangarCrewed(),
+      });
+    } else {
+      this._hangarRects = null;
+    }
   }
 
   // ── hit-testing against the handed-back layout (canvas px) ──
@@ -227,6 +292,8 @@ export class ShipPanelController {
     if (tg) {
       if (tg !== this.tab) playUiTap();
       this.tab = tg;
+      this.hangar = false; // the focused room does not survive a tab change
+      this._hangarRects = null;
       this.buildDrag = this.buildGhost = this.palettePending = this.paletteDrag = null;
       this.removeHint = false;
       this.carry = -1;
@@ -258,6 +325,19 @@ export class ShipPanelController {
       return true;
     }
 
+    // HANGAR VIEW open: it owns every tap. Slots act, BACK closes, anywhere else is inert --
+    // the drag/pickup flow beneath must not fire through the focused room.
+    if (this.hangar) {
+      const r = this._hangarRects;
+      const hit = (a) => a && bx >= a.x && bx <= a.x + a.w && by >= a.y && by <= a.y + a.h;
+      if (r && hit(r.back)) this.closeHangar();
+      else if (r && r.slots) {
+        const i = r.slots.findIndex((a) => hit(a));
+        if (i >= 0) this.hangarTapSlot(i);
+      }
+      return true;
+    }
+
     // CREW mode
     if (this._inStrip(bx, by)) {
       this.stripPending = {
@@ -273,6 +353,14 @@ export class ShipPanelController {
       const i = crewAt(this.crew, c.col, c.row);
       if (i >= 0) {
         this._pickUp(i, c);
+        return true;
+      }
+      // no crew under the finger: a tap on a HANGAR module opens its feature view. The
+      // stationed worker's own cell still picks the worker up -- the room opens from its
+      // floor, the person from their feet.
+      const mi = moduleAt(this.ship, Math.floor(c.col), Math.floor(c.row));
+      if (mi >= 0 && this.ship[mi].type === 'hangar') {
+        this.openHangar();
         return true;
       }
     }

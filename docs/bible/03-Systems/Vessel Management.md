@@ -416,6 +416,14 @@ has never been connected to it, and the ENG-aptitude consumer noted above still 
 not exist. Wiring that is **S3** of the active arc; the upgrade COST is stubbed for
 now per Mac.
 
-There is also **no interface to swap morphs**: `equip(roster, index)` has zero
-callers, and `cargoPanelController` carries a display-only `{ name: 'MORPH' }` stub.
-So a stored morph currently cannot be selected anywhere.
+~~There is also no interface to swap morphs~~ **RESOLVED 2026-07-23 (S6): the
+HANGAR VIEW.** Tapping the hangar module in the SHIP panel's CREW view (on a
+cell with no crew under the finger) opens the module's own feature panel --
+the first module with one. Six slot rows (`HANGAR_SLOT_MAX`), five locked at
+the start of a run; capacity clamps to six. Every action is gated on a crew
+member being STATIONED at the hangar via the existing drag-to-place flow --
+crew begin STORED in the strip, so the player physically mans the bay, which is
+Mac's rule made literal. `equip()` has its first caller here; equipping takes
+effect on the next surface entry through `hydratePlayerMorph`. Gallery:
+`public/visual-changes/hangar-panel/`. `cargoPanelController`'s display-only
+MORPH stub still stands and could now read the equipped name.

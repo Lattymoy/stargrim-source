@@ -49,6 +49,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | galaxy-field.test.mjs | SPACE |
 | game-state.test.mjs | SPINE |
 | graphics-settings.test.mjs | SURFACE |
+| hangar-panel.test.mjs | VESSEL |
 | inventory-grid.test.mjs | ECONOMY |
 | inventory-items.test.mjs | ECONOMY |
 | loot-payout.test.mjs | ECONOMY |

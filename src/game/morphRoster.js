@@ -23,11 +23,15 @@
 // upgraded the hangar. That is the intended early shape, not an accident of the number:
 // capacity is the thing the hangar module buys.
 export const HANGAR_BASE_SLOTS = 1; // what a run starts with
+// The interface shows SIX slots, five locked at the start (Mac 2026-07-23) -- so six is also
+// the hard ceiling on capacity, whatever the hangar count says. The locked rows are the
+// promise of what the module buys; the ceiling keeps that promise finite.
+export const HANGAR_SLOT_MAX = 6;
 
 // Slots by hangar upgrade level. Level 0 is the starting vessel.
 export function hangarCapacity(level = 0) {
-  const n = HANGAR_BASE_SLOTS + Math.max(0, Math.floor(level));
-  return n;
+  const lv = Number.isFinite(level) ? Math.max(0, Math.floor(level)) : 0;
+  return Math.min(HANGAR_SLOT_MAX, HANGAR_BASE_SLOTS + lv);
 }
 
 // `starter` is the machine the run begins in. Passed rather than imported so the roster

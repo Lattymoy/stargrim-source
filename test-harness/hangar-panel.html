@@ -1,0 +1,46 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>Hangar panel playtest</title></head>
+  <body style="margin:0;background:#000">
+    <canvas id="c" width="390" height="700" style="width:390px;height:700px"></canvas>
+    <script type="module">
+      // Boots the REAL ShipPanelController against a REAL createGameState, the
+      // cavern-scene.html pattern: exists so the hangar view can be LOOKED AT.
+      import { ShipPanelController } from '../src/ui/shipPanelController.js';
+      import { createGameState } from '../src/game/gameState.js';
+      import { placeCrew } from '../src/ui/vesselCrew.js';
+      import { claim } from '../src/game/morphRoster.js';
+      import { generateMorphSpec } from '../src/morph/morphgen.js';
+      const c = document.getElementById('c');
+      const ctx = c.getContext('2d');
+      const game = createGameState(0x1234);
+      game.ship.modules.push({ type: 'hangar', col: 3, row: 5, w: 6, h: 6 });
+      const sp = new ShipPanelController(game);
+      sp.open();
+      sp.openHangar();
+      window.__sp = sp;
+      window.__game = game;
+      window.__stationCrew = () => {
+        const hi = sp.ship.findIndex((m) => m.type === 'hangar');
+        placeCrew(sp.crew[0], sp.ship, hi);
+        return sp.hangarCrewed();
+      };
+      window.__claimSecond = () => claim(game.morphs, generateMorphSpec(0xbeef), 2, false).ok;
+      window.__tapSlot = (i) => sp.hangarTapSlot(i);
+      // the REAL cockpit cfg: consoleLayout reads barH and more, and a stub cfg fed it
+      // NaN -- createLinearGradient threw on the first frame. Caught by this playtest.
+      import('../src/ui/cockpitHud.js').then((m) => (window.__cfg = m.DEFAULT_CFG.mobile || Object.values(m.DEFAULT_CFG)[0]));
+      const cfg = { labelScale: 1, barH: 84, glow: 1, accentW: 1.5 };
+      let frames = 0;
+      function loop() {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, 390, 700);
+        sp.render(ctx, 390, 700, window.__cfg || cfg);
+        frames++;
+        if (frames === 60) window.__ready = true;
+        requestAnimationFrame(loop);
+      }
+      loop();
+    </script>
+  </body>
+</html>
