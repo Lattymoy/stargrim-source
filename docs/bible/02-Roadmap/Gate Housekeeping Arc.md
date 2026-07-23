@@ -149,6 +149,18 @@ also why S4 sequences AFTER S1's golden partition: restructuring the biggest fil
 on a baseline two sessions cannot merge multiplies the collision tax. Survey first,
 ledger locked with Mac, then one module at a time; if the surfaceWorld extraction
 alone proves arc-sized, it spins into its own arc the way Phase E did.
+**SURVEY DELIVERED 2026-07-22** — [[Monolith Survey 2026-07-22]], from the new
+read-only instrument (`monolith-survey.mjs`: size x whole-history churn x
+comment-stripped fan-in/out x transitive gate reach, formula stated). Headlines:
+surfaceWorld scores 92.2, an order of magnitude past the field (230 commits,
+fan-out 26, fan-in 2 -- extractable); the survey DISCOVERED crew-rig.mjs, 7,261
+lines the size pass had missed, fully self-contained and calm (proposed late --
+size is not risk); surfaceScene at 886 lines / 103 commits has been rewritten
+nine times over (a stabilisation question, not a saw); the dark set measures 11
+modules / 1,798 lines with two likely false-darks (worker entry points, invisible
+to an import graph). surfaceWorld's seams proposed off its own section banners,
+five slices, cavern-pattern 0-byte extraction. Execution AWAITS Mac's decision-5
+lock.
 
 **S5 — The golden feature-coverage law, and the dark set's fate.** Three features
 have now shipped invisible to the parity golden — the wreck render (07-20, "zero
