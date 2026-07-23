@@ -88,3 +88,10 @@ The shared shape: **an assertion that constructs its own subject proves the
 constructor, not the system.** Law 2 says test the real export; this is its
 sibling -- test the real ENTRY POINT, or the seam you care about is untested while
 reading as covered.
+
+- **A string replacement that does not match fails SILENTLY.** A scoped rewrite of an
+  assertion was applied against text prettier had already rewrapped, so the pattern
+  missed, `.replace()` returned the input unchanged, and the "fixed" gate went on
+  passing hollowly -- reported as fixed, twice, before the break-proof exposed it.
+  The break-proof is what caught it, again. Assert the pattern is present BEFORE
+  writing, and re-read the file after formatting has touched it.

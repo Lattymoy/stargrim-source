@@ -92,6 +92,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | travel-clock.test.mjs | SPACE |
 | vessel-transit.test.mjs | VESSEL |
 | warp-cores.test.mjs | ECONOMY |
+| wreck-claim-confirm.test.mjs | MORPH |
 | wreck-interaction.test.mjs | MORPH |
 | wreck-render.test.mjs | MORPH |
 | wreck-sites.test.mjs | MORPH |

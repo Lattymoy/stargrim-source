@@ -1051,6 +1051,15 @@ export function renderInventoryDropdown(ctx, W, H, cfg, opts = {}) {
 // ── Exit confirm: a centered modal asking to confirm TAKE OFF (leave the surface, return to orbit).
 //    Mirrors the amber HUD. Returns the CONFIRM / CANCEL hit rects in buffer space for the scene's
 //    tap routing (same coordinate space as the settings-menu rects). ──
+/**
+ * The surface's confirm modal. Generalised 2026-07-23 from the TAKE OFF-only version: the
+ * panel, the scrim, the slide, the two buttons and the returned hit rects were already
+ * generic and only the two strings were not, so the wreck-claim confirmation reuses it rather
+ * than shipping a second near-identical renderer to drift out of step with this one.
+ *
+ * `opts.title` defaults to the original TAKE OFF wording; `opts.subtitle` is the consequence
+ * line, fitted to the panel (see below).
+ */
 export function renderExitConfirm(ctx, W, H, cfg, opts = {}) {
   const prog = opts.progress != null ? opts.progress : 1;
   if (prog <= 0.001) return null;
@@ -1094,19 +1103,29 @@ export function renderExitConfirm(ctx, W, H, cfg, opts = {}) {
   // title + subtitle
   ctx.globalAlpha = eased;
   const titleScale = ts + 1;
-  drawText(ctx, 'TAKE OFF', px + pw / 2, py + Math.round(ph * 0.2), {
+  const title = opts.title || 'TAKE OFF';
+  const subtitle = opts.subtitle || 'RETURN TO ORBIT';
+  drawText(ctx, title, px + pw / 2, py + Math.round(ph * 0.2), {
     scale: titleScale,
     tracking: 2,
     color: P.accentBright,
     align: 'center',
   });
-  drawText(
-    ctx,
-    'RETURN TO ORBIT',
-    px + pw / 2,
-    py + Math.round(ph * 0.2) + GLYPH_H * titleScale + 8,
-    { scale: ts, tracking: 1, color: P.label, align: 'center' },
-  );
+  // THE SUBTITLE IS FITTED, NOT ASSUMED. It was a fixed string when only TAKE OFF used this;
+  // the wreck confirmation puts a MORPH NAME in it, and those come from a generated pool --
+  // 'MK-88 JUGGERNAUT' renders 250px at labelScale 2 against 258px of inner panel. Eight
+  // pixels is not a margin, it is a coincidence waiting on the next name. Step the scale down
+  // until it fits. 'RETURN TO ORBIT' measures 178px and is untouched by this.
+  const innerW = pw - pad * 2;
+  let subScale = ts;
+  while (subScale > 1 && measureText(subtitle, { scale: subScale, tracking: 1 }).w > innerW)
+    subScale -= 1;
+  drawText(ctx, subtitle, px + pw / 2, py + Math.round(ph * 0.2) + GLYPH_H * titleScale + 8, {
+    scale: subScale,
+    tracking: 1,
+    color: P.label,
+    align: 'center',
+  });
 
   // buttons: CANCEL (dim) | CONFIRM (amber)
   const bh = Math.max(44, Math.round(ph * 0.26));

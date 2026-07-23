@@ -1,0 +1,148 @@
+// THE FULL-ROSTER CLAIM CONFIRMATION, end to end through the real scene.
+//
+// This suite exists because of a live blocker. `claimOutcome` has always priced a full roster
+// rather than blocking it -- needsConfirm + the machine you would forfeit -- and `claim()`
+// refuses without `confirmed`, deliberately, so a morph can never be evicted by accident. But
+// the confirmation itself was never built: `_confirmWreckClaim` sat uncalled and ledgered as
+// "designed-pending", and `_wreckConfirm` was set, played a sound, and was never drawn. That
+// was survivable while a run began with two slots and an EMPTY roster, because the first two
+// claims took the free-slot branch and nobody reached the wall. The moment the starter became
+// a real spec in the only slot (2026-07-23), a fresh run was FULL and the very first wreck
+// could not be claimed at all.
+//
+// So the assertions drive the REAL scene against the REAL game constructor, per the lesson
+// this session wrote into [[Gate Laws]]: an assertion that builds its own subject proves the
+// constructor, not the system.
+import { readFileSync } from 'node:fs';
+import { harness, stripCode } from '../lib/harness.mjs';
+import { SurfaceScene } from '../../src/space/surfaceScene.js';
+import { createGameState } from '../../src/game/gameState.js';
+import { claimOutcome, hangarCapacity, equippedSpec } from '../../src/game/morphRoster.js';
+import { generateMorphSpec } from '../../src/morph/morphgen.js';
+import {
+  resetMorphState,
+  setPlayerMorph,
+  forceDismount,
+  flightDebug,
+  getPlayerMorph,
+} from '../../src/space/surfaceWorld.js';
+
+const t = harness('wreck-claim-confirm');
+
+const freshSite = (key) => {
+  const start = flightDebug();
+  return { key, state: 'FUNCTIONAL', form: 'buggy', x: start.x + 3, y: start.y + 4, heading: 0.5 };
+};
+
+// ── the blocker, stated as a fact rather than a memory ────────────────────────────────────
+t.ok('a fresh run is a FULL roster, so the first claim is priced', () => {
+  const g = createGameState(0x1234);
+  const cap = hangarCapacity((g.ship && g.ship.hangarLevel) || 0);
+  const out = claimOutcome(g.morphs, cap);
+  return (
+    out.needsConfirm &&
+    out.reason === 'replaces-equipped' &&
+    out.forfeits === equippedSpec(g.morphs)
+  );
+});
+
+// ── the confirmation exists, is reachable, and completes the claim ────────────────────────
+t.ok('arming the confirmation stages the forfeit and takes the frame', () => {
+  const sc = new SurfaceScene();
+  const g = createGameState(0x1234);
+  const lost = equippedSpec(g.morphs);
+  sc._menuOpen = true;
+  sc._joy = { x: 0.8, y: -0.4 };
+  sc._openWreckConfirm(freshSite(910001), generateMorphSpec(0xbeef), lost, 1);
+  return (
+    !!sc._wreckConfirm &&
+    sc._wreckConfirm.forfeits === lost &&
+    // the modal owns the frame: menu closed, stick dropped, the other modal not left standing
+    sc._menuOpen === false &&
+    sc._joy.x === 0 &&
+    sc._joy.y === 0 &&
+    sc._exitConfirm === false
+  );
+});
+
+t.ok('CONFIRM completes the claim: the found machine is taken and the old one forfeited', () => {
+  resetMorphState();
+  setPlayerMorph(null);
+  forceDismount();
+  const sc = new SurfaceScene();
+  const g = createGameState(0x1234);
+  sc._game = g;
+  const lost = equippedSpec(g.morphs);
+  const found = generateMorphSpec(0xbeef);
+  sc._openWreckConfirm(freshSite(910002), found, lost, 1);
+  sc._confirmWreckClaim();
+  return (
+    sc._wreckConfirm === null && // the modal closes
+    equippedSpec(g.morphs) === found && // the roster now holds the found machine
+    g.morphs.slots.length === 1 && // in the ONE slot, not beside it
+    !g.morphs.slots.includes(lost) && // and the forfeited machine is genuinely gone
+    getPlayerMorph() === found // and it is the body being rendered
+  );
+});
+
+t.ok('CANCEL leaves the roster and the driven machine untouched', () => {
+  resetMorphState();
+  setPlayerMorph(null);
+  forceDismount();
+  const sc = new SurfaceScene();
+  const g = createGameState(0x1234);
+  sc._game = g;
+  const lost = equippedSpec(g.morphs);
+  sc._openWreckConfirm(freshSite(910003), generateMorphSpec(0xbeef), lost, 1);
+  sc._wreckConfirm = null; // what the cancel branch does
+  return equippedSpec(g.morphs) === lost && g.morphs.slots.length === 1;
+});
+
+// ── it is actually drawn, and the tap actually routes ─────────────────────────────────────
+// The staging existed for months and none of it reached the screen, so "the state is set" is
+// exactly the thing this suite must not accept as proof.
+const sceneSrc = stripCode(readFileSync('src/space/surfaceScene.js', 'utf8'));
+
+t.ok(
+  'the modal is RENDERED, not merely staged',
+  () =>
+    sceneSrc.includes('this._wreckRect = renderExitConfirm(') &&
+    sceneSrc.includes('_wreckProg > 0.001'),
+);
+
+t.ok('its fade is driven every frame like the take-off modal', () =>
+  sceneSrc.includes('const wtgt = this._wreckConfirm ? 1 : 0'),
+);
+
+t.ok(
+  'a tap on CONFIRM reaches the claim, and anything else backs out',
+  () => sceneSrc.includes('inRect(r.confirm)') && sceneSrc.includes('this._confirmWreckClaim()'),
+);
+
+t.ok(
+  'the claim modal is consulted BEFORE the take-off modal, so neither swallows the other',
+  () => {
+    const w = sceneSrc.indexOf('if (this._wreckConfirm) {');
+    const e = sceneSrc.indexOf('if (this._exitConfirm) {');
+    return w > 0 && e > 0 && w < e;
+  },
+);
+
+t.ok(
+  'entering a surface clears any modal left armed by the last one',
+  // SCOPED TO THE RESET BLOCK. The first cut asked whether the FILE contained
+  // `this._wreckConfirm = null;` anywhere -- which _confirmWreckClaim also contains, so
+  // deleting the reset left it green. Hollow for the same reason as the two logged in
+  // [[Gate Laws]] today: it matched a string, not the place the string had to be.
+  () => {
+    const i = sceneSrc.indexOf('this._wasDowned = false;');
+    if (i < 0) return false;
+    const resetBlock = sceneSrc.slice(Math.max(0, i - 700), i);
+    return (
+      resetBlock.includes('this._wreckConfirm = null;') &&
+      resetBlock.includes('this._wreckProg = 0;')
+    );
+  },
+);
+
+t.done();

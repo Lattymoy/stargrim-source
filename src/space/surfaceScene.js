@@ -148,6 +148,10 @@ export class SurfaceScene extends Scene {
     this._exitProg = 0;
     this._exitRect = null;
     this._wasExiting = false;
+    // WRECK CLAIM confirm modal, same shape as TAKE OFF above. _wreckConfirm holds the pending
+    // { site, spec, forfeits, cap }; _wreckProg is its fade; _wreckRect the last-frame hit rects.
+    this._wreckProg = 0;
+    this._wreckRect = null;
   }
 
   // the runtime pushes buffer-px-per-client-px before each pointer event; the HUD
@@ -220,6 +224,8 @@ export class SurfaceScene extends Scene {
     this._graphicsItems = null;
     this._exitConfirm = false;
     this._exitProg = 0;
+    this._wreckConfirm = null;
+    this._wreckProg = 0;
     this._wasExiting = false;
     this._wasDowned = false;
     if (game) game.surfaceInv = []; // each excursion starts with an empty on-person stash
@@ -339,6 +345,10 @@ export class SurfaceScene extends Scene {
     const etgt = this._exitConfirm ? 1 : 0;
     this._exitProg += (etgt - this._exitProg) * Math.min(1, dts * 12);
     if (Math.abs(etgt - this._exitProg) < 0.01) this._exitProg = etgt;
+    // WRECK CLAIM confirm modal fade -- the same ease, so both modals feel like one thing
+    const wtgt = this._wreckConfirm ? 1 : 0;
+    this._wreckProg += (wtgt - this._wreckProg) * Math.min(1, dts * 12);
+    if (Math.abs(wtgt - this._wreckProg) < 0.01) this._wreckProg = wtgt;
     // the surface ascent finishing (isExiting() falling edge) hands back to orbit, carrying the
     // landed body so the vessel re-parks where it left.
     // ── WALKING INTO A CAVE MOUTH (Cavern Integration Arc, Phase A) ─────────────────
@@ -381,8 +391,7 @@ export class SurfaceScene extends Scene {
         // machine being driven. That has to be asked, not assumed: a player can spend a
         // run acquiring a morph, and losing it to a button press they did not read is
         // unrecoverable. claim() refuses without `confirmed` for the same reason.
-        this._wreckConfirm = { site, spec, forfeits: outcome.forfeits, cap };
-        playUiOpen();
+        this._openWreckConfirm(site, spec, outcome.forfeits, cap);
         return true;
       }
       const res = claim(roster, spec, cap, false);
@@ -497,6 +506,20 @@ export class SurfaceScene extends Scene {
     const bx = x * d;
     const by = y * d;
     const inRect = (rc) => rc && bx >= rc.x && bx <= rc.x + rc.w && by >= rc.y && by <= rc.y + rc.h;
+    if (this._wreckConfirm) {
+      // the claim modal owns every tap: CONFIRM takes the machine, anything else backs out and
+      // leaves the one being driven exactly where it is
+      const r = this._wreckRect;
+      if (r && inRect(r.confirm)) {
+        playUiConfirm();
+        this._confirmWreckClaim();
+      } else {
+        playUiCancel();
+        this._wreckConfirm = null;
+      }
+      this._hudClaimed.add(id);
+      return;
+    }
     if (this._exitConfirm) {
       // the TAKE OFF modal owns every tap: CONFIRM starts the exit, anything else dismisses it
       const r = this._exitRect;
@@ -683,6 +706,21 @@ export class SurfaceScene extends Scene {
     return true;
   }
 
+  /**
+   * Arm the claim confirmation. Mirrors _openExitConfirm, because a modal that owns the frame
+   * has to own it the same way every time: drop the stick, close the menu, and make sure the
+   * other modal is not left standing behind this one.
+   */
+  _openWreckConfirm(site, spec, forfeits, cap) {
+    this._wreckConfirm = { site, spec, forfeits, cap };
+    playUiOpen();
+    this._exitConfirm = false;
+    this._menuOpen = false;
+    this._joy.x = 0;
+    this._joy.y = 0;
+    this._touchId = null;
+  }
+
   _openExitConfirm() {
     this._exitConfirm = true;
     playUiOpen();
@@ -711,6 +749,21 @@ export class SurfaceScene extends Scene {
         this._exitRect = renderExitConfirm(ctx, W, H, cfg, { progress: this._exitProg });
       } else {
         this._exitRect = null;
+      }
+      // THE CLAIM CONFIRMATION. Same renderer, same frame ownership: a full hangar does not
+      // block the claim, it PRICES it, and the price has to be said out loud before it is
+      // paid. The machine being forfeited is named, because "your current morph" is not an
+      // answer when the roster holds several and you are standing on foot beside a wreck.
+      if (this._wreckProg > 0.001) {
+        const cfg = W < H ? SURFACE_HUD_CFG.mobile : SURFACE_HUD_CFG.desktop;
+        const lost = this._wreckConfirm && this._wreckConfirm.forfeits;
+        this._wreckRect = renderExitConfirm(ctx, W, H, cfg, {
+          progress: this._wreckProg,
+          title: 'CLAIM MORPH',
+          subtitle: lost && lost.name ? 'LOSE ' + lost.name : 'LOSE YOUR MORPH',
+        });
+      } else {
+        this._wreckRect = null;
       }
     } else {
       ctx.fillStyle = '#0a0a0e';
