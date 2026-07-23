@@ -1,26 +1,69 @@
-# [GAME NAME] — Project Instructions
+# Stargrim — Project Instructions
 
 ## What This Is
 
-[One-line pitch — fill in once locked.]
+A space RPG built on one verb: **the morph**. Scour procedurally generated solar
+systems, keep your crew alive, fight 2D slight-iso ground combat. See
+[[Game Vision]] for the pillars.
 
-**Stack:** HTML5 + Phaser 3.60 + Vite
+**Stack:** HTML5 + raw-canvas runtime + Vite (`rot-js` the only runtime dep)
 **Language:** JavaScript (ES modules)
-**Platform:** Mobile-first (touch primary, desktop secondary)
-**Saves:** Local (IndexedDB or localStorage — pick one and stick to it)
-**Source:** `Lattymoy/[repo-name]` (private)
-**Deploy:** `https://lattymoy.github.io/[repo-name]/`
+**Platform:** PC and mobile, **both first-class** (canon corrected 2026-06-12 — the
+game targets both; development simply happens primarily from mobile)
+**Saves:** `localStorage`. Only graphics settings persist today
+(`stargrim.graphics.v1`); there is no game-state save layer yet.
+**Source:** `Lattymoy/stargrim-source` (private)
+**Deploy:** `https://lattymoy.github.io/stargrim-source/`
+
+> **Phaser is gone.** The Phaser 3.60 title shell was deleted 2026-07-19
+> ([[Shell Arc]]) — zero `phaser` references remain in `package.json` or `src/`.
+> The runtime owns the canvas, the RAF loop, the input layer, and `game` state;
+> the scene contract is `enter → update → render → exit` per `src/game/Scene.js`.
+> Anything below that names a Phaser API is dead text — see
+> [[Critical Rules]] § Scene lifecycle for the live contract.
+>
+> `package.json` still carries the old codename `project-pace`, as does
+> `README.md`. Renaming is cosmetic and untouched; the game is Stargrim.
 
 ---
 
 ## API Keys
 
-**GitHub PAT:** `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`
-**ElevenLabs:** `sk_8c94b22d25d4279365f5989ffb919581847d9d9a8732f794` (TTS / voice)
-**Retro Diffusion:** `rdpk-af112d15c124726241a62a06efdf7a42` (sprite generation)
-**Pixel Engine:** `pe_sk_bbdce74190effb45b13c1f070aa17351dc6838ef89426a0882643c007c338f8c` (8-frame anim sheets)
-**Gamelabs Studio:** `55673f4941e80c5d285a89c4a3f0b621ac11a4fd692be60cb56beeeef944fa59` — endpoint `api.gamelabstudio.co`, `x-api-key` header, multipart form, async job polling
-**Freesound:** `htkw2lUvpPPRFfJcYRWUariLIMlWq4hDtSeopby0`
+**Keys live in the Claude Project instructions, never in this file.**
+
+This block used to hold six live secrets in plaintext. The GitHub PAT it carried
+is **dead** — it returns `401 Bad credentials`. The PAT that is *not* in this
+repo, held only in the Claude Project instructions, still authenticates fine.
+
+That asymmetry is the whole lesson. GitHub scans pushed content for
+provider-issued tokens — private repos included — and auto-revokes GitHub PATs it
+finds. Pasting a working key in here does not restore access; it burns the
+working key. **Never commit a credential to this repo.**
+
+Services in use, keys supplied out-of-band:
+
+| Service | Used for | Call shape |
+|---|---|---|
+| GitHub PAT | clone / push | `https://x-access-token:$T@github.com/...` |
+| ElevenLabs | TTS + SFX generation | `/v1/sound-generation` |
+| Retro Diffusion | sprite generation | — |
+| Pixel Engine | 8-frame animation sheets | — |
+| Gamelabs Studio | sprite jobs | `api.gamelabstudio.co`, `x-api-key` header, multipart form, async job polling |
+| Freesound | sound library | — |
+| Cloudflare | — | — |
+
+No script, harness, workflow, or build step reads any of these — a sweep of
+`scripts/`, `tools/`, `test-harness/`, and `.github/` returns zero hits. They are
+a session crib sheet, not a build input, so removing them breaks nothing.
+
+If a key ever *does* become a build input, it goes in `.env.local` (already
+gitignored) and is read via `process.env`.
+
+> **Outstanding — Mac's call, cannot be done from a session.** Deleting these
+> lines clears the working tree, not the history: all six secrets remain readable
+> in earlier commits. They are only genuinely safe once **rotated at the
+> provider**. The GitHub PAT is already dead, so that one costs nothing to
+> reissue; the other five are live and exposed.
 
 ---
 
@@ -39,45 +82,21 @@
 
 ---
 
-## Critical Rules (universal — proven across project-fist, starfire, vestige-gps)
+## Critical Rules
 
-### Code
-- Canvas-rendered pixel art only — no SVG or DOM in the game world.
-- **ZERO emoji in rendering code** (atlas/canvas only).
-- VestigeFont (or whatever bitmap font ships) minimum scale 2 — scale 1 is unreadable on mobile.
-- Tier/rarity colors come from `CONFIG.tiers[...].color` — never hardcode hex.
-- Never remove comments/notes — they're intentional documentation.
+**Canon lives in [[Critical Rules]] (`docs/bible/04-Tech/Critical Rules.md`). Read
+it there.**
 
-### Scene lifecycle
-- Every `fadeTo` scene MUST call `cameras.main.fadeIn()` in `create()`.
-- Every `scene.start()` MUST be preceded by `SceneTransitionRenderer.cleanup(this)` + `validateTransition(target, data)`.
-- Every scene MUST have `shutdown()` that calls `SceneTransitionRenderer.cleanup(this)`.
-- Null ALL guarded refs in `init()` reset block. When `scene.start()` restarts, Phaser destroys objects but JS refs survive on `this` — guards like `if (this.X) return` see destroyed objects and skip recreation.
-- All renderer functions using `scene.add` must guard against destroyed scenes: `if (!scene || !scene.add) return`.
+This section used to hold a second copy, and the copy went stale: its Scene
+lifecycle block still named five Phaser APIs (`cameras.main.fadeIn`,
+`SceneTransitionRenderer.cleanup`, `validateTransition`, `scene.start`,
+`scene.add` guards) that were deleted with the Phaser branch on 2026-07-19, and
+its Code block was missing the locked-bot rule and the single-source
+`src/morph/` rule. The bible copy is a strict superset of everything here that is
+still true — verified bullet by bullet before this section was collapsed; the
+only lines that did not survive are those five dead Phaser rules.
 
-### Context discipline
-- **GREP FIRST.** Before saying "X doesn't exist," asking Mac to recall a value, or running `ls`/`find` — run `grep -rn` for content keywords across the tree. Filenames rarely match topics; content does. #1 repeated failure across sessions.
-- grep tight patterns → `view_range` on hits only. **Never** full-file read >200 lines.
-- One target at a time; don't re-read context.
-- `str_replace` over rewriting.
-
-### Refactor methodology
-- **Byte-level verification every commit** — extract bodies pre/post, diff for equivalence. Harnesses miss cold-path drift.
-- **Audit → deep review → revise → execute.** Deep review catches what audit misses.
-- Lock scope before code but allow reality to revise.
-- Recognize when to STOP — deferral isn't refusal-to-finish if cost-benefit is honest.
-
-### Component/feature redesign
-- Develop pieces **1-by-1** — design → solo-tune → lock → next.
-- Bulk design **forbidden**.
-- Re-tuning a locked piece needs explicit Mac approval.
-- Solo-tune in standalone prototype HTMLs in `prototypes/`. Durable authoring tools live in `editors/` (e.g. Class Editor, Ship Editor).
-
-### Visual changes
-- When Mac says a visual is wrong, his eyes are right — don't defend math.
-- After 2 failed iterations, stop and ask.
-- "Don't touch X" / "just do Y" = hard constraints. Reverts = stop signal, not cue to retry.
-- New visual treatment commits ship before/after gallery in `public/visual-changes/<feature>/`. Rollout commits (existing treatment applied to new surfaces) do not need gallery entries.
+Two copies of one law is the bug. There is now one copy.
 
 ---
 
@@ -115,7 +134,15 @@
 
 ---
 
-## Initial Dependencies (package.json starting point)
+## Dependencies — HISTORICAL (bootstrap starting point, superseded)
+
+> **`package.json` is canon. The block below is the day-one wish list and is
+> WRONG now** — it lists `phaser: ^3.60.0`, deleted 2026-07-19. What actually
+> ships: one runtime dep (`rot-js`), and `eslint` / `husky` / `playwright` /
+> `prettier` / `typescript` / `vite` in dev. Kept for the record; do not install
+> from it.
+
+### Original bootstrap list
 
 ```json
 {
@@ -160,7 +187,18 @@
 
 ---
 
-## Bible Setup
+## Bible Setup — HISTORICAL (bootstrap plan; the real tree diverged)
+
+> The directory structure below is the **planned** shape. The bible as built is
+> `00-Index/`, `02-Roadmap/`, `03-Systems/`, `04-Tech/`, `05-Art/`, `06-Combat/`
+> — arcs got their own top-level section (`02-Roadmap/`, 27 docs) and the planned
+> `01-Vision` / `03-World` / `05-UI` / `06-Content` / `07-Status` / `Templates` /
+> `archive` were never created; status docs live inside `04-Tech/` as dated
+> audits. **The conventions below still hold** — Dashboard is SSOT for active-arc
+> state, wikilinks, the status vocabulary, abandoned-vs-deferred, never claim
+> implemented for a file that is not on disk.
+
+### Original bootstrap plan
 
 The bible lives at `docs/bible/`. It IS the source of truth — if it's not here, it doesn't exist.
 
@@ -214,7 +252,12 @@ docs/bible/
 
 ---
 
-## Portables from prior projects (Tier A — lift on day one)
+## Portables from prior projects — HISTORICAL (day one is long past)
+
+> Tier A was lifted at bootstrap. Kept as the record of where the primitives came
+> from; Tier B is still a useful shopping list if one of those systems lands.
+
+### Original list
 
 Pull these in before writing game-specific code. All proven, ~2.5k LOC total.
 
@@ -241,7 +284,12 @@ Pull these in before writing game-specific code. All proven, ~2.5k LOC total.
 
 ---
 
-## First-Session Checklist
+## First-Session Checklist — HISTORICAL (COMPLETE)
+
+> All eight steps shipped at bootstrap. **This is no longer a first session.**
+> For what to do at the start of a session, see § Workflow → Session start above.
+
+### Original checklist
 
 1. Create private repo `Lattymoy/[repo-name]`.
 2. `git init`, push initial commit.

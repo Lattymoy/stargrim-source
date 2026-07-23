@@ -95,7 +95,15 @@ branch is deleted, see [[Shell Arc]].
 
 ---
 
-Source: `NEW-PROJECT-INSTRUCTIONS.md` (project root). If this file diverges from the source, the source wins — re-sync immediately.
+**This file is canon.** `NEW-PROJECT-INSTRUCTIONS.md` (project root) points here and
+holds no second copy.
+
+Until 2026-07-23 this line read the other way — the root file was the source and
+this one had to re-sync to it. That was backwards and it bit: the root copy sat
+untouched as a bootstrap template while this file was maintained, so "the source
+wins" would have re-imported five deleted Phaser APIs and dropped the locked-bot
+and single-source-`src/morph/` rules. The root file is now a pointer, per the
+bible's own convention — if it is not in `docs/bible/`, it does not exist.
 
 ## Rig & pose invariants (added 2026-06-12)
 
