@@ -114,6 +114,7 @@ export function beginChunk(x0, y0, n, step) {
     n,
     step,
     inv: 1 / step,
+    carveV: getSurfaceCarve().v, // era at BIRTH; a carve landing mid-bake abandons the wip
     // ci/cj are declared HERE, not bolted on by gridEnsure later. Adding a property after
     // construction transitions the object's hidden class, and sampleChunk then sees two
     // shapes and its property loads go megamorphic -- measured at 117ms per frame of pure
@@ -193,14 +194,14 @@ export function bakeRows(c, maxRows) {
 
 /** Bake a whole chunk in one call. The blocking path: setup, tests, and the worker. */
 export function bakeChunk(x0, y0, n, step) {
+  // CARVE COHERENCE (Settlement Arc S3): every chunk carries the settlement-
+  // carve version it was BORN under (stamped in beginChunk, so the
+  // incremental wip path inherits it too). When the version moves -- an
+  // async settlement bake landing mid-session -- gridWant sweeps the stale
+  // chunks, gridTick abandons a mid-bake wip, and gridPublish refuses a
+  // stale-era publish. Self-healing at the cache layer.
   const c = beginChunk(x0, y0, n, step);
   bakeRows(c, n);
-  // CARVE COHERENCE (Settlement Arc S3): a chunk records the settlement-carve
-  // version its heights were read under. When the version moves -- an async
-  // settlement bake landing mid-session -- gridWant sweeps the stale chunks
-  // and the ring rebakes carved. Self-healing at the cache layer: no caller
-  // has to remember to invalidate.
-  c.carveV = getSurfaceCarve().v;
   return c;
 }
 
@@ -306,7 +307,12 @@ export function gridEnsure(g, wx, wy, vx = 0, vy = 0, rowBudget = 32) {
   // memory held for no benefit, since it cannot be read until it is complete.
   const left = rowBudget;
   if (g.wip !== null) {
-    if (bakeRows(g.wip, left)) {
+    if (g.wip.carveV !== getSurfaceCarve().v) {
+      // the settlement carve landed while this chunk was mid-bake: its early
+      // rows are pre-carve ground -- abandon rather than publish a chunk
+      // that is half one era, half the other
+      g.wip = null;
+    } else if (bakeRows(g.wip, left)) {
       g.slots[((g.wip.ci & 3) << 2) | (g.wip.cj & 3)] = g.wip; // publish; evicts the slot's old occupant
       g.baked++;
       g.wip = null;

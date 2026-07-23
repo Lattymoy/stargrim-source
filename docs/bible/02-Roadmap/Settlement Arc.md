@@ -318,8 +318,14 @@ CARRIES the carve and echoes main's era back (the S1 source-tie had checked only
 workers' consumption and missed that the job never carried it -- supply, echo, stamp,
 sweep and refuse are all tied now, plus behavioural sweep/refuse assertions). No
 surfaceWorld render diff at all: with no layout the raster pays one null check per pixel.
-Next: S4 city structure + building rendering (Mac's call pending: live oblique faces vs a
-sprite bake), S5 the registry flag + golden rebaseline on Mac's eye.
+**S4 rendering LOCKED by Mac 2026-07-23: PER-INSTANCE WORKER SPRITE BAKE** -- each placed
+building bakes once to an oblique sprite in the settlement worker (OffscreenCanvas,
+wreck/foe atlas doctrine) and ships with the layout. **Comprehensive audit RECORDED same
+date**: [[Settlement Audit 2026-07-23]] -- one defect found and fixed (the mid-bake
+frankenstein chunk; era now stamped at chunk BIRTH and mid-bake wips abandoned), the
+measured numbers, the contracts table S4/S5 build against, 67 assertions / 29 red-proven
+break classes. Next: S4 on the locked path, S5 the registry flag + golden rebaseline on
+Mac's eye.
 
 
 

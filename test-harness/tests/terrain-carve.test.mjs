@@ -222,4 +222,23 @@ t.ok('the raster consults the material and paving silences the rock texture', ()
   );
 });
 
+t.ok('a carve landing MID-BAKE abandons the wip -- no half-era frankenstein chunk', () => {
+  configure(BARREN);
+  setSurfaceCarve(null);
+  const { createGrid, gridEnsure, gridResident, gridChunkAt } = cacheMod;
+  const g = createGrid(64, 8);
+  gridEnsure(g, 4, 4, 0, 0, 8); // 8 rows of 64: a wip forms, nothing publishes
+  if (gridResident(g) !== 0) return false;
+  const gz = elevAt(4, 4);
+  setSurfaceCarve({ roads: new Float32Array([4, 4, gz + 11, 26, 40, 60]), cities: null });
+  gridEnsure(g, 4, 4, 0, 0, 8); // the abandon runs here; still nothing published
+  const abandoned = gridResident(g) === 0;
+  // let the ring rebake to completion under the new era
+  for (let i = 0; i < 40 && gridResident(g) === 0; i++) gridEnsure(g, 4, 4, 0, 0, 64);
+  const c = gridChunkAt(g, 4, 4);
+  const carved = c !== null && Math.abs(c.wz[0] - elevAt(c.x0, c.y0)) < 1e-4;
+  setSurfaceCarve(null);
+  return abandoned && carved;
+});
+
 t.done();
