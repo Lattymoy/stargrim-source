@@ -69,7 +69,8 @@ ok('no node ring is dashed (no dotted lines)', () => {
   // a dash option on any of the three node rings would reintroduce the amber contract.
   // The sealed arena wall is a separate call and never dashed, so a dash anywhere in the
   // three landmark rings is the regression. Check the three node ring calls specifically.
-  const nodeRings = [...w.matchAll(/drawEventRing\(gctx,\s*[zMD][^)]*\)?\s*,\s*\{([^}]*)\}/gs)].map(
+  // [[SurfaceView Arc]] V3.5 renamed the world's combat/frame state onto V; the law is unchanged, the spelling follows the code.
+  const nodeRings = [...w.matchAll(/drawEventRing\(V\.gctx,\s*[zMD][^)]*\)?\s*,\s*\{([^}]*)\}/gs)].map(
     (m) => m[1],
   );
   return nodeRings.length >= 3 && nodeRings.every((opt) => !/dash/.test(opt));
@@ -86,7 +87,8 @@ ok('the grade-field tick loop is gone', () => {
 // passed mouthRadius.
 ok('the cavern ring uses a legible marker radius, not the hole radius', () => {
   // find the green ring call and check its radius argument
-  const m = /drawEventRing\(gctx,\s*M\.x,\s*M\.y,\s*([^,]+),/.exec(w);
+  // [[SurfaceView Arc]] V3.5 renamed the world's combat/frame state onto V; the law is unchanged, the spelling follows the code.
+  const m = /drawEventRing\(V\.gctx,\s*M\.x,\s*M\.y,\s*([^,]+),/.exec(w);
   if (!m) return false;
   const radiusArg = m[1].trim();
   // must be a plain size (markR / a number), never mouthRadius(...)

@@ -30,7 +30,8 @@ assert(
 );
 assert(/subscribeGraphicsSettings/.test(world), 'renderer reacts to explicit setting changes');
 assert(/workerInvalidate\(\)/.test(world), 'a resolution change invalidates stale worker buffers');
-assert(/sizeBuffers\(BW, BH\)/.test(world), 'a resolution change rebuilds terrain/depth buffers');
+// [[SurfaceView Arc]] V3.5 renamed the world's combat/frame state onto V; the law is unchanged, the spelling follows the code.
+assert(/sizeBuffers\(V\.BW, V\.BH\)/.test(world), 'a resolution change rebuilds terrain/depth buffers');
 
 for (const forbidden of [
   ['RS_MAX', /\bRS_MAX\b/],

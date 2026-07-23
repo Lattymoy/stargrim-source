@@ -104,7 +104,8 @@ const start = bodyOf(world, 'function commitExtractionWave()');
 ok('wavesFor here IS the formula in placeExtractor', () => {
   const m = /\bwaves:\s*([^\n]+?),?\s*$/m.exec(place);
   if (!m) return false;
-  const src = m[1].replace(/depositNode\.units/g, 'units').replace(/\s+/g, '');
+  // [[SurfaceView Arc]] V3.5 renamed the world's combat/frame state onto V; the law is unchanged, the spelling follows the code.
+  const src = m[1].replace(/V\.depositNode\.units/g, 'units').replace(/\s+/g, '');
   return (
     src === 'Math.max(1,Math.min(5,Math.ceil(units/YIELD_PER_WAVE)))' ||
     src === 'Math.min(5,Math.max(1,Math.ceil(units/YIELD_PER_WAVE)))'
@@ -145,7 +146,8 @@ ok('every extractor state the code uses is one the code sets', () => {
 // the exit exists in the scene and reads both counters
 ok('extractorState reports both counters', () => {
   const b = bodyOf(world, 'export function extractorState()');
-  return /wave:\s*extractor\.wave/.test(b) && /waves:\s*extractor\.waves/.test(b);
+  // [[SurfaceView Arc]] V3.5 renamed the world's combat/frame state onto V; the law is unchanged, the spelling follows the code.
+  return /wave:\s*V\.extractor\.wave/.test(b) && /waves:\s*V\.extractor\.waves/.test(b);
 });
 
 // Beat 7: recall LAUNCHES the machine, a mirror of the descent. It used to set
@@ -159,7 +161,7 @@ ok('the launch mirrors the descent and only then removes it', () => {
   const b = bodyOf(world, 'function stepExtractor(dt)');
   const fall = /E\.z = 1 - k \* k \* \(3 - 2 \* k\)/.test(b);
   const rise = /E\.z = k \* k \* \(3 - 2 \* k\)/.test(b);
-  return fall && rise && /if \(k >= 1\) extractor = null/.test(b);
+  return fall && rise && /if \(k >= 1\) V\.extractor = null/.test(b);
 });
 
 // ── Bug fixes (Mac, 2026-07-22): flight gate, auto-morph-to-bot, walk-out recall ──
@@ -216,7 +218,7 @@ ok('walking out of the zone between waves auto-recalls', () => {
 });
 ok('the occupied seam ring is suppressed while extracting', () => {
   // the deposit-ring loop skips the seam the extractor is on (keyed on depositNode.key)
-  return /extractor\s*&&\s*depositNode\s*&&\s*D\.key === depositNode\.key\s*\)\s*continue/.test(
+  return /V\.extractor\s*&&\s*V\.depositNode\s*&&\s*D\.key === V\.depositNode\.key\s*\)\s*continue/.test(
     world,
   );
 });

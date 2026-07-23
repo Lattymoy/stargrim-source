@@ -69,4 +69,24 @@ export const V = {
   wallStrike: 0,
   wallStrikeAng: 0,
   arenaPlayerHP: 100,
+  // combat sim + weapon state (V3.5 -- the head push dies with this batch)
+  combatCamW: 0, // 0 traversal .. 1 combat: eases the steeper tilt + push-in + relief squeeze
+  combatFace: 0, // the aim angle at the nearest enemy (the combo + step-in face this)
+  comboActive: false, // true while a held-position combo is running
+  comboT: 0, // stop-to-attack combo clock: advances ONLY while stopped in reach
+  comboPrevT: 0, // last frame's comboT (to detect strike-instant crossings)
+  comboGraceT: 0,
+  gunAim: 0, // the aim raise 0..1: low ready out of combat, leveled in a fight
+  hbMuzzleW: null, // the bore mouth in WORLD coords this frame (the slug / shell spawn point)
+  hitstopT: 0, // impact freeze: world time crawls to ~8% while > 0 (a finisher/coup lands)
+  muzzleFlashT: 0, // muzzle-flash hang after a shot (real time)
+  muzzleScreen: null, // the bore's SCREEN point this frame (flash / shell-eject / charge-orb anchor)
+  playerAtk: null, // { seq, t } fed to the player's buildWalker while a melee combo swings
+  playerGun: null, // { aim, fire? } -- the heavy-bolt pose payload
+  smashMeter: 0, // 0..1, charged by kills (spent on the coup-de-grace)
+  wantSmash: false, // set when the SMASH button is tapped, consumed in the update
+  PLAYER_COMBO: null, // the live combo string; boot-assigned to GREATSWORD_COMBO by surfaceWorld
+  playerWeapon: 'greatsword', // 'greatsword' | 'heavybolt' -- equipped combat weapon
+  fieldGrid: null,
+  surf: null, // active surface FX palette (set in createSurface)
 };

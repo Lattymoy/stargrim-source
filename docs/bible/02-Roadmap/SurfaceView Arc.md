@@ -66,6 +66,40 @@ payoff move — updateMorph and the flight API relocate as functions of V,
 which is now a MOVE again (the class of change the extraction arc's
 byte doctrine already knows how to prove).
 
+## V3.5 — the head push dies; V is sole storage: SHIPPED 2026-07-23
+
+The V4 survey (recomputed on current text, per Mac's no-guesswork order)
+found the last barrier: updateMorph and the flight cluster still wrote 23
+bare world lets (the combat sim + weapon state) and read four reassigned
+ones — and 22 names lived double, on V by push and in the world as lets.
+V3.5 ends the double life: **41 names migrate in one pass** (the 22
+push-era, the 23 writes, PLAYER_COMBO / fieldGrid / playerWeapon / surf),
+35 declaration statements deleted assert-covered, one mixed multi-let
+surgically split (the enemy quad left roverBuf's statement, which stays),
+one boot-assign (PLAYER_COMBO = GREATSWORD_COMBO), and the head
+`Object.assign(V, ...)` — the V1 push itself — DELETED. V is now the sole
+storage for 72 names; nothing mirrors anything.
+
+Machinery lesson paid for: the lone-shorthand pre-pass assumed object
+context and broke a multi-line CALL-ARGUMENT list (`turnToward(...,
+combatFace, ...)`) — one site, caught by the parser, the audit then
+confirmed the four other conversions were genuine payload keys. Seven gate
+pins across three suites followed the spelling (extraction-loop,
+node-markers, surface-quality-contract), laws unchanged. Proof: parity
+20/20 twice, 85/85 bare-exit.
+
+**The V4 census, banked for the move:** the drive cluster =
+updateMorph (1,588 lines) + eleven flight/drive functions
+(resetMorphState, startArrival, isArriving, flightDebug, isExiting,
+canTakeOff, startSurfaceExit, doJump, walkerLaunchBlast, morphInput,
+shipFlightMotion). Its seam, fully classified on evidence: ~30 const
+binds (tuning constants + the mutable arrays by stable ref), ZERO bare
+scalar dependencies remaining, and a bind-once FUNCTION seam of the
+world-sim calls that stay behind (killEnemy, vacuumDrops, releaseArena,
+spawnArenaEnemy, spawnEventMarker, stepExtractor, extractionTargetX/Y,
+projX, projY, driveFigure, inCaveHole, inDeepWater, wheelOffsets,
+bakeWorkerTick — the 4b bankDrop precedent, at scale).
+
 ## Why the drive would not slice
 
 `updateMorph` (1,590 lines) fuses four subsystems: the drive proper, the

@@ -295,7 +295,6 @@ const HORIZON_SOFT_FRAC = 0.34;
 // fade-out off -- as the atmosphere you fly inside. The morph is locked to the ship; there is no surface
 // to land on. gasRamp is the active gas-giant colour ramp (6 tones, dark -> light). Set by
 // createSurface('GAS', <rampKey>).
-let gasGiantMode = false;
 let gasRamp = null;
 const ARRIVAL_GLIDE = 5.5; // total arrival (s): one continuous descending glide -- fly in, then keep flying forward while descending
 const ARRIVAL_ALT = 620; // starting altitude above the flight floor (orbit drop-in)
@@ -304,7 +303,6 @@ const ARRIVAL_ENTRY_BANK = 0.72; // banked while sweeping in (matches the weave 
 const EXIT_DUR = 2.6; // surface-exit ascent (s): power up from hover, climb + fly out to the right (reuses ARRIVAL_ALT + ARRIVAL_SPEED)
 // (the arrival-atmosphere deck -- cloud planes, palettes, haze, renderArrivalAtmo,
 // GAS_CRUISE with it -- moved to surfaceAtmo.js: extraction slice 2.)
-let nowT = 0; // animation phase (lava crust / foam drift); set per frame
 const TILT_EXPLORE = 0.92; // the traversal viewing angle
 const TILT_COMBAT = 1.14; // steeper: a sealed fight is framed from higher up (proto 1156)
 V.camTilt = TILT_EXPLORE; // eases toward TILT_COMBAT while an arena is sealed
@@ -312,9 +310,6 @@ V.T_CT = Math.cos(V.camTilt); // terrain tilt (from camTilt; re-derived per fram
 // (T_HS boot value lives in surfaceView.js with the object)
 // ── combat substrate (the encounter wiring lands over combatCore + encounterZones across the
 //    coming slices). For now: the camera-frame + impact-freeze foundation. ──
-let arena = null; // the live sealed arena { x, y, radius, key, sealT } while a fight is on
-let combatCamW = 0; // 0 traversal .. 1 combat: eases the steeper tilt + push-in + relief squeeze
-let hitstopT = 0; // impact freeze: world time crawls to ~8% while > 0 (a finisher/coup lands)
 const SEED = 1; // zone-placement seed (surfaceWorld's terrain is deterministic; fixed for now)
 const ZONE_CELL = 480; // world units per zone cell (was 320; see ZONE_CHANCE in encounterZones.js)
 // biome -> celestial type, the inverse of CELESTIAL_TO_BIOME, so the surface can
@@ -337,13 +332,11 @@ let depositMaterial = null;
 // seam is finite and this is what remembers that.
 const depositWorked = new Map();
 // The seam the player is currently standing in or working, resolved per frame.
-let depositNode = null;
 // The extractor, once placed. null until the player arms a node.
 //   state: 'falling' -> 'countdown' -> 'fighting' <-> 'between' -> 'rising'
 //   ('latched' is not a state -- the descent hands straight to the first wave; 'rising'
 //   is the recall launch, and the machine is only removed when it reaches the top)
 //   t: seconds in the current state; z: 1 at the drop, 0 once down, 1 again on the way out
-let extractor = null;
 const YIELD_PER_WAVE = 3; // units a survived wave pulls out of the seam
 // Countdown timings are the WARP's own (warpTransition TUNE: labelHold 760, tick
 // 640, digits 3..1, pulseDepth 0.26, pulseRate 11). A wave spooling up reads as
@@ -353,16 +346,13 @@ const CD_LABEL = 0.76,
   CD_TICK = 0.64;
 const CD_TOTAL = CD_LABEL + CD_TICK * 3;
 const cdDigit = (t) => (t < CD_LABEL ? 4 : Math.max(0, 3 - Math.floor((t - CD_LABEL) / CD_TICK)));
-let cdRing = -1; // seconds since the last countdown tick, <0 = none
-let wallStrike = 0; // decaying flash where the player last hit the wall
-let wallStrikeAng = 0;
 
 // (THE BAKED EXTRACTOR atlas + cell math moved to extractorRig.js: slice 3.)
 function extractionTargetX() {
-  return extractor && extractor.state !== 'falling' ? extractor.x : buggy.x;
+  return V.extractor && V.extractor.state !== 'falling' ? V.extractor.x : buggy.x;
 }
 function extractionTargetY() {
-  return extractor && extractor.state !== 'falling' ? extractor.y : buggy.y;
+  return V.extractor && V.extractor.state !== 'falling' ? V.extractor.y : buggy.y;
 }
 
 /** Units left in a deposit cell, given its roll and the body's material. */
@@ -375,7 +365,7 @@ function depositUnits(d) {
 
 /** The deposit the player is standing in, or null. Resolved per call. */
 function depositUnderPlayer() {
-  if (!depositMaterial || gasGiantMode) return null;
+  if (!depositMaterial || V.gasGiantMode) return null;
   for (const d of depositsNear(buggy.x, buggy.y, DEPOSIT_CELL, SEED, 1, ZONE_CELL)) {
     if (Math.hypot(buggy.x - d.x, buggy.y - d.y) <= d.radius && depositUnits(d) > 0) return d;
   }
@@ -384,35 +374,35 @@ function depositUnderPlayer() {
 
 /** Is the player standing in an armed-able deposit ring? */
 export function inDepositZone() {
-  if (extractor) return false;
+  if (V.extractor) return false;
   return !!depositUnderPlayer();
 }
 
-/** Drop the extractor onto the seam. Called by the surface action button. */
+/** Drop the V.extractor onto the seam. Called by the surface action button. */
 export function placeExtractor() {
-  if (extractor) return false;
+  if (V.extractor) return false;
   const d = depositUnderPlayer();
   if (!d) return false;
-  depositNode = { ...d, units: depositUnits(d), material: depositMaterial };
+  V.depositNode = { ...d, units: depositUnits(d), material: depositMaterial };
   loadExtractorAtlas(); // first moment the machine can be needed
   // Wave count scales 1..5 with the seam at YIELD_PER_WAVE a wave. Measured
   // against the real deposit bands: at a higher yield the whole range collapses
   // and nearly every seam becomes a single wave.
-  extractor = {
-    x: depositNode.x,
-    y: depositNode.y,
+  V.extractor = {
+    x: V.depositNode.x,
+    y: V.depositNode.y,
     // FIXED FACING, set once here and never touched again. Derived from the seam's
     // own key rather than the player's heading, so the same seam always lands the
     // machine the same way round and revisiting a half-worked deposit does not
     // show it mysteriously turned.
-    bodyYaw: (((depositNode.key % 8) + 8) % 8) * (Math.PI / 4),
+    bodyYaw: (((V.depositNode.key % 8) + 8) % 8) * (Math.PI / 4),
     state: 'falling',
     t: 0,
     z: 1,
     hp: 100,
     mined: 0,
     wave: 0,
-    waves: Math.max(1, Math.min(5, Math.ceil(depositNode.units / YIELD_PER_WAVE))),
+    waves: Math.max(1, Math.min(5, Math.ceil(V.depositNode.units / YIELD_PER_WAVE))),
   };
   return true;
 }
@@ -428,37 +418,38 @@ export function placeExtractor() {
  * drops the moment the decision is taken and the player can walk while it climbs.
  */
 export function recallExtractor() {
-  if (!extractor || extractor.state === 'fighting' || extractor.state === 'countdown') return false;
-  if (extractor.state === 'rising') return false; // already going
-  extractor.state = 'rising';
-  extractor.t = 0;
+  if (!V.extractor || V.extractor.state === 'fighting' || V.extractor.state === 'countdown')
+    return false;
+  if (V.extractor.state === 'rising') return false; // already going
+  V.extractor.state = 'rising';
+  V.extractor.t = 0;
   releaseArena();
   return true;
 }
 
 /** Push on into the next wave. */
 export function nextExtractionWave() {
-  if (!extractor || extractor.state !== 'between') return false;
-  if (extractor.wave >= extractor.waves) return false;
+  if (!V.extractor || V.extractor.state !== 'between') return false;
+  if (V.extractor.wave >= V.extractor.waves) return false;
   startExtractionWave();
   return true;
 }
 
 /** Read-only view for the scene's button logic. */
 export function extractorState() {
-  return extractor
+  return V.extractor
     ? {
-        state: extractor.state,
-        wave: extractor.wave,
-        waves: extractor.waves,
-        mined: extractor.mined,
+        state: V.extractor.state,
+        wave: V.extractor.wave,
+        waves: V.extractor.waves,
+        mined: V.extractor.mined,
       }
     : null;
 }
 
 /** Drop the wall and return the world to traversal. */
 function releaseArena() {
-  arena = null;
+  V.arena = null;
   setCombatActive(false);
   stopCombatMusic();
   startMusic(false);
@@ -467,8 +458,8 @@ function releaseArena() {
 
 /** Advance the descent. Called once per frame from the surface step. */
 function stepExtractor(dt) {
-  if (!extractor) return;
-  const E = extractor;
+  if (!V.extractor) return;
+  const E = V.extractor;
   E.t += dt;
   // HEAD TRACKING lives in the step, not the renderer. The flat version computed
   // it while drawing, which was fine for primitives and useless for a sprite: the
@@ -485,21 +476,21 @@ function stepExtractor(dt) {
   if (E.state === 'countdown') {
     const was = cdDigit(E.cd);
     E.cd += dt;
-    if (cdDigit(E.cd) !== was) cdRing = 0; // each tick throws a ring
+    if (cdDigit(E.cd) !== was) V.cdRing = 0; // each tick throws a ring
     if (E.cd >= CD_TOTAL) commitExtractionWave();
     return;
   }
-  if (cdRing >= 0) cdRing = cdRing < 1 ? cdRing + dt : -1;
+  if (V.cdRing >= 0) V.cdRing = V.cdRing < 1 ? V.cdRing + dt : -1;
   // WALK-OUT AUTO-RECALL (Mac, 2026-07-22): between waves the wall is down and you are free
   // to leave -- and leaving IS the recall. Rather than making you walk back to the seam and
   // press the button, stepping clear of the deposit radius sends the machine back to orbit on
   // its own, and the seam ring goes with it (recall -> rising -> the extractor is nulled at
   // the top of the climb, and a spent seam stops drawing its ring). Only in 'between': during
   // a wave the wall holds you in, and the other states are transitions that own the machine.
-  if (E.state === 'between' && depositNode) {
+  if (E.state === 'between' && V.depositNode) {
     const dx = buggy.x - E.x,
       dy = buggy.y - E.y;
-    if (dx * dx + dy * dy > depositNode.radius * depositNode.radius) {
+    if (dx * dx + dy * dy > V.depositNode.radius * V.depositNode.radius) {
       recallExtractor();
       return;
     }
@@ -510,7 +501,7 @@ function stepExtractor(dt) {
     // until then it is still drawn climbing, which is the whole point of the beat.
     const k = Math.min(1, E.t / 1.6);
     E.z = k * k * (3 - 2 * k);
-    if (k >= 1) extractor = null;
+    if (k >= 1) V.extractor = null;
     return;
   }
   if (E.state === 'falling') {
@@ -568,17 +559,17 @@ function spawnArenaEnemy(ex, ey, towardX, towardY, ranged) {
  * an encounter seals because you blundered in, this seals because you chose to.
  */
 function startExtractionWave() {
-  const E = extractor;
+  const E = V.extractor;
   if (!E) return;
   E.wave += 1;
   E.state = 'countdown';
   E.cd = 0;
-  cdRing = -1;
+  V.cdRing = -1;
 }
 
 /** The countdown has run out: seal the deposit and send the wave in. */
 function commitExtractionWave() {
-  const E = extractor;
+  const E = V.extractor;
   if (!E) return;
   E.state = 'fighting';
   // the wave grows with how deep into the seam you are. COMPUTED BEFORE THE ARENA,
@@ -588,10 +579,10 @@ function commitExtractionWave() {
   // was smaller than the count and the intensity ran backwards (0.2 at wave 2, against
   // 0.5 at rest). One value, read twice, is the only version of this that cannot drift.
   const n = 3 + Math.floor(E.wave * 1.2);
-  arena = {
+  V.arena = {
     x: E.x,
     y: E.y,
-    radius: depositNode ? depositNode.radius : 150,
+    radius: V.depositNode ? V.depositNode.radius : 150,
     key: -1,
     sealT: 0,
     wave: n,
@@ -599,12 +590,12 @@ function commitExtractionWave() {
   setCombatActive(true);
   startCombatMusic();
   stopMusic();
-  arenaPlayerHP = arenaPlayerHP > 0 ? arenaPlayerHP : 100;
+  V.arenaPlayerHP = V.arenaPlayerHP > 0 ? V.arenaPlayerHP : 100;
   V.camShakeAmp = Math.min(4, V.camShakeAmp + 2.2);
   enemies.length = 0;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * 6.283 + hash(i, E.wave, 3) * 0.6;
-    const rr = arena.radius * (0.5 + 0.38 * hash(E.wave, i, 11));
+    const rr = V.arena.radius * (0.5 + 0.38 * hash(E.wave, i, 11));
     const ex = E.x + Math.cos(a) * rr;
     const ey = E.y + Math.sin(a) * rr;
     spawnArenaEnemy(ex, ey, E.x, E.y, hash(i, E.wave, 13) < 0.34);
@@ -625,17 +616,9 @@ const SLAM_ROCKET = SLAM_STRIKE * SLAM_DUR,
   SLAM_REC = (1 - SLAM_STRIKE) * SLAM_DUR; // crash-through + settle
 const MELEE_WALK = 36; // ground walk-in speed toward the player (replaced the booster-hop)
 const LANCER_CHARGE = 1.0; // ranged charge wind-up: rooted bore wind-up + aim-lane fill before the volley (set + render read this one value)
-let arenaPlayerHP = 100; // player survivability inside a sealed fight (drained by enemy bites)
-let defeatT = 0; // > 0 while DOWNED (HP hit 0): counts down, freezes the fight, then releases
-let defeatFlash = 0; // the red knockout screen wash
-let playerHitFlash = 0; // get-hit: a sharp red edge-vignette pulse the moment a hit lands
 // ── player STOP-TO-ATTACK state: the greatsword combo string runs only while stopped with an
 //    enemy in reach (the heavy-bolt weapon + the coup-de-grace land in the next sub-slices). ──
-let playerWeapon = 'greatsword'; // 'greatsword' | 'heavybolt' -- equipped combat weapon; setPlayerWeapon seeds it from gameState.ship.weapon (the cockpit CARGO panel) on landing
-let PLAYER_COMBO = GREATSWORD_COMBO; // the live combo string (tracks playerWeapon)
-let playerAtk = null; // { seq, t } fed to the player's buildWalker while a melee combo swings
-let playerGun = null; // { aim, fire? } — the heavy-bolt pose payload (the mortar lob lands next)
-let gunAim = 0; // the aim raise 0..1: low ready out of combat, leveled in a fight
+V.PLAYER_COMBO = GREATSWORD_COMBO; // the live combo string (tracks playerWeapon)
 const bolts = []; // heavy-bolt SLUGS in flight: { x, y, z, dx, dy, sp, traveled, range, dmg, knock }
 const enemyBolts = []; // LANCER rounds in flight, aimed at the player (same shape as bolts)
 const LANCER_BOLT = { dmg: 9, range: 260, knock: 70 }; // the Lancer's basic round
@@ -670,45 +653,33 @@ const eventMarkers = []; // glowing-tip telegraph beacons (world-space): { x, y,
 function drawNodeBeacon(cx, cy, rgb, pulse) {
   const h = 84 * V.T_HS * V.ZV * (1 + 0.05 * pulse);
   const tipY = cy - h;
-  const grad = gctx.createLinearGradient(cx, cy, cx, tipY);
+  const grad = V.gctx.createLinearGradient(cx, cy, cx, tipY);
   grad.addColorStop(0, `rgba(${rgb},0)`);
   grad.addColorStop(1, `rgba(${rgb},${(0.75 + 0.25 * pulse).toFixed(2)})`);
-  gctx.strokeStyle = grad;
-  gctx.lineWidth = 2;
-  gctx.beginPath();
-  gctx.moveTo(cx, cy);
-  gctx.lineTo(cx, tipY);
-  gctx.stroke();
+  V.gctx.strokeStyle = grad;
+  V.gctx.lineWidth = 2;
+  V.gctx.beginPath();
+  V.gctx.moveTo(cx, cy);
+  V.gctx.lineTo(cx, tipY);
+  V.gctx.stroke();
   const r = 5.5 + 2.5 * pulse;
-  const og = gctx.createRadialGradient(cx, tipY, 0, cx, tipY, r * 2.6);
+  const og = V.gctx.createRadialGradient(cx, tipY, 0, cx, tipY, r * 2.6);
   og.addColorStop(0, `rgba(${rgb},${(0.85 + 0.15 * pulse).toFixed(2)})`);
   og.addColorStop(0.5, `rgba(${rgb},0.3)`);
   og.addColorStop(1, `rgba(${rgb},0)`);
-  gctx.fillStyle = og;
-  gctx.beginPath();
-  gctx.arc(cx, tipY, r * 2.6, 0, 6.283);
-  gctx.fill();
-  gctx.fillStyle = `rgba(255,255,255,${(0.55 + 0.35 * pulse).toFixed(2)})`;
-  gctx.beginPath();
-  gctx.arc(cx, tipY, 1.6, 0, 6.283);
-  gctx.fill();
+  V.gctx.fillStyle = og;
+  V.gctx.beginPath();
+  V.gctx.arc(cx, tipY, r * 2.6, 0, 6.283);
+  V.gctx.fill();
+  V.gctx.fillStyle = `rgba(255,255,255,${(0.55 + 0.35 * pulse).toFixed(2)})`;
+  V.gctx.beginPath();
+  V.gctx.arc(cx, tipY, 1.6, 0, 6.283);
+  V.gctx.fill();
 }
 
 function spawnEventMarker(x, y, color, life = 0.75, peakH = 30) {
   eventMarkers.push({ x, y, color, age: 0, life, peakH });
 }
-let hbMuzzleW = null; // the bore mouth in WORLD coords this frame (the slug / shell spawn point)
-let muzzleFlashT = 0; // muzzle-flash hang after a shot (real time)
-let muzzleScreen = null; // the bore's SCREEN point this frame (flash / shell-eject / charge-orb anchor)
-let comboActive = false; // true while a held-position combo is running
-let comboT = 0, // stop-to-attack combo clock: advances ONLY while stopped in reach
-  comboPrevT = 0, // last frame's comboT (to detect strike-instant crossings)
-  comboGraceT = 0; // brief grace so the string holds through a target gap instead of hard-resetting
-let combatFace = 0; // the aim angle at the nearest enemy (the combo + step-in face this)
-let smashMeter = 0; // 0..1, charged by kills (spent on the coup-de-grace)
-let wantSmash = false; // set when the SMASH button is tapped, consumed in the update
-let smashFlash = 0; // the coup's screen-flash timer (also blocks the string + enemy bites)
-let slamFlash = 0; // white frame-wide contact flash on the heavy melee finisher + the mortar blast
 const ringState = makeRing(); // the attack-indicator ring, eased (src/space/combatRing.js)
 // ── SUN: one source of truth (now in terrainKernel.js). time-of-day drives the lighting ──
 const tod = 0.32; // 0 = dawn, 0.5 = noon, 1 = dusk; passed to computeSun(tod)
@@ -727,8 +698,6 @@ function inDeepWater(x, y) {
 }
 
 // ── offscreen terrain buffers (lazy; browser-only) ──
-let BW = 0,
-  BH = 0;
 let _terrainFarBuf = null;
 function terrainFarPresentationBuffer(w, h) {
   if (typeof document === 'undefined') return null;
@@ -767,7 +736,7 @@ subscribeGraphicsSettings((next) => {
   if (nextRS !== RS) {
     RS = nextRS;
     workerInvalidate();
-    if (terBuf && BW > 0 && BH > 0) sizeBuffers(BW, BH);
+    if (terBuf && V.BW > 0 && V.BH > 0) sizeBuffers(V.BW, V.BH);
   }
   SMOOTH_DISTANT_TERRAIN = nextSmooth;
 });
@@ -818,16 +787,16 @@ let terBuf = null,
 let terImg = null,
   terData32 = null;
 function sizeBuffers(w, h) {
-  BW = w;
-  BH = h;
-  V.HORIZON = Math.round(BH * 0.62);
+  V.BW = w;
+  V.BH = h;
+  V.HORIZON = Math.round(V.BH * 0.62);
   if (!terBuf) {
     terBuf = document.createElement('canvas');
     terCtx = terBuf.getContext('2d');
     terCtx.imageSmoothingEnabled = false;
   }
-  terBuf.width = Math.ceil(BW / RS);
-  terBuf.height = Math.ceil(BH / RS);
+  terBuf.width = Math.ceil(V.BW / RS);
+  terBuf.height = Math.ceil(V.BH / RS);
   depthBuf = new Float32Array(terBuf.width * terBuf.height);
   heightBuf = new Float32Array(terBuf.width * terBuf.height);
   terImg = terCtx.createImageData(terBuf.width, terBuf.height);
@@ -902,7 +871,6 @@ if (typeof window !== 'undefined') {
     return u;
   };
 }
-let fieldGrid = null;
 const ROWS_PER_FRAME = 8; // main-thread fallback budget, used only where Worker is absent
 
 // The bake worker. One chunk in flight at a time -- more would not finish sooner and would
@@ -911,7 +879,7 @@ const ROWS_PER_FRAME = 8; // main-thread fallback budget, used only where Worker
 let bakeWorker = null;
 let bakeInFlight = false;
 function bakeWorkerTick(px, py, vx, vy) {
-  if (fieldGrid === null) return false;
+  if (V.fieldGrid === null) return false;
   if (bakeWorker === null) {
     if (typeof Worker === 'undefined') return false;
     try {
@@ -924,8 +892,8 @@ function bakeWorkerTick(px, py, vx, vy) {
         bakeLastMs = performance.now() - bakeStartedAt;
         // a surface change while a bake was in flight makes its chunk meaningless: the
         // amounts it baked under no longer describe this world, so drop it.
-        if (fieldGrid !== null && e.data.step === fieldGrid.step) {
-          gridPublish(fieldGrid, attachBaked(e.data));
+        if (V.fieldGrid !== null && e.data.step === V.fieldGrid.step) {
+          gridPublish(V.fieldGrid, attachBaked(e.data));
         }
       };
       bakeWorker.onerror = () => {
@@ -950,7 +918,7 @@ function bakeWorkerTick(px, py, vx, vy) {
     }
     return true;
   }
-  const want = gridWant(fieldGrid, px, py, vx, vy);
+  const want = gridWant(V.fieldGrid, px, py, vx, vy);
   if (want === null) return true; // neighbourhood already resident
   bakeInFlight = true;
   bakeStartedAt = performance.now();
@@ -972,16 +940,16 @@ let bakeDone = 0,
 if (typeof window !== 'undefined')
   window['__fieldStats'] = () => ({
     enabled: USE_FIELD_CACHE,
-    gridInstalled: fieldGrid !== null,
+    gridInstalled: V.fieldGrid !== null,
     worker: bakeWorker === null ? 'none (main-thread fallback)' : 'alive',
-    chunksResident: fieldGrid === null ? 0 : fieldGrid.slots.filter((c) => c !== null).length,
+    chunksResident: V.fieldGrid === null ? 0 : V.fieldGrid.slots.filter((c) => c !== null).length,
     chunksBaked: bakeDone,
     bakesFailed: bakeFailed,
     inFlight: bakeInFlight,
     stuckMs: bakeInFlight ? Math.round(performance.now() - bakeStartedAt) : 0,
     lastBakeMs: Math.round(bakeLastMs),
-    cellStep: fieldGrid === null ? 0 : fieldGrid.step,
-    chunkSpan: fieldGrid === null ? 0 : fieldGrid.span,
+    cellStep: V.fieldGrid === null ? 0 : V.fieldGrid.step,
+    chunkSpan: V.fieldGrid === null ? 0 : V.fieldGrid.span,
   });
 function currentAmounts() {
   return { craterAmt, barrenAmt, iceAmt, lavaAmt, tempAmt };
@@ -990,7 +958,7 @@ if (typeof window !== 'undefined')
   window['__fieldCache'] = (on) => {
     USE_FIELD_CACHE = on !== false;
     if (!USE_FIELD_CACHE) {
-      fieldGrid = null;
+      V.fieldGrid = null;
       setFieldGrid(null);
     }
     return USE_FIELD_CACHE;
@@ -1012,13 +980,13 @@ function renderTerrain() {
     camZ: V.camZ,
     camVert: V.camVert,
     camShX: V.camShX,
-    nowT,
+    nowT: V.nowT,
     RS,
     ZV: V.ZV,
     HORIZON: V.HORIZON,
     T_CT: V.T_CT,
     T_HS: V.T_HS,
-    BH,
+    BH: V.BH,
     pRamp,
     W_SHALLOW,
     W_DEEP,
@@ -1047,13 +1015,13 @@ function renderTerrainWorker() {
     camZ: V.camZ,
     camVert: V.camVert,
     camShX: V.camShX,
-    nowT,
+    nowT: V.nowT,
     RS,
     ZV: V.ZV,
     HORIZON: V.HORIZON,
     T_CT: V.T_CT,
     T_HS: V.T_HS,
-    BH,
+    BH: V.BH,
     pRamp,
     W_SHALLOW,
     W_DEEP,
@@ -1117,40 +1085,14 @@ function renderGasSky(ctx, w, h) {
 }
 
 function renderSurface(ctx, w, h, opts) {
-  if (BW !== w || BH !== h || !terBuf) sizeBuffers(w, h);
-  nowT = (opts && opts.time) || 0;
+  if (V.BW !== w || V.BH !== h || !terBuf) sizeBuffers(w, h);
+  V.nowT = (opts && opts.time) || 0;
   // the slices' per-frame view push, ONCE, at the head -- before either branch
   // draws. Slice 2's first cut pushed at the two gctx sites and the gas branch
   // drew the deck one line before its push: single-shot captures then read the
   // PREVIOUS scenario's view and GAS/jovian moved. The head is the only spot
   // that is early on both paths.
-  gctx = ctx;
-  // [[SurfaceView Arc]] V1: the four sync seams retired onto the ONE object.
-  // Same single early site the head-push doctrine proved; slices read V.
-  Object.assign(V, {
-    gctx,
-    BW,
-    BH,
-    nowT,
-    gasGiantMode,
-    arena,
-    extractor,
-    cdRing,
-    depositNode,
-    ROVER_ANCHOR,
-    enemyBuf,
-    enemyShadowBuf,
-    enShCtx,
-    ENEMY_PAL,
-    defeatFlash,
-    defeatT,
-    playerHitFlash,
-    slamFlash,
-    smashFlash,
-    wallStrike,
-    wallStrikeAng,
-    arenaPlayerHP,
-  });
+  V.gctx = ctx;
 
   // Frame timing remains observable for the profiler, but it is diagnostic only.
   // Resolution is changed exclusively by the player settings store.
@@ -1161,10 +1103,10 @@ function renderSurface(ctx, w, h, opts) {
   }
   _lastRenderTime = _t0;
 
-  if (gasGiantMode) {
+  if (V.gasGiantMode) {
     // gas giant: no terrain. Paint the banded atmosphere, then the ship on top. Fixed-cost render,
     // so no terrain buffer is presented; the selected resolution remains untouched.
-    V.HORIZON = Math.round(BH * 0.62);
+    V.HORIZON = Math.round(V.BH * 0.62);
     computeSun(tod);
     renderGasSky(ctx, w, h); // gas-gradient sky + core glow backdrop (no terrain)
     renderArrivalAtmo(ctx, w, h); // the reused cloud deck IS the atmosphere -- all decks, no fade
@@ -1238,7 +1180,7 @@ function renderSurface(ctx, w, h, opts) {
   // second: every burning wreck repainting every frame, with the flame cycling 350 times
   // a second. Seconds is the unit this renderer wants.
   renderCaveMouths(); // the ground opens before anything standing on it is drawn
-  renderWreckSites(nowT / 1000); // world props before the player's machine
+  renderWreckSites(V.nowT / 1000); // world props before the player's machine
   renderMorph();
   const _ptMorph = _pp ? _now() : 0;
 
@@ -1313,7 +1255,7 @@ function renderSurface(ctx, w, h, opts) {
 
 // project a world point to frame space (re-added — the rover placement needs it)
 function projX(wx) {
-  return BW / 2 + (wx - cam.x - V.camShX) * V.ZV;
+  return V.BW / 2 + (wx - cam.x - V.camShX) * V.ZV;
 }
 function projY(wy, wz) {
   return V.HORIZON + (wy - cam.y) * V.T_CT * V.ZV - (wz - V.camZ - V.camVert) * V.T_HS * V.ZV;
@@ -1326,11 +1268,11 @@ function w2sG(wx, wy) {
 // ── blit a rover-attached buffer, clearing each column from the crest of any
 //    nearer + higher terrain down (terrain depth-occlusion; faithful) ──
 function depthClipDraw(buf, destX, destY, dW, dH, relY, baseH, clipY) {
-  if (gasGiantMode) {
+  if (V.gasGiantMode) {
     // gas giant: no terrain, so no crest occlusion. The depth/height buffers aren't refreshed on this
     // path (renderTerrain is skipped), and clipping the sprite against their stale contents is exactly
     // what made the ship flicker as it banked through a turn. Draw it whole.
-    gctx.drawImage(buf, 0, 0, buf.width, buf.height, destX, destY, dW, dH);
+    V.gctx.drawImage(buf, 0, 0, buf.width, buf.height, destX, destY, dW, dH);
     return;
   }
   const bw = buf.width,
@@ -1376,7 +1318,7 @@ function depthClipDraw(buf, destX, destY, dW, dH, relY, baseH, clipY) {
   }
   for (let rx = 0; rx < bw; rx++) {
     const fxf = destX + (rx * dW) / bw;
-    if (fxf < 0 || fxf >= BW) continue;
+    if (fxf < 0 || fxf >= V.BW) continue;
     const txf = fxf / RS;
     let tlo = txf | 0;
     if (tlo < txLo) tlo = txLo;
@@ -1390,25 +1332,19 @@ function depthClipDraw(buf, destX, destY, dW, dH, relY, baseH, clipY) {
       if (lc < bh) bctx.clearRect(rx, lc, 1, bh - lc);
     }
   }
-  gctx.drawImage(buf, 0, 0, bw, bh, destX, destY, dW, dH);
+  V.gctx.drawImage(buf, 0, 0, bw, bh, destX, destY, dW, dH);
 }
 
 // ── rover render state + buffers (lazy; browser-only) ──
 const ROVER_SCALE = 1.15; // slight zoom on the machine (Mac's call)
-let ROVER_ANCHOR = 0; // wheel-contact row in roverBuf (derived from its height)
 let roverBuf = null,
   shadowBuf = null,
   flameBuf = null,
   tiltBuf = null,
-  enemyBuf = null, // enemy body blit target — shares roverBuf geometry (proto 490-496)
-  enemyShadowBuf = null,
-  enShCtx = null,
-  ENEMY_PAL = null, // crimson hostile palette (ALLIANCE with the blue channels swapped, proto 501-519)
   shCtx = null,
   flCtx = null,
   RC = null,
   roverFaces = null;
-let gctx = null; // the frame ctx the rover composites onto (set by renderSurface)
 // the buggy: position + the full grounded-driving physics state (faithful to the
 // prototype's rover form, now incl. air/launch). Morph/ship/walker fields land with those.
 const buggy = {
@@ -1527,7 +1463,7 @@ if (typeof window !== 'undefined')
 // perf/parity measurement.
 if (typeof window !== 'undefined')
   window['__combat'] = () => ({
-    arena: !!arena,
+    arena: !!V.arena,
     enemies: enemies.filter((e) => !e.dead).length,
   });
 // dev/test: read the active terrain biome (which feature is driving the raster) so a parity
@@ -1605,7 +1541,7 @@ function sizeMorphBuffers() {
   tiltBuf = document.createElement('canvas'); // rotated-ship compositing buffer (proto 468-470)
   tiltBuf.width = 120;
   tiltBuf.height = 120;
-  ROVER_ANCHOR = Math.round(roverBuf.height * (27 / 42));
+  V.ROVER_ANCHOR = Math.round(roverBuf.height * (27 / 42));
   RC = makePalette('ALLIANCE');
   // the issued hero unless a morph has been claimed, in which case the same procedural
   // path every wreck buggy now uses
@@ -1627,14 +1563,14 @@ function sizeMorphBuffers() {
   // enemy bodies are rover-class: they SHARE the player buffer geometry (deriving from roverBuf
   // kills the anchor-desync class). ENEMY_PAL = ALLIANCE with the blue identity channels swapped
   // for a hostile crimson, so enemies light + shade correctly like any build. (proto 490-519)
-  enemyBuf = document.createElement('canvas');
-  enemyBuf.width = roverBuf.width;
-  enemyBuf.height = roverBuf.height;
-  enemyShadowBuf = document.createElement('canvas');
-  enemyShadowBuf.width = shadowBuf.width;
-  enemyShadowBuf.height = shadowBuf.height;
-  enShCtx = enemyShadowBuf.getContext('2d');
-  ENEMY_PAL = (() => {
+  V.enemyBuf = document.createElement('canvas');
+  V.enemyBuf.width = roverBuf.width;
+  V.enemyBuf.height = roverBuf.height;
+  V.enemyShadowBuf = document.createElement('canvas');
+  V.enemyShadowBuf.width = shadowBuf.width;
+  V.enemyShadowBuf.height = shadowBuf.height;
+  V.enShCtx = V.enemyShadowBuf.getContext('2d');
+  V.ENEMY_PAL = (() => {
     const p = makePalette('ALLIANCE');
     const e = {};
     for (const k in p) e[k] = p[k].slice();
@@ -1707,7 +1643,6 @@ function surfaceProfile(feature, v) {
   }
   return s;
 }
-let surf = null; // active surface FX palette (set in createSurface)
 const dust = []; // kicked-up debris particles
 const ripples = []; // expanding surface rings where the rover disturbs water/lava (proto 1138)
 const tracks = []; // ground tracks: rover tire ribbons + walker footprints, age-faded (proto 1135)
@@ -1793,7 +1728,7 @@ function renderFigure() {
   fc.ellipse(fx, fy, shR, shR * 0.45, 0, 0, Math.PI * 2);
   fc.fill();
   fc.globalCompositeOperation = 'source-over';
-  gctx.imageSmoothingEnabled = false;
+  V.gctx.imageSmoothingEnabled = false;
   const relY = buggy.y - cam.y;
   depthClipDraw(
     figureBuf,
@@ -1813,7 +1748,7 @@ function renderFigure() {
 //    terrain as the figure walks off. A static pose is right for a parked machine.
 function renderParkedMorph() {
   if (!roverBuf || !shadowBuf) return;
-  if (Math.abs(V.parkY - cam.y) > BH * 1.5 || Math.abs(V.parkX - cam.x) > BW * 1.5) return;
+  if (Math.abs(V.parkY - cam.y) > V.BH * 1.5 || Math.abs(V.parkX - cam.x) > V.BW * 1.5) return;
   let gzr = roverGroundH(V.parkX, V.parkY);
   if (tempAmt > 0 && gzr < WATER_FLOOR) gzr = WATER_FLOOR;
   const sgx = projX(V.parkX);
@@ -1828,7 +1763,7 @@ function renderParkedMorph() {
   const tEl = Math.max(0.32, SUN.dir[2] / hz);
   const shA = 0.46 * Math.max(0.3, Math.min(1, tEl * 1.6));
   if (shA > 0.012) {
-    gctx.globalAlpha = shA;
+    V.gctx.globalAlpha = shA;
     depthClipDraw(
       shadowBuf,
       Math.round(sgx - sox),
@@ -1838,14 +1773,14 @@ function renderParkedMorph() {
       relY,
       gzr,
     );
-    gctx.globalAlpha = 1;
+    V.gctx.globalAlpha = 1;
   }
   // body sprite at the rest blit the live render uses (sq = 0, no tilt / lift)
   const baseW = roverBuf.width;
   depthClipDraw(
     roverBuf,
     Math.round(sgx - (baseW * V.ZV) / 2),
-    Math.round(groundSY - ROVER_ANCHOR * V.ZV),
+    Math.round(groundSY - V.ROVER_ANCHOR * V.ZV),
     Math.round(baseW * V.ZV),
     Math.round(roverBuf.height * V.ZV),
     relY,
@@ -1855,24 +1790,24 @@ function renderParkedMorph() {
   // in-range cue: a soft amber ground ring pulses under the parked morph when the figure is
   // close enough to climb in, so the enter action is legible (tapping out of range is a no-op)
   if (Math.hypot(buggy.x - V.parkX, buggy.y - V.parkY) <= MOUNT_RANGE) {
-    const pulse = 0.5 + 0.5 * Math.sin(nowT * 0.005);
+    const pulse = 0.5 + 0.5 * Math.sin(V.nowT * 0.005);
     const rx = baseW * V.ZV * 0.46 * (0.93 + 0.07 * pulse);
-    gctx.save();
-    gctx.globalAlpha = 0.22 + 0.32 * pulse;
-    gctx.strokeStyle = 'rgba(255, 198, 116, 1)';
-    gctx.lineWidth = 2;
-    gctx.beginPath();
-    gctx.ellipse(sgx, groundSY, rx, rx * 0.4, 0, 0, Math.PI * 2);
-    gctx.stroke();
-    gctx.restore();
+    V.gctx.save();
+    V.gctx.globalAlpha = 0.22 + 0.32 * pulse;
+    V.gctx.strokeStyle = 'rgba(255, 198, 116, 1)';
+    V.gctx.lineWidth = 2;
+    V.gctx.beginPath();
+    V.gctx.ellipse(sgx, groundSY, rx, rx * 0.4, 0, 0, Math.PI * 2);
+    V.gctx.stroke();
+    V.gctx.restore();
   }
 }
 
 // ── morph <-> on-foot toggle (the action button's out-of-combat job). No mode
 //    change during a sealed fight.
 function exitMorph() {
-  if (gasGiantMode) return false; // no surface to step out onto inside a gas giant
-  if (arena || V.onFoot) return false;
+  if (V.gasGiantMode) return false; // no surface to step out onto inside a gas giant
+  if (V.arena || V.onFoot) return false;
   // only step out of a grounded, settled morph: not mid-jump (#1), and not mid rover<->walker
   // transform or mid ground<->ship morph (#5), so the frozen parked sprite is a clean rest pose
   if (buggy.air || buggy.morphS > 0.05 || Math.abs(buggy.morph - buggy.form) > 0.02) return false;
@@ -1888,7 +1823,7 @@ function exitMorph() {
   return true;
 }
 function enterMorph() {
-  if (arena || !V.onFoot) return false;
+  if (V.arena || !V.onFoot) return false;
   // climb back into the parked morph: the figure has to be standing at it (it stays put;
   // no teleport-to-you). Out of range, the tap is a no-op and you walk back to it.
   if (Math.hypot(buggy.x - V.parkX, buggy.y - V.parkY) > MOUNT_RANGE) return false;
@@ -2217,7 +2152,7 @@ initSurfaceCombat({
 // immediately before claim(), synchronously, so a successful roster claim cannot be
 // stranded on foot beside a machine the runtime never mounted.
 function canEnterFoundMorph(site) {
-  if (!site || site.state !== 'FUNCTIONAL' || arena || !V.onFoot) return false;
+  if (!site || site.state !== 'FUNCTIONAL' || V.arena || !V.onFoot) return false;
   if (claimedSites.has(site.key) || lootedSites.has(site.key)) return false;
   return Math.hypot(buggy.x - site.x, buggy.y - site.y) <= WRECK_REACH;
 }
@@ -2342,7 +2277,7 @@ function renderCaveMouths() {
     // position, so what you can USE is what you can SEE at the moment you stand there.
     const ds = mouthDistScale(m, cam.x, cam.y);
     const rx = (m.w / 2) * V.ZV * ds;
-    if (sx < -rx - 60 || sx > BW + rx + 60 || sy < -80 || sy > BH + 80) continue;
+    if (sx < -rx - 60 || sx > V.BW + rx + 60 || sy < -80 || sy > V.BH + 80) continue;
     const ry = rx * V.T_CT;
 
     // THE RING: broken rock thrown up around the hole. Twenty-odd blocks whose size and
@@ -2363,9 +2298,9 @@ function renderCaveMouths() {
       // (BARREN 84,68,47 / ICE 84,112,127 / LUNAR 82,82,90), which lands at the same
       // brightness the constant did while carrying the world's hue.
       const rub = pRamp ? pRamp[2] : [78, 70, 60];
-      gctx.fillStyle = `rgb(${(rub[0] * v * k) | 0},${(rub[1] * v * k) | 0},${(rub[2] * v * k) | 0})`;
+      V.gctx.fillStyle = `rgb(${(rub[0] * v * k) | 0},${(rub[1] * v * k) | 0},${(rub[2] * v * k) | 0})`;
       const sz = (4 + ((m.ci * 13 + i * 5) % 6)) * V.ZV * 0.5;
-      gctx.fillRect(px - sz / 2, py - sz / 2, sz, sz);
+      V.gctx.fillRect(px - sz / 2, py - sz / 2, sz, sz);
     }
 
     // THE HOLE: falling inward in flat bands, so it posterises with the ground rather than
@@ -2379,9 +2314,9 @@ function renderCaveMouths() {
     for (let b = 0; b < 5; b++) {
       const t = b / 5;
       const f = 1.25 - t * 1.25;
-      gctx.fillStyle = `rgb(${(hb[0] * f) | 0},${(hb[1] * f) | 0},${(hb[2] * f) | 0})`;
-      gctx.beginPath();
-      gctx.ellipse(
+      V.gctx.fillStyle = `rgb(${(hb[0] * f) | 0},${(hb[1] * f) | 0},${(hb[2] * f) | 0})`;
+      V.gctx.beginPath();
+      V.gctx.ellipse(
         sx,
         sy + t * 2 * V.ZV,
         // HOLE_FRAC is shared with atMouth: the hole drawn here IS the hole you walk into
@@ -2391,7 +2326,7 @@ function renderCaveMouths() {
         0,
         Math.PI * 2,
       );
-      gctx.fill();
+      V.gctx.fill();
     }
   }
 }
@@ -2422,13 +2357,14 @@ function renderMorph() {
   {
     const TY = ROVER.TY,
       HW = 1.35;
-    gctx.lineCap = 'round';
-    gctx.lineJoin = 'round';
-    const visible = (x, y) => Math.abs(x - cam.x) < BW * 0.75 && Math.abs(y - cam.y) < BH * 1.05;
+    V.gctx.lineCap = 'round';
+    V.gctx.lineJoin = 'round';
+    const visible = (x, y) =>
+      Math.abs(x - cam.x) < V.BW * 0.75 && Math.abs(y - cam.y) < V.BH * 1.05;
     // tire ribbons — per segment so very old tracks erode out
-    gctx.lineWidth = 2.6;
-    const trkRGB = `rgb(${surf.trackCol[0]},${surf.trackCol[1]},${surf.trackCol[2]})`;
-    gctx.strokeStyle = trkRGB;
+    V.gctx.lineWidth = 2.6;
+    const trkRGB = `rgb(${V.surf.trackCol[0]},${V.surf.trackCol[1]},${V.surf.trackCol[2]})`;
+    V.gctx.strokeStyle = trkRGB;
     for (const side of [1, -1]) {
       let prev = null;
       for (let i = 0; i < tracks.length; i++) {
@@ -2449,22 +2385,22 @@ function renderMorph() {
           continue;
         }
         if (prev) {
-          const age = nowT - (tk.t || 0);
+          const age = V.nowT - (tk.t || 0);
           const f = age < 22000 ? 1 : Math.max(0, 1 - (age - 22000) / 20000);
           if (f > 0.03) {
-            gctx.globalAlpha = surf.trackAlpha * f;
-            gctx.beginPath();
-            gctx.moveTo(prev[0], prev[1]);
-            gctx.lineTo(sx, sy);
-            gctx.stroke();
+            V.gctx.globalAlpha = V.surf.trackAlpha * f;
+            V.gctx.beginPath();
+            V.gctx.moveTo(prev[0], prev[1]);
+            V.gctx.lineTo(sx, sy);
+            V.gctx.stroke();
           }
         }
         prev = [sx, sy];
       }
     }
-    gctx.globalAlpha = 1;
+    V.gctx.globalAlpha = 1;
     // walker footprints: small heel-toe dabs where each stride landed
-    gctx.fillStyle = trkRGB;
+    V.gctx.fillStyle = trkRGB;
     for (let i = 0; i < tracks.length; i++) {
       const tk = tracks[i];
       if (!tk.fp || !visible(tk.x, tk.y)) continue;
@@ -2472,20 +2408,20 @@ function renderMorph() {
       const sx = projX(tk.x),
         sy = projY(tk.y, eh);
       if (occluded(sx, sy, tk.y - cam.y, eh)) continue;
-      const age = nowT - (tk.t || 0);
+      const age = V.nowT - (tk.t || 0);
       const f = age < 22000 ? 1 : Math.max(0, 1 - (age - 22000) / 20000);
       if (f <= 0.03) continue;
-      gctx.globalAlpha = surf.trackAlpha * f;
+      V.gctx.globalAlpha = V.surf.trackAlpha * f;
       const px = Math.cos(tk.h) * 1.6,
         py = Math.sin(tk.h) * 1.0;
-      gctx.fillRect(sx - 1, sy - 1, 2, 2); // heel
-      gctx.fillRect(sx + px - 1, sy + py * V.T_CT - 1, 2, 1); // toe
+      V.gctx.fillRect(sx - 1, sy - 1, 2, 2); // heel
+      V.gctx.fillRect(sx + px - 1, sy + py * V.T_CT - 1, 2, 1); // toe
     }
-    gctx.globalAlpha = 1;
+    V.gctx.globalAlpha = 1;
     // tread ticks (perpendicular grooves across each tire)
-    gctx.lineWidth = 1;
-    gctx.strokeStyle = `rgba(${surf.treadCol[0]},${surf.treadCol[1]},${surf.treadCol[2]},${surf.treadAlpha})`;
-    gctx.beginPath();
+    V.gctx.lineWidth = 1;
+    V.gctx.strokeStyle = `rgba(${V.surf.treadCol[0]},${V.surf.treadCol[1]},${V.surf.treadCol[2]},${V.surf.treadAlpha})`;
+    V.gctx.beginPath();
     for (let i = 0; i < tracks.length; i += 2) {
       const t = tracks[i];
       if (t.brk || t.fp || !visible(t.x, t.y)) continue;
@@ -2500,11 +2436,11 @@ function renderMorph() {
           ay = gy + py * HW;
         const bx = gx - px * HW,
           by = gy - py * HW;
-        gctx.moveTo(projX(ax), projY(ay, elevAt(ax, ay)));
-        gctx.lineTo(projX(bx), projY(by, elevAt(bx, by)));
+        V.gctx.moveTo(projX(ax), projY(ay, elevAt(ax, ay)));
+        V.gctx.lineTo(projX(bx), projY(by, elevAt(bx, by)));
       }
     }
-    gctx.stroke();
+    V.gctx.stroke();
   }
   // wake rings on the liquid surface, drawn under the dust + rover (proto 3591-3613)
   for (const rp of ripples) {
@@ -2515,20 +2451,20 @@ function renderMorph() {
       cy = Math.round(projY(rp.y, sZ));
     if (occluded(cx, cy, rp.y - cam.y, sZ)) continue;
     const rad = 4 + k * (rp.lava ? 15 : 22);
-    gctx.globalAlpha = (1 - k) * (rp.lava ? 0.5 : 0.45);
+    V.gctx.globalAlpha = (1 - k) * (rp.lava ? 0.5 : 0.45);
     if (rp.lava) {
-      gctx.globalCompositeOperation = 'lighter';
-      gctx.strokeStyle = 'rgb(255,150,60)';
+      V.gctx.globalCompositeOperation = 'lighter';
+      V.gctx.strokeStyle = 'rgb(255,150,60)';
     } else {
-      gctx.strokeStyle = `rgb(${W_FOAM[0]},${W_FOAM[1]},${W_FOAM[2]})`;
+      V.gctx.strokeStyle = `rgb(${W_FOAM[0]},${W_FOAM[1]},${W_FOAM[2]})`;
     }
-    gctx.lineWidth = 1;
-    gctx.beginPath();
-    gctx.ellipse(cx, cy, rad, Math.max(1, rad * V.T_CT), 0, 0, 6.283);
-    gctx.stroke();
-    gctx.globalCompositeOperation = 'source-over';
+    V.gctx.lineWidth = 1;
+    V.gctx.beginPath();
+    V.gctx.ellipse(cx, cy, rad, Math.max(1, rad * V.T_CT), 0, 0, 6.283);
+    V.gctx.stroke();
+    V.gctx.globalCompositeOperation = 'source-over';
   }
-  gctx.globalAlpha = 1;
+  V.gctx.globalAlpha = 1;
   for (const pd of dust) {
     const k = 1 - pd.age / pd.life;
     if (k <= 0) continue;
@@ -2561,62 +2497,62 @@ function renderMorph() {
       const er = (c[0] + (96 - c[0]) * cl) | 0,
         eg = (c[1] + (22 - c[1]) * cl) | 0,
         eb = (c[2] + (10 - c[2]) * cl) | 0;
-      gctx.globalCompositeOperation = 'lighter';
-      gctx.globalAlpha = k * fl;
-      gctx.fillStyle = `rgb(${er},${eg},${eb})`;
-      gctx.fillRect(sx, sy, 1, 1);
+      V.gctx.globalCompositeOperation = 'lighter';
+      V.gctx.globalAlpha = k * fl;
+      V.gctx.fillStyle = `rgb(${er},${eg},${eb})`;
+      V.gctx.fillRect(sx, sy, 1, 1);
       if (fl > 0.93) {
         // brief twinkle pop
-        gctx.fillRect(sx - 1, sy, 3, 1);
-        gctx.fillRect(sx, sy - 1, 1, 3);
+        V.gctx.fillRect(sx - 1, sy, 3, 1);
+        V.gctx.fillRect(sx, sy - 1, 1, 3);
       }
-      gctx.globalCompositeOperation = 'source-over';
+      V.gctx.globalCompositeOperation = 'source-over';
     } else if (pd.glint) {
       // icy chip: bright specular twinkle
       const tw = Math.sin(pd.age * 38 + ph);
-      gctx.globalCompositeOperation = 'lighter';
-      gctx.globalAlpha = k * (0.35 + 0.65 * Math.max(0, tw));
-      gctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
-      gctx.fillRect(sx, sy, 1, 1);
-      gctx.globalCompositeOperation = 'source-over';
+      V.gctx.globalCompositeOperation = 'lighter';
+      V.gctx.globalAlpha = k * (0.35 + 0.65 * Math.max(0, tw));
+      V.gctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+      V.gctx.fillRect(sx, sy, 1, 1);
+      V.gctx.globalCompositeOperation = 'source-over';
     } else {
       const psp = Math.hypot(pd.vx, pd.vy);
-      gctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+      V.gctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
       if (psp > 75) {
         // fast particle: a short motion streak along its travel
         const len = Math.min(5, psp * 0.035);
-        gctx.globalAlpha = k * 0.4;
-        gctx.lineWidth = 1;
-        gctx.strokeStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
-        gctx.beginPath();
-        gctx.moveTo(sx, sy);
-        gctx.lineTo(sx - (pd.vx / psp) * len, sy - (pd.vy / psp) * len * V.T_CT);
-        gctx.stroke();
+        V.gctx.globalAlpha = k * 0.4;
+        V.gctx.lineWidth = 1;
+        V.gctx.strokeStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+        V.gctx.beginPath();
+        V.gctx.moveTo(sx, sy);
+        V.gctx.lineTo(sx - (pd.vx / psp) * len, sy - (pd.vy / psp) * len * V.T_CT);
+        V.gctx.stroke();
       } else {
         const r = Math.max(1, Math.round(pd.r * V.ZV * (0.45 + k * 0.55))); // shrink as it fades
-        gctx.globalAlpha = k * 0.6;
-        gctx.fillRect(sx, sy, r, r);
+        V.gctx.globalAlpha = k * 0.6;
+        V.gctx.fillRect(sx, sy, r, r);
         if (r >= 2) {
           // soft 1px surround
-          gctx.globalAlpha = k * 0.18;
-          gctx.fillRect(sx - 1, sy - 1, r + 2, r + 2);
+          V.gctx.globalAlpha = k * 0.18;
+          V.gctx.fillRect(sx - 1, sy - 1, r + 2, r + 2);
         }
       }
     }
     if (litGlow > 0.02) {
       // warm light caught on the mote, additive over its base colour
-      gctx.globalCompositeOperation = 'lighter';
-      gctx.globalAlpha = Math.min(0.6, k * litGlow * 0.7);
-      gctx.fillStyle = 'rgb(255,240,200)';
-      gctx.fillRect(sx, sy, 1, 1);
+      V.gctx.globalCompositeOperation = 'lighter';
+      V.gctx.globalAlpha = Math.min(0.6, k * litGlow * 0.7);
+      V.gctx.fillStyle = 'rgb(255,240,200)';
+      V.gctx.fillRect(sx, sy, 1, 1);
       if (litGlow > 0.4) {
-        gctx.globalAlpha = Math.min(0.35, k * litGlow * 0.4);
-        gctx.fillRect(sx - 1, sy - 1, 3, 3);
+        V.gctx.globalAlpha = Math.min(0.35, k * litGlow * 0.4);
+        V.gctx.fillRect(sx - 1, sy - 1, 3, 3);
       }
-      gctx.globalCompositeOperation = 'source-over';
+      V.gctx.globalCompositeOperation = 'source-over';
     }
   }
-  gctx.globalAlpha = 1;
+  V.gctx.globalAlpha = 1;
   // ── ENCOUNTER-ZONE LANDMARKS: every undiscovered (idle) zone shows a holo ground RING at its arena
   //    bounds + a tall pulsing BEACON at its centre, split by where you are. The RING shows only when
   //    down on the surface (a grounded form or on foot) -- it is a ground ellipse that would sit over
@@ -2624,8 +2560,8 @@ function renderMorph() {
   //    taking off) so fights stay spottable from the air without cluttering the scripted descent/ascent.
   //    Neither shows on gas giants (no ground combat there). Sealed/cleared zones drop theirs (the live
   //    fight has the energy wall; a cleared site goes dark). (proto 3707-3768) ──
-  const lmGround = !gasGiantMode && (V.onFoot || buggy.morphS <= 0.5);
-  const lmFlight = !gasGiantMode && buggy.morphS > 0.5 && V.arrivalT == null && V.exitT == null;
+  const lmGround = !V.gasGiantMode && (V.onFoot || buggy.morphS <= 0.5);
+  const lmFlight = !V.gasGiantMode && buggy.morphS > 0.5 && V.arrivalT == null && V.exitT == null;
   if (lmGround || lmFlight) {
     const zNear = zonesNear(cam.x, cam.y, ZONE_CELL, SEED, null, 3);
     for (const z of zNear) {
@@ -2645,14 +2581,14 @@ function renderMorph() {
         zy = projY(z.y, elevAt(z.x, z.y));
       const rx = z.radius * V.ZV,
         ry = z.radius * V.ZV * V.T_CT;
-      if (zx < -rx - 40 || zx > BW + rx + 40 || zy < -ry - 60 || zy > BH + ry + 60) continue;
-      const pulse = 0.5 + 0.5 * Math.sin(nowT / 600 + (z.key % 7));
-      gctx.save();
+      if (zx < -rx - 40 || zx > V.BW + rx + 40 || zy < -ry - 60 || zy > V.BH + ry + 60) continue;
+      const pulse = 0.5 + 0.5 * Math.sin(V.nowT / 600 + (z.key % 7));
+      V.gctx.save();
       if (lmGround) {
         // the holo bounds ring — the SHARED event ring. Solid where a deposit's is
         // dashed: an encounter boundary is watched, a deposit boundary is open.
-        gctx.globalAlpha = 1;
-        drawEventRing(gctx, z.x, z.y, z.radius, {
+        V.gctx.globalAlpha = 1;
+        drawEventRing(V.gctx, z.x, z.y, z.radius, {
           rgb: '125,232,243',
           state: 'idle',
           pulse,
@@ -2662,7 +2598,7 @@ function renderMorph() {
         // the BEACON, now the shared drawNodeBeacon so every node reads the same from the air
         drawNodeBeacon(zx, zy, '125,232,243', pulse);
       }
-      gctx.restore();
+      V.gctx.restore();
     }
   }
   // ── DEPOSIT NODES: the amber counterpart to the cyan encounter landmarks above.
@@ -2683,13 +2619,13 @@ function renderMorph() {
   //
   //    Still filtered on mouthSpotOk so the ring is 1:1 with the drawn hole -- a green ring
   //    over ground with no opening under it would be a marker with nothing to mark.
-  if ((lmGround || lmFlight) && !gasGiantMode) {
+  if ((lmGround || lmFlight) && !V.gasGiantMode) {
     for (const M of mouthsNear(cam.x, cam.y, MOUTH_CELL, SEED, null, 2)) {
       if (!mouthSpotOk(M)) continue; // a mouth the ground rejected was never drawn
       const mdx = M.x - cam.x,
         mdy = M.y - cam.y;
       if (Math.hypot(mdx, mdy) > 1600) continue;
-      const breathe = 0.5 + 0.5 * Math.sin(nowT / 1100 + ((M.ci * 3 + M.cj) % 5));
+      const breathe = 0.5 + 0.5 * Math.sin(V.nowT / 1100 + ((M.ci * 3 + M.cj) % 5));
       // MARKER radius, not hole radius. mouthRadius(M) is the physical opening -- about
       // 39u, a fifth of a fight's ring -- so drawing the waypoint at it made the green ring
       // a tiny dot next to the cyan and amber ones, which reads as a different marker, not
@@ -2698,10 +2634,10 @@ function renderMorph() {
       // The hole itself is still drawn at its true size by renderCaveMouths; this is only
       // the marker ring around it.
       const markR = 150; // = DEPOSIT_R, the seam's ring
-      gctx.save();
-      gctx.globalAlpha = 1;
+      V.gctx.save();
+      V.gctx.globalAlpha = 1;
       if (lmGround) {
-        drawEventRing(gctx, M.x, M.y, markR, {
+        drawEventRing(V.gctx, M.x, M.y, markR, {
           rgb: '120,240,150', // green
           state: 'idle',
           pulse: breathe,
@@ -2711,11 +2647,11 @@ function renderMorph() {
         const [bx, by] = w2sG(M.x, M.y);
         drawNodeBeacon(bx, by, '120,240,150', breathe);
       }
-      gctx.restore();
+      V.gctx.restore();
     }
   }
 
-  if ((lmGround || lmFlight) && !gasGiantMode && depositMaterial) {
+  if ((lmGround || lmFlight) && !V.gasGiantMode && depositMaterial) {
     // ONE FORMAT FOR EVERY NODE (Mac, 2026-07-21). A seam now draws the SAME solid ring an
     // encounter does -- same shape, same weight, no dashes, no grade field, no survey
     // stake, no segmented flight beacon -- and differs only in colour: amber against the
@@ -2730,15 +2666,15 @@ function renderMorph() {
       // the extractor is nulled) the seam falls back to the normal ring, and a worked-out seam
       // simply has no units left to offer. Keyed on the seam key, so only the occupied seam is
       // hidden and neighbouring seams still show.
-      if (extractor && depositNode && D.key === depositNode.key) continue;
+      if (V.extractor && V.depositNode && D.key === V.depositNode.key) continue;
       const dx0 = D.x - cam.x,
         dy0 = D.y - cam.y;
       if (Math.hypot(dx0, dy0) < 1600) {
-        const breathe = 0.5 + 0.5 * Math.sin(nowT / 900); // slower than the encounter's /600
-        gctx.save();
-        gctx.globalAlpha = 1;
+        const breathe = 0.5 + 0.5 * Math.sin(V.nowT / 900); // slower than the encounter's /600
+        V.gctx.save();
+        V.gctx.globalAlpha = 1;
         if (lmGround) {
-          drawEventRing(gctx, D.x, D.y, D.radius, {
+          drawEventRing(V.gctx, D.x, D.y, D.radius, {
             rgb: '247,179,77', // amber
             state: 'idle',
             pulse: breathe,
@@ -2748,7 +2684,7 @@ function renderMorph() {
           const [bx, by] = w2sG(D.x, D.y);
           drawNodeBeacon(bx, by, '247,179,77', breathe);
         }
-        gctx.restore();
+        V.gctx.restore();
       }
     }
   }
@@ -2788,7 +2724,7 @@ function renderMorph() {
   const isShip = buggy.morphS > 0.5;
   const shipP = {
     s: buggy.morphS,
-    t: nowT / 1000,
+    t: V.nowT / 1000,
     gear: buggy.gearS,
     thrust: Math.min(1, spdR / 70), // mirror the editor's bench
     bank: buggy.bankS, // elevons deflect with the banking roll
@@ -2808,16 +2744,16 @@ function renderMorph() {
               phase: buggy.walkPh,
               mov: Math.min(1, spdR / 30),
               m: buggy.morph,
-              t: nowT / 1000,
+              t: V.nowT / 1000,
               air: buggy.airAnim,
               fall: Math.max(0, Math.min(1, -buggy.vz / 18)),
               run: Math.max(0, Math.min(1, (spdR - 38) / 26)),
               // the weapon is EQUIPPED whenever the walker is up (carry stance / low ready); the
               // combo swing or the gun aim only layers on top (proto 3818-3822)
-              ...(buggy.morph > 0.5 ? { weapon: playerWeapon } : {}),
-              ...(playerWeapon === 'greatsword' && playerAtk ? { atk: playerAtk } : {}),
-              ...(playerWeapon === 'heavybolt' && buggy.morph > 0.5
-                ? { gun: playerGun || { aim: gunAim } }
+              ...(buggy.morph > 0.5 ? { weapon: V.playerWeapon } : {}),
+              ...(V.playerWeapon === 'greatsword' && V.playerAtk ? { atk: V.playerAtk } : {}),
+              ...(V.playerWeapon === 'heavybolt' && buggy.morph > 0.5
+                ? { gun: V.playerGun || { aim: V.gunAim } }
                 : {}),
             },
             playerSpec ? playerSpec.body.bot.dims : undefined,
@@ -2849,7 +2785,7 @@ function renderMorph() {
   // animated surface and is hard-clipped at the waterline, so it bobs with the swell instead
   // of perching on top (proto 3776-3787).
   const overWater = tempAmt > 0 && gzr < WATER_LVL;
-  const bob = overWater ? BOB_AMP * Math.sin(nowT * BOB_SPD + buggy.x * 0.05) : 0;
+  const bob = overWater ? BOB_AMP * Math.sin(V.nowT * BOB_SPD + buggy.x * 0.05) : 0;
   const surfZ = WATER_LVL + bob; // local water surface the rover bobs on
   // sprite base z: the rover's height on land/air; over water the bobbing hull line
   // (surfZ - DRAFT), lifting only when it jumps clear — the projY fold of the prototype's
@@ -2866,7 +2802,7 @@ function renderMorph() {
   // BOOSTER LEAP: a live greatsword swing can rocket the whole rig up (atkLift). Only the sprite
   // rises — the shadow stays on the ground below — so the leap reads as height, not a teleport.
   // groundSY already carries the jump lift, so this is the ONLY term to fold (proto 4331-4335). ──
-  const atkLiftPx = playerAtk && pSnap ? pSnap.atkLift * V.T_HS * V.ZV : 0;
+  const atkLiftPx = V.playerAtk && pSnap ? pSnap.atkLift * V.T_HS * V.ZV : 0;
   const shK = 1 / (1 + (liftPx / V.T_HS) * 0.12); // shadow fades as the rover rises
   // ── body attitude (proto 3845-3856): the walker stands more upright (postureK scales the
   //    terrain pitch/roll down), the transform adds a kinetic chest-up/dive (morphPitch). The
@@ -2907,13 +2843,13 @@ function renderMorph() {
     if (overWater) subM = 0;
     else if (buggy.lavaSink > 0.5) subM = Math.max(0, 1 - buggy.lavaSink / 9);
   }
-  if (gasGiantMode) subM = 0; // gas giant: no ground/surface to cast a shadow onto
+  if (V.gasGiantMode) subM = 0; // gas giant: no ground/surface to cast a shadow onto
   const shA = 0.46 * Math.max(0.3, Math.min(1, tEl * 1.6)) * shK * subM;
   if (shA > 0.012) {
     // over water the shadow sits on the sea surface (WATER_LVL), not the submerged hull line;
     // on land/lava it is the ground footprint (proto 3890, 3899)
     const shGY = overWater ? projY(buggy.y, WATER_LVL) : shadowSY;
-    gctx.globalAlpha = shA;
+    V.gctx.globalAlpha = shA;
     depthClipDraw(
       shadowBuf,
       Math.round(sgx - sox + offx),
@@ -2923,7 +2859,7 @@ function renderMorph() {
       relY,
       shSurf,
     );
-    gctx.globalAlpha = 1;
+    V.gctx.globalAlpha = 1;
   }
   // ── booster flame: a downward jet plume on the launch ascent, occluded like the rover
   //    (proto 3904-3951). baseY uses groundSY directly — the projY fold already absorbs the
@@ -2977,10 +2913,10 @@ function renderMorph() {
     flCtx.closePath();
     flCtx.fill();
     flCtx.restore();
-    gctx.save();
-    gctx.globalCompositeOperation = 'lighter';
+    V.gctx.save();
+    V.gctx.globalCompositeOperation = 'lighter';
     depthClipDraw(flameBuf, Math.round(sgx - fox), Math.round(baseY - foy), fW, fH, relY, buggy.z);
-    gctx.restore();
+    V.gctx.restore();
   }
   // ── ship jet ribbon: the solid luminous streak hanging in the sky where it was burned, drawn
   //    before the sprite so the ship occludes its own bell. On the single canvas buffer both the
@@ -3038,51 +2974,51 @@ function renderMorph() {
         const hitScr = [projX(hitX), projY(hitY, elevAt(hitX, hitY))];
         const conc = Math.max(0.45, Math.min(1.5, 38 / reach)); // close hit -> concentrated
         const wF = Math.max(6, reach * 0.42);
-        gctx.save();
-        gctx.globalCompositeOperation = 'lighter';
+        V.gctx.save();
+        V.gctx.globalCompositeOperation = 'lighter';
         // 1) wide soft penumbra cone
         const fL = grnd(reach, wF),
           fR = grnd(reach, -wF);
-        let g = gctx.createLinearGradient(nMidX, nMidY, fMid[0], fMid[1]);
+        let g = V.gctx.createLinearGradient(nMidX, nMidY, fMid[0], fMid[1]);
         g.addColorStop(0, 'rgba(255,238,196,' + (0.14 * I).toFixed(3) + ')');
         g.addColorStop(0.6, 'rgba(255,232,178,' + (0.07 * I).toFixed(3) + ')');
         g.addColorStop(1, 'rgba(255,232,178,0)');
-        gctx.fillStyle = g;
-        gctx.beginPath();
-        gctx.moveTo(nL[0], nL[1]);
-        gctx.lineTo(fL[0], fL[1]);
-        gctx.lineTo(fR[0], fR[1]);
-        gctx.lineTo(nR[0], nR[1]);
-        gctx.closePath();
-        gctx.fill();
+        V.gctx.fillStyle = g;
+        V.gctx.beginPath();
+        V.gctx.moveTo(nL[0], nL[1]);
+        V.gctx.lineTo(fL[0], fL[1]);
+        V.gctx.lineTo(fR[0], fR[1]);
+        V.gctx.lineTo(nR[0], nR[1]);
+        V.gctx.closePath();
+        V.gctx.fill();
         // 2) brighter inner cone
         const iL = grnd(reach * 0.92, wF * 0.45),
           iR = grnd(reach * 0.92, -wF * 0.45);
-        g = gctx.createLinearGradient(nMidX, nMidY, fMid[0], fMid[1]);
+        g = V.gctx.createLinearGradient(nMidX, nMidY, fMid[0], fMid[1]);
         g.addColorStop(0, 'rgba(255,244,206,' + (0.27 * I).toFixed(3) + ')');
         g.addColorStop(0.7, 'rgba(255,238,190,' + (0.09 * I).toFixed(3) + ')');
         g.addColorStop(1, 'rgba(255,238,190,0)');
-        gctx.fillStyle = g;
-        gctx.beginPath();
-        gctx.moveTo(nL[0], nL[1]);
-        gctx.lineTo(iL[0], iL[1]);
-        gctx.lineTo(iR[0], iR[1]);
-        gctx.lineTo(nR[0], nR[1]);
-        gctx.closePath();
-        gctx.fill();
+        V.gctx.fillStyle = g;
+        V.gctx.beginPath();
+        V.gctx.moveTo(nL[0], nL[1]);
+        V.gctx.lineTo(iL[0], iL[1]);
+        V.gctx.lineTo(iR[0], iR[1]);
+        V.gctx.lineTo(nR[0], nR[1]);
+        V.gctx.closePath();
+        V.gctx.fill();
         // 3) hot pool where the beam actually lands (climbs walls, shrinks when blocked)
         const hr = Math.max(7, Math.min(22, reach * 0.34)) * blo;
-        gctx.translate(hitScr[0], hitScr[1]);
-        gctx.scale(1, V.T_CT);
-        const hg = gctx.createRadialGradient(0, 0, 0, 0, 0, hr);
+        V.gctx.translate(hitScr[0], hitScr[1]);
+        V.gctx.scale(1, V.T_CT);
+        const hg = V.gctx.createRadialGradient(0, 0, 0, 0, 0, hr);
         hg.addColorStop(0, 'rgba(255,248,216,' + Math.min(0.75, 0.5 * I * conc).toFixed(3) + ')');
         hg.addColorStop(0.5, 'rgba(255,238,190,' + (0.16 * I * conc).toFixed(3) + ')');
         hg.addColorStop(1, 'rgba(255,238,190,0)');
-        gctx.fillStyle = hg;
-        gctx.beginPath();
-        gctx.arc(0, 0, hr, 0, 6.283);
-        gctx.fill();
-        gctx.restore();
+        V.gctx.fillStyle = hg;
+        V.gctx.beginPath();
+        V.gctx.arc(0, 0, hr, 0, 6.283);
+        V.gctx.fill();
+        V.gctx.restore();
       }
     }
   }
@@ -3108,30 +3044,30 @@ function renderMorph() {
       scale: ROVER_SCALE,
       sun: (SUN.az * 180) / Math.PI,
       bands: 4,
-      anchorY: ROVER_ANCHOR,
+      anchorY: V.ROVER_ANCHOR,
     });
   }
   // ── ATTACK-REACH ring: the indicator tracks the LIVE combo step's reach (not the max, so an
   //    enemy 'inside the ring' won't whiff). The sword draws the full DQ ground ring; the cannon
   //    draws its firing LANE — a wedge down the barrel line (slugs only hit the narrow lane). Bright
   //    while firing, dim while moving; the 3 string pips sit at the south point. (proto 4122-4180) ──
-  if (arena) {
+  if (V.arena) {
     // the ring's model is shared with the cavern (src/space/combatRing.js): it tracks the
     // LIVE step's reach rather than the maximum, so an enemy "inside the ring" is never
     // whiffed at, and the bolt draws its firing LANE because a slug only hits what is ahead.
-    const animI = comboActive ? comboAnim(PLAYER_COMBO, comboT) : null;
-    stepRing(ringState, PLAYER_COMBO, animI, ENEMY_R, V.dtReal);
-    drawRing(gctx, ringState, {
+    const animI = V.comboActive ? comboAnim(V.PLAYER_COMBO, V.comboT) : null;
+    stepRing(ringState, V.PLAYER_COMBO, animI, ENEMY_R, V.dtReal);
+    drawRing(V.gctx, ringState, {
       cx: projX(buggy.x),
       cy: projY(buggy.y, elevAt(buggy.x, buggy.y)),
       zv: V.ZV,
       tct: V.T_CT,
       heading: buggy.heading,
-      weapon: playerWeapon,
-      firing: comboActive,
+      weapon: V.playerWeapon,
+      firing: V.comboActive,
     });
   }
-  if (arena) {
+  if (V.arena) {
     for (const e of enemies) {
       if (e.dead || e.kind !== 'melee' || e.slamT <= 0) continue;
       const grow = Math.max(0, Math.min(1, 1 - e.slamT / SLAM_TOTAL));
@@ -3139,23 +3075,23 @@ function renderMorph() {
       const wR = SLAM_R; // SLAM radius -- the larger telegraph (matches the hit check)
       const rx = wR * V.ZV,
         ry = wR * V.ZV * V.T_CT;
-      gctx.save();
-      gctx.globalAlpha = 0.2 + 0.4 * grow;
-      gctx.fillStyle = '#ff3b30';
-      gctx.beginPath();
-      gctx.ellipse(mx, my, rx * grow, ry * grow, 0, 0, 6.283);
-      gctx.fill();
-      gctx.globalAlpha = 0.5 + 0.5 * grow;
-      gctx.lineWidth = 2;
-      gctx.strokeStyle = '#ff6a5a';
-      gctx.beginPath();
-      gctx.ellipse(mx, my, rx, ry, 0, 0, 6.283);
-      gctx.stroke();
-      gctx.restore();
+      V.gctx.save();
+      V.gctx.globalAlpha = 0.2 + 0.4 * grow;
+      V.gctx.fillStyle = '#ff3b30';
+      V.gctx.beginPath();
+      V.gctx.ellipse(mx, my, rx * grow, ry * grow, 0, 0, 6.283);
+      V.gctx.fill();
+      V.gctx.globalAlpha = 0.5 + 0.5 * grow;
+      V.gctx.lineWidth = 2;
+      V.gctx.strokeStyle = '#ff6a5a';
+      V.gctx.beginPath();
+      V.gctx.ellipse(mx, my, rx, ry, 0, 0, 6.283);
+      V.gctx.stroke();
+      V.gctx.restore();
     }
   }
   // enemies behind the player draw first (depth); the wall + front enemies come after (proto 4296-4298)
-  if (arena) drawCombatEnemies(true);
+  if (V.arena) drawCombatEnemies(true);
   // ── whole-ship tilt: banking rotates the ENTIRE sprite into the turn (screen-space); the 3D
   //    roll dips the wings, this leans the whole machine (proto 4302-4321) ──
   const shipTilt = isShip ? buggy.bankS * 0.22 : 0; // subtle lean
@@ -3188,7 +3124,7 @@ function renderMorph() {
   // anchor from the ORIGINAL sprite dims; the pads are margins scaled the same way, so the hull
   // holds an identical screen position whether the tilt buffer is in use or not
   const destX = Math.round(sgx - (baseW * sx2) / 2 - padX * sx2);
-  const destY = Math.round(groundSY - ROVER_ANCHOR * sy2 - padY * sy2 - atkLiftPx);
+  const destY = Math.round(groundSY - V.ROVER_ANCHOR * sy2 - padY * sy2 - atkLiftPx);
   // occlude against the ground footprint (gzr); over a liquid occlude against the surface and
   // hard-clip at it so the submerged part is hidden — the bobbing sea line over water, the lava
   // surface line (gzr) when sunk into lava (proto 4337-4344)
@@ -3216,7 +3152,7 @@ function renderMorph() {
       const r = roverRotate(pose, m[0], m[1], m[2]);
       return [sgx + r[0] * SCl, groundSY - atkLiftPx + (r[1] * V.T_CT - r[2] * STl) * SCl];
     };
-    const hot = playerAtk && pSnap.bladeGlow > 0.3;
+    const hot = V.playerAtk && pSnap.bladeGlow > 0.3;
     if (hot) {
       const [tx, ty] = lampPos(pSnap.bladeTip);
       const [bx2, by2] = lampPos(pSnap.bladeBase);
@@ -3231,38 +3167,38 @@ function renderMorph() {
       if (bladeTrail[i].age > FADE) bladeTrail.splice(i, 1);
     }
     if (bladeTrail.length > 1) {
-      gctx.save();
+      V.gctx.save();
       for (let i = 0; i < bladeTrail.length - 1; i++) {
         const a = bladeTrail[i],
           b2 = bladeTrail[i + 1];
         const k = (1 - a.age / FADE) * Math.min(1, (a.g + b2.g) * 0.5);
         if (k <= 0.02) continue;
-        gctx.globalAlpha = k * 0.34;
-        gctx.fillStyle = '#7de8f3';
-        gctx.beginPath();
-        gctx.moveTo(a.bx, a.by);
-        gctx.lineTo(a.tx, a.ty);
-        gctx.lineTo(b2.tx, b2.ty);
-        gctx.lineTo(b2.bx, b2.by);
-        gctx.closePath();
-        gctx.fill();
+        V.gctx.globalAlpha = k * 0.34;
+        V.gctx.fillStyle = '#7de8f3';
+        V.gctx.beginPath();
+        V.gctx.moveTo(a.bx, a.by);
+        V.gctx.lineTo(a.tx, a.ty);
+        V.gctx.lineTo(b2.tx, b2.ty);
+        V.gctx.lineTo(b2.bx, b2.by);
+        V.gctx.closePath();
+        V.gctx.fill();
         if ((a.g + b2.g) * 0.5 > 0.95) {
-          gctx.globalAlpha = k * 0.7;
-          gctx.strokeStyle = '#f4ffff';
-          gctx.lineWidth = 1.5;
-          gctx.beginPath();
-          gctx.moveTo(a.tx, a.ty);
-          gctx.lineTo(b2.tx, b2.ty);
-          gctx.stroke();
+          V.gctx.globalAlpha = k * 0.7;
+          V.gctx.strokeStyle = '#f4ffff';
+          V.gctx.lineWidth = 1.5;
+          V.gctx.beginPath();
+          V.gctx.moveTo(a.tx, a.ty);
+          V.gctx.lineTo(b2.tx, b2.ty);
+          V.gctx.stroke();
         }
       }
-      gctx.restore();
+      V.gctx.restore();
     } else if (!hot && bladeTrail.length) bladeTrail.length = 0;
   }
   // ── HEAVY BOLT muzzle work: the projected bore anchors the muzzle flash + the lob's charge orb;
   //    the receiver anchors the shell eject; the bore mouth in WORLD (hbMuzzleW) is the slug / shell
   //    spawn. Snapshot-projected (pSnap) so an enemy build can't steal the anchor. (proto 4427-4471) ──
-  if (playerWeapon === 'heavybolt' && isWalker && buggy.morph > 0.9 && pSnap) {
+  if (V.playerWeapon === 'heavybolt' && isWalker && buggy.morph > 0.9 && pSnap) {
     const SCl = ROVER_SCALE * V.ZV,
       STl = Math.sin(0.92);
     const pose = {
@@ -3275,42 +3211,42 @@ function renderMorph() {
       return [sgx + r[0] * SCl, groundSY - atkLiftPx + (r[1] * V.T_CT - r[2] * STl) * SCl];
     };
     const mz = lampPos(pSnap.muzzle);
-    muzzleScreen = { mz, recv: lampPos(pSnap.gunRear) };
+    V.muzzleScreen = { mz, recv: lampPos(pSnap.gunRear) };
     const rM = roverRotate(pose, pSnap.muzzle[0], pSnap.muzzle[1], pSnap.muzzle[2]);
-    hbMuzzleW = [
+    V.hbMuzzleW = [
       buggy.x + rM[0] * ROVER_SCALE,
       buggy.y + rM[1] * ROVER_SCALE,
       Math.max(4, rM[2] * ROVER_SCALE),
     ];
     // muzzle flash: a hard white core in an amber bloom, hanging through its own short timer
-    if (muzzleFlashT > 0) {
-      const k = Math.min(1, muzzleFlashT / 0.08);
+    if (V.muzzleFlashT > 0) {
+      const k = Math.min(1, V.muzzleFlashT / 0.08);
       const rad = 22 * (V.ZV / 2.2) * (0.7 + 0.5 * k);
-      const g2 = gctx.createRadialGradient(mz[0], mz[1], 0, mz[0], mz[1], rad);
+      const g2 = V.gctx.createRadialGradient(mz[0], mz[1], 0, mz[0], mz[1], rad);
       g2.addColorStop(0, 'rgba(255,248,224,' + (0.95 * k).toFixed(2) + ')');
       g2.addColorStop(0.35, 'rgba(255,186,96,' + (0.7 * k).toFixed(2) + ')');
       g2.addColorStop(1, 'rgba(255,140,40,0)');
-      gctx.fillStyle = g2;
-      gctx.beginPath();
-      gctx.arc(mz[0], mz[1], rad, 0, 6.283);
-      gctx.fill();
-      muzzleFlashT -= V.dtReal;
+      V.gctx.fillStyle = g2;
+      V.gctx.beginPath();
+      V.gctx.arc(mz[0], mz[1], rad, 0, 6.283);
+      V.gctx.fill();
+      V.muzzleFlashT -= V.dtReal;
     }
     // the lob's charge: an orb swelling at the bore through the raise
-    if (playerGun && playerGun.lob && pSnap.gunGlow > 0.5) {
+    if (V.playerGun && V.playerGun.lob && pSnap.gunGlow > 0.5) {
       const ck = Math.min(1, (pSnap.gunGlow - 0.5) / 1.0);
       const rad = 12 * (V.ZV / 2.2) * (0.4 + ck);
-      const g3 = gctx.createRadialGradient(mz[0], mz[1], 0, mz[0], mz[1], rad);
+      const g3 = V.gctx.createRadialGradient(mz[0], mz[1], 0, mz[0], mz[1], rad);
       g3.addColorStop(0, 'rgba(255,244,214,' + (0.85 * ck).toFixed(2) + ')');
       g3.addColorStop(1, 'rgba(255,156,64,0)');
-      gctx.fillStyle = g3;
-      gctx.beginPath();
-      gctx.arc(mz[0], mz[1], rad, 0, 6.283);
-      gctx.fill();
+      V.gctx.fillStyle = g3;
+      V.gctx.beginPath();
+      V.gctx.arc(mz[0], mz[1], rad, 0, 6.283);
+      V.gctx.fill();
     }
   } else {
-    muzzleScreen = null;
-    hbMuzzleW = null;
+    V.muzzleScreen = null;
+    V.hbMuzzleW = null;
   }
   // ── WALKER BOOSTER PLUMES: directional flame columns under the feet (primary lift) + the
   //    gauntlets, riding the live joints. Ascent thrust tapers with vz; a RETRO-BURN re-fires to
@@ -3333,16 +3269,16 @@ function renderMorph() {
     const glow = (x, y, rad, rgb, a) => {
       if (a <= 0.012) return;
       if (occluded(x, y, lampRelY, gzr)) return; // hidden behind a nearer rim
-      const g = gctx.createRadialGradient(x, y, 0, x, y, rad);
+      const g = V.gctx.createRadialGradient(x, y, 0, x, y, rad);
       g.addColorStop(0, 'rgba(' + rgb + ',' + a.toFixed(3) + ')');
       g.addColorStop(1, 'rgba(' + rgb + ',0)');
-      gctx.fillStyle = g;
-      gctx.beginPath();
-      gctx.arc(x, y, rad, 0, 6.283);
-      gctx.fill();
+      V.gctx.fillStyle = g;
+      V.gctx.beginPath();
+      V.gctx.arc(x, y, rad, 0, 6.283);
+      V.gctx.fill();
     };
-    gctx.save();
-    gctx.globalCompositeOperation = 'lighter';
+    V.gctx.save();
+    V.gctx.globalCompositeOperation = 'lighter';
     // ascent thrust tapers with vz; a RETRO-BURN re-fires to brake hard landings; a swing fires
     // them too (the aerial cut + the launched slam ride their own boosters, not a jump). The
     // landing-assist (physics) also fires the retro while easing a descent near the ground, so
@@ -3350,7 +3286,7 @@ function renderMorph() {
     const boost = buggy.air && buggy.vz > -4 ? Math.min(1, (buggy.vz + 6) / 18) : 0;
     const nearGround = liftPx < 22 * V.T_HS; // within the landing-assist height window
     const retroR = buggy.air && buggy.vz < -6 && nearGround ? Math.min(1, (-buggy.vz - 4) / 16) : 0;
-    const atkFire = playerAtk ? Math.min(1.4, pSnap.atkBoost) : 0;
+    const atkFire = V.playerAtk ? Math.min(1.4, pSnap.atkBoost) : 0;
     const fire = Math.max(boost, retroR * 0.95, atkFire);
     const plume = (bx, by, len, w, a) => {
       // a stacked falloff column: white-hot core → orange → deep orange tail
@@ -3376,7 +3312,7 @@ function renderMorph() {
         glow(bx, by, 2.4, '255,110,45', 0.35 * buggy.boostHeat);
       }
     }
-    gctx.restore();
+    V.gctx.restore();
   }
   // ── VEHICLE LAMPS: ship pilot light + wingtip navs, then the headlight halos + tail/brake glows,
   //    all on the same pose/lampPos/glow as every emitter. The ship jet-ribbon spawn already lives
@@ -3397,28 +3333,28 @@ function renderMorph() {
     const glow = (x, y, rad, rgb, a) => {
       if (a <= 0.012) return;
       if (occluded(x, y, lampRelY, gzr)) return; // hidden behind a nearer rim
-      const g = gctx.createRadialGradient(x, y, 0, x, y, rad);
+      const g = V.gctx.createRadialGradient(x, y, 0, x, y, rad);
       g.addColorStop(0, 'rgba(' + rgb + ',' + a.toFixed(3) + ')');
       g.addColorStop(1, 'rgba(' + rgb + ',0)');
-      gctx.fillStyle = g;
-      gctx.beginPath();
-      gctx.arc(x, y, rad, 0, 6.283);
-      gctx.fill();
+      V.gctx.fillStyle = g;
+      V.gctx.beginPath();
+      V.gctx.arc(x, y, rad, 0, 6.283);
+      V.gctx.fill();
     };
     const faceVis = (n) => {
       const r = roverRotate(pose, n[0], n[1], n[2]);
       return Math.max(0, Math.min(1, (r[1] * V.T_CT + r[2] * STl) * 1.5 + 0.18));
     };
     const hlOn = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
-    gctx.save();
-    gctx.globalCompositeOperation = 'lighter';
+    V.gctx.save();
+    V.gctx.globalCompositeOperation = 'lighter';
     // SHIP: the idle pilot light + wingtip navs (the burn is the world-anchored ribbon above)
     if (buggy.morphS > 0.7) {
       const tt = Math.min(1, Math.hypot(buggy.vx, buggy.vy) / 70);
       if (tt <= 0.04) {
         // idle pilot light: the main bell glows softly at hover (the engine reads ALIVE)
         const [pbx, pby] = lampPos(shipPose.nozzles[1]);
-        glow(pbx, pby, 2.6, '255,160,75', 0.4 + 0.12 * Math.sin(nowT / 180));
+        glow(pbx, pby, 2.6, '255,160,75', 0.4 + 0.12 * Math.sin(V.nowT / 180));
       }
       if (hlOn > 0.05)
         for (let wi = 0; wi < 2; wi++) {
@@ -3479,19 +3415,26 @@ function renderMorph() {
         glow(lx, ly, 1.7, '255,175,150', 0.95 * bk);
       }
     }
-    gctx.restore();
+    V.gctx.restore();
   }
   // night vignette: gently darken the edges as the sun goes down (proto 4632-4645)
   const nightVig = Math.max(0, 0.72 - SUN.day);
   if (nightVig > 0.01) {
-    const vg = gctx.createRadialGradient(BW / 2, BH * 0.5, BH * 0.22, BW / 2, BH * 0.5, BH * 0.92);
+    const vg = V.gctx.createRadialGradient(
+      V.BW / 2,
+      V.BH * 0.5,
+      V.BH * 0.22,
+      V.BW / 2,
+      V.BH * 0.5,
+      V.BH * 0.92,
+    );
     vg.addColorStop(0, 'rgba(0,0,0,0)');
     vg.addColorStop(1, `rgba(2,3,8,${(nightVig * 0.6).toFixed(3)})`);
-    gctx.fillStyle = vg;
-    gctx.fillRect(0, 0, BW, BH);
+    V.gctx.fillStyle = vg;
+    V.gctx.fillRect(0, 0, V.BW, V.BH);
   }
   // enemies in front of the player draw over the body (depth) (proto 4649)
-  if (arena) drawCombatEnemies(false);
+  if (V.arena) drawCombatEnemies(false);
   // (the projectile/FX overlay braid moved to surfaceCombat.js: slice 4b.)
   drawCombatOverlays({
     groundSY,
@@ -3516,13 +3459,13 @@ function updateMorph(dt, joy) {
   stepExtractor(dt);
   // decays HERE, not in stepExtractor: that returns early with no extractor, so an
   // encounter wall's strike flash would have stuck on full forever after one hit
-  if (wallStrike > 0) wallStrike = Math.max(0, wallStrike - dt / 0.35);
+  if (V.wallStrike > 0) V.wallStrike = Math.max(0, V.wallStrike - dt / 0.35);
   if (dt > 0.05) dt = 0.05; // clamp a long frame (tab-switch) so the step stays stable
   // Keep the field ring resident around the player, leading along the velocity vector so
   // ground arrives before it is looked at. buggy carries the position in BOTH modes --
   // driveFigure walks the same object when on foot -- so there is no second case here.
-  if (fieldGrid !== null && !bakeWorkerTick(buggy.x, buggy.y, buggy.vx, buggy.vy))
-    gridEnsure(fieldGrid, buggy.x, buggy.y, buggy.vx, buggy.vy, ROWS_PER_FRAME);
+  if (V.fieldGrid !== null && !bakeWorkerTick(buggy.x, buggy.y, buggy.vx, buggy.vy))
+    gridEnsure(V.fieldGrid, buggy.x, buggy.y, buggy.vx, buggy.vy, ROWS_PER_FRAME);
   if (V.onFoot) {
     driveFigure(dt, joy);
     return;
@@ -3530,8 +3473,8 @@ function updateMorph(dt, joy) {
   // HITSTOP: while the timer runs, WORLD time crawls to ~8% — a landed finisher/coup hangs the
   // frame for weight. Real time still decays the timer, the shake, and the kicks (proto 2067-2069).
   V.dtReal = dt;
-  if (hitstopT > 0) hitstopT -= V.dtReal;
-  dt = hitstopT > 0 ? V.dtReal * 0.08 : V.dtReal;
+  if (V.hitstopT > 0) V.hitstopT -= V.dtReal;
+  dt = V.hitstopT > 0 ? V.dtReal * 0.08 : V.dtReal;
   V.dtScene = dt;
   if (V.arrivalT != null) joy = { x: 0, y: 0 }; // arrival descent is automated; ignore control
   const jx = (joy && joy.x) || 0,
@@ -3581,7 +3524,7 @@ function updateMorph(dt, joy) {
             life: 0.5 + Math.random() * 0.5,
             age: 0,
             r: 1 + (Math.random() < 0.5 ? 1 : 0),
-            col: surf ? surf.dustCol : [200, 200, 200],
+            col: V.surf ? V.surf.dustCol : [200, 200, 200],
             ember: false,
             glint: false,
             seed: Math.random() * 6.28,
@@ -3823,9 +3766,9 @@ function updateMorph(dt, joy) {
           life: 0.5 + Math.random() * 0.6,
           age: 0,
           r: 1 + (Math.random() < 0.4 ? 1 : 0),
-          col: surf ? surf.dustCol : [200, 200, 200],
-          ember: surf && surf.ember && Math.random() < 0.4,
-          glint: surf && surf.glint && Math.random() < 0.4,
+          col: V.surf ? V.surf.dustCol : [200, 200, 200],
+          ember: V.surf && V.surf.ember && Math.random() < 0.4,
+          glint: V.surf && V.surf.glint && Math.random() < 0.4,
           seed: Math.random() * 6.28,
         });
     }
@@ -3862,7 +3805,7 @@ function updateMorph(dt, joy) {
         buggy.x += spd * dt;
         buggy.y = V.arrivalColY;
         // descent: ease the altitude down over the glide, leveling into the hover at the end
-        buggy.hoverZ = ARRIVAL_ALT + ((gasGiantMode ? GAS_CRUISE : 30) - ARRIVAL_ALT) * ge;
+        buggy.hoverZ = ARRIVAL_ALT + ((V.gasGiantMode ? GAS_CRUISE : 30) - ARRIVAL_ALT) * ge;
         const zTgt = floorZ + buggy.hoverZ;
         buggy.vz = dt > 0 ? Math.max(-220, (zTgt - buggy.z) / dt) : 0; // real descent velocity (retro pose)
         buggy.climbS += (-14 * (1 - ge) - buggy.climbS) * Math.min(1, dt * 4); // nose-trim on the way down
@@ -3887,21 +3830,22 @@ function updateMorph(dt, joy) {
         buggy.heading += dh * Math.min(1, dt * 6);
         buggy.x += spd * dt;
         buggy.hoverZ =
-          (gasGiantMode ? GAS_CRUISE : 30) + (ARRIVAL_ALT - (gasGiantMode ? GAS_CRUISE : 30)) * ge; // climb: hover -> drop-in altitude
+          (V.gasGiantMode ? GAS_CRUISE : 30) +
+          (ARRIVAL_ALT - (V.gasGiantMode ? GAS_CRUISE : 30)) * ge; // climb: hover -> drop-in altitude
         const zTgt = floorZ + buggy.hoverZ;
         buggy.vz = dt > 0 ? Math.min(260, (zTgt - buggy.z) / dt) : 0; // climbing (positive vz)
         buggy.climbS += (14 * ge - buggy.climbS) * Math.min(1, dt * 4); // nose UP on the climb-out
         buggy.z = zTgt;
         // hand off the moment the ship clears the right edge (it has climbed + flown out of frame),
         // with the full duration as a fallback -- avoids a dead beat of empty surface after it leaves
-        if ((BW > 0 && (buggy.x - cam.x) * V.ZV > BW / 2 + 70) || V.exitT >= EXIT_DUR)
+        if ((V.BW > 0 && (buggy.x - cam.x) * V.ZV > V.BW / 2 + 70) || V.exitT >= EXIT_DUR)
           V.exitT = null;
       } else {
-        const hovTgt = gasGiantMode
+        const hovTgt = V.gasGiantMode
           ? GAS_CRUISE + Math.min(30, speed * 0.18) // gas: cruise inside the cloud band
           : 30 + Math.min(45, speed * 0.28); // real altitude: ~30 idle, ~75 at cruise
         buggy.hoverZ += (hovTgt - buggy.hoverZ) * Math.min(1, dt * 2.2);
-        const hovBob = Math.sin(nowT / 476) * 0.22 * Math.min(1, buggy.hoverZ);
+        const hovBob = Math.sin(V.nowT / 476) * 0.22 * Math.min(1, buggy.hoverZ);
         const zTgt = floorZ + buggy.hoverZ + hovBob;
         buggy.climbS =
           buggy.climbS + ((zTgt - buggy.z) * 0.045 - buggy.climbS) * Math.min(1, dt * 4);
@@ -4003,7 +3947,7 @@ function updateMorph(dt, joy) {
   }
   // pitchOut reads the PRIOR frame's accPitch (updated just below) + the idle bob (proto 2479-2482)
   buggy.pitchOut =
-    buggy.pitch + buggy.accPitch + Math.sin(nowT * 0.022) * 0.018 * Math.min(1, speed / 55);
+    buggy.pitch + buggy.accPitch + Math.sin(V.nowT * 0.022) * 0.018 * Math.min(1, speed / 55);
   buggy.sq += (0 - buggy.sq) * Math.min(1, dt * 9);
   buggy.wheelRot += (speed * dt) / 4;
   // camera height eases to the ground (proto 2485)
@@ -4032,8 +3976,9 @@ function updateMorph(dt, joy) {
   const canFight = buggy.form === 1 && buggy.morph > 0.9 && buggy.morphS < 0.1 && !buggy.air;
   // the AIM RAISE: the heavy-bolt cannon levels from the low ready as a fight seals, drops back
   // after — the bench's aim dial, driven live (proto 2727)
-  gunAim += ((arena && playerWeapon === 'heavybolt' ? 1 : 0) - gunAim) * Math.min(1, dt * 6);
-  if (canFight && !arena) {
+  V.gunAim +=
+    ((V.arena && V.playerWeapon === 'heavybolt' ? 1 : 0) - V.gunAim) * Math.min(1, dt * 6);
+  if (canFight && !V.arena) {
     const walkable = (x, y) => {
       const z = elevAt(x, y);
       if (tempAmt > 0 && z < WATER_LVL + 2) return false;
@@ -4044,7 +3989,7 @@ function updateMorph(dt, joy) {
     const near = zonesNear(buggy.x, buggy.y, ZONE_CELL, SEED, walkable, 1);
     const sealed = zoneRt.tryEnter(buggy.x, buggy.y, near);
     if (sealed) {
-      arena = {
+      V.arena = {
         x: sealed.x,
         y: sealed.y,
         radius: sealed.radius,
@@ -4055,7 +4000,7 @@ function updateMorph(dt, joy) {
       setCombatActive(true); // pre-warm the enemy audio bus as the fight seals
       startCombatMusic(); // the driving combat loop takes over...
       stopMusic(); // ...and the calm surface music yields to it
-      arenaPlayerHP = 100; // every encounter starts at full
+      V.arenaPlayerHP = 100; // every encounter starts at full
       V.camShakeAmp = Math.min(4, V.camShakeAmp + 2.2); // the seal SLAMS in
       // spawn the wave on a ring inside the wall. The wave splits MELEE (slammers that walk
       // in, root, and crash a growing-circle SLAM at your spot) and RANGED Lancers (STATIONARY
@@ -4072,44 +4017,44 @@ function updateMorph(dt, joy) {
       }
     }
   }
-  if (arena) {
-    arena.sealT += dt; // advance the seal-ring snap-in
+  if (V.arena) {
+    V.arena.sealT += dt; // advance the seal-ring snap-in
     // ── DEFEAT: HP hit 0. The whole DOWNED beat freezes the fight (a slow, red-washed pause), then
     //    the encounter releases — the seal breaks, enemies disperse, HP refills, and the zone is
     //    marked done so the respawn can't instantly re-seal into a death loop. A sandbox knockout,
     //    not a run-end. (proto 2791-2812; render() / rAF tail → an early return from updateMorph —
     //    renderSurface still draws the frozen, washed frame.) ──
-    if (defeatT > 0) {
-      defeatT -= V.dtReal;
-      if (defeatFlash > 0) defeatFlash -= V.dtReal;
-      if (defeatT <= 0) {
+    if (V.defeatT > 0) {
+      V.defeatT -= V.dtReal;
+      if (V.defeatFlash > 0) V.defeatFlash -= V.dtReal;
+      if (V.defeatT <= 0) {
         zoneRt.clearActive();
         // a knockout ABANDONS the extractor where it stands, keeping whatever it
         // already pulled: going down costs the seam and the machine, not the units
         // already earned
-        extractor = null;
+        V.extractor = null;
         drops.length = 0; // a knockout loses the unswept loot -- defeat banks nothing
-        arena = null;
+        V.arena = null;
         setCombatActive(false); // fight lost -- cut any ringing enemy voices
         stopCombatMusic(); // the fight is over (a knockout, not a run-end)...
         startMusic(false); // ...so the calm surface music resumes (the same planet)
         enemies.length = 0;
-        playerAtk = null;
-        comboActive = false;
-        arenaPlayerHP = 100;
+        V.playerAtk = null;
+        V.comboActive = false;
+        V.arenaPlayerHP = 100;
       }
       return;
     }
     // the HARD WALL: clamp the player inside every frame the seal holds, and on contact kill the
     // inward velocity component so they slide along the wall instead of jittering into it (proto 3448)
-    const pcf = confineToArena(buggy.x, buggy.y, arena.x, arena.y, arena.radius, 2.5);
+    const pcf = confineToArena(buggy.x, buggy.y, V.arena.x, V.arena.y, V.arena.radius, 2.5);
     if (pcf.hit) {
       buggy.x = pcf.x;
       buggy.y = pcf.y;
       // flash the wall at the contact arc -- it is what makes a boundary feel like
       // a surface rather than a drawing
-      wallStrike = 1;
-      wallStrikeAng = Math.atan2((buggy.y - arena.y) * V.T_CT, buggy.x - arena.x);
+      V.wallStrike = 1;
+      V.wallStrikeAng = Math.atan2((buggy.y - V.arena.y) * V.T_CT, buggy.x - V.arena.x);
       const vn = buggy.vx * -pcf.nx + buggy.vy * -pcf.ny;
       if (vn > 0) {
         buggy.vx -= -pcf.nx * vn;
@@ -4142,9 +4087,9 @@ function updateMorph(dt, joy) {
             e.y,
             e.vx,
             e.vy,
-            arena.x,
-            arena.y,
-            arena.radius,
+            V.arena.x,
+            V.arena.y,
+            V.arena.radius,
             0.55,
             ENEMY_R,
           );
@@ -4195,9 +4140,9 @@ function updateMorph(dt, joy) {
           e.y,
           e.vx,
           e.vy,
-          arena.x,
-          arena.y,
-          arena.radius,
+          V.arena.x,
+          V.arena.y,
+          V.arena.radius,
           0.6,
           ENEMY_R,
         );
@@ -4230,7 +4175,7 @@ function updateMorph(dt, joy) {
             const on = Math.hypot(ox, oy) || 1;
             o.hp -= 8;
             o.hitT = 0.15;
-            enemyHit(panFromScreenX(projX(o.x), BW), 0.8); // a flung body crunched another
+            enemyHit(panFromScreenX(projX(o.x), V.BW), 0.8); // a flung body crunched another
             // ranged Lancers hold their ground: the chain damages but only LAUNCHES them on a
             // kill; melee bodies always join the pinball chain
             if (o.kind !== 'ranged' || o.hp <= 0) {
@@ -4265,10 +4210,10 @@ function updateMorph(dt, joy) {
             // During an extraction the slam is aimed at the MACHINE, so it eats
             // the damage instead of the player. That is the whole trade: you can
             // stand clear and watch it get chewed, or get in the way.
-            const exTgt = extractor && extractor.state !== 'falling' ? extractor : null;
+            const exTgt = V.extractor && V.extractor.state !== 'falling' ? V.extractor : null;
             if (exTgt) {
               const md = Math.hypot(e.slamX - exTgt.x, e.slamY - exTgt.y);
-              if (md < SLAM_R && smashFlash <= 0) {
+              if (md < SLAM_R && V.smashFlash <= 0) {
                 exTgt.hp = Math.max(0, exTgt.hp - 14);
                 V.camShakeAmp = Math.min(4, V.camShakeAmp + 1.6);
                 floaters.push({
@@ -4284,14 +4229,14 @@ function updateMorph(dt, joy) {
                 if (exTgt.hp <= 0) {
                   // the machine is destroyed: the seam is abandoned, but every unit
                   // already pulled is kept -- a survived wave is what pays
-                  extractor = null;
+                  V.extractor = null;
                   releaseArena();
                 }
               }
             }
             const sd = Math.hypot(e.slamX - buggy.x, e.slamY - buggy.y);
-            if (sd < SLAM_R && smashFlash <= 0) {
-              arenaPlayerHP = Math.max(0, arenaPlayerHP - 18); // a big bite -- it's a SLAM
+            if (sd < SLAM_R && V.smashFlash <= 0) {
+              V.arenaPlayerHP = Math.max(0, V.arenaPlayerHP - 18); // a big bite -- it's a SLAM
               const kd = Math.max(5, sd);
               buggy.vx += ((buggy.x - e.slamX) / kd) * 175; // shoved back by the impact
               buggy.vy += ((buggy.y - e.slamY) / kd) * 175;
@@ -4306,11 +4251,11 @@ function updateMorph(dt, joy) {
                 c: '255,80,64',
                 big: true,
               });
-              playerHitFlash = 0.25; // a sharp red edge-pulse: you took the slam
+              V.playerHitFlash = 0.25; // a sharp red edge-pulse: you took the slam
               playerHit(); // the slam connected
               V.camShakeAmp = Math.min(8, V.camShakeAmp + 2.5); // a connect kicks harder
             }
-            hitstopT = Math.max(hitstopT, hitstopFor(_slamStep)); // the impact FREEZE (weight)
+            V.hitstopT = Math.max(V.hitstopT, hitstopFor(_slamStep)); // the impact FREEZE (weight)
             V.camShakeAmp = Math.min(7, V.camShakeAmp + 4.2); // a heavy jolt
             spawnEventMarker(e.slamX, e.slamY, '255,75,55', 1.0, SLAM_R + 3); // impact shock
             e.slamRec = SLAM_REC; // the crash-through + settle tail
@@ -4333,7 +4278,7 @@ function updateMorph(dt, joy) {
         } else if (d < 16 && e.hitCd <= 0) {
           // close in -> commit the slam centered on the player's spot (you must run clear)
           e.slamT = SLAM_TOTAL;
-          enemyAttack(panFromScreenX(projX(e.x), BW)); // the slam wind-up
+          enemyAttack(panFromScreenX(projX(e.x), V.BW)); // the slam wind-up
           e.slamX = buggy.x;
           e.slamY = buggy.y;
           e.hitCd = 1.7;
@@ -4362,7 +4307,7 @@ function updateMorph(dt, joy) {
               oz = 9;
             enemyBolts.push({ ...spawnBolt(ox, oy, e.aimX, e.aimY, LANCER_BOLT), z: oz });
             e.muzzleT = 0.09; // muzzle flash hang
-            enemyFire(panFromScreenX(projX(e.x), BW)); // the blaster report
+            enemyFire(panFromScreenX(projX(e.x), V.BW)); // the blaster report
             e.shotsLeft -= 1;
             e.fireT = 0.16; // gap between rounds
             if (e.shotsLeft <= 0) e.volleyCd = 1.7 + Math.random() * 0.6; // reload
@@ -4375,7 +4320,7 @@ function updateMorph(dt, joy) {
           e.aimX = dx / ld;
           e.aimY = dy / ld;
           e.chargeT = LANCER_CHARGE;
-          enemyCharge(panFromScreenX(projX(e.x), BW)); // the bore spool-up telegraph
+          enemyCharge(panFromScreenX(projX(e.x), V.BW)); // the bore spool-up telegraph
           spawnEventMarker(e.x, e.y, '255,150,60', 0.6, 12); // charge ignition at the bore
         }
       }
@@ -4397,7 +4342,7 @@ function updateMorph(dt, joy) {
         e.x += e.vx * dt;
         e.y += e.vy * dt;
       }
-      const cf = confineToArena(e.x, e.y, arena.x, arena.y, arena.radius, ENEMY_R);
+      const cf = confineToArena(e.x, e.y, V.arena.x, V.arena.y, V.arena.radius, ENEMY_R);
       e.x = cf.x;
       e.y = cf.y;
       const sp = Math.hypot(e.vx, e.vy);
@@ -4408,10 +4353,10 @@ function updateMorph(dt, joy) {
       e.walkPh += (Math.max(sp, e.z > 0 ? 30 : 0) / 30) * dt * 9;
     }
     // HP gone → go DOWN (the freeze + release is handled at the top of the arena block next frame)
-    if (arenaPlayerHP <= 0 && defeatT <= 0) {
-      defeatT = 1.4;
-      defeatFlash = 0.6;
-      hitstopT = 0.25;
+    if (V.arenaPlayerHP <= 0 && V.defeatT <= 0) {
+      V.defeatT = 1.4;
+      V.defeatFlash = 0.6;
+      V.hitstopT = 0.25;
       V.camShakeAmp = 4;
     }
     // ── STOP-TO-ATTACK: the player attacks only while STOPPED with an enemy in reach; the
@@ -4432,36 +4377,36 @@ function updateMorph(dt, joy) {
         nearestE = e;
       }
     }
-    const reachMax = comboReach(PLAYER_COMBO);
+    const reachMax = comboReach(V.PLAYER_COMBO);
     const inReach = nearestE && Math.sqrt(nearD) < reachMax;
     const holdString = holdsString({
       stopped,
-      blocked: smashFlash > 0, // the coup-de-grace flash blocks the string
+      blocked: V.smashFlash > 0, // the coup-de-grace flash blocks the string
       inReach: !!inReach,
-      active: comboActive,
-      graceT: comboGraceT,
-      grace: PLAYER_COMBO.grace,
+      active: V.comboActive,
+      graceT: V.comboGraceT,
+      grace: V.PLAYER_COMBO.grace,
     });
     if (holdString) {
-      if (!comboActive) {
-        comboActive = true;
-        comboT = 0;
-        comboPrevT = 0;
-        comboGraceT = 0;
+      if (!V.comboActive) {
+        V.comboActive = true;
+        V.comboT = 0;
+        V.comboPrevT = 0;
+        V.comboGraceT = 0;
       }
-      comboGraceT = inReach ? 0 : comboGraceT + dt;
-      comboPrevT = comboT;
-      comboT += dt;
-      const animNow = comboAnim(PLAYER_COMBO, comboT);
+      V.comboGraceT = inReach ? 0 : V.comboGraceT + dt;
+      V.comboPrevT = V.comboT;
+      V.comboT += dt;
+      const animNow = comboAnim(V.PLAYER_COMBO, V.comboT);
       if (nearestE) {
         // aim the string at the nearest enemy; turn the body that way
-        combatFace = Math.atan2(nearestE.y - buggy.y, nearestE.x - buggy.x);
+        V.combatFace = Math.atan2(nearestE.y - buggy.y, nearestE.x - buggy.x);
         // the CANNON tracks its mark fast (the bore must be ON target by the shot frame); the
         // sword keeps the weightier body turn
         buggy.heading = turnToward(
           buggy.heading,
-          combatFace,
-          playerWeapon === 'heavybolt' ? 30 : 12,
+          V.combatFace,
+          V.playerWeapon === 'heavybolt' ? 30 : 12,
           dt,
         );
         // STEP-IN: a real stride toward the target through the wind-up (a position nudge, not
@@ -4470,8 +4415,8 @@ function updateMorph(dt, joy) {
         if (!animNow.idle) {
           const adv = stepInAdvance(w, animNow.at, Math.sqrt(nearD), dt);
           if (adv > 0) {
-            const lnx = buggy.x + Math.cos(combatFace) * adv;
-            const lny = buggy.y + Math.sin(combatFace) * adv;
+            const lnx = buggy.x + Math.cos(V.combatFace) * adv;
+            const lny = buggy.y + Math.sin(V.combatFace) * adv;
             if (!inDeepWater(lnx, buggy.y)) buggy.x = lnx; // do not lunge into deep ocean
             if (!inDeepWater(buggy.x, lny)) buggy.y = lny;
           }
@@ -4479,24 +4424,24 @@ function updateMorph(dt, joy) {
       }
       // resolve strikes whose contact instant crossed this frame (the instants sit on the
       // animation impact frames). every fired step is a blade strike (greatsword only here).
-      const fired = strikesInWindow(PLAYER_COMBO, comboPrevT, comboT);
+      const fired = strikesInWindow(V.PLAYER_COMBO, V.comboPrevT, V.comboT);
       for (const w of fired) {
         if (w.gun) {
           // ── HEAVY BOLT shot frame (the damage instant IS the muzzle frame). The mortar LOBS a
           //    ballistic shell; the SLUG fires a flat bolt. ──
-          muzzleFlashT = w.lob ? 0.13 : 0.09;
+          V.muzzleFlashT = w.lob ? 0.13 : 0.09;
           weaponSwing('gun', w.lob); // the muzzle report + the duck
           // recoil: the cannon answers — the camera kicks BACK along the bore, harder on the mortar
           const rk = w.lob ? 4.2 : 2.6;
-          V.camKickX -= Math.cos(combatFace) * rk;
-          V.camKickY -= Math.sin(combatFace) * rk * 0.6 + (w.lob ? 1.2 : 0.5);
+          V.camKickX -= Math.cos(V.combatFace) * rk;
+          V.camKickY -= Math.sin(V.combatFace) * rk * 0.6 + (w.lob ? 1.2 : 0.5);
           V.camShakeAmp = Math.min(4, V.camShakeAmp + (w.lob ? 2.4 : 1.1));
           // shell eject off the receiver (screen-space brass)
-          if (muzzleScreen) {
+          if (V.muzzleScreen) {
             sparks.push({
-              x: muzzleScreen.recv[0],
-              y: muzzleScreen.recv[1],
-              vx: -Math.cos(combatFace) * 50 + (Math.random() - 0.5) * 40,
+              x: V.muzzleScreen.recv[0],
+              y: V.muzzleScreen.recv[1],
+              vx: -Math.cos(V.combatFace) * 50 + (Math.random() - 0.5) * 40,
               vy: -55 - Math.random() * 45,
               life: 0.3 + Math.random() * 0.2,
               c: '255,214,130',
@@ -4506,8 +4451,8 @@ function updateMorph(dt, joy) {
           if (w.lob) {
             // THE MORTAR LOBS: a ballistic shell solved to land on the nearest mark in ~0.9s —
             // the blast does the damage work
-            let tx = buggy.x + Math.cos(combatFace) * 60,
-              ty = buggy.y + Math.sin(combatFace) * 60;
+            let tx = buggy.x + Math.cos(V.combatFace) * 60,
+              ty = buggy.y + Math.sin(V.combatFace) * 60;
             if (nearestE) {
               tx = nearestE.x;
               ty = nearestE.y;
@@ -4515,9 +4460,9 @@ function updateMorph(dt, joy) {
             const T = 0.9,
               GZ = 46;
             // the shell leaves the BORE MOUTH, not the chest
-            const sx0 = hbMuzzleW ? hbMuzzleW[0] : buggy.x,
-              sy0 = hbMuzzleW ? hbMuzzleW[1] : buggy.y,
-              sz0 = hbMuzzleW ? hbMuzzleW[2] : 9;
+            const sx0 = V.hbMuzzleW ? V.hbMuzzleW[0] : buggy.x,
+              sy0 = V.hbMuzzleW ? V.hbMuzzleW[1] : buggy.y,
+              sz0 = V.hbMuzzleW ? V.hbMuzzleW[2] : 9;
             lobShells.push({
               x: sx0,
               y: sy0,
@@ -4527,14 +4472,14 @@ function updateMorph(dt, joy) {
               vz: (0 - sz0 + 0.5 * GZ * T * T) / T,
               dmg: w.dmg,
             });
-            hitstopT = 0.06; // the launch beat; the LANDING carries the big stop
+            V.hitstopT = 0.06; // the launch beat; the LANDING carries the big stop
             continue;
           }
           // THE SLUG fires a LONG BOLT from the bore mouth down the barrel line, with a simple
           // lead so a hopping mark meets it
-          const ox = hbMuzzleW ? hbMuzzleW[0] : buggy.x,
-            oy = hbMuzzleW ? hbMuzzleW[1] : buggy.y,
-            oz = hbMuzzleW ? hbMuzzleW[2] : 9;
+          const ox = V.hbMuzzleW ? V.hbMuzzleW[0] : buggy.x,
+            oy = V.hbMuzzleW ? V.hbMuzzleW[1] : buggy.y,
+            oz = V.hbMuzzleW ? V.hbMuzzleW[2] : 9;
           let mark = null,
             md = 1e9;
           for (const e of enemies) {
@@ -4567,7 +4512,7 @@ function updateMorph(dt, joy) {
         slashes.push({
           x: buggy.x,
           y: buggy.y,
-          face: combatFace,
+          face: V.combatFace,
           arc: Math.min(Math.PI, w.arc),
           range: w.range + ENEMY_R,
           age: 0,
@@ -4582,13 +4527,13 @@ function updateMorph(dt, joy) {
           // edge -- matches the aim ring (~2086) + the swing visual (~4204) + comboReach engage;
           // the old bare-range-vs-center test left a 6u dead shell where an in-ring enemy was
           // slashed-at but never hit (the "in range but no hit" + non-registration whiffs).
-          if (!inStrikeCone(ex, ey, w.range + ENEMY_R, combatFace, w.arc)) continue;
+          if (!inStrikeCone(ex, ey, w.range + ENEMY_R, V.combatFace, w.arc)) continue;
           hitAny = true;
           const dd = Math.hypot(ex, ey) || 1;
           const nx = ex / dd,
             ny = ey / dd;
           applyHit(e, w, nx, ny, MELEE_HIT_FLASH, true);
-          enemyHit(panFromScreenX(projX(e.x), BW), w.heavy ? 1.4 : 1, 'plasma');
+          enemyHit(panFromScreenX(projX(e.x), V.BW), w.heavy ? 1.4 : 1, 'plasma');
           // DAMAGE NUMBER: pops off the enemy, bigger + gold on the finisher
           floaters.push({
             x: e.x,
@@ -4624,26 +4569,26 @@ function updateMorph(dt, joy) {
         if (hitAny) {
           // CONTACT FEEL: every hit stops the world (the blade BITES, scaled per beat) and kicks
           // the camera ALONG the cut
-          hitstopT = hitstopFor(w);
+          V.hitstopT = hitstopFor(w);
           const kick = w.heavy ? 5 : 2.2;
-          V.camKickX += Math.cos(combatFace) * kick;
-          V.camKickY += Math.sin(combatFace) * kick * 0.6;
+          V.camKickX += Math.cos(V.combatFace) * kick;
+          V.camKickY += Math.sin(V.combatFace) * kick * 0.6;
           V.camShakeAmp = Math.min(4, V.camShakeAmp + (w.heavy ? 1.6 : 0.4));
-          if (w.heavy) slamFlash = 0.12;
+          if (w.heavy) V.slamFlash = 0.12;
         }
       }
     } else {
-      comboActive = false;
-      comboT = 0;
-      comboPrevT = 0;
-      comboGraceT = 0;
+      V.comboActive = false;
+      V.comboT = 0;
+      V.comboPrevT = 0;
+      V.comboGraceT = 0;
     }
     // ── BOLTS in flight: fast straight rounds at bore height. updateBolts is the one source of
     //    truth for the damage + knock; the kill and the BITE (hitstop) stay scene-side. (proto
     //    3289-3325; the impact flash + the fizzle pops are deferred to the gun-flourish sub-slice.) ──
     const boltRes = updateBolts(bolts, dt, enemies, (e) => e.launched > 0, true);
     for (const { bolt: bo, target: hit } of boltRes.impacts) {
-      enemyHit(panFromScreenX(projX(hit.x), BW), 1, 'bolt'); // a slug connected
+      enemyHit(panFromScreenX(projX(hit.x), V.BW), 1, 'bolt'); // a slug connected
       // DAMAGE NUMBER off the struck enemy
       floaters.push({
         x: hit.x,
@@ -4676,7 +4621,7 @@ function updateMorph(dt, joy) {
           sz: 2,
         });
       impactFlashes.push({ x: hit.x, y: hit.y, z: hit.z + 9, age: 0, life: 0.12 });
-      hitstopT = Math.max(hitstopT, 0.05);
+      V.hitstopT = Math.max(V.hitstopT, 0.05);
     }
     for (const fz of boltRes.fizzles)
       impactFlashes.push({ x: fz.x, y: fz.y, z: 6, age: 0, life: 0.08 });
@@ -4686,14 +4631,14 @@ function updateMorph(dt, joy) {
     const pTarget = {
       x: buggy.x,
       y: buggy.y,
-      hp: arenaPlayerHP,
+      hp: V.arenaPlayerHP,
       vx: buggy.vx,
       vy: buggy.vy,
       hitT: 0,
-      dead: arenaPlayerHP <= 0,
+      dead: V.arenaPlayerHP <= 0,
     };
     const eBoltRes = updateBolts(enemyBolts, dt, [pTarget], null);
-    arenaPlayerHP = Math.max(0, pTarget.hp);
+    V.arenaPlayerHP = Math.max(0, pTarget.hp);
     buggy.vx = pTarget.vx;
     buggy.vy = pTarget.vy;
     for (const { bolt: bo } of eBoltRes.impacts) {
@@ -4708,17 +4653,18 @@ function updateMorph(dt, joy) {
         c: '255,80,64',
         big: false,
       });
-      playerHitFlash = 0.25; // the sharp red edge-pulse: a round bit
+      V.playerHitFlash = 0.25; // the sharp red edge-pulse: a round bit
       playerHit(); // an enemy round connected
       V.camShakeAmp = Math.min(8, V.camShakeAmp + 2.2);
       impactFlashes.push({ x: buggy.x, y: buggy.y, z: 9, age: 0, life: 0.12 });
-      hitstopT = Math.max(hitstopT, 0.04);
+      V.hitstopT = Math.max(V.hitstopT, 0.04);
     }
     for (const fz of eBoltRes.fizzles)
       impactFlashes.push({ x: fz.x, y: fz.y, z: 6, age: 0, life: 0.08 });
     for (let i = enemyBolts.length - 1; i >= 0; i--) {
       const bo = enemyBolts[i];
-      if (Math.hypot(bo.x - arena.x, bo.y - arena.y) > arena.radius + 8) enemyBolts.splice(i, 1);
+      if (Math.hypot(bo.x - V.arena.x, bo.y - V.arena.y) > V.arena.radius + 8)
+        enemyBolts.splice(i, 1);
     }
     // ── MORTAR SHELLS in flight: ballistic on world time; the landing is the cannon's pinball
     //    beat — a shock ring, radial falloff damage, the FULL LAUNCH, and the heaviest gun hitstop.
@@ -4759,7 +4705,7 @@ function updateMorph(dt, joy) {
         const fall = 1 - (nd / R) * 0.5; // centre bites hardest
         e.hp -= Math.round(L.dmg * fall);
         e.hitT = 0.22;
-        enemyHit(panFromScreenX(projX(e.x), BW), 1, 'blast'); // caught in the lob blast
+        enemyHit(panFromScreenX(projX(e.x), V.BW), 1, 'blast'); // caught in the lob blast
         floaters.push({
           x: e.x,
           y: e.y,
@@ -4796,38 +4742,38 @@ function updateMorph(dt, joy) {
           sz: k < 5 ? 3 : 2,
         });
       }
-      slamFlash = Math.max(slamFlash, 0.1);
-      hitstopT = Math.max(hitstopT, any ? 0.13 : 0.07);
+      V.slamFlash = Math.max(V.slamFlash, 0.1);
+      V.hitstopT = Math.max(V.hitstopT, any ? 0.13 : 0.07);
       V.camShakeAmp = 4;
     }
     // expose the swing / aim for the player's render (drives buildWalker's atk or gun); the rest
     // beat reports idle, so the bot settles back into carry
-    if (playerWeapon === 'heavybolt') {
-      playerAtk = null;
+    if (V.playerWeapon === 'heavybolt') {
+      V.playerAtk = null;
       // the bot raises + holds the cannon; a slug step fires the bolt, a lob step raises the
       // mortar (the rest beat reports idle, so it settles back into carry)
-      const a = comboActive ? comboAnim(PLAYER_COMBO, comboT) : null;
-      playerGun =
+      const a = V.comboActive ? comboAnim(V.PLAYER_COMBO, V.comboT) : null;
+      V.playerGun =
         a && !a.idle
-          ? { aim: gunAim, [a.step.lob ? 'lob' : 'fire']: { t: a.at } }
-          : { aim: gunAim };
+          ? { aim: V.gunAim, [a.step.lob ? 'lob' : 'fire']: { t: a.at } }
+          : { aim: V.gunAim };
     } else {
-      playerGun = null;
-      playerAtk = comboActive
+      V.playerGun = null;
+      V.playerAtk = V.comboActive
         ? (() => {
-            const a = comboAnim(PLAYER_COMBO, comboT);
+            const a = comboAnim(V.PLAYER_COMBO, V.comboT);
             return a.idle ? null : { seq: a.seq, t: a.at };
           })()
         : null;
     }
     // ── COUP DE GRACE: a full meter + the SMASH button → a screen-clearing radial launch.
     //    Everything flies (full pinball) under heavy damage. (proto 3422-3445) ──
-    if (wantSmash && smashMeter >= 1 && smashFlash <= 0) {
-      smashMeter = 0;
-      smashFlash = 0.55;
+    if (V.wantSmash && V.smashMeter >= 1 && V.smashFlash <= 0) {
+      V.smashMeter = 0;
+      V.smashFlash = 0.55;
       playerCoup(); // the screen-clearing finisher
       V.camShakeAmp = 4;
-      hitstopT = 0.12;
+      V.hitstopT = 0.12;
       for (const e of enemies) {
         if (e.dead) continue;
         const ex = e.x - buggy.x,
@@ -4844,24 +4790,24 @@ function updateMorph(dt, joy) {
         }
       }
     }
-    if (smashFlash > 0) smashFlash -= dt;
-    wantSmash = false;
+    if (V.smashFlash > 0) V.smashFlash -= dt;
+    V.wantSmash = false;
     // the combat music builds as the wave thins: intensity rides the cleared fraction
-    if (arena.wave) setCombatIntensity(0.5 + 0.45 * (1 - alive / arena.wave));
+    if (V.arena.wave) setCombatIntensity(0.5 + 0.45 * (1 - alive / V.arena.wave));
     // wave down → lift the seal, release the combat state (proto 3459-3470)
     if (alive === 0 && enemies.every((e) => e.dead && (e.fadeT || 0) > 0.4)) {
       // ── EXTRACTION PAYOUT ────────────────────────────────────────────────
       // SURVIVING the wave is what pays, not time spent standing there. The seam
       // gives up whole waves, so the price of ore is waves fought.
-      if (extractor && extractor.state === 'fighting') {
-        const E = extractor;
-        const got = Math.min(YIELD_PER_WAVE, depositNode ? depositNode.units : 0);
-        if (got > 0 && depositNode) {
-          depositNode.units -= got; // the grade field visibly thins
-          depositWorked.set(depositNode.key, (depositWorked.get(depositNode.key) || 0) + got);
+      if (V.extractor && V.extractor.state === 'fighting') {
+        const E = V.extractor;
+        const got = Math.min(YIELD_PER_WAVE, V.depositNode ? V.depositNode.units : 0);
+        if (got > 0 && V.depositNode) {
+          V.depositNode.units -= got; // the grade field visibly thins
+          depositWorked.set(V.depositNode.key, (depositWorked.get(V.depositNode.key) || 0) + got);
           E.mined += got;
           pendingLoot.material = (pendingLoot.material || 0) + got;
-          pendingLoot.materialId = depositNode.material;
+          pendingLoot.materialId = V.depositNode.material;
         }
         E.state = 'between'; // the wall drops; recall is possible only here
         E.t = 0;
@@ -4870,14 +4816,14 @@ function updateMorph(dt, joy) {
         zoneRt.clearActive();
       }
       vacuumDrops(); // pull all grounded loot to the player; it banks as it lands
-      arena = null;
+      V.arena = null;
       setCombatActive(false); // wave cleared -- cut any ringing enemy voices
       stopCombatMusic(); // the fight is won...
       startMusic(false); // ...so the calm surface music resumes (the same planet)
       enemies.length = 0;
-      playerAtk = null;
-      playerGun = null;
-      comboActive = false;
+      V.playerAtk = null;
+      V.playerGun = null;
+      V.comboActive = false;
       bolts.length = 0;
       enemyBolts.length = 0;
       impactFlashes.length = 0;
@@ -4889,19 +4835,19 @@ function updateMorph(dt, joy) {
   //    combatCamW, no cut — they release the instant the arena lifts), plus the footstep/seal
   //    shake and the directional strike kick (rides dtReal so it springs back through the
   //    hitstop freeze). At arena=null this reduces EXACTLY to the traversal camera. (proto 2506-2522) ──
-  const combatCam = arena ? 1 : 0;
-  combatCamW += (combatCam - combatCamW) * Math.min(1, dt * 3.2);
+  const combatCam = V.arena ? 1 : 0;
+  V.combatCamW += (combatCam - V.combatCamW) * Math.min(1, dt * 3.2);
   let zTgtV = shipLock ? 1.0 : walker ? 1.45 : 1.25; // per-form lens (proto 2502-2509)
-  zTgtV *= 1 + 0.12 * combatCamW; // a gentle combat push-in (the bigger arena stays roomy)
+  zTgtV *= 1 + 0.12 * V.combatCamW; // a gentle combat push-in (the bigger arena stays roomy)
   V.ZV += (zTgtV - V.ZV) * Math.min(1, dt * 2.5);
-  V.camTilt += ((arena ? TILT_COMBAT : TILT_EXPLORE) - V.camTilt) * Math.min(1, dt * 3.2);
+  V.camTilt += ((V.arena ? TILT_COMBAT : TILT_EXPLORE) - V.camTilt) * Math.min(1, dt * 3.2);
   V.T_CT = Math.cos(V.camTilt);
-  V.T_HS = 1.25 - 0.18 * combatCamW; // relief compresses a touch at the steeper combat angle
+  V.T_HS = 1.25 - 0.18 * V.combatCamW; // relief compresses a touch at the steeper combat angle
   V.camShakeAmp *= Math.exp(-dt * 9); // footstep/seal shake amplitude decays fast
   V.camKickX *= Math.exp(-V.dtReal * 11); // directional strike punch springs back (through hitstop)
   V.camKickY *= Math.exp(-V.dtReal * 11);
   V.camShX = (Math.random() - 0.5) * 2 * V.camShakeAmp + V.camKickX;
-  const rumble = Math.min(1, speed / MAX) * 0.45 * Math.sin(nowT * 0.05);
+  const rumble = Math.min(1, speed / MAX) * 0.45 * Math.sin(V.nowT * 0.05);
   V.camVert = V.camBob + rumble + V.camKickY;
   // brake signal, then commit prevSpeed after dSp + brake have read it (proto 2523-2525)
   buggy.brake += ((buggy.prevSpeed - speed > 0.4 ? 1 : 0) - buggy.brake) * Math.min(1, dt * 12);
@@ -4926,7 +4872,7 @@ function updateMorph(dt, joy) {
       const fpx = buggy.x + chh * 2 - shh * 2.9 * sideF;
       const fpy = buggy.y + shh * 2 + chh * 2.9 * sideF;
       if (!waterContact && !lavaContact)
-        tracks.push({ x: fpx, y: fpy, h: buggy.heading, fp: true, t: nowT });
+        tracks.push({ x: fpx, y: fpy, h: buggy.heading, fp: true, t: V.nowT });
       if (tracks.length > 1400) tracks.shift();
       V.camBobV += (2.6 + 1.6 * runK) * Math.min(1, speed / 40); // each stride PLANTS; sprint hits harder
       if (!waterContact && Math.random() < 0.8 + runK * 0.4)
@@ -4940,8 +4886,8 @@ function updateMorph(dt, joy) {
           life: 0.4 + Math.random() * 0.4,
           age: 0,
           r: 1,
-          col: surf ? surf.dustCol : [200, 200, 200],
-          ember: surf && surf.ember && Math.random() < 0.3,
+          col: V.surf ? V.surf.dustCol : [200, 200, 200],
+          ember: V.surf && V.surf.ember && Math.random() < 0.3,
           glint: false,
           seed: Math.random() * 6.28,
         });
@@ -4953,7 +4899,7 @@ function updateMorph(dt, joy) {
   if (!buggy.air && !walker && buggy.morphS < 0.05 && !waterContact && !lavaContact) {
     const lastT = tracks[tracks.length - 1];
     if (!lastT || Math.hypot(buggy.x - lastT.x, buggy.y - lastT.y) > 3) {
-      tracks.push({ x: buggy.x, y: buggy.y, h: buggy.heading, brk: buggy.wasAir, t: nowT });
+      tracks.push({ x: buggy.x, y: buggy.y, h: buggy.heading, brk: buggy.wasAir, t: V.nowT });
       if (tracks.length > 1400) tracks.shift();
       buggy.wasAir = false;
     }
@@ -4968,14 +4914,14 @@ function updateMorph(dt, joy) {
     !walker &&
     !waterContact &&
     speed > 20 &&
-    Math.random() < (speed / 210) * surf.dustAmt
+    Math.random() < (speed / 210) * V.surf.dustAmt
   ) {
     const chh = Math.cos(buggy.heading),
       shh = Math.sin(buggy.heading);
     const side = Math.random() < 0.5 ? 1 : -1;
     const wx = buggy.x - chh * 8 - shh * ROVER.TY * side;
     const wy = buggy.y - shh * 8 + chh * ROVER.TY * side;
-    const ember = surf.ember && Math.random() < 0.5;
+    const ember = V.surf.ember && Math.random() < 0.5;
     const back = 0.4 + Math.random() * 0.5;
     dust.push({
       x: wx,
@@ -4983,13 +4929,13 @@ function updateMorph(dt, joy) {
       z: 0.5,
       vx: -chh * speed * 0.12 * back + (Math.random() - 0.5) * 10,
       vy: -shh * speed * 0.12 * back + (Math.random() - 0.5) * 10,
-      vz: (8 + Math.random() * 14) * (ember ? 1.5 : surf.dustRise),
+      vz: (8 + Math.random() * 14) * (ember ? 1.5 : V.surf.dustRise),
       life: 0.6 + Math.random() * 0.7,
       age: 0,
       r: ember ? 1 : 1 + (Math.random() < 0.4 ? 1 : 0),
-      col: ember ? surf.emberCol : surf.dustCol,
+      col: ember ? V.surf.emberCol : V.surf.dustCol,
       ember,
-      glint: surf.glint && Math.random() < 0.4,
+      glint: V.surf.glint && Math.random() < 0.4,
       seed: Math.random() * 6.28,
     });
     if (dust.length > 170) dust.splice(0, dust.length - 170);
@@ -5003,20 +4949,20 @@ function updateMorph(dt, joy) {
       if (Math.random() > 0.4 + spin * 0.5) continue;
       const wx = buggy.x - chh2 * 8 - shh2 * ROVER.TY * sd;
       const wy = buggy.y - shh2 * 8 + chh2 * ROVER.TY * sd;
-      const ember = surf.ember && Math.random() < 0.4;
+      const ember = V.surf.ember && Math.random() < 0.4;
       dust.push({
         x: wx,
         y: wy,
         z: 0.4,
         vx: -chh2 * (30 + spin * 40) + (Math.random() - 0.5) * 14,
         vy: -shh2 * (30 + spin * 40) + (Math.random() - 0.5) * 14,
-        vz: (10 + Math.random() * 16) * (ember ? 1.5 : surf.dustRise),
+        vz: (10 + Math.random() * 16) * (ember ? 1.5 : V.surf.dustRise),
         life: 0.5 + Math.random() * 0.6,
         age: 0,
         r: ember ? 1 : 1 + (Math.random() < 0.4 ? 1 : 0),
-        col: ember ? surf.emberCol : surf.dustCol,
+        col: ember ? V.surf.emberCol : V.surf.dustCol,
         ember,
-        glint: surf.glint && Math.random() < 0.4,
+        glint: V.surf.glint && Math.random() < 0.4,
         seed: Math.random() * 6.28,
       });
     }
@@ -5046,7 +4992,7 @@ function updateMorph(dt, joy) {
           life: isLava ? 0.7 + Math.random() * 0.6 : 0.4 + Math.random() * 0.4,
           age: 0,
           r: 1 + (Math.random() < 0.4 ? 1 : 0),
-          col: isLava ? surf.emberCol : W_FOAM,
+          col: isLava ? V.surf.emberCol : W_FOAM,
           ember: isLava,
           glint: !isLava && Math.random() < 0.5, // foam droplets sparkle
           water: !isLava, // render at the water surface, not the seabed below
@@ -5078,7 +5024,7 @@ function updateMorph(dt, joy) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.z += p.vz * dt;
-    p.vz -= (p.ember ? surf.dustGrav * 0.3 : surf.dustGrav) * dt;
+    p.vz -= (p.ember ? V.surf.dustGrav * 0.3 : V.surf.dustGrav) * dt;
     p.vx *= 0.9;
     p.vy *= 0.9;
     if (p.z < 0) {
@@ -5160,17 +5106,17 @@ function resetMorphState() {
   buggy.wasAir = false;
   // combat resets to traversal each landing (surfaceWorld regenerates the surface per entry):
   // drop any sealed arena, re-arm the zones, and snap the combat camera back to the explore frame.
-  arena = null;
+  V.arena = null;
   setCombatActive(false); // landing reset -- ensure no combat audio carries over
   stopCombatMusic(); // and no combat music carries over from a prior surface visit
   enemies.length = 0;
-  arenaPlayerHP = 100;
-  defeatT = 0;
-  defeatFlash = 0;
-  slamFlash = 0;
-  playerAtk = null;
-  playerGun = null;
-  gunAim = 0;
+  V.arenaPlayerHP = 100;
+  V.defeatT = 0;
+  V.defeatFlash = 0;
+  V.slamFlash = 0;
+  V.playerAtk = null;
+  V.playerGun = null;
+  V.gunAim = 0;
   bolts.length = 0;
   enemyBolts.length = 0;
   lobShells.length = 0;
@@ -5185,17 +5131,17 @@ function resetMorphState() {
   pendingLoot.cores = 0;
   bladeTrail.length = 0;
   impactFlashes.length = 0;
-  muzzleFlashT = 0;
-  muzzleScreen = null;
+  V.muzzleFlashT = 0;
+  V.muzzleScreen = null;
   eventMarkers.length = 0;
-  hbMuzzleW = null;
-  comboActive = false;
-  comboT = 0;
-  comboPrevT = 0;
-  comboGraceT = 0;
-  smashMeter = 0;
-  wantSmash = false;
-  smashFlash = 0;
+  V.hbMuzzleW = null;
+  V.comboActive = false;
+  V.comboT = 0;
+  V.comboPrevT = 0;
+  V.comboGraceT = 0;
+  V.smashMeter = 0;
+  V.wantSmash = false;
+  V.smashFlash = 0;
   ringState.r = 0; // the ring re-eases from nothing on the next fight
   ringState.arc = 0.35;
   ringState.step = -1;
@@ -5213,8 +5159,8 @@ function resetMorphState() {
   setMouthDryTest(dry);
   clearZoneCaches(); // zone + seam placement are cached per cell and never expire on their own with the surface
   zoneRt.active = null;
-  hitstopT = 0;
-  combatCamW = 0;
+  V.hitstopT = 0;
+  V.combatCamW = 0;
   V.camShakeAmp = 0;
   V.camKickX = 0;
   V.camKickY = 0;
@@ -5237,7 +5183,7 @@ function startArrival() {
   V.arrivalColY = buggy.y;
   buggy.hoverZ = ARRIVAL_ALT;
   buggy.z = fl + ARRIVAL_ALT;
-  buggy.x = V.arrivalColX - (BW > 0 ? (BW / V.ZV) * 1.1 : 700); // start offscreen-left; glides right into frame
+  buggy.x = V.arrivalColX - (V.BW > 0 ? (V.BW / V.ZV) * 1.1 : 700); // start offscreen-left; glides right into frame
   buggy.vz = 0;
   buggy.vx = ARRIVAL_SPEED; // already moving: the glide flies it in, it never stops
   buggy.vy = 0;
@@ -5283,7 +5229,7 @@ function isExiting() {
 // can the player arm a TAKE OFF right now? -- stable ship flight, not on foot, not mid-combat, not
 // already arriving or exiting. The surface scene gates the up-swipe -> exit-confirm on this.
 function canTakeOff() {
-  return buggy.morphS > 0.5 && !V.onFoot && !arena && V.arrivalT == null && V.exitT == null;
+  return buggy.morphS > 0.5 && !V.onFoot && !V.arena && V.arrivalT == null && V.exitT == null;
 }
 // begin the surface exit (the exit-confirm CONFIRM calls this): the inverse-arrival ascent runs in
 // updateMorph; isExiting() gates input + holds the HUD until it completes, then the scene transitions.
@@ -5316,9 +5262,9 @@ function doJump() {
         life: 0.4 + Math.random() * 0.4,
         age: 0,
         r: 1 + (Math.random() < 0.4 ? 1 : 0),
-        col: surf ? surf.dustCol : [200, 200, 200],
-        ember: surf && surf.ember && Math.random() < 0.4,
-        glint: surf && surf.glint && Math.random() < 0.4,
+        col: V.surf ? V.surf.dustCol : [200, 200, 200],
+        ember: V.surf && V.surf.ember && Math.random() < 0.4,
+        glint: V.surf && V.surf.glint && Math.random() < 0.4,
         seed: Math.random() * 6.28,
       });
   }
@@ -5337,7 +5283,7 @@ function walkerLaunchBlast() {
       life: 0.4 + Math.random() * 0.4,
       age: 0,
       r: 1 + (Math.random() < 0.4 ? 1 : 0),
-      col: surf ? surf.dustCol : [200, 200, 200],
+      col: V.surf ? V.surf.dustCol : [200, 200, 200],
       ember: d2 % 3 === 0,
       glint: false,
       seed: Math.random() * 6.28,
@@ -5346,9 +5292,9 @@ function walkerLaunchBlast() {
   V.camBobV += 3;
 }
 function morphInput(dir) {
-  if (gasGiantMode) return; // gas-giant flight is ship-locked: no morph to the ground forms
+  if (V.gasGiantMode) return; // gas-giant flight is ship-locked: no morph to the ground forms
   if (V.onFoot) return; // no form change while on foot (you are out of the morph)
-  if (arena) {
+  if (V.arena) {
     // COMBAT LOCK: no transformation inside a sealed arena — you fight in the form you brought.
     // A red blip + a nudge says locked. (proto 5264-5269)
     spawnEventMarker(buggy.x, buggy.y, '255,70,60', 0.4, 16);
@@ -5391,15 +5337,15 @@ function morphInput(dir) {
 // the toolbar weapon swap: greatsword <-> heavybolt. A mid-fight swap re-arms the string from the
 // top so the new weapon's cycle starts clean. (proto 3543-3547)
 function setPlayerWeapon(w) {
-  if (playerWeapon === w) return;
-  playerWeapon = w;
-  PLAYER_COMBO = w === 'heavybolt' ? HEAVYBOLT_COMBO : GREATSWORD_COMBO;
-  comboActive = false;
-  comboT = 0;
+  if (V.playerWeapon === w) return;
+  V.playerWeapon = w;
+  V.PLAYER_COMBO = w === 'heavybolt' ? HEAVYBOLT_COMBO : GREATSWORD_COMBO;
+  V.comboActive = false;
+  V.comboT = 0;
 }
 // the SMASH button: requests the coup-de-grace, consumed next update if the meter is full
 function requestSmash() {
-  wantSmash = true;
+  V.wantSmash = true;
 }
 // loot: an enemy kill drops a Glint blob (always) + a Warp Core (rare roll). Drops pop off the
 // body and settle on the ground; the arena clear vacuums them to the player (see updateMorph).
@@ -5413,9 +5359,9 @@ function spawnDrop(x, y) {
 function killEnemy(e, charge = true) {
   e.dead = true;
   e.deadT = 0;
-  enemyDeath(panFromScreenX(projX(e.x), BW)); // every kill funnels here -> the death sound
+  enemyDeath(panFromScreenX(projX(e.x), V.BW)); // every kill funnels here -> the death sound
   // the smash coup-de-grace passes charge=false -- it must not recharge the meter off its own kills
-  if (charge) smashMeter = addSmash(smashMeter, SMASH_PER_KILL);
+  if (charge) V.smashMeter = addSmash(V.smashMeter, SMASH_PER_KILL);
   spawnDrop(e.x, e.y);
 }
 // VACUUM: at the wave clear, every grounded drop arcs to the player and banks on arrival. Each
@@ -5511,7 +5457,7 @@ function takePendingLoot() {
 }
 export function createSurface(biome, variant, arrival = true) {
   const gas = biome === 'GAS';
-  gasGiantMode = gas;
+  V.gasGiantMode = gas;
   // variant is a ramp-key string (harness) or a { key } variant object (the scene's BIOME_VARIANTS)
   const gasKey = typeof variant === 'string' ? variant : variant && variant.key;
   gasRamp = gas ? GAS_RAMPS[gasKey] || GAS_RAMPS.jovian : null;
@@ -5527,17 +5473,17 @@ export function createSurface(biome, variant, arrival = true) {
   // The ring is rebuilt per surface: which channels exist and how fine the cells are both
   // depend on the biome amounts configure() just set, so this cannot be hoisted above it.
   if (USE_FIELD_CACHE && !gas) {
-    fieldGrid = createGrid();
-    setFieldGrid(fieldGrid);
+    V.fieldGrid = createGrid();
+    setFieldGrid(V.fieldGrid);
   } else {
-    fieldGrid = null;
+    V.fieldGrid = null;
     setFieldGrid(null);
   }
   bakeInFlight = false; // any in-flight bake belongs to the previous surface
   configureAtmo(biome, variant);
   if (!gas && variant) {
     applyVariant(variant);
-    surf = surfaceProfile(feature, variant);
+    V.surf = surfaceProfile(feature, variant);
   }
   // ── what this body CARRIES ──
   // createSurface receives the BIOME, not the planetType, so the material map is
@@ -5550,7 +5496,7 @@ export function createSurface(biome, variant, arrival = true) {
     const mat = key ? MATERIAL_BY_TYPE[key] : null;
     depositMaterial = gas ? null : mat || null;
     depositWorked.clear();
-    depositNode = null;
+    V.depositNode = null;
   }
   resetMorphState(); // seed the rover at the landing point (boot state) for this surface
   if (gas) {
@@ -5558,7 +5504,7 @@ export function createSurface(biome, variant, arrival = true) {
     buggy.morphS = 1; // gas-giant flight is always the ship (arrival or not)
     // benign FX profile: no terrain means no dust/tracks/embers (amounts 0), but updateMorph still
     // reads surf each frame, so it must be a well-formed object (not the terrain-only null).
-    surf = {
+    V.surf = {
       trackCol: '#000000',
       trackAlpha: 0,
       treadCol: '#000000',
@@ -5608,7 +5554,7 @@ export function createSurface(biome, variant, arrival = true) {
   dtEMA = 16.7;
   renderEMA = 10;
   _lastRenderTime = 0;
-  if (terBuf && BW && BH) sizeBuffers(BW, BH);
+  if (terBuf && V.BW && V.BH) sizeBuffers(V.BW, V.BH);
   workerInvalidate(); // drop any persisted worker terrain so the first frame renders this surface
   if (arrival) startArrival(); // spawn descending in the ship from orbit altitude
   return {
@@ -5621,7 +5567,7 @@ export function createSurface(biome, variant, arrival = true) {
 
 // HUD snapshot for the surface UI: in-combat flag + smash charge + equipped weapon.
 function getCombatHud() {
-  return { inCombat: !!arena, hp: arenaPlayerHP, smash: smashMeter, weapon: playerWeapon };
+  return { inCombat: !!V.arena, hp: V.arenaPlayerHP, smash: V.smashMeter, weapon: V.playerWeapon };
 }
 
 // The Morpher's starship-form flight motion, for the movement-audio layer:
