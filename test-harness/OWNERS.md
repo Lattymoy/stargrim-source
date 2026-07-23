@@ -53,7 +53,6 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | model-floor.test.mjs | META |
 | materials.test.mjs | ECONOMY |
 | morph-attack.test.mjs | MORPH |
-| morph-bake.test.mjs | MORPH |
 | morph-fold.test.mjs | MORPH |
 | morph-roster.test.mjs | MORPH |
 | morph-stats.test.mjs | MORPH |

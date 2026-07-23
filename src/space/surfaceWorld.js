@@ -30,7 +30,6 @@ import {
 import { WALKER_DRIVE, driveFoot } from '../morph/drive.js';
 import { MATERIAL_BY_TYPE, DEPOSIT_BAND } from '../inventory/materials.js';
 import { depositsNear, DEPOSIT_CELL, clearZoneCaches, setDryTest } from './encounterZones.js';
-import { bakeMorph, cellFor } from '../morph/morphBake.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
 import { GAS_RAMPS } from './celestial/palette.js';
 import {
@@ -1635,32 +1634,6 @@ function sizeMorphBuffers() {
   // the issued hero unless a morph has been claimed, in which case the same procedural
   // path every wreck buggy now uses
   roverFaces = playerSpec ? buildProcBuggy(RC, playerSpec) : buildRover(RC);
-  // Bake the morph atlas for THIS spec. ~475ms once, against 0.85-1.23 ms every
-  // frame for the rest of the run.
-  morphAtlas = null;
-  if (playerSpec && typeof document !== 'undefined') {
-    try {
-      morphAtlas = bakeMorph(
-        { buildWalker, buildShip, makePalette, renderRoverSprite },
-        playerSpec,
-        (w, h) => {
-          const c = document.createElement('canvas');
-          c.width = w;
-          c.height = h;
-          return c;
-        },
-        {
-          cellW: roverBuf.width,
-          cellH: roverBuf.height,
-          scale: ROVER_SCALE,
-          sunDeg: (SUN.az * 180) / Math.PI,
-          anchorY: ROVER_ANCHOR,
-        },
-      );
-    } catch {
-      morphAtlas = null; // a failed bake must not cost the frame; the live path stands
-    }
-  }
   // enemy bodies are rover-class: they SHARE the player buffer geometry (deriving from roverBuf
   // kills the anchor-desync class). ENEMY_PAL = ALLIANCE with the blue identity channels swapped
   // for a hostile crimson, so enemies light + shade correctly like any build. (proto 490-519)
@@ -2005,21 +1978,6 @@ function forceDismount() {
 // Once a spec is set, the same three forms build from it exactly as a wreck does. So
 // this one branch carries the whole decision: issued until you claim something.
 let playerSpec = null;
-// ── THE BAKED MORPH ────────────────────────────────────────────────────────
-// Baked once when the spec is known (the body is procedural, so there is nothing
-// to bake earlier), then blitted instead of rebuilt. See src/morph/morphBake.js.
-//
-// IT CANNOT SERVE EVERY FRAME, and pretending otherwise would be the bug. The
-// live path passes pitch, roll and per-wheel suspension -- continuous terrain
-// response that is not an axis of the atlas. So the blit is used only when the
-// machine is close to neutral, and the live build runs otherwise. On flat ground
-// that is most frames; on broken ground it is few, which is correct: the rebuild
-// is what makes the machine respond to terrain at all.
-let morphAtlas = null;
-const MORPH_FLAT = 0.06; // radians of pitch/roll still served by the atlas
-let morphBlits = 0,
-  morphBuilds = 0; // hit-rate counters, read by flightDebug
-
 // Set the machine the player is piloting. null restores the issued one. The caller owns
 // what this means -- claiming a found morph, or reverting on death -- this only decides
 // what gets built.
@@ -2029,7 +1987,6 @@ function setPlayerMorph(spec) {
   // geometry left the old parked morph's runtime paired with the newly claimed spec,
   // then renderMorph consumed `roverFaces = null` on re-entry.
   roverFaces = null;
-  morphAtlas = null;
   buggy.susp = wheelOffsets().map(() => 0);
   return playerSpec;
 }
@@ -3121,41 +3078,19 @@ function renderMorph() {
     }
   }
   // ── voxel sprite ──
-  // ── BLIT OR BUILD ───────────────────────────────────────────────────────
-  // Serve from the atlas when the machine is near neutral; fall back to the live
-  // render when terrain is actually deforming it. The counters make the hit rate
-  // observable rather than assumed -- a bake that never hits is 5.7 MB of nothing.
+  // ── THE MORPH IS BUILT LIVE, EVERY FRAME ──────────────────────────────────
+  // There was an atlas here: the body baked once per spec into a sprite sheet and
+  // blitted whenever the machine sat near neutral, with the live render as the
+  // fallback for deforming terrain. REMOVED 2026-07-23 (Mac: "if there is baking, I
+  // want it removed for the morph"). It was built when the player body was ONE fixed
+  // machine and a ~475ms bake amortised over a whole run; morphs are procedural and
+  // swap in the field now, so every claim paid that stall again to serve a cache that
+  // only ever answered on flat ground with the suspension settled. The live build was
+  // always the correctness path -- pitch, roll and per-wheel suspension are continuous
+  // and were never axes of the atlas -- so this deletes the cache, not the renderer.
   const mPitch = buggy.pitchOut * postureK + morphPitch + shipPitch;
   const mRoll = buggy.rollOut * postureK * (1 - 0.8 * buggy.morphS) + shipRoll;
-  const flat = Math.abs(mPitch) < MORPH_FLAT && Math.abs(mRoll) < MORPH_FLAT;
-  const suspFlat = isWalker || !buggy.susp || buggy.susp.every((v) => Math.abs(v) < 0.35);
-  let blitted = false;
-  if (morphAtlas && flat && suspFlat && !buggy.air) {
-    const yaw = Math.round(buggy.heading / (Math.PI / 4));
-    let form = null,
-      u = 0;
-    if (isShip) {
-      form = 'ship';
-    } else if (isWalker && buggy.morph > 0.97) {
-      form = 'walk';
-      u = (buggy.walkPh / (Math.PI * 2)) % 1; // the gait, straight off the phase
-    } else if (buggy.morph > 0.03) {
-      form = 'morph';
-      u = buggy.morph; // mid-transform
-    }
-    if (form) {
-      const c = cellFor(morphAtlas.plan, form, u, yaw, morphAtlas.cellW, morphAtlas.cellH);
-      if (c) {
-        const g = roverBuf.getContext('2d');
-        g.clearRect(0, 0, roverBuf.width, roverBuf.height);
-        g.drawImage(morphAtlas.canvas, c.x, c.y, c.w, c.h, 0, 0, roverBuf.width, roverBuf.height);
-        blitted = true;
-        morphBlits++;
-      }
-    }
-  }
-  if (!blitted) morphBuilds++;
-  if (!blitted) {
+  {
     renderRoverSprite(roverBuf, liveFaces, RC, {
       heading: buggy.heading,
       pitch: mPitch,
@@ -5316,14 +5251,6 @@ function isArriving() {
 // trace sporadic motion frame-by-frame.
 function flightDebug() {
   return {
-    // morph bake hit rate. A bake that never hits is 5.7 MB of nothing, so the
-    // ratio is reported rather than assumed.
-    morphBlits,
-    morphBuilds,
-    morphHitPct:
-      morphBlits + morphBuilds > 0
-        ? Math.round((100 * morphBlits) / (morphBlits + morphBuilds))
-        : 0,
     x: buggy.x,
     y: buggy.y,
     z: buggy.z,
