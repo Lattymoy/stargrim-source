@@ -12,13 +12,19 @@ import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { harness, stripCode, allOf } from '../lib/harness.mjs';
-import { RENDER_FEATURES } from '../../src/space/surfaceWorld.js';
+import { RENDER_FEATURES } from '../../src/space/renderFeatures.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const t = harness('render-features');
 const ok = t.ok;
 
-const world = stripCode(readFileSync(join(root, 'src', 'space', 'surfaceWorld.js'), 'utf8'));
+// consult sites live wherever the slices live: the whole space dir is the field
+import { readdirSync } from 'fs';
+const world = readdirSync(join(root, 'src', 'space'))
+  .filter((f) => f.endsWith('.js'))
+  .map((f) => stripCode(readFileSync(join(root, 'src', 'space', f), 'utf8')))
+  .join('\n');
+const registry = stripCode(readFileSync(join(root, 'src', 'space', 'renderFeatures.js'), 'utf8'));
 const cover = stripCode(readFileSync(join(root, 'test-harness', 'golden-coverage.mjs'), 'utf8'));
 
 ok('the registry carries exactly the five feature flags', () => {
@@ -39,7 +45,7 @@ ok('every flag is consulted at a real choke point (declaration alone is not a gu
 });
 
 ok('the harness can reach the registry (window exposure survives)', () => {
-  return /__renderFeatures.{0,6}=\s*RENDER_FEATURES/.test(world);
+  return /__renderFeatures.{0,6}=\s*RENDER_FEATURES/.test(registry);
 });
 
 ok('the coverage prover lifts the parity page and scenarios, never a copy', () => {

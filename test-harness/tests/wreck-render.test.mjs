@@ -22,33 +22,35 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const SRC = join(root, 'src', 'space', 'surfaceWorld.js');
+// slice 1 split this gate's subject across the seam: sprite internals live in
+// wreckRender.js, while the CALL SITE (the clock handed in) and the tod
+// constant stayed in surfaceWorld. Both are read; each assert names its side.
+const SRC = join(root, 'src', 'space', 'wreckRender.js');
 const src = readFileSync(SRC, 'utf8');
-// strip comments: this file's own prose quotes the old broken forms, and a gate that
-// matches its own documentation is worthless
 const code = stripCode(src);
+const worldCode = stripCode(readFileSync(join(root, 'src', 'space', 'surfaceWorld.js'), 'utf8'));
 
 const t = harness('wreck-render');
 const ok = t.ok;
 
-ok('the source was read and comments stripped', () => code.length > 20000);
+ok('both sources were read and comments stripped', () => code.length > 5000 && worldCode.length > 20000);
 
 // ── 1. the clock ───────────────────────────────────────────────────────────
 // renderWreckSites(tod) passed the time-of-day CONSTANT (const tod = 0.32), so the
 // repaint bucket never advanced and a burning wreck held one frame forever. nowT is in
 // MILLISECONDS -- the scene passes `time: this._t * 1000` -- so it must be divided.
 ok('the wreck renderer is given a running clock, not the time-of-day constant', () => {
-  const call = code.match(/renderWreckSites\(([^)]*)\)/);
+  const call = worldCode.match(/renderWreckSites\(([^)]*)\)/);
   return !!call && !/\btod\b/.test(call[1]);
 });
 
 ok('that clock is converted to seconds', () => {
-  const call = code.match(/renderWreckSites\(([^)]*)\)/);
+  const call = worldCode.match(/renderWreckSites\(([^)]*)\)/);
   return !!call && /nowT\s*\/\s*1000/.test(call[1]);
 });
 
 ok('tod is still a constant, so passing it would still be the bug', () =>
-  /const\s+tod\s*=/.test(code),
+  /const\s+tod\s*=/.test(worldCode),
 );
 
 // ── 2. the sprite scale ────────────────────────────────────────────────────

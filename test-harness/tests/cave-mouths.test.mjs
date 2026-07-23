@@ -316,6 +316,9 @@ const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got :
 // forbids -- without the strip it would pass on the broken code by quoting it.
 {
   const raw = readFileSync(new URL('../../src/space/surfaceWorld.js', import.meta.url), 'utf8');
+  // slice 1 moved wreckSpotOk to wreckRender.js; the shared-verdict law now
+  // spans the seam, which is exactly what it is for
+  const rawWreck = readFileSync(new URL('../../src/space/wreckRender.js', import.meta.url), 'utf8');
   const code = stripCode(raw);
   const at = code.indexOf('function renderCaveMouths');
   const block = at < 0 ? '' : code.slice(at, at + 3000);
@@ -334,6 +337,9 @@ const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got :
 // 20.1% of rolled mouths fell inside the corridor and 9.2% opened on the glowing surface.
 {
   const raw = readFileSync(new URL('../../src/space/surfaceWorld.js', import.meta.url), 'utf8');
+  // slice 1 moved wreckSpotOk to wreckRender.js; the shared-verdict law now
+  // spans the seam, which is exactly what it is for
+  const rawWreck = readFileSync(new URL('../../src/space/wreckRender.js', import.meta.url), 'utf8');
   const code = stripCode(raw);
   const at = code.indexOf('function mouthSpotOk');
   const block = at < 0 ? '' : code.slice(at, at + 900);
@@ -343,8 +349,9 @@ const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got :
   // reads as a mistake even where the ground is solid
   assert(/RIVER_CLEAR\s*=\s*52/.test(code), 'mouths: the corridor spans lava plus the full levee');
   // and a wreck should not sit in one either -- the comment always claimed they shared a verdict
-  const wat = code.indexOf('function wreckSpotOk');
-  const wblock = wat < 0 ? '' : code.slice(wat, wat + 900);
+  const codeWreck = stripCode(rawWreck);
+  const wat = codeWreck.indexOf('function wreckSpotOk');
+  const wblock = wat < 0 ? '' : codeWreck.slice(wat, wat + 900);
   assert(/inRiverCorridor\(/.test(wblock), 'wrecks: share the same lava-river verdict');
 }
 
