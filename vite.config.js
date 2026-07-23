@@ -59,6 +59,7 @@ export default defineConfig({
         layoutBuilder: resolve(__dirname, 'prototypes/layout-builder.html'),
         buildingBuilder: resolve(__dirname, 'prototypes/building-builder.html'),
         roadBuilder: resolve(__dirname, 'prototypes/road-builder.html'),
+        networkBuilder: resolve(__dirname, 'prototypes/network-builder.html'),
         cityBuilder: resolve(__dirname, 'prototypes/city-builder.html'),
         caveMouthTuner: resolve(__dirname, 'prototypes/cave-mouth-tuner.html'),
         nebulaField: resolve(__dirname, 'prototypes/nebula-field.html'),

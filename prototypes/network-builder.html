@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Road Network</title>
+    <style>
+      :root {
+        --amber: #ffb64a;
+        --dim: #7a5a26;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #07080a;
+        color: var(--amber);
+        font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace;
+        overflow: hidden;
+      }
+      #bar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        align-items: center;
+        padding: 8px 12px;
+        background: #14151a;
+        border-bottom: 1px solid #2a2c34;
+        z-index: 2;
+        user-select: none;
+      }
+      #bar b {
+        color: #fff;
+        letter-spacing: 0.5px;
+      }
+      button {
+        background: #1d1f26;
+        color: var(--amber);
+        border: 1px solid #3a3d47;
+        padding: 4px 8px;
+        cursor: pointer;
+        font: inherit;
+      }
+      button:hover {
+        border-color: var(--amber);
+      }
+      .val {
+        color: #fff;
+        min-width: 28px;
+        text-align: center;
+        display: inline-block;
+      }
+      .lab {
+        color: var(--dim);
+        margin-left: 5px;
+      }
+      #readout {
+        margin-left: auto;
+        color: var(--dim);
+        white-space: pre;
+      }
+      canvas {
+        display: block;
+        image-rendering: pixelated;
+        touch-action: none;
+      }
+      #hint {
+        position: fixed;
+        bottom: 8px;
+        left: 12px;
+        color: var(--dim);
+        z-index: 2;
+      }
+      #busy {
+        position: fixed;
+        top: 50%;
+        left: 0;
+        right: 0;
+        text-align: center;
+        color: var(--amber);
+        z-index: 3;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="bar">
+      <b>ROAD NETWORK</b>
+      <span class="lab">BIOME</span>
+      <button id="biome" class="val">temperate</button>
+      <span class="lab">CITIES</span>
+      <button id="cD">−</button><span id="cV" class="val">3</span><button id="cU">+</button>
+      <span class="lab">TOWNS</span>
+      <button id="sD">−</button><span id="sV" class="val">5</span><button id="sU">+</button>
+      <span class="lab">FARMS</span>
+      <button id="bD">−</button><span id="bV" class="val">6</span><button id="bU">+</button>
+      <button id="reseed">RESEED</button>
+      <button id="prof">PROFILE: OFF</button>
+      <div id="readout"></div>
+    </div>
+    <canvas id="c"></canvas>
+    <div id="busy" style="display: none">routing…</div>
+    <div id="hint">
+      blue = water (roads bridge rivers, refuse ocean) · amber = highway · orange = road · dim =
+      track · ✕ = bridge
+    </div>
+
+    <script type="module">
+      import { configure, elevAt, WATER_LVL } from '../src/space/terrainKernel.js';
+      import { scatterNodes, buildNetwork } from '../src/space/roadNetwork.js';
+
+      const BIOMES = ['temperate', 'craters', 'peaks', 'ice'];
+      let bi = 0,
+        seed = 7,
+        nCity = 3,
+        nTown = 5,
+        nFarm = 6,
+        showProfile = false;
+      const R = 5200; // world half-extent shown
+
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
+      let net = { links: [], dropped: [] },
+        nodes = [];
+      let terrainImg = null;
+
+      function applyBiome() {
+        const f = BIOMES[bi];
+        configure({
+          craterAmt: f === 'craters' ? 1 : 0,
+          barrenAmt: f === 'peaks' ? 1 : 0,
+          iceAmt: f === 'ice' ? 1 : 0,
+          lavaAmt: 0,
+          tempAmt: f === 'temperate' ? 1 : 0,
+        });
+      }
+
+      // ── terrain raster: elevation shading, water picked out in blue ──
+      function bakeTerrain() {
+        const N = 260;
+        const off = document.createElement('canvas');
+        off.width = off.height = N;
+        const octx = off.getContext('2d');
+        const img = octx.createImageData(N, N);
+        let mn = 1e9,
+          mx = -1e9;
+        const zs = new Float64Array(N * N);
+        for (let j = 0; j < N; j++)
+          for (let i = 0; i < N; i++) {
+            const z = elevAt(-R + (2 * R * i) / N, -R + (2 * R * j) / N);
+            zs[j * N + i] = z;
+            if (z < mn) mn = z;
+            if (z > mx) mx = z;
+          }
+        for (let k = 0; k < N * N; k++) {
+          const z = zs[k];
+          let r, g, b;
+          if (z < WATER_LVL) {
+            const d = Math.min(1, (WATER_LVL - z) / 40);
+            r = 18 + (1 - d) * 18;
+            g = 40 + (1 - d) * 40;
+            b = 78 + (1 - d) * 60; // shallows lighter
+          } else {
+            const t = (z - WATER_LVL) / Math.max(1, mx - WATER_LVL);
+            r = 40 + t * 92;
+            g = 38 + t * 80;
+            b = 30 + t * 58;
+          }
+          img.data[k * 4] = r;
+          img.data[k * 4 + 1] = g;
+          img.data[k * 4 + 2] = b;
+          img.data[k * 4 + 3] = 255;
+        }
+        octx.putImageData(img, 0, 0);
+        terrainImg = off;
+      }
+
+      const w2s = (x, y) => {
+        const W = canvas.width,
+          H = canvas.height;
+        const top = (document.getElementById('bar').offsetHeight || 50) + 6;
+        const size = Math.min(W, H - top - 30);
+        const s = size / (2 * R);
+        return [W / 2 + x * s, top + size / 2 + y * s, s];
+      };
+
+      function render() {
+        const W = canvas.width,
+          H = canvas.height;
+        ctx.fillStyle = '#07080a';
+        ctx.fillRect(0, 0, W, H);
+        const [x0, y0, s] = w2s(-R, -R);
+        if (terrainImg) {
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(terrainImg, x0, y0, 2 * R * s, 2 * R * s);
+        }
+        // links, drawn by class so the hierarchy reads
+        const style = {
+          highway: { col: '#ffb64a', w: 3.4 },
+          road: { col: '#e07a3c', w: 2.2 },
+          track: { col: '#8a6a44', w: 1.2 },
+        };
+        for (const l of net.links) {
+          const st = style[l.cls.name];
+          ctx.strokeStyle = st.col;
+          ctx.lineWidth = st.w;
+          ctx.beginPath();
+          l.profile.samples.forEach((p, i) => {
+            const [sx, sy] = w2s(p.x, p.y);
+            if (i === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          });
+          ctx.stroke();
+          // bridges: mark every span crossing water
+          ctx.strokeStyle = '#9fe8ff';
+          ctx.lineWidth = st.w + 1.6;
+          let run = [];
+          const flush = () => {
+            if (run.length > 1) {
+              ctx.beginPath();
+              run.forEach((p, i) => {
+                const [sx, sy] = w2s(p.x, p.y);
+                if (i === 0) ctx.moveTo(sx, sy);
+                else ctx.lineTo(sx, sy);
+              });
+              ctx.stroke();
+            }
+            run = [];
+          };
+          for (const p of l.profile.samples) {
+            if (p.kind === 'bridge') run.push(p);
+            else flush();
+          }
+          flush();
+          // cut / fill shading along the route
+          if (showProfile) {
+            for (const p of l.profile.samples) {
+              if (p.cut < 3 && p.fill < 3) continue;
+              const [sx, sy] = w2s(p.x, p.y);
+              ctx.fillStyle = p.cut > p.fill ? 'rgba(255,90,90,0.85)' : 'rgba(120,255,150,0.85)';
+              ctx.fillRect(sx - 1, sy - 1, 2.4, 2.4);
+            }
+          }
+        }
+        // nodes
+        for (const n of nodes) {
+          const [sx, sy] = w2s(n.x, n.y);
+          if (n.kind === 'city') {
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(sx - 5, sy - 5, 10, 10);
+            ctx.strokeStyle = '#ffb64a';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(sx - 7, sy - 7, 14, 14);
+          } else if (n.kind === 'settlement') {
+            ctx.fillStyle = '#ffd08a';
+            ctx.fillRect(sx - 3, sy - 3, 6, 6);
+          } else {
+            ctx.fillStyle = '#a98d63';
+            ctx.fillRect(sx - 1.5, sy - 1.5, 3, 3);
+          }
+        }
+        // stats
+        const tot = net.links.reduce((a, l) => a + l.profile.stats.length, 0);
+        const br = net.links.reduce((a, l) => a + l.profile.stats.bridges, 0);
+        const cut = Math.max(0, ...net.links.map((l) => l.profile.stats.maxCut));
+        const fill = Math.max(0, ...net.links.map((l) => l.profile.stats.maxFill));
+        document.getElementById('readout').textContent =
+          `${net.links.length} links  ${(tot / 1000).toFixed(1)}k u  bridges ${br}  maxcut ${cut.toFixed(0)}  maxfill ${fill.toFixed(0)}  refused ${net.dropped.length}`;
+      }
+
+      async function rebuild() {
+        document.getElementById('busy').style.display = '';
+        await new Promise((r) => setTimeout(r, 16));
+        applyBiome();
+        bakeTerrain();
+        nodes = scatterNodes({
+          seed,
+          radius: R * 0.92,
+          cities: nCity,
+          settlements: nTown,
+          buildings: nFarm,
+        });
+        net = buildNetwork(nodes, {});
+        document.getElementById('biome').textContent = BIOMES[bi];
+        document.getElementById('cV').textContent = nCity;
+        document.getElementById('sV').textContent = nTown;
+        document.getElementById('bV').textContent = nFarm;
+        document.getElementById('busy').style.display = 'none';
+        render();
+      }
+
+      const bind = (id, fn) => (document.getElementById(id).onclick = fn);
+      bind('biome', () => {
+        bi = (bi + 1) % BIOMES.length;
+        rebuild();
+      });
+      bind('cD', () => {
+        nCity = Math.max(1, nCity - 1);
+        rebuild();
+      });
+      bind('cU', () => {
+        nCity = Math.min(6, nCity + 1);
+        rebuild();
+      });
+      bind('sD', () => {
+        nTown = Math.max(0, nTown - 1);
+        rebuild();
+      });
+      bind('sU', () => {
+        nTown = Math.min(10, nTown + 1);
+        rebuild();
+      });
+      bind('bD', () => {
+        nFarm = Math.max(0, nFarm - 1);
+        rebuild();
+      });
+      bind('bU', () => {
+        nFarm = Math.min(14, nFarm + 1);
+        rebuild();
+      });
+      bind('reseed', () => {
+        seed = (Math.random() * 1e6) | 0;
+        rebuild();
+      });
+      bind('prof', () => {
+        showProfile = !showProfile;
+        document.getElementById('prof').textContent = `PROFILE: ${showProfile ? 'ON' : 'OFF'}`;
+        render();
+      });
+
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        render();
+      }
+      window.addEventListener('resize', resize);
+      rebuild().then(resize);
+    </script>
+  </body>
+</html>
