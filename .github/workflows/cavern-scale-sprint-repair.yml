@@ -23,11 +23,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Apply cavern scale and sprint repair
-        run: python .github/scripts/cavern-scale-sprint-repair.py
+        run: |
+          python .github/scripts/cavern-scale-sprint-repair.py
+          python .github/scripts/cavern-scale-sprint-contracts.py
       - name: Format changed sources
-        run: npx prettier --write src/morph/drive.js src/ui/figure.js src/dungeon/cavernBodies.js src/dungeon/cavernPlayer.js src/dungeon/cavernScene.js src/dungeon/cavernSim.js test-harness/tests/cavern-scale-sprint.test.mjs test-harness/cavern-scale-sprint-smoke.mjs
+        run: npx prettier --write src/morph/drive.js src/ui/figure.js src/dungeon/cavernBodies.js src/dungeon/cavernPlayer.js src/dungeon/cavernScene.js src/dungeon/cavernSim.js test-harness/OWNERS.md test-harness/tests/cavern-presentation.test.mjs test-harness/tests/cavern-scale-sprint.test.mjs test-harness/cavern-scale-sprint-smoke.mjs
       - name: Run targeted gates
-        run: node test-harness/tests/cavern-scale-sprint.test.mjs
+        run: |
+          node test-harness/tests/cavern-presentation.test.mjs
+          node test-harness/tests/cavern-scale-sprint.test.mjs
+          node test-harness/tests/gate-hollowness.test.mjs
+          node test-harness/tests/parity-baseline.test.mjs
       - name: Run full suite
         id: full_suite
         continue-on-error: true
@@ -75,6 +81,8 @@ jobs:
         run: |
           set -euo pipefail
           rm -f .github/scripts/cavern-scale-sprint-repair.py
+          rm -f .github/scripts/cavern-scale-sprint-contracts.py
+          rm -f .github/cavern-scale-sprint-rerun
           rm -f cavern-scale-sprint-full.log
           git config user.name 'Fable'
           git config user.email 'actions@users.noreply.github.com'
@@ -88,7 +96,7 @@ jobs:
           git commit -m 'Remove temporary cavern sprint verifier'
           git push origin HEAD:main
           git checkout -B final origin/main
-          git checkout "$repair_sha" -- src/morph/drive.js src/ui/figure.js src/dungeon/cavernBodies.js src/dungeon/cavernPlayer.js src/dungeon/cavernScene.js src/dungeon/cavernSim.js test-harness/tests/cavern-scale-sprint.test.mjs test-harness/cavern-scale-sprint-smoke.mjs
+          git checkout "$repair_sha" -- src/morph/drive.js src/ui/figure.js src/dungeon/cavernBodies.js src/dungeon/cavernPlayer.js src/dungeon/cavernScene.js src/dungeon/cavernSim.js test-harness/OWNERS.md test-harness/tests/cavern-presentation.test.mjs test-harness/tests/cavern-scale-sprint.test.mjs test-harness/cavern-scale-sprint-smoke.mjs
           git add -A
           git commit -m 'Match cavern enemy scale and rebuild armed sprint'
           git push --force origin HEAD:agent/cavern-scale-sprint
