@@ -281,6 +281,56 @@
         height: 32px;
       }
 
+
+      /* RUN GAIT panel: stacked rows, label left / slider right. (First cut put
+         all seven pairs in one .sliderrow, which is display:flex -- they ran off
+         the side of the screen.) */
+      #gaitPanel {
+        /* .solo toggling resets inline display to '' -- so the stylesheet value
+           must be the VISIBLE one, or the panel never comes back. */
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        background: rgba(10, 14, 20, 0.72);
+        border: 1px solid #243044;
+        border-radius: 6px;
+        padding: 8px 10px;
+      }
+      #gaitPanel .gaithead,
+      #gaitPanel .gaitfoot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      #gaitPanel .gaitfoot b {
+        color: #ffd27a;
+        font-weight: 400;
+        font-size: 10px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #gaitPanel .gaitgrid {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 4px 10px;
+        align-items: center;
+      }
+      #gaitPanel .gaitgrid label {
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+      }
+      #gaitPanel .gaitgrid label b {
+        color: #ffd27a;
+      }
+      #gaitPanel .gaitgrid input[type='range'] {
+        width: 100%;
+        height: 30px;
+      }
       /* display drawer: stage / render controls, hidden by default */
       #display {
         display: none;
@@ -359,27 +409,31 @@
 
       <!-- RUN GAIT: live tuning of how a sprint feels. Only meaningful while a
            locomotion pose (walk / run / frantic) is playing. -->
-      <div class="sliderrow solo" id="gaitPanel">
-        <label
-          >RUN GAIT <b id="gaitOn">— pick RUN</b>
-          <button id="gaitReset" style="float: right; font-size: 10px">RESET</button></label
-        >
-        <label>CADENCE <b id="gcv">1.50×</b></label>
-        <input id="gcSlider" type="range" min="0" max="400" step="5" value="150" />
-        <label>STRIDE <b id="gsv">0.60</b></label>
-        <input id="gsSlider" type="range" min="0" max="200" step="5" value="60" />
-        <label>KNEE LIFT <b id="gkv">1.15</b></label>
-        <input id="gkSlider" type="range" min="0" max="300" step="5" value="115" />
-        <label>LEAN <b id="glv">0.36</b></label>
-        <input id="glSlider" type="range" min="-50" max="150" step="2" value="36" />
-        <label>BOB <b id="gbv">0.50</b></label>
-        <input id="gbSlider" type="range" min="0" max="200" step="5" value="50" />
-        <label>SWAY <b id="gwv">0.22</b></label>
-        <input id="gwSlider" type="range" min="0" max="150" step="2" value="22" />
-        <label>CHIN <b id="ghv">0.22</b></label>
-        <input id="ghSlider" type="range" min="-50" max="150" step="2" value="22" />
-        <label style="opacity: 0.7">COPY <b id="gaitOut">—</b></label>
-        <button id="gaitCopy">COPY VALUES</button>
+      <div class="solo" id="gaitPanel">
+        <div class="gaithead">
+          <span>RUN GAIT</span>
+          <button id="gaitReset">RESET</button>
+        </div>
+        <div class="gaitgrid">
+          <label for="gcSlider">CADENCE <b id="gcv">1.50×</b></label>
+          <input id="gcSlider" type="range" min="0" max="400" step="5" value="150" />
+          <label for="gsSlider">STRIDE <b id="gsv">1.10</b></label>
+          <input id="gsSlider" type="range" min="0" max="300" step="5" value="110" />
+          <label for="gkSlider">KNEE LIFT <b id="gkv">1.70</b></label>
+          <input id="gkSlider" type="range" min="0" max="400" step="5" value="170" />
+          <label for="glSlider">LEAN <b id="glv">0.48</b></label>
+          <input id="glSlider" type="range" min="-50" max="150" step="2" value="48" />
+          <label for="gbSlider">BOB <b id="gbv">0.72</b></label>
+          <input id="gbSlider" type="range" min="0" max="250" step="5" value="72" />
+          <label for="gwSlider">SWAY <b id="gwv">0.32</b></label>
+          <input id="gwSlider" type="range" min="0" max="200" step="2" value="32" />
+          <label for="ghSlider">CHIN <b id="ghv">0.22</b></label>
+          <input id="ghSlider" type="range" min="-50" max="150" step="2" value="22" />
+        </div>
+        <div class="gaitfoot">
+          <b id="gaitOut">—</b>
+          <button id="gaitCopy">COPY VALUES</button>
+        </div>
       </div>
 
       <!-- items of the active category -->
