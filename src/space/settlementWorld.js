@@ -63,6 +63,39 @@ function applyBake(l, sp) {
   // wiring goes in, or cached and live terrain will disagree along roads.
 }
 
+// ── SETTLEMENT PRESENCE (Mac, 2026-07-23) -- which worlds have them at all.
+// Keyed by terrain FEATURE (recoverable from the amounts): temperate worlds
+// almost always carry road systems and cities, moons and barren worlds
+// sometimes, ice worlds rarely, scorched worlds NEVER (which also resolves
+// audit F6 -- the lava-severance question dissolves because no network is
+// ever asked for), and gas giants are structurally dry already. The roll is
+// deterministic per surface: the same hash family as the seed itself, so a
+// world's answer never changes between visits.
+export const SETTLEMENT_CHANCE = {
+  temperate: 0.85,
+  craters: 0.45, // moons
+  peaks: 0.45, // barren
+  ice: 0.12,
+  lava: 0, // scorched: none, by design
+};
+
+function featureOfAmounts(a) {
+  if (a.tempAmt > 0) return 'temperate';
+  if (a.craterAmt > 0) return 'craters';
+  if (a.barrenAmt > 0) return 'peaks';
+  if (a.iceAmt > 0) return 'ice';
+  return 'lava';
+}
+
+/** Deterministic [0,1) presence roll from the settlement seed. */
+export function settlementPresenceRoll(seed) {
+  let h = (seed ^ 0x9e3779b9) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  return h / 4294967296;
+}
+
 /** Deterministic settlement seed from what determines the surface itself. */
 export function settlementSeed(feature, variantKey) {
   const s = String(feature) + ':' + String(variantKey || '');
@@ -87,6 +120,9 @@ export function initSettlements(seed, amounts, opts) {
     !amounts ||
     amounts.craterAmt + amounts.barrenAmt + amounts.iceAmt + amounts.lavaAmt + amounts.tempAmt <= 0;
   if (dry) return;
+  // the presence policy: a world that rolls past its biome's chance has no
+  // settlements this game, deterministically, forever
+  if (settlementPresenceRoll(seed) >= SETTLEMENT_CHANCE[featureOfAmounts(amounts)]) return;
   const myGen = gen;
   // SYNCHRONOUS path: the parity harness sets window.__settleSync so a
   // capture never races the async landing (the field cache survives async

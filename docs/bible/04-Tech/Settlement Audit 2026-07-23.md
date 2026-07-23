@@ -118,7 +118,11 @@ flag on and the synchronous path (the same body the parity page now uses):
 | lava | 1,779ms | 0 | 15 | 17 | holds |
 | temperate | 2,286ms | 16 | 19 | 3 | holds |
 
-- **F6 (OPEN, design, Mac's call): lava severance.** At seed 41 the lava rivers genuinely
+- **F6 (RESOLVED same date -- Mac's presence policy): lava severance.** Scorched worlds
+  now roll ZERO settlement presence, so no network is ever requested and the severance
+  below is moot by design. The measurement stands as the record of why the call was
+  needed. Presence table (deterministic per surface): temperate 0.85, moons/barren 0.45,
+  ice 0.12, scorched 0. Original finding: At seed 41 the lava rivers genuinely
   partition the map -- no city pair routes at the finest lattice with a 900k expand
   budget, verified directly. Every drop is honest physics (no lava bridges exist). The
   options: lava bridges as a highway class capability, basin-clustered scatter, or
@@ -139,4 +143,6 @@ group moves; the harness's own rule asks the commit to say why, and this addendu
 why.
 
 Totals after the flip: five suites touched, **72 assertions** for the family, **32
-red-proven break classes**.
+red-proven break classes**. After the presence policy landed same date: **77 assertions,
+36 red-proven** (the biome sweep table above predates the policy -- scorched now bakes
+nothing at all).

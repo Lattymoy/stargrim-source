@@ -12,7 +12,14 @@ import { project, spriteBounds, shelfPack, paintFaces, shadeStep as shadeStepRef
 import { buildBuilding } from '../../src/space/structureModels.js';
 import { structurePalette } from '../../src/space/structurePalette.js';
 import { configure, elevAt, setSurfaceCarve } from '../../src/space/terrainKernel.js';
-import { clearSettlements, settlementSeed, initSettlements } from '../../src/space/settlementWorld.js';
+import {
+  clearSettlements,
+  settlementSeed,
+  initSettlements,
+  settlementLayout,
+  settlementPresenceRoll,
+  SETTLEMENT_CHANCE,
+} from '../../src/space/settlementWorld.js';
 import { RENDER_FEATURES } from '../../src/space/renderFeatures.js';
 
 const t = harness('settlement-bake');
@@ -304,6 +311,50 @@ t.ok('the render seam holds in source: worker sprites, host atlas, slice gates, 
     /renderSettlements\(\);/.test(surf) &&
     /initSettlementRender\(\{ projX, projY \}\);/.test(surf)
   );
+});
+
+// ── presence policy (Mac, 2026-07-23): which worlds have settlements at all ─
+t.ok('the chance table speaks the policy: temperate highest, moons/barren mid, ice rare, scorched NONE', () => {
+  return (
+    SETTLEMENT_CHANCE.temperate > SETTLEMENT_CHANCE.craters &&
+    SETTLEMENT_CHANCE.craters === SETTLEMENT_CHANCE.peaks &&
+    SETTLEMENT_CHANCE.peaks > SETTLEMENT_CHANCE.ice &&
+    SETTLEMENT_CHANCE.ice > 0 &&
+    SETTLEMENT_CHANCE.lava === 0
+  );
+});
+t.ok('a scorched world NEVER settles -- the F6 severance question dissolves by design', () => {
+  configure(LAVA);
+  clearSettlements();
+  const z0 = elevAt(100, 100);
+  initSettlements(41, LAVA); // sync path in node; would bake if allowed
+  const none = settlementLayout() === null && elevAt(100, 100) === z0;
+  clearSettlements();
+  return none;
+});
+t.ok('the presence roll is deterministic and spreads', () => {
+  const a = settlementPresenceRoll(41);
+  return (
+    a === settlementPresenceRoll(41) &&
+    a >= 0 &&
+    a < 1 &&
+    settlementPresenceRoll(42) !== a &&
+    a < SETTLEMENT_CHANCE.peaks // seed 41 rolls 0.152: the suite's barren bakes stay real
+  );
+});
+t.ok('ice is rare, not never: the roll admits ice settlements in principle', () => {
+  for (let sd = 0; sd < 5000; sd++)
+    if (settlementPresenceRoll(sd) < SETTLEMENT_CHANCE.ice) return true;
+  return false;
+});
+t.ok('the presence gate sits BEFORE both transports in the host', () => {
+  const host = stripCode(
+    readFileSync(new URL('../../src/space/settlementWorld.js', import.meta.url), 'utf8'),
+  );
+  const gate = host.indexOf('settlementPresenceRoll(seed) >= SETTLEMENT_CHANCE');
+  const sync = host.indexOf("window['__settleSync']");
+  const wk = host.indexOf('new Worker(');
+  return gate > 0 && sync > 0 && wk > 0 && gate < sync && gate < wk;
 });
 
 t.done();

@@ -352,14 +352,16 @@ ALSO proven headless now: `rasterTerrain` on plain typed arrays moves >100 bytes
 landed carve and restores to zero on clear, gated in `terrain-carve`. Flip-audit sweep,
 all five biomes with the flag on: sync bake 1.8-2.5s (the game's worker path absorbs it;
 the parity page pays ~2s per scenario boot), the elevAt/roverGroundH identity holds under
-live carves everywhere off-ice, buildings 10-19 per world. **OPEN DESIGN QUESTION for Mac
-(audit F6): lava worlds can be genuinely SEVERED** -- at seed 41 no city pair routes even
-at the finest lattice with a 900k expand budget; every link honestly drops. Options: lava
-bridges as a highway capability, basin-clustered scatter, or isolation as lava-world
-character. **REBASELINE (Mac's standalone run):**
+live carves everywhere off-ice, buildings 10-19 per world. **F6 RESOLVED by Mac's presence
+policy (2026-07-23): scorched worlds have NO settlements at all**, so the severance
+question dissolves by design (the lava network code stays as proven defense but is never
+asked). SETTLEMENT PRESENCE, per biome, deterministic per surface via a hashed roll
+against `SETTLEMENT_CHANCE` in `settlementWorld`: temperate 0.85 (road systems and cities
+are the norm), moons and barren 0.45, ice 0.12 (rare, not never), scorched 0, gas
+structurally dry. The gate sits before BOTH transports, so worker and sync paths agree,
+and the same surface answers the same way forever. **REBASELINE (Mac's standalone run):**
 `node test-harness/surface-parity.mjs --update all` -- every group moves because the
-ground itself changed; say so in the commit per the harness's own rule. Remaining: S4b
-walls/gateways on Mac's scale eye, and F6's call.
+ground itself changed; say so in the commit per the harness's own rule. Remaining: S4b walls/gateways (HELD at Mac's word, 2026-07-23 -- not yet started).
 
 
 
