@@ -38,7 +38,7 @@ import { createCavernField } from './cavernField.js';
 import { createCavernSurface, MOUTH_H } from './cavernSurface.js';
 import { createCavernTerrain, BW, BH, RHL, ZV, T_CT } from './cavernTerrain.js';
 import { createCavernOverlay } from './cavernOverlay.js';
-import { createFoeRender, loadFoeAtlas } from './cavernBodies.js';
+import { createFoeRender } from './cavernBodies.js';
 import { createPlayerRender } from './cavernPlayer.js';
 import { createCavernSim } from './cavernSim.js';
 import { drawFloater } from '../space/combatFloaters.js';
@@ -161,7 +161,10 @@ export class CavernScene extends Scene {
     sim.place(spec.instances[0].x, spec.instances[0].y);
 
     // the foe atlas is fetched once, from wherever this build is served
-    loadFoeAtlas(['./foes', '/foes', 'foes']);
+    // the foe atlases are no longer fetched: bodies are buildFigure figures now, so this
+    // pulled several sprite sheets over the wire for a path that never draws. loadFoeAtlas
+    // is still exported from cavernBodies and public/foes/ is untouched -- re-wiring is one
+    // line if Mac wants the billboards back.
 
     this._w = { comp, field, surface, terrain, overlay, bodies, morph, sim };
     this._biome = spec.biome;

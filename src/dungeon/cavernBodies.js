@@ -11,14 +11,25 @@
 // Covered by the oracle's FOES frame -- one of each kind spawned into a frozen world -- which
 // is judged against the terrain frame as a control: the pixels that differ between them ARE
 // the bodies. If this stops drawing, that count collapses.
-import { PIX, ZV, T_HS } from './cavernTerrain.js';
+import { PIX } from './cavernTerrain.js';
 import { PLAYER_HEIGHT_U } from './cavernPlayer.js';
+import { buildFigure } from '../ui/figure.js';
+import { renderRoverSprite } from '../morph/rover.js';
+import { foePalette, foePose } from './foeFigures.js';
 
 export const SPRITES = { manifest: null, img: {}, ready: false };
 
 // One standing-body scale for the cavern roster. 33u is the measured match to the
 // player's rendered figure; enemy identity comes from silhouette, not arbitrary size inflation.
 export const FOE_HEIGHT_U = PLAYER_HEIGHT_U;
+
+// the figure blit, matching the player's exactly -- same buffer, same scale, same anchor, so
+// a foe and the player standing side by side are drawn by one set of numbers
+const BUF_W = 64,
+  BUF_H = 64,
+  FIG_SCALE = 20 / 16,
+  FIG_ANCHOR = Math.round(64 * 0.92);
+const FOE_GAIT_RATE = 5.4; // rad/s, the surface's FOOT_GAIT_RATE: foes walk at the walk
 
 // The atlas + manifest come from project-final tools/stargrim-spritebake.mjs, committed
 // under public/foes/. Loaded once; slabs remain the fallback until it lands (and for
@@ -54,39 +65,18 @@ export async function loadFoeAtlas(bases) {
   console.warn('foe sprites unavailable -- slabs stay');
 }
 
-// stargrim state -> voxlight action + u. Loops run on the wall clock via loopSec;
-// one-shots run on time-in-state (stamped below as f._atkT0).
-function foeAnim(f, tNow) {
-  const t0 = f._atkT0 ?? tNow;
-  const tin = tNow - t0;
-  const pick = (name, u) => ({ name, u: Math.max(0, Math.min(1, u)) });
-  if (f.dead) return pick('death', 1 - Math.max(0, f.fade) / 0.4);
-  if (f.kind === 'husk') {
-    if (f.atk === 'root') return pick('leap', (tin / 0.25) * 0.3);
-    if (f.atk === 'flight') return pick('leap', 0.3 + ((tin - 0) / 0.6) * 0.7);
-    if (f.atk === 'recover') return pick('leap', 1);
-    return f.path && f.path.length > 1 ? { name: 'walk' } : { name: 'idle' };
-  }
-  if (f.kind === 'ravager') {
-    if (f.atk === 'root') return pick('aim', tin / 1.0);
-    if (f.atk === 'volley' || f.atk === 'recover') return pick('aim', 1);
-    return { name: 'idle' };
-  }
-  if (f.kind === 'idol') {
-    if (f.atk === 'root') return pick('charge', tin / 1.4);
-    if (f.atk === 'recover') return pick('charge', 1);
-    return { name: 'idle' };
-  }
-  if (f.kind === 'flicker') {
-    if (f.atk === 'phase') return pick('blink', (tin / 0.5) * 0.5); // dissolve out
-    if (f.atk === 'mat') return null; // gone: only the circle shows
-    if (f.atk === 'idle' && tin < 0.2) return pick('blink', 0.5 + (tin / 0.2) * 0.5); // re-form
-    return { name: 'idle' };
-  }
-  return null; // slammer / lancer: slabs until Mac picks their bodies
-}
+// NOTE: `foeAnim` -- the stargrim-state -> voxlight-action table that drove the billboards --
+// was removed here on 2026-07-23 when the bodies became figures. Nothing consulted it any
+// more, and a dead mapper sitting in the live renderer is the kind of thing the Dead Code
+// Ledger exists to stop. Its SEMANTICS were not lost: `foePose` in foeFigures.js is its direct
+// descendant, state for state and ramp for ramp, resolved onto pose layers instead of atlas
+// rows. `SPRITES` and `loadFoeAtlas` above are left whole and exported -- the baked atlases are
+// still committed under public/foes/, so re-wiring the billboard path is one call, not a redo.
 
 export function createFoeRender({ field, view }) {
+  // render-owned, keyed off the live foe: never written back onto the sim object
+  const gait = new WeakMap();
+  const bufs = new Map(); // one buffer + palette per KIND, not per body
   const R = {
     foes: [],
     shots: [], // live projectiles (ravager volleys) -- they ride with the bodies that fire them
@@ -176,96 +166,77 @@ export function createFoeRender({ field, view }) {
         vctx.fillStyle = 'rgba(255, 250, 200, ' + a * 0.85 + ')';
         vctx.fill();
       }
-      // the R.foes -- kind-tinted slabs (the LOOK is Phase D's job); husks arc + read
+      // ── THE BODIES ARE THE NPC FIGURE ────────────────────────────────────────────
+      // Was: baked voxlight billboards, with kind-tinted slabs standing in for the two
+      // archetypes whose bake never came. Now every kind is buildFigure -- the same
+      // character the player is, the same renderRoverSprite path, real geometry turned to
+      // its heading instead of an atlas row picked from eight. foeFigures.js owns the
+      // palette, the silhouette and the pose; foes.js still owns every timing above.
       for (const f of R.foes) {
-        const anim = SPRITES.ready ? foeAnim(f, R.t) : null;
-        if (anim && SPRITES.manifest.factions[f.kind]) {
-          const fac = SPRITES.manifest.factions[f.kind];
-          const act = fac.actions[anim.name];
-          if (act) {
-            // frame: loops ride the wall clock; one-shots ride u
-            let fi;
-            if (act.loop)
-              fi = Math.floor(((R.t % act.loopSec) / act.loopSec) * act.frames) % act.frames;
-            else fi = Math.min(act.frames - 1, Math.floor((anim.u ?? 0) * act.frames));
-            // angle: heading -> the bake's 8 yaw views (calibration offset below)
-            const oct =
-              ((Math.round((-(f.heading ?? 0) + Math.PI / 2) / (Math.PI / 4)) % 8) + 8) % 8;
-            const S = (FOE_HEIGHT_U * T_HS * ZV) / fac.actions.idle.frameH; // idle ref height -> stargrim scale
-            const gz = field.hfAt(f.x, f.y) + (f.kind === 'husk' ? f.z || 0 : 0);
-            const gx = view.projX(f.x),
-              gy = view.projY(f.y, gz);
-            const dw = act.frameW * S,
-              dh = act.frameH * S;
-            // grid-coherent: the sprite's placement floors to the PIX grid so bodies
-            // step with the ground, never slide against it
-            const dx = Math.floor((gx - act.anchorX * S) / PIX) * PIX,
-              dy = Math.floor((gy - act.anchorY * S) / PIX) * PIX;
-            const alpha = f.dead ? Math.max(0, f.fade / 0.4) : 1;
-            vctx.save();
-            vctx.globalAlpha = alpha;
-            vctx.imageSmoothingEnabled = false;
-            if (f.hitT > 0) vctx.filter = 'brightness(2.6) saturate(0.4)'; // the flinch flash
-            vctx.drawImage(
-              SPRITES.img[f.kind],
-              act.atlasX + oct * act.frameW,
-              act.atlasY + fi * act.frameH,
-              act.frameW,
-              act.frameH,
-              dx,
-              dy,
-              dw,
-              dh,
-            );
-            vctx.restore();
-            continue;
-          }
+        if (f.phased) continue; // the flicker mid-cycle: untouchable, and undrawn
+        // gait phase is RENDER state and is kept off the foe. The update/render boundary
+        // holds here as it does on the surface: render reads the sim, never writes it, so
+        // a phase written onto f would be exactly the leak that audit exists to catch.
+        let g = gait.get(f);
+        if (!g) gait.set(f, (g = { phase: 0, last: R.t }));
+        const dtG = Math.max(0, R.t - g.last);
+        g.last = R.t;
+        const moving = !!(f.path && f.path.length > 1);
+        if (moving) g.phase += dtG * FOE_GAIT_RATE;
+
+        let buf = bufs.get(f.kind);
+        if (!buf) {
+          const c = document.createElement('canvas');
+          c.width = BUF_W;
+          c.height = BUF_H;
+          bufs.set(f.kind, (buf = { c, pal: foePalette(f.kind) }));
         }
-        if (f.phased) continue; // no sprite path: the flicker mid-cycle stays unseen
-        const z = field.hfAt(f.x, f.y) + (f.z || 0);
-        const sx = Math.floor(view.projX(f.x) / PIX) * PIX,
-          sy = Math.floor(view.projY(f.y, z) / PIX) * PIX;
-        const a = f.dead ? Math.max(0, f.fade) : 1;
-        let col = 'rgba(235, 120, 90, ' + a + ')'; // slammer
-        if (f.kind === 'lancer') col = 'rgba(110, 200, 235, ' + a + ')';
-        if (f.kind === 'ravager') {
-          col =
-            f.atk === 'root'
-              ? 'rgba(230, 180, 255, ' + a + ')' // the charge read
-              : f.atk === 'recover'
-                ? 'rgba(120, 90, 150, ' + a + ')'
-                : 'rgba(190, 120, 255, ' + a + ')';
-        }
-        if (f.kind === 'flicker') {
-          col =
-            f.atk === 'idle'
-              ? 'rgba(140, 245, 225, ' + a + ')' // SOLID: the window, bright + touchable
-              : 'rgba(140, 245, 225, ' + a * 0.5 + ')';
-        }
-        if (f.kind === 'idol') {
-          col =
-            f.atk === 'root'
-              ? 'rgba(255, 245, 170, ' + a + ')' // the long charge read
-              : f.atk === 'recover'
-                ? 'rgba(140, 130, 80, ' + a + ')' // the anchor punish window
-                : 'rgba(230, 210, 110, ' + a + ')';
-        }
-        if (f.kind === 'husk') {
-          col =
-            f.atk === 'root'
-              ? 'rgba(255, 235, 130, ' + a + ')' // the crouch read
-              : f.atk === 'recover'
-                ? 'rgba(150, 110, 80, ' + a + ')' // the punish window
-                : 'rgba(220, 170, 60, ' + a + ')';
-        }
-        if (f.hitT > 0) col = 'rgba(255, 255, 255, ' + a + ')'; // flinch flash
-        vctx.fillStyle = col;
-        const bodyH = Math.max(PIX * 4, Math.round((FOE_HEIGHT_U * T_HS * ZV) / PIX) * PIX);
-        const bodyW = Math.max(PIX * 2, Math.round((bodyH * 0.42) / PIX) * PIX);
-        const crouch = f.kind === 'husk' && f.atk === 'root' ? Math.round(bodyH * 0.22) : 0;
-        vctx.fillRect(sx - bodyW / 2, sy - bodyH + crouch, bodyW, bodyH - crouch);
-        vctx.fillStyle = 'rgba(20, 24, 32, ' + a * 0.9 + ')';
-        vctx.fillRect(sx - PIX / 2, sy - bodyH * 0.72 + crouch, PIX, PIX);
+        const faces = buildFigure(buf.pal, { ...foePose(f, R.t), phase: g.phase });
+        const bc = buf.c.getContext('2d');
+        bc.clearRect(0, 0, BUF_W, BUF_H);
+        renderRoverSprite(buf.c, faces, buf.pal, {
+          // buildFigure's authored forward is a quarter-turn off world travel -- the same
+          // correction the player render and the surface's renderFigure both make.
+          heading: (f.heading ?? 0) - Math.PI / 2,
+          scale: FIG_SCALE,
+          sun: 55,
+          bands: 4,
+          anchorY: FIG_ANCHOR,
+        });
+
+        // f.z is the husk's pounce arc: the body leaves the ground, so the sprite rises
+        // while its shadow stays on the floor it will land on.
+        const gz = field.hfAt(f.x, f.y) + (f.z || 0);
+        const fx = view.projX(f.x) | 0,
+          fy = view.projY(f.y, gz) | 0;
+        const alpha = f.dead ? Math.max(0, f.fade / 0.4) : 1;
+
+        // the contact shadow, on the GROUND rather than under an airborne body
+        const shy = view.projY(f.y, field.hfAt(f.x, f.y)) | 0;
+        vctx.save();
+        vctx.globalAlpha = alpha;
+        vctx.fillStyle = 'rgba(0,0,0,0.4)';
+        vctx.beginPath();
+        vctx.ellipse(
+          Math.floor(fx / PIX) * PIX,
+          Math.floor(shy / PIX) * PIX,
+          4.6 * PIX * 0.5,
+          2.0 * PIX * 0.5,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        vctx.fill();
+        vctx.imageSmoothingEnabled = false;
+        if (f.hitT > 0) vctx.filter = 'brightness(2.6) saturate(0.4)'; // the flinch flash
+        vctx.drawImage(
+          buf.c,
+          Math.floor((fx - (BUF_W * PIX) / 2) / PIX) * PIX,
+          Math.floor((fy - FIG_ANCHOR * PIX) / PIX) * PIX,
+          BUF_W * PIX,
+          BUF_H * PIX,
+        );
+        vctx.restore();
       }
       // the volleys: bright rounds riding their lanes
       vctx.fillStyle = 'rgba(240, 200, 255, 1)';

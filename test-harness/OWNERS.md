@@ -41,6 +41,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | encounter-zones.test.mjs | SURFACE |
 | extraction-loop.test.mjs | COMBAT |
 | figure.test.mjs | UI |
+| foe-figures.test.mjs | CAVERN |
 | found-morph-entry.test.mjs | MORPH |
 | gate-hollowness.test.mjs | META |
 | galaxy-field.test.mjs | SPACE |

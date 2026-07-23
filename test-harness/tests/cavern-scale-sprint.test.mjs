@@ -41,10 +41,15 @@ t.ok('the sprint cadence advances faster than the default surface gait', () => {
 });
 
 const bodiesSrc = stripCode(readFileSync('src/dungeon/cavernBodies.js', 'utf8'));
+// The law here never changed -- a foe's size comes from the shared height contract, never
+// from a magic number at the draw site. The MECHANISM did: there is no slab fallback left to
+// derive a rectangle for, because every kind is a figure now, so the contract is that foes
+// blit through the player's own numbers. FOE_HEIGHT_U === PLAYER_HEIGHT_U is asserted above.
 t.ok(
-  'fallback enemies derive their dimensions from the shared body height',
+  'foe bodies derive their dimensions from the shared body height',
   () =>
-    bodiesSrc.includes('FOE_HEIGHT_U * T_HS * ZV') &&
+    bodiesSrc.includes('FIG_SCALE = 20 / 16') &&
+    bodiesSrc.includes('FOE_HEIGHT_U = PLAYER_HEIGHT_U') &&
     !bodiesSrc.includes('fillRect(sx - 3, sy - 8'),
 );
 
