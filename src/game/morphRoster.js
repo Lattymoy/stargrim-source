@@ -18,7 +18,11 @@
 // a spec contains, and does not decide when a claim happens -- the caller does, after
 // showing the warning this hands it.
 
-export const HANGAR_BASE_SLOTS = 2; // what a run starts with
+// ONE slot, and the starter is already in it (Mac 2026-07-23). So a fresh run is a FULL
+// roster, and the first field swap costs you the machine you are driving unless you have
+// upgraded the hangar. That is the intended early shape, not an accident of the number:
+// capacity is the thing the hangar module buys.
+export const HANGAR_BASE_SLOTS = 1; // what a run starts with
 
 // Slots by hangar upgrade level. Level 0 is the starting vessel.
 export function hangarCapacity(level = 0) {
@@ -26,8 +30,12 @@ export function hangarCapacity(level = 0) {
   return n;
 }
 
-export function createRoster() {
-  return { slots: [], equipped: -1 };
+// `starter` is the machine the run begins in. Passed rather than imported so the roster
+// stays a pure container -- gameState decides what a new game starts with, this only holds
+// it. Called with nothing (the defensive fallbacks) you get the old empty roster.
+export function createRoster(starter = null) {
+  if (!starter) return { slots: [], equipped: -1 };
+  return { slots: [starter], equipped: 0 };
 }
 
 // The morph the player is piloting, or null. This is what feeds setPlayerMorph.

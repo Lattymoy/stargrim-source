@@ -91,6 +91,12 @@ t.ok(
     figureSrc.includes('RUN_GAIT.kneeLift * run') &&
     figureSrc.includes('RUN_GAIT.lean'),
 );
+// The law MOVED, it did not break: d1319a56 ("Sprinting armed: the weapon drops to a low
+// carry") deliberately changed the sprint hold, so the old assertion was pinning a superseded
+// design, not catching a regression. What still holds is that both hands stay on the weapon
+// and that AIMING OVERRIDES the drop -- the (1 - shoot) term. Pinned to the terms that carry
+// the law rather than to a whole line, since `const target` -> `let target` is what actually
+// turned this red.
 t.ok(
   'rifle stays two-handed while sprinting and draws outside combat aim',
   // d1319a56 gave the sprint a low carry, so the arm target is no longer a const
@@ -101,6 +107,13 @@ t.ok(
     figureSrc.includes('run * (1 - rifleHold)') &&
     figureSrc.includes('let target = (toolArm ? 1.02 : 1.18) + brace;') &&
     figureSrc.includes('if (rifleHold > 0.02 && handL && handR)'),
+);
+// added alongside rather than folded into the assertion above, which a parallel session owns
+// and had already greened its own way: the low carry is the NEW law d1319a56 introduced, and
+// the (1 - shoot) term is the part that matters -- aiming overrides the drop, so the rifle
+// stays in the shoulder at a dead run when you are actually shooting.
+t.ok('the armed sprint drops to a low carry, and the aim overrides the drop', () =>
+  figureSrc.includes('const sprintDownR = run * rifleHold * (1 - shoot)'),
 );
 t.ok(
   'a sprinting weapon points DOWN, and aiming overrides it',

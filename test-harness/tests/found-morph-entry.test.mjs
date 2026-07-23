@@ -2,7 +2,11 @@
 import { readFileSync } from 'node:fs';
 import { stripCode } from '../lib/harness.mjs';
 import { harness } from '../lib/harness.mjs';
-import { generateMorphSpec } from '../../src/morph/morphgen.js';
+import { generateMorphSpec, starterSpec } from '../../src/morph/morphgen.js';
+import { createRoster, claim, equip, equippedSpec } from '../../src/game/morphRoster.js';
+import { createGameState } from '../../src/game/gameState.js';
+import { buildProcBuggy } from '../../src/morph/morphbody.js';
+import { makePalette } from '../../src/morph/rover.js';
 import {
   resetMorphState,
   setPlayerMorph,
@@ -12,6 +16,7 @@ import {
   canEnterFoundMorph,
   enterFoundMorph,
   enterMorph,
+  hydratePlayerMorph,
   flightDebug,
   shipFlightMotion,
 } from '../../src/space/surfaceWorld.js';
@@ -80,6 +85,107 @@ const sceneSrc = stripCode(readFileSync('src/space/surfaceScene.js', 'utf8'));
 t.ok('both scene claim paths mount through the atomic world transaction', () => {
   const mounts = sceneSrc.split('enterFoundMorph(').length - 1;
   return mounts >= 2 && !sceneSrc.includes('setPlayerMorph,');
+});
+
+// ── THE ROSTER REACHES THE RENDERER ──────────────────────────────────────────────────────
+// This seam did not exist and nothing tested it, which is exactly why it went unnoticed:
+// morph-roster proved the roster's own bookkeeping across 18 assertions while equippedSpec
+// had ZERO callers, so the body on screen was whatever the last field claim left behind and
+// a reload always reverted to the issued hero. The roster being right is worth nothing if
+// the renderer never asks it.
+// against the REAL game constructor, not a roster built here: the roster can be correct in
+// isolation while a new game still starts empty, which is the exact shape of the bug this
+// whole change exists to fix
+t.ok('a NEW GAME starts equipped in the authored starter', () => {
+  const g = createGameState(0x1234);
+  const eq = equippedSpec(g.morphs);
+  return !!eq && eq.archetype === 'STARTER' && g.morphs.equipped === 0;
+});
+
+t.ok('hydrating a new game puts its starter on the renderer', () => {
+  const g = createGameState(0x1234);
+  setPlayerMorph(null);
+  hydratePlayerMorph(g);
+  return getPlayerMorph() === equippedSpec(g.morphs);
+});
+
+t.ok('a fresh roster is seeded with the authored starter, equipped', () => {
+  const r = createRoster(starterSpec());
+  const eq = equippedSpec(r);
+  return !!eq && eq.archetype === 'STARTER' && r.equipped === 0;
+});
+
+t.ok('hydration puts the EQUIPPED morph on the renderer', () => {
+  const r = createRoster(starterSpec());
+  setPlayerMorph(null);
+  hydratePlayerMorph({ morphs: r });
+  return getPlayerMorph() === equippedSpec(r);
+});
+
+t.ok('equipping a different morph re-bodies you on the next hydrate', () => {
+  const r = createRoster(starterSpec());
+  const found = generateMorphSpec(0xbeef);
+  claim(r, found, 4, false); // a free slot: capacity 4, one used
+  equip(r, 0); // back to the starter
+  hydratePlayerMorph({ morphs: r });
+  const a = getPlayerMorph();
+  equip(r, 1); // now the found one
+  hydratePlayerMorph({ morphs: r });
+  const b = getPlayerMorph();
+  return a !== b && a === r.slots[0] && b === r.slots[1];
+});
+
+t.ok('an empty roster hydrates to the issued hero rather than a stale body', () => {
+  hydratePlayerMorph({ morphs: createRoster(starterSpec()) });
+  hydratePlayerMorph({ morphs: createRoster() });
+  return getPlayerMorph() === null;
+});
+
+t.ok('hydration survives a junk or absent game without throwing', () => {
+  hydratePlayerMorph(null);
+  hydratePlayerMorph({});
+  return getPlayerMorph() === null;
+});
+
+// ── THE DIMS-LESS SPEC MUST NOT REACH THE PROC BUILDER ───────────────────────────────────
+// The hazard the starter introduced. buildProcBuggy dereferences the section table and THROWS
+// on a spec with no geometry; morphgen §30 proves the starter through the bot and ship null-A
+// paths but never touches the buggy, so nothing covered this until the starter stopped being
+// an absence. If the render ever tests "is there a spec" again instead of "does it carry a
+// body", the surface dies on the first hydrate.
+t.ok('the authored starter carries no buggy geometry, by design', () => {
+  const sp = starterSpec();
+  return !sp.body.buggy.family && !sp.body.buggy.wheels;
+});
+
+t.ok('buildProcBuggy genuinely throws on a dims-less spec (the guard is load-bearing)', () => {
+  const C = makePalette('ALLIANCE');
+  try {
+    buildProcBuggy(C, starterSpec());
+    return false; // no throw means the guard below is theatre and this gate is worthless
+  } catch {
+    return true;
+  }
+});
+
+t.ok('a rolled spec does carry geometry, so the proc builder is still reached', () => {
+  const rolled = generateMorphSpec(0xbeef);
+  const C = makePalette('ALLIANCE');
+  return !!rolled.body.buggy.family && buildProcBuggy(C, rolled).length > 0;
+});
+
+t.ok(
+  'the render routes on geometry, not on the mere presence of a spec',
+  () =>
+    worldSrc.includes('playerSpec.body.buggy.family') &&
+    worldSrc.includes('procBuggy ? buildProcBuggy(RC, playerSpec) : buildRover(RC)'),
+);
+
+t.ok('wheelOffsets survives a spec with no wheels', () => {
+  setPlayerMorph(starterSpec());
+  const off = flightDebug();
+  setPlayerMorph(null);
+  return !!off; // reaching here at all means setPlayerMorph did not throw
 });
 
 t.done();

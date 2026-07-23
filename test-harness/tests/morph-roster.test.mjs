@@ -29,9 +29,33 @@ const C = { id: 'C' };
 const D = { id: 'D' };
 
 // ── capacity ───────────────────────────────────────────────────────────────
-ok('a run starts with two slots', () => HANGAR_BASE_SLOTS === 2 && hangarCapacity(0) === 2);
-ok('the hangar upgrade adds slots', () => hangarCapacity(1) === 3 && hangarCapacity(3) === 5);
-ok('a negative or junk level cannot shrink below the base', () => hangarCapacity(-5) === 2);
+// ONE slot now (Mac 2026-07-23), and the starter occupies it, so a fresh run is FULL and the
+// first field swap is priced. Capacity is what the hangar module buys.
+ok('a run starts with one slot', () => HANGAR_BASE_SLOTS === 1 && hangarCapacity(0) === 1);
+ok('a seeded roster starts full, equipped, and holding the starter', () => {
+  const starter = { seed: 0, name: 'MORPHER' };
+  const r = createRoster(starter);
+  return (
+    r.slots.length === 1 &&
+    r.equipped === 0 &&
+    equippedSpec(r) === starter &&
+    r.slots.length === hangarCapacity(0)
+  );
+});
+ok('an unseeded roster is still the old empty one', () => {
+  const r = createRoster();
+  return r.slots.length === 0 && r.equipped === -1 && equippedSpec(r) === null;
+});
+// relative to the base, not to a copy of it: the base is a dial Mac moves, and a gate that
+// hardcodes today's number goes red on a retune that broke nothing
+ok(
+  'the hangar upgrade adds a slot per level',
+  () => hangarCapacity(1) === HANGAR_BASE_SLOTS + 1 && hangarCapacity(3) === HANGAR_BASE_SLOTS + 3,
+);
+ok(
+  'a negative or junk level cannot shrink below the base',
+  () => hangarCapacity(-5) === HANGAR_BASE_SLOTS,
+);
 
 // ── filling the first two ──────────────────────────────────────────────────
 ok('an empty roster has nothing equipped', () => {

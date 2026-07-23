@@ -43,6 +43,7 @@ import {
   wreckFloater,
   canEnterFoundMorph,
   enterFoundMorph,
+  hydratePlayerMorph,
   isOnFoot,
   isFlying,
   forceWalker,
@@ -226,6 +227,10 @@ export class SurfaceScene extends Scene {
     this._arrFade = 0; // HUD held back until the arrival descent completes
     this._resolved = this._resolveBody(game);
     if (this._resolved.biome) {
+      // the equipped morph IS the body: hydrate before the surface builds its buffers, so
+      // sizeMorphBuffers sees the right spec the first time rather than baking the issued
+      // hero and being invalidated a frame later
+      hydratePlayerMorph(this._game);
       createSurface(this._resolved.biome, this._resolved.variant);
       // Build the arrival cloud textures HERE, in the scene's enter(), rather than letting
       // them build lazily on the descent's first frame. Six-octave fbm at 220x220, three

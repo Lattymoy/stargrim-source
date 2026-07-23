@@ -31,6 +31,7 @@ import { randomShipSpec, sanitizeSpec } from '../sprite/ship/index.js';
 import { createGateState } from '../space/neutronGates.js';
 import { createCavernState } from '../dungeon/cavernProgress.js';
 import { createRoster } from './morphRoster.js';
+import { starterSpec } from '../morph/morphgen.js';
 
 /**
  * @typedef {object} GameState
@@ -100,7 +101,14 @@ export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
     // equipped, which is the issued machine -- surfaceWorld's playerSpec is null until a
     // morph is claimed, and null there means buildRover's hand-built hero. See
     // [[Morph Design]] and src/game/morphRoster.js.
-    morphs: createRoster(),
+    // THE STARTER IS A MORPH (Mac 2026-07-23). It used to be an absence -- an empty roster
+    // with equipped -1, which surfaceWorld read as null and drew as buildRover's hand-built
+    // hero. That is why a claimed morph never survived a reload and why swapping had nothing
+    // to hand back. starterSpec() is Mac's pre-integration lock: it runs the full proc
+    // pipeline and yields the authored builds byte-for-byte, so the issued machine looks
+    // exactly as it always has while now being a real spec that can be stored, swapped and
+    // flown off like any other.
+    morphs: createRoster(starterSpec()),
     progress: {
       systemsVisited: 0, // the TRAVEL CLOCK: crew wages are denominated in this
       discovered: {}, // keyed by galaxySeed/systemSeed -> true

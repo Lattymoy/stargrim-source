@@ -31,6 +31,7 @@ import { WALKER_DRIVE, driveFoot } from '../morph/drive.js';
 import { MATERIAL_BY_TYPE, DEPOSIT_BAND } from '../inventory/materials.js';
 import { depositsNear, DEPOSIT_CELL, clearZoneCaches, setDryTest } from './encounterZones.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
+import { equippedSpec } from '../game/morphRoster.js';
 import { GAS_RAMPS } from './celestial/palette.js';
 import {
   playSfx,
@@ -1587,7 +1588,17 @@ for (const _wx of ROVER.WX) {
 // axle, -ty then +ty. That is the same pattern the issued machine's WHO uses, so the two
 // agree by construction rather than by coincidence.
 function wheelOffsets() {
-  if (!playerSpec) return WHO;
+  // A spec with no BUGGY DIMS is the authored machine, and WHO is the authored machine's
+  // offsets -- so it is the right answer here, not a fallback.
+  //
+  // This read `if (!playerSpec) return WHO` and then took `.wheels.count` on faith. That held
+  // only while playerSpec was exclusively a ROLLED wreck spec, which always carries full dims.
+  // starterSpec() does not: it is deliberately dims-less (paint MONO, shape identity, no
+  // geometry) because that is HOW it reproduces the authored builds byte-for-byte through the
+  // proc pipeline -- the null-A path in [[Critical Rules]]. The moment the starter became a
+  // real equipped spec rather than an absence, this threw on the first hydrate.
+  if (!playerSpec || !playerSpec.body || !playerSpec.body.buggy || !playerSpec.body.buggy.wheels)
+    return WHO;
   const b = playerSpec.body.buggy;
   const W = b.wheels;
   const pairs = W.count / 2;
@@ -1619,7 +1630,21 @@ function sizeMorphBuffers() {
   RC = makePalette('ALLIANCE');
   // the issued hero unless a morph has been claimed, in which case the same procedural
   // path every wreck buggy now uses
-  roverFaces = playerSpec ? buildProcBuggy(RC, playerSpec) : buildRover(RC);
+  // THE AUTHORED MACHINE IS BUILT BY THE AUTHORED BUILDER.
+  //
+  // A spec carries geometry only if it was ROLLED. starterSpec() carries none by design --
+  // that dims-less shape is precisely how it reproduces Mac's authored builds byte-for-byte
+  // through the proc pipeline (the null-A path, [[Critical Rules]]), and morphgen's own §30
+  // proves exactly that for the BOT and the SHIP by passing its undefined dims/topo straight
+  // into buildWalker and buildShip.
+  //
+  // The BUGGY has no such null path: buildProcBuggy dereferences the section table and throws
+  // in sectionRing on a spec with no dims. §30 never covered it, so nothing caught this until
+  // the starter became a real equipped spec instead of an absence. So the test is not "is
+  // there a spec" but "does the spec carry a body to build" -- and for the starter the honest
+  // answer is buildRover, which is the machine that spec describes.
+  const procBuggy = !!(playerSpec && playerSpec.body && playerSpec.body.buggy.family);
+  roverFaces = procBuggy ? buildProcBuggy(RC, playerSpec) : buildRover(RC);
   // enemy bodies are rover-class: they SHARE the player buffer geometry (deriving from roverBuf
   // kills the anchor-desync class). ENEMY_PAL = ALLIANCE with the blue identity channels swapped
   // for a hostile crimson, so enemies light + shade correctly like any build. (proto 490-519)
@@ -1979,6 +2004,25 @@ function setPlayerMorph(spec) {
 
 function getPlayerMorph() {
   return playerSpec;
+}
+
+// THE BODY YOU LAND IN IS THE ONE YOU HAVE EQUIPPED. Called on surface entry.
+//
+// This wire did not exist. morphRoster's own header said equippedSpec "is what feeds
+// setPlayerMorph" and nothing fed it: setPlayerMorph had exactly ONE caller, enterFoundMorph,
+// so a morph only reached the renderer by being claimed in the field this session. Reload,
+// or land anywhere after, and playerSpec was null again -- back to the issued hero with a
+// full hangar. That is the "it is always the same morph" Mac saw.
+//
+// It lives HERE, not in the scene, and takes the game rather than a spec: the scene owning a
+// setPlayerMorph import is exactly what the found-morph gate forbids, because every mount has
+// to be an atomic world transaction rather than the scene poking at spec state. Hydration is
+// the same rule -- the world decides what the world is rendering.
+function hydratePlayerMorph(game) {
+  const spec = game && game.morphs ? equippedSpec(game.morphs) : null;
+  // setPlayerMorph already invalidates geometry and suspension together; passing null is the
+  // honest answer for a roster with nothing equipped, and restores the issued hero.
+  return setPlayerMorph(spec);
 }
 
 // ── CAVE MOUTHS: the surface end of a cavern (Cavern Integration Arc, Phase A) ───────────
@@ -5687,5 +5731,6 @@ export {
   enterFoundMorph,
   shipFlightMotion,
   setPlayerMorph,
+  hydratePlayerMorph,
   getPlayerMorph,
 };
