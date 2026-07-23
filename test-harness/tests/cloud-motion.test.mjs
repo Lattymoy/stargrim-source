@@ -19,7 +19,7 @@ import { readFileSync } from 'fs';
 import { harness, stripCode } from '../lib/harness.mjs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { cloudFieldPlacement } from '../../src/space/surfaceWorld.js';
+import { cloudFieldPlacement } from '../../src/space/surfaceAtmo.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -104,7 +104,8 @@ ok('the tiled buffer always covers the whole view, both axes', () => {
 // above hold on an export the render no longer uses. Comments are stripped
 // first -- this file's own prose names the forbidden pattern.
 {
-  const raw = readFileSync(join(root, 'src', 'space', 'surfaceWorld.js'), 'utf8');
+  // slice 2 moved the deck: the runtime-call tie reads the slice
+  const raw = readFileSync(join(root, 'src', 'space', 'surfaceAtmo.js'), 'utf8');
   const code = stripCode(raw);
   const fi = code.indexOf('function renderArrivalAtmo');
   const body = code.slice(fi, code.indexOf('\nfunction ', fi + 10));

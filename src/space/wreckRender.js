@@ -32,7 +32,6 @@ import { RENDER_FEATURES } from './renderFeatures.js';
 let cam,
   buggy,
   SEED,
-  ZV,
   ROVER_SCALE,
   isFlying,
   depthClipDraw,
@@ -41,14 +40,13 @@ let cam,
   inRiverCorridor,
   claimedSites;
 // live-sync seam (reassigned over there; pushed here at each mutation site)
-let gctx, BW, BH, gasGiantMode;
+let gctx, BW, BH, gasGiantMode, ZV;
 
 export function initWreckRender(deps) {
   ({
     cam,
     buggy,
     SEED,
-    ZV,
     ROVER_SCALE,
     isFlying,
     depthClipDraw,
@@ -63,6 +61,7 @@ export function syncWreckView(v) {
   if ('BW' in v) BW = v.BW;
   if ('BH' in v) BH = v.BH;
   if ('gasGiantMode' in v) gasGiantMode = v.gasGiantMode;
+  if ('ZV' in v) ZV = v.ZV;
 }
 
 // ── WRECK SITES: derelict morphs found out on the surface ────────────────────

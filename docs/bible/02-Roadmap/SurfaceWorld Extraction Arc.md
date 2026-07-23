@@ -28,6 +28,38 @@ crew-rig. The survey instrument re-ranks after every landing.
 
 ---
 
+## Slice 2 — surfaceAtmo: SHIPPED 2026-07-22
+
+`src/space/surfaceAtmo.js` (~430 lines): the arrival-atmosphere deck whole —
+the layered-cloud config and palettes, cloudLayers/cloudSeed state,
+`cloudTileBuf`, `buildCloudTex`, `tintCloudTex`, both palette pickers,
+`primeArrivalClouds`, `buildArrivalClouds`, the pure `cloudFieldPlacement`,
+`renderArrivalAtmo`, and `configureAtmo` (the createSurface reset lines,
+moved verbatim into an export the caller now invokes as one line). 370 moved
+lines byte-identical. GAS_CRUISE moved WITH the deck (it is the cloud band's
+cruise altitude); the flight code imports it back. `primeArrivalClouds` and
+`cloudFieldPlacement` re-export through surfaceWorld so surfaceScene and the
+cloud-motion gate kept their bindings; the gate's source-tie followed the
+code to the slice.
+
+**Two lessons became doctrine here.** First, the VIEW-PUSH upgrade: the
+per-frame view names (nowT, ZV, HORIZON, T_CT, T_HS, camZ, camShX, BW) are
+re-derived every frame, so per-site sync scatter is noise — both slices now
+receive ONE combined push at the head of renderSurface, before either branch
+draws. Second, the ordering proof that forced it: the first cut pushed at
+the two gctx sites, the GAS branch drew the deck one line before its push,
+and single-shot parity captures read the PREVIOUS scenario's view —
+GAS/jovian moved and ONLY GAS/jovian, exactly the partition's promise (the
+break named its group, `--update ATMO`, and the fix restored 20/20 with zero
+rebaselining). Also on the record: slice 1's ZV bind-once was quietly wrong —
+ZV eases per form — and slice 2's lint surfaced it; ZV now rides the view
+push for both slices. GAS_RAMPS was misattributed to terrainKernel by the
+origin scan (it lives in celestial/palette) and the module loader said so at
+once. The TDZ taught its day-one lesson a second time (buggy declared after
+the first init placement); both inits now live together below everything
+they bind. surfaceWorld: 7,140 → ~6,760 lines. 82/82 suites, parity 20/20,
+all five coverage flags proven from the new layout.
+
 ## Slice 1 — wreckRender: SHIPPED 2026-07-22
 
 `src/space/wreckRender.js` (317 lines): the WRECK SITES render block (caches,
