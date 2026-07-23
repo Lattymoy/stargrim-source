@@ -14,6 +14,10 @@ export const KNOWN_DEAD = {
   'src/dungeon/navmesh.js': {
     syncNavObstacles: 'staged donor API (the obstacle trio ports together); revisit when obstacles land',
   },
+  'src/space/settlementWorld.js': {
+    settlementLayout:
+      'Settlement Arc S2 staged reader: the bake host publishes the layout; the S3 render module is the consumer. Expires when S3 lands.',
+  },
   'src/sprite/ship/index.js': {
     generateShip: 'the module public entry, kept as the documented API: current consumers import the sub-exports directly, and the frames sibling retired around it',
   },

@@ -71,6 +71,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | render-features.test.mjs | META |
 | prototype-hygiene.test.mjs | META |
 | road-network.test.mjs | SETTLEMENT |
+| settlement-bake.test.mjs | SETTLEMENT |
 | schematic-layout.test.mjs | SPACE |
 | shell.test.mjs | META |
 | ship-stats.test.mjs | VESSEL |

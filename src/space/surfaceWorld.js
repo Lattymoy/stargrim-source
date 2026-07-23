@@ -150,6 +150,7 @@ import {
   invalidate as workerInvalidate,
   dispose as workerDispose,
 } from './terrainWorkerHost.js';
+import { initSettlements, settlementSeed } from './settlementWorld.js';
 import {
   GREATSWORD_COMBO,
   HEAVYBOLT_COMBO,
@@ -5573,13 +5574,19 @@ export function createSurface(biome, variant, arrival = true) {
   const gasKey = typeof variant === 'string' ? variant : variant && variant.key;
   gasRamp = gas ? GAS_RAMPS[gasKey] || GAS_RAMPS.jovian : null;
   const feature = gas ? 'flat' : BIOME_FEATURE[biome] || 'craters';
-  configure({
+  const amounts = {
     craterAmt: !gas && feature === 'craters' ? 1 : 0,
     barrenAmt: !gas && feature === 'peaks' ? 1 : 0,
     iceAmt: !gas && feature === 'ice' ? 1 : 0,
     lavaAmt: !gas && feature === 'lava' ? 1 : 0,
     tempAmt: !gas && feature === 'temperate' ? 1 : 0,
-  });
+  };
+  configure(amounts);
+  // Settlement Arc S2: clears any prior surface's carve unconditionally (the
+  // explicit clear the kernel contract requires), then kicks the async bake
+  // iff the module switch is on. MUST precede the field-grid rebuild below so
+  // no chunk ever bakes against a stale carve.
+  initSettlements(settlementSeed(feature, gasKey || (variant && variant.key)), amounts);
   // The ring is rebuilt per surface: which channels exist and how fine the cells are both
   // depend on the biome amounts configure() just set, so this cannot be hoisted above it.
   if (USE_FIELD_CACHE && !gas) {

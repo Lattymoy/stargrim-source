@@ -24,6 +24,10 @@
 import { ROAD_SLOT } from './roadPalette.js';
 import { cellEdge, fbm, ss, ihash } from './terrainKernel.js';
 
+/** Graded earth skirt width beyond the retaining wall -- exported because the
+ *  settlement bake writes it into the kernel's city carve rows. */
+export const CITY_SKIRT_W = 46;
+
 /** Emitted faces of the last-built city base. */
 export const cityFaces = [];
 /** Block lots for placing buildings: { cx, cy, w, d, z }. */
@@ -140,7 +144,7 @@ export function buildCityBase(opts = {}) {
   const hx = innerW / 2 + margin,
     hy = innerD / 2 + margin;
   const STREET_Z = plinthH; // platform / street level
-  const SKIRT_W = 46; // graded earth skirt width beyond the retaining wall
+  const SKIRT_W = CITY_SKIRT_W; // graded earth skirt width beyond the retaining wall
 
   // block left/top edges (cumulative)
   const colX = [];

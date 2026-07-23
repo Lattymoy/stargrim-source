@@ -283,8 +283,30 @@ f32 (clone weight); the corridor equality is exact at `Math.fround`. Gated by
 `terrain-carve.test.mjs` (11), six break classes red including the identity split and the
 raster hand-off. Bake cost measured for S2: scatter+network 0.7-1.4s per planet across
 biomes -- an async settlementBakeWorker on the terrainBakeWorker pattern, not an arrival
-hitch. Next: S2 the bake pipeline, S3 the born-extracted render module flag-gated OFF in
-the registry, S4 city/building rendering, S5 the flag flip on Mac's eye.
+hitch. **S2 SHIPPED 2026-07-23 -- the async bake pipeline.** One pure body, three callers:
+`settlementBake.js` (`bakeSettlementLayout(seed, amounts, opts)`) scatters, dresses each
+city site by RUNNING its base layout for the real gate positions (ports = gates translated
+to world space; platform extents from the gate wall planes; `platformZ` = uncarved local
+ground + `CITY_PLINTH_H` 26), builds the network with platform anchors flowing through
+`addVia` into the profile (a link touching a city ends AT plinth height -- the anchor law,
+gated against the bake's own per-link `anchorA`/`anchorB` record, never proximity guesses),
+and flattens the kernel carve arrays. `settlementBakeWorker.js` is a thin shim
+(terrainBakeWorker doctrine, carve buffers transferred zero-copy);
+`settlementWorld.js` is the born-extracted host: generation-guarded against surfaces
+changing under an in-flight bake, watchdogged, with a dynamic-import sync fallback so
+headless runs share the same body. Gating is a module-local `SETTLEMENTS_ENABLED = false`
+-- deliberately NOT a RENDER_FEATURES flag yet, because the registry's laws (default true,
+must move a parity scenario) both belong to S5 when rendering exists and the golden
+rebaselines on Mac's eye. surfaceWorld's whole diff: one import, one
+`initSettlements(settlementSeed(feature, variantKey), amounts)` call placed BEFORE the
+field-grid rebuild so no chunk bakes against a stale carve. The seed derives from
+(feature, variant key) -- the same things that determine the terrain itself. FLAGGED for
+S3, loudly, in `applyBake`: chunks the field cache baked before an async layout lands are
+pre-carve; the ring must be invalidated at that moment or cached and live terrain disagree
+along roads. Gated by `settlement-bake.test.mjs` (11), six break classes red including a
+poisoned-carve probe the first cut could not see. Next: S3 the render module + the cache
+invalidation, S4 city/building rendering, S5 the registry flag + golden rebaseline on
+Mac's eye.
 
 
 

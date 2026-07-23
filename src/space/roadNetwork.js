@@ -620,11 +620,19 @@ export function buildNetwork(nodes, opts = {}) {
       }
       return pts;
     };
+    // ANCHORS: an endpoint node carrying platformZ (a city) pins the profile's
+    // end elevation to its platform -- the road meets the gate at plinth
+    // height exactly, the S1 carve then grades the approach
+    const pOpts = {
+      ...opts,
+      anchorA: a.platformZ ?? opts.anchorA ?? null,
+      anchorB: b.platformZ ?? opts.anchorB ?? null,
+    };
     let pts = build(false);
-    let profile = pts ? profileRoute(pts, cls, opts) : null;
+    let profile = pts ? profileRoute(pts, cls, pOpts) : null;
     if (profile && profile.stats.lavaHits > 0) {
       pts = build(true); // one finest-cell retry, as in add()
-      profile = pts ? profileRoute(pts, cls, opts) : null;
+      profile = pts ? profileRoute(pts, cls, pOpts) : null;
     }
     if (!pts || !profile || profile.stats.lavaHits > 0) {
       dropped.push({ a, b, cls: cls.name, why: !pts ? 'no-route' : 'lava' });
@@ -809,6 +817,17 @@ export function buildNetwork(nodes, opts = {}) {
  * Deterministic from the seed. Sites that fail the terrain test are skipped, so
  * a map with a big ocean simply holds fewer cities.
  */
+/**
+ * @typedef {Object} SettlementNode
+ * @property {number} x
+ * @property {number} y
+ * @property {string} kind  'city' | 'settlement' | 'building'
+ * @property {Array<{x:number,y:number,nx:number,ny:number}>} [ports]
+ *   world-space gate ports (cities; the settlement bake dresses these)
+ * @property {number} [platformZ]  absolute platform anchor (cities)
+ */
+
+/** @returns {SettlementNode[]} */
 export function scatterNodes(opts = {}) {
   const seed = (opts.seed ?? 1) >>> 0;
   const R = opts.radius ?? 6000;
