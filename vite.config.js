@@ -32,7 +32,6 @@ export default defineConfig({
         surfaceBedLab: resolve(__dirname, 'prototypes/surface-bed-lab.html'),
         galaxyRedesign: resolve(__dirname, 'prototypes/galaxy-redesign.html'),
         crewRigPrototype: resolve(__dirname, 'prototypes/crew-rig-prototype.html'),
-        walkCycleStudio: resolve(__dirname, 'prototypes/walk-cycle-studio.html'),
         movementPrototype: resolve(__dirname, 'prototypes/movement-prototype.html'),
         morpherEditor: resolve(__dirname, 'prototypes/morpher-editor.html'),
         morphForge: resolve(__dirname, 'prototypes/morph-forge.html'),

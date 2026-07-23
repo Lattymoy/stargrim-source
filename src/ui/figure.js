@@ -58,7 +58,7 @@ export function figureGait(opt = {}) {
   const legX = 0.92 * hipW;
   // a run reaches further per step (longer stride) and lifts the knees higher
   // (toward a flight phase); frantic is a touch longer + irregular
-  const stride = 1 + 1.1 * run + 0.28 * frantic;
+  const stride = 1 + RUN_GAIT.stride * run + 0.28 * frantic;
   const Shalf = 1.55 * stride * mov;
   const SFRAC = 0.6;
   const TAU = Math.PI * 2;
@@ -75,7 +75,10 @@ export function figureGait(opt = {}) {
     } else {
       const u = (fn - SFRAC) / (1 - SFRAC);
       footY = Shalf * (2 * u - 1);
-      lift = Math.pow(Math.sin(u * Math.PI), 0.78) * (1.25 + 1.7 * run + 0.45 * frantic) * mov;
+      lift =
+        Math.pow(Math.sin(u * Math.PI), 0.78) *
+        (1.25 + RUN_GAIT.kneeLift * run + 0.45 * frantic) *
+        mov;
       planted = false;
     }
     feet.push({ pos: [s * legX, footY, 0.72 * T + lift], planted, lift });
@@ -118,6 +121,29 @@ function ikYZ(H, F, l1, l2, bend) {
 // ── the model. Returns a face list for renderRoverSprite. ──
 // opt: proportion dials (tall/shoulderW/chestD/armT/legT/hipW/headS, all 1)
 // plus the pose: phase (rad), mov (0..1 gait weight), t (seconds, idle life).
+/** RUN GAIT tuning. These are the numbers that decide how a sprint FEELS, pulled
+ *  out of the pose code so they can be dialled live in the NPC editor instead of
+ *  edited by hand. Defaults are the values the run shipped with -- changing none
+ *  of them reproduces the original gait exactly.
+ *
+ *   stride    how much further each step reaches at a full run
+ *   kneeLift  knee height through the swing (toward a flight phase)
+ *   cadence   how much faster the legs turn over (read by the animator)
+ *   lean      forward pitch of the torso into the sprint
+ *   bob       vertical pound per stride
+ *   sway      lateral torso roll at speed
+ *   chin      how far the head leads
+ */
+export const RUN_GAIT = {
+  stride: 1.1,
+  kneeLift: 1.7,
+  cadence: 1.5,
+  lean: 0.48,
+  bob: 0.72,
+  sway: 0.32,
+  chin: 0.22,
+};
+
 export function buildFigure(P, opt = {}) {
   const faces = [];
   const D = {
@@ -378,7 +404,7 @@ export function buildFigure(P, opt = {}) {
     argJab * 0.1 * argue + // lean in to argue, lunge on each jab
     hug * 0.12 + // lean into the embrace
     tinker * 0.24 + // lean over the console to work it
-    run * 0.48 + // committed forward sprint, weight over the lead foot
+    run * RUN_GAIT.lean + // committed forward sprint, weight over the lead foot
     frantic * (0.16 + Math.sin(idT * 7.3) * 0.34) + // lurching, off-balance
     pistol * 0.1 - // settles into the aim
     recoil * 0.22 - // rocks back on the shot
@@ -395,7 +421,7 @@ export function buildFigure(P, opt = {}) {
   // bob: dips at each plant (ph = 0, PI), peaks mid-swing; both legs feed it
   const bob =
     Math.pow(Math.abs(sinp), 1.5) * 0.42 * mov +
-    Math.pow(Math.abs(sinp), 1.35) * 0.72 * run + // stronger airborne lift and plant at a sprint
+    Math.pow(Math.abs(sinp), 1.35) * RUN_GAIT.bob * run + // stronger airborne lift and plant at a sprint
     Math.sin(idT * 9.3) * 0.32 * frantic + // erratic vertical jolts
     breath +
     Math.sin(idT * 7.0) * 0.3 * str +
@@ -410,7 +436,7 @@ export function buildFigure(P, opt = {}) {
     2.6 * buckle; // knees give out mid-collapse
   const sway =
     sinp * 0.5 * mov +
-    sinp * 0.32 * run + // wider weight transfer at speed
+    sinp * RUN_GAIT.sway * run + // wider weight transfer at speed
     Math.sin(idT * 6.1) * 0.6 * frantic + // lurching side to side
     Math.sin(idT * 0.8) * 0.16 * rdy +
     Math.sin(idT * 5.3 + 0.5) * 0.55 * str; // writhe side to side
@@ -441,7 +467,7 @@ export function buildFigure(P, opt = {}) {
   const headNod =
     Math.sin(ph * 2 + 0.7) * 0.13 * mov +
     Math.sin(idT * 6.7 + 0.3) * 0.2 * str -
-    0.22 * run + // chin forward into the sprint
+    RUN_GAIT.chin * run + // chin forward into the sprint
     Math.sin(idT * 8.8) * 0.3 * frantic + // jerky bobbing in panic
     0.35 * beg - // chin up, pleading up at the aggressor
     0.22 * pistol - // head down to the sights

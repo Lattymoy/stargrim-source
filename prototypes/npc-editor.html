@@ -357,6 +357,31 @@
         <input id="rtSlider" type="range" min="40" max="280" step="5" value="140" />
       </div>
 
+      <!-- RUN GAIT: live tuning of how a sprint feels. Only meaningful while a
+           locomotion pose (walk / run / frantic) is playing. -->
+      <div class="sliderrow solo" id="gaitPanel">
+        <label
+          >RUN GAIT <b id="gaitOn">— pick RUN</b>
+          <button id="gaitReset" style="float: right; font-size: 10px">RESET</button></label
+        >
+        <label>CADENCE <b id="gcv">1.50×</b></label>
+        <input id="gcSlider" type="range" min="0" max="400" step="5" value="150" />
+        <label>STRIDE <b id="gsv">0.60</b></label>
+        <input id="gsSlider" type="range" min="0" max="200" step="5" value="60" />
+        <label>KNEE LIFT <b id="gkv">1.15</b></label>
+        <input id="gkSlider" type="range" min="0" max="300" step="5" value="115" />
+        <label>LEAN <b id="glv">0.36</b></label>
+        <input id="glSlider" type="range" min="-50" max="150" step="2" value="36" />
+        <label>BOB <b id="gbv">0.50</b></label>
+        <input id="gbSlider" type="range" min="0" max="200" step="5" value="50" />
+        <label>SWAY <b id="gwv">0.22</b></label>
+        <input id="gwSlider" type="range" min="0" max="150" step="2" value="22" />
+        <label>CHIN <b id="ghv">0.22</b></label>
+        <input id="ghSlider" type="range" min="-50" max="150" step="2" value="22" />
+        <label style="opacity: 0.7">COPY <b id="gaitOut">—</b></label>
+        <button id="gaitCopy">COPY VALUES</button>
+      </div>
+
       <!-- items of the active category -->
       <div id="items" class="items"></div>
       <!-- horizontal category tabs -->
@@ -392,7 +417,7 @@
       // render controls live in a separate drawer (gear). Poses + scenes are
       // data-driven: add one with a single line in POSE_GROUPS / SCENE_GROUPS
       // (uncategorised keys fall into a "More" tab automatically). ──
-      import { figurePalette, buildFigure, FIGURE_H } from './figure.js';
+      import { figurePalette, buildFigure, FIGURE_H, RUN_GAIT } from './figure.js';
       import { renderRoverSprite } from '../src/morph/rover.js';
       import { createFigureAnimator, FIGURE_STATES } from './figure-anim.js';
       import { INTERACTIONS, placeParticipant } from './figure-interact.js';
@@ -1420,6 +1445,59 @@
       $('resetBtn').onclick = () => {
         st.cam = 0.55;
       };
+      // ── RUN GAIT sliders: drive the live RUN_GAIT object, so the sprint can be
+      //    dialled by eye instead of editing constants. Defaults match source. ──
+      const GAIT_DEFAULTS = { ...RUN_GAIT };
+      const GAIT_SLIDERS = [
+        ['gcSlider', 'gcv', 'cadence', 100, 2],
+        ['gsSlider', 'gsv', 'stride', 100, 2],
+        ['gkSlider', 'gkv', 'kneeLift', 100, 2],
+        ['glSlider', 'glv', 'lean', 100, 2],
+        ['gbSlider', 'gbv', 'bob', 100, 2],
+        ['gwSlider', 'gwv', 'sway', 100, 2],
+        ['ghSlider', 'ghv', 'chin', 100, 2],
+      ];
+      function gaitSync() {
+        for (const [sid, vid, key, div, dp] of GAIT_SLIDERS) {
+          const el = $(sid);
+          if (!el) continue;
+          el.value = String(Math.round(RUN_GAIT[key] * div));
+          const lab = $(vid);
+          if (lab) lab.textContent = RUN_GAIT[key].toFixed(dp) + (key === 'cadence' ? '\u00d7' : '');
+        }
+        const out = $('gaitOut');
+        if (out)
+          out.textContent = GAIT_SLIDERS.map(([, , k]) => `${k}:${RUN_GAIT[k].toFixed(2)}`).join(' ');
+      }
+      for (const [sid, vid, key, div, dp] of GAIT_SLIDERS) {
+        const el = $(sid);
+        if (!el) continue;
+        el.addEventListener('input', (e) => {
+          RUN_GAIT[key] = Number(e.target.value) / div;
+          const lab = $(vid);
+          if (lab) lab.textContent = RUN_GAIT[key].toFixed(dp) + (key === 'cadence' ? '\u00d7' : '');
+          const out = $('gaitOut');
+          if (out)
+            out.textContent = GAIT_SLIDERS.map(([, , k]) => `${k}:${RUN_GAIT[k].toFixed(2)}`).join(
+              ' ',
+            );
+        });
+      }
+      if ($('gaitReset'))
+        $('gaitReset').addEventListener('click', () => {
+          Object.assign(RUN_GAIT, GAIT_DEFAULTS);
+          gaitSync();
+        });
+      if ($('gaitCopy'))
+        $('gaitCopy').addEventListener('click', () => {
+          const s = JSON.stringify(RUN_GAIT, null, 2);
+          if (navigator.clipboard) navigator.clipboard.writeText(s);
+          const b = $('gaitCopy');
+          b.textContent = 'COPIED';
+          setTimeout(() => (b.textContent = 'COPY VALUES'), 900);
+        });
+      gaitSync();
+
       $('trSlider').addEventListener('input', (e) => {
         const sec = parseInt(e.target.value, 10) / 100;
         anim.setTransition(sec);
