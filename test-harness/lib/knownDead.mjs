@@ -5,11 +5,14 @@
 // docs/bible/04-Tech/Dead Code Ledger 2026-07-22.md.
 export const KNOWN_DEAD = {
   'src/crew-rig.mjs': {
-    getOrigin: 'rig API surface; ruled as a class -- deferred to the crew-rig survey stage, no piecemeal churn on the #2 monolith',
+    drawProceduralLeg: 'a leg-draw variant kept with the rig; [[Crew Rig Arc]] S5 adjudicates',
+  },
+  'src/rig/state.js': {
+    getOrigin:
+      "rig API surface; ruled as a class at the ledger's cut and carried to the accessors' S2 home -- [[Crew Rig Arc]] S5 adjudicates on prototype-usage evidence",
     getCanvas: 'rig API surface (see getOrigin)',
     getCtx: 'rig API surface (see getOrigin)',
     getAf: 'rig API surface (see getOrigin)',
-    drawProceduralLeg: 'a leg-draw variant kept with the rig; same deferral',
   },
   'src/dungeon/navmesh.js': {
     syncNavObstacles: 'staged donor API (the obstacle trio ports together); revisit when obstacles land',

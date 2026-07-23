@@ -61,6 +61,28 @@ real slice; 86/86 bare-exit.
 - **S1 — frames.js.** The pure data catalogues (IDLE_PARTS, ALL_FRAMES,
   WALK_KEYFRAMES, WEAPON_HOLD_FRAMES, MELEE_SWING_FRAMES, REST, JOINTS,
   JOINT_BY_NAME). Data first: zero logic risk, proves the barrel.
+### S2 — state.js + customize.js: SHIPPED 2026-07-23
+
+The dep-scan reshaped the stage: **piece 9 DRAWS** (the hair extras append
+pixels at draw time) and reads ctx / origin / facing — so S5's state piece
+pulled forward. `src/rig/state.js` (50 lines): the live driver lets exported
+as LIVE ESM BINDINGS plus init/setState/accessors — every verbatim body in
+every rig module keeps reading bare names through its import, and the one
+true copy mutates here. `src/rig/customize.js` (705 lines): piece 9 whole —
+the authored PALETTE, user palette + persistence, colour math, the zone-aware
+classifier, texture engine, hair masks and extras, core recolor, HAIR_STYLES.
+
+**A second sanctioned delta class was earned here:** the lint config scopes
+`src/**/*.js`, so **crew-rig.mjs was never linted** — the arc brings the rig
+under lint for the first time, and the moved code surfaced six latent debts
+(two unused catch bindings, three prefer-const sites). Fixed as exact-listed
+LINT-CONFORMANCE deltas, reversed in the byte proof, and adjudicated by the
+pixel gate: parity 6/6 with them in. The dead-code hygiene law fired when the
+parked accessors' subjects moved — the four leave the barrel (unused through
+it by the ledger's own ruling) and their deferral follows them to state.js;
+drawProceduralLeg stays parked under crew-rig for S5. Byte proofs 0-missing
+both files; **crew-rig.mjs 2,466 → 1,763**; 86/86 bare-exit.
+
 - **S2 — customize.js.** Piece 9 whole: color math, classifier seeds, init
   pass, texture engine, hair, recolor, palettes.
 - **S3 — heads.js.** The head sprite system + assembled draw.
