@@ -1,0 +1,98 @@
+# SUITE OWNERS (Gate Housekeeping Arc S1)
+
+The law: **a suite you land red on main is yours to green before any other
+work** -- six recorded incidents of a session leaving a shared gate red, three
+in one day, are why this file exists. The owner label names the SUBSYSTEM a
+suite belongs to; a session working that subsystem owns its gates for the
+session. Meta gates (META) belong to the housekeeping arc. This table is
+gated: parity-baseline.test.mjs asserts a bijection between these rows and
+test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
+
+| suite | owner |
+|---|---|
+| ambience.test.mjs | AUDIO |
+| audio-rng.test.mjs | AUDIO |
+| bible-drift.test.mjs | META |
+| bible.test.mjs | META |
+| build-inputs.test.mjs | META |
+| cave-entry.test.mjs | CAVERN |
+| cave-mouths.test.mjs | CAVERN |
+| cave-transition.test.mjs | CAVERN |
+| cavern-contract-repair.test.mjs | CAVERN |
+| cavern-debug.test.mjs | CAVERN |
+| cavern-field.test.mjs | CAVERN |
+| cavern-layout.test.mjs | CAVERN |
+| cavern-onfoot.test.mjs | CAVERN |
+| cavern-presentation.test.mjs | CAVERN |
+| cavern-scale-sprint.test.mjs | CAVERN |
+| cavern-progress.test.mjs | CAVERN |
+| cavern-scene-contract.test.mjs | CAVERN |
+| cavern-view.test.mjs | CAVERN |
+| celestial.test.mjs | SPACE |
+| cloud-motion.test.mjs | SURFACE |
+| collapse-audio.test.mjs | AUDIO |
+| combat-core.test.mjs | COMBAT |
+| combat-drops.test.mjs | COMBAT |
+| dead-code.test.mjs | META |
+| cosmos-spine.test.mjs | SPACE |
+| crew-wages.test.mjs | ECONOMY |
+| danger.test.mjs | SPACE |
+| dungeon-encounters.test.mjs | CAVERN |
+| dungeon-foes.test.mjs | CAVERN |
+| dungeon-nav.test.mjs | CAVERN |
+| encounter-zones.test.mjs | SURFACE |
+| extraction-loop.test.mjs | COMBAT |
+| figure.test.mjs | UI |
+| foe-figures.test.mjs | CAVERN |
+| found-morph-entry.test.mjs | MORPH |
+| gate-hollowness.test.mjs | META |
+| galaxy-field.test.mjs | SPACE |
+| game-state.test.mjs | SPINE |
+| graphics-settings.test.mjs | SURFACE |
+| inventory-grid.test.mjs | ECONOMY |
+| inventory-items.test.mjs | ECONOMY |
+| loot-payout.test.mjs | ECONOMY |
+| model-floor.test.mjs | META |
+| materials.test.mjs | ECONOMY |
+| morph-attack.test.mjs | MORPH |
+| morph-fold.test.mjs | MORPH |
+| morph-roster.test.mjs | MORPH |
+| morph-stats.test.mjs | MORPH |
+| morph-wreck.test.mjs | MORPH |
+| morphgen.test.mjs | MORPH |
+| near-clip.test.mjs | CAVERN |
+| neutron-gates.test.mjs | SPACE |
+| node-markers.test.mjs | SPACE |
+| orphans.test.mjs | META |
+| parity-baseline.test.mjs | META |
+| perf-budget.test.mjs | META |
+| pixel-text.test.mjs | UI |
+| placement-cost.test.mjs | SURFACE |
+| player-morph.test.mjs | MORPH |
+| precommit-hook.test.mjs | META |
+| render-features.test.mjs | META |
+| prototype-hygiene.test.mjs | META |
+| schematic-layout.test.mjs | SPACE |
+| shell.test.mjs | META |
+| ship-stats.test.mjs | VESSEL |
+| space-data.test.mjs | SPACE |
+| space-map.test.mjs | SPACE |
+| starfarer-roster.test.mjs | VESSEL |
+| starfarer.test.mjs | VESSEL |
+| station-panel-controller.test.mjs | VESSEL |
+| station-panel.test.mjs | VESSEL |
+| structure-models.test.mjs | SETTLEMENT |
+| surface-action-input.test.mjs | SURFACE |
+| surface-action-visual.test.mjs | SURFACE |
+| surface-ground-cloud-visibility.test.mjs | SURFACE |
+| surface-quality-contract.test.mjs | SURFACE |
+| surface-world.test.mjs | SURFACE |
+| terrain-cache.test.mjs | SURFACE |
+| travel-clock.test.mjs | SPACE |
+| vessel-transit.test.mjs | VESSEL |
+| warp-cores.test.mjs | ECONOMY |
+| wreck-claim-confirm.test.mjs | MORPH |
+| wreck-interaction.test.mjs | MORPH |
+| wreck-render.test.mjs | MORPH |
+| wreck-sites.test.mjs | MORPH |
+| zone-spacing.test.mjs | SURFACE |
