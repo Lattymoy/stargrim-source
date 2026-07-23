@@ -99,6 +99,7 @@ import {
   MOUTH_CELL,
   HOLE_FRAC,
 } from './caveMouths.js';
+import { paletteForVariant, resolveAtlas } from './formationPalette.js';
 import { renderWreckSites, wreckSpotOk, initWreckRender } from './wreckRender.js';
 
 import { wreckYield } from './wreckYield.js';
@@ -262,12 +263,131 @@ let GRASS = [58, 110, 40], // temperate grass base
   LAVA_BASE = [40, 12, 8], // lava crust (coolest)
   LAVA_HOT = [255, 162, 53]; // lava peak (hottest)
 let pRamp = null; // active albedo ramp ([r,g,b] x6)
+let cavVariant = null; // the resolved variant object, stashed for the mouth's palette
+
+// ── THE CAVERN ATLAS ([[Cavern Prop Arc]] S1) ────────────────────────────────
+// public/foes/cavern.png is INDEXED (R = slot, G = step); the mouth resolves
+// against the surface variant it sits on via formationPalette -- the same
+// repaint the S0 gallery showed Mac. Loader mirrors the extractor's: absent
+// is worse than plain, so the old procedural sinkhole stays on as the
+// cold-load fallback below.
+const CAVA = { img: null, m: null, ready: false, tried: false };
+let cavDrawn = 0; // instrumentation: sprite-path draws this session (__cavDrawnCount)
+let cavDay = null,
+  cavNight = null,
+  cavFor = null, // the variant the two resolves were built against
+  cavVoidPx = 27, // measured hole-void width in the mouth cell (re-measured at load)
+  cavRimPx = 55; // measured rim outer width (re-measured at load)
+
+// parity's honesty hook: the harness awaits this before hashing, otherwise
+// every atlas sprite is captured mid-fetch as its fallback -- the blind spot
+// this arc found and closed.
+export function __cavDrawnCount() {
+  return cavDrawn;
+}
+export function cavernAtlasStatus() {
+  return CAVA.tried ? CAVA.ready || CAVA.failed === true : false;
+}
+
+function loadCavernAtlas() {
+  if (CAVA.tried || typeof window === 'undefined') return;
+  CAVA.tried = true;
+  // '/stargrim-source/public/foes' serves the dev/parity server, whose page URL
+  // sits where the relative bases miss -- without it the golden only ever saw
+  // the fallback draw ([[Cavern Prop Arc]] S1's finding).
+  const bases = ['./foes', '/foes', '../public/foes', '/stargrim-source/public/foes'];
+  (async () => {
+    for (const base of bases) {
+      try {
+        const r = await fetch(base + '/stargrim-sprites.json');
+        if (!r.ok) continue;
+        const man = await r.json();
+        const f = man.factions && man.factions.cavern;
+        if (!f) continue;
+        await new Promise((res, rej) => {
+          const im = new Image();
+          im.onload = () => {
+            CAVA.img = im;
+            res();
+          };
+          im.onerror = rej;
+          im.src = base + '/' + f.atlas;
+        });
+        CAVA.m = f;
+        measureMouthCell();
+        CAVA.ready = true;
+        return;
+      } catch {
+        /* try the next base */
+      }
+    }
+    CAVA.failed = true; // terminal: every base missed; the fallback is the render
+  })();
+}
+
+// The sculpt's proportions are the sculptor's business, not this file's: the
+// void and rim widths are MEASURED from the indexed cell at load, so a
+// re-sculpt + re-bake re-tunes the scale mapping with no code change.
+function measureMouthCell() {
+  const cw = CAVA.m.cellW,
+    ch = CAVA.m.cellH;
+  const kindRow = CAVA.m.kinds.indexOf('mouth') * CAVA.m.variants;
+  const cv = document.createElement('canvas');
+  cv.width = cw;
+  cv.height = ch;
+  const g = cv.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.drawImage(CAVA.img, 0, kindRow * ch, cw, ch, 0, 0, cw, ch);
+  const d = g.getImageData(0, 0, cw, ch).data;
+  let bestVoid = 0,
+    minX = cw,
+    maxX = 0;
+  for (let y = 0; y < ch; y++) {
+    let run = 0;
+    for (let x = 0; x < cw; x++) {
+      const i = (y * cw + x) * 4;
+      const on = d[i + 3] > 8;
+      if (on) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+      }
+      const dark = on && d[i] === 0 && d[i + 1] <= 1;
+      run = dark ? run + 1 : 0;
+      if (run > bestVoid) bestVoid = run;
+    }
+  }
+  if (bestVoid > 4) cavVoidPx = bestVoid;
+  if (maxX > minX) cavRimPx = maxX - minX + 1;
+}
+
+// day + night resolves for the active variant, built once per arrival. Night
+// is the same palette scaled hard toward black; the blit crossfades by the
+// sun, matching the k = 0.35 + 0.65*lit curve the procedural rubble used.
+function cavResolveFor(v) {
+  if (!CAVA.ready || !v) return false;
+  if (cavFor === v && cavDay) return true;
+  const day = paletteForVariant(v);
+  const night = day.map((row) =>
+    row.map((c) => [(c[0] * 0.35) | 0, (c[1] * 0.35) | 0, (c[2] * 0.35) | 0]),
+  );
+  const mk = (w, h) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  };
+  cavDay = resolveAtlas(CAVA.img, day, mk);
+  cavNight = resolveAtlas(CAVA.img, night, mk);
+  cavFor = v;
+  return !!cavDay;
+}
 
 // pull the active variant's palette into the render cache (adapted: takes the
 // resolved variant object directly instead of the dev PLANETS[idx] picker;
 // accent + flora go unused by the terrain render — scatter, their consumer, is cut).
 function applyVariant(v) {
   pRamp = v.ramp.map(hex);
+  cavVariant = v; // the mouth resolves against the world it is torn through
   if (v.grass) GRASS = hex(v.grass);
   if (v.dirt) DIRT = hex(v.dirt);
   if (v.water) {
@@ -380,7 +500,7 @@ export function placeExtractor() {
   const d = depositUnderPlayer();
   if (!d) return false;
   V.depositNode = { ...d, units: depositUnits(d), material: depositMaterial };
-  loadExtractorAtlas(); // first moment the machine can be needed
+  loadExtractorAtlas(); // idempotent; the real load now rides createSurface
   // Wave count scales 1..5 with the seam at YIELD_PER_WAVE a wave. Measured
   // against the real deposit bands: at a higher yield the whole range collapses
   // and nearly every seam becomes a single wave.
@@ -2503,6 +2623,49 @@ function renderCaveMouths() {
     if (sx < -rx - 60 || sx > V.BW + rx + 60 || sy < -80 || sy > V.BH + 80) continue;
     const ry = rx * V.T_CT;
 
+    // ── THE BAKED MOUTH ([[Cavern Prop Arc]] S1, Mac's verdict on the S0
+    //    gallery: "perfect... a replacement for the sinkhole", with proper
+    //    shadows). Scale is GAMEPLAY-TRUE: the sprite's measured void equals
+    //    the walkable hole (2*rx*HOLE_FRAC), because the hole you see must be
+    //    the hole you walk into -- the sculpt's thick rim therefore lands
+    //    wider than the old rubble ring, a consequence of the approved look.
+    if (cavResolveFor(cavVariant)) {
+      cavDrawn++;
+      const cw = CAVA.m.cellW,
+        ch = CAVA.m.cellH;
+      const kindRow = CAVA.m.kinds.indexOf('mouth') * CAVA.m.variants;
+      const yaw = (m.ci * 7 + m.cj * 13) & 7; // fixed at placement off the site's cell
+      const sv = ((m.ci * 5 + m.cj * 3) >>> 0) % CAVA.m.variants;
+      const scale = (2 * rx * HOLE_FRAC) / cavVoidPx;
+      const dw = cw * scale,
+        dh = ch * scale;
+      const bx = sx - CAVA.m.originX * scale,
+        by = sy - CAVA.m.originY * scale;
+
+      // PROPER SHADOW, first, under the rim: the raised lip has to sit ON the
+      // ground, not float over it. A soft sun-away ellipse at the rim's outer
+      // radius, multiplied into the terrain like the extractor's, breathing
+      // with the day exactly as the old rubble's k-curve did.
+      const rimRx = (cavRimPx / 2) * scale;
+      V.gctx.fillStyle = `rgba(0,0,0,${(0.32 * (0.35 + 0.65 * lit)).toFixed(2)})`;
+      V.gctx.globalCompositeOperation = 'multiply';
+      V.gctx.beginPath();
+      V.gctx.ellipse(sx, sy + ry * 0.18, rimRx * 1.04, rimRx * V.T_CT * 0.92, 0, 0, 6.283);
+      V.gctx.fill();
+      V.gctx.globalCompositeOperation = 'source-over';
+
+      const srcY = (kindRow + sv) * ch;
+      V.gctx.drawImage(cavDay, yaw * cw, srcY, cw, ch, bx, by, dw, dh);
+      if (lit < 1) {
+        // the night resolve crossfades in as the sun leaves
+        V.gctx.globalAlpha = 1 - lit;
+        V.gctx.drawImage(cavNight, yaw * cw, srcY, cw, ch, bx, by, dw, dh);
+        V.gctx.globalAlpha = 1;
+      }
+      continue;
+    }
+    // ── FALLBACK: the procedural sinkhole, verbatim -- drawn until the atlas
+    //    resolves. Absent is worse than plain (the extractor's own law).
     // THE RING: broken rock thrown up around the hole. Twenty-odd blocks whose size and
     // wander come from the mouth's own cell, so the same sinkhole is the same rubble on
     // every visit and on every device.
@@ -3800,6 +3963,13 @@ function takePendingLoot() {
   return out;
 }
 export function createSurface(biome, variant, arrival = true) {
+  // [[Cavern Prop Arc]] S1: both sprite atlases load at surface birth. They
+  // used to load inside placeExtractor -- "first moment the machine can be
+  // needed" -- which meant the MOUTHS never triggered a load at all, and the
+  // parity page (which never deploys) captured every atlas feature as its
+  // fallback, forever. Idempotent tried-guards make the extra call free.
+  loadCavernAtlas();
+  loadExtractorAtlas();
   const gas = biome === 'GAS';
   V.gasGiantMode = gas;
   // variant is a ramp-key string (harness) or a { key } variant object (the scene's BIOME_VARIANTS)

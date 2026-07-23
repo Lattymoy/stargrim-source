@@ -119,8 +119,15 @@ if (DERIVE) {
 }
 
 if (DERIVE && ONLY_GROUP) {
-  console.error('--derive is whole-partition only (a partial derive would shear the file)');
-  process.exit(1);
+  // A partial RE-derive silently shears the other groups' truth -- still
+  // refused. But deriving a group the file has never met only ADDS, and that
+  // is exactly how a new parity group (MOUTH, [[Cavern Prop Arc]] S1) gets
+  // its first budget without a whole-partition run.
+  const existing = JSON.parse(readFileSync(BUDGET_FILE, 'utf8')).budgets;
+  if (existing[ONLY_GROUP]) {
+    console.error('--derive --group refuses an EXISTING group (a partial re-derive shears the file); delete the group first if you mean it, and say why in the commit');
+    process.exit(1);
+  }
 }
 const { budgets } = JSON.parse(readFileSync(BUDGET_FILE, 'utf8'));
 let over = 0;

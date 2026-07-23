@@ -18,5 +18,8 @@ export const GROUPS = {
   QUALITY: ['QUALITY/classic', 'QUALITY/performance', 'QUALITY/low', 'QUALITY/smooth'],
   DRIVE: ['ROVER/drive', 'ROVER/liquid', 'SCORCHED/drive'],
   COMBAT: ['COMBAT/sealed', 'COMBAT/greatsword', 'COMBAT/heavybolt'],
+  // [[Cavern Prop Arc]] S1: the baked mouth's own surface, so a sculpt or
+  // shadow change re-cuts one scenario, not a stranger's group
+  MOUTH: ['MOUTH/sinkhole'],
 };
 export const groupOf = (name) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(name));

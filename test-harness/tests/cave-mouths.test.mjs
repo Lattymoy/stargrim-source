@@ -355,5 +355,68 @@ const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got :
   assert(/inRiverCorridor\(/.test(wblock), 'wrecks: share the same lava-river verdict');
 }
 
+// ── THE BAKED MOUTH ([[Cavern Prop Arc]] S1): the sinkhole replacement's laws ──
+// Mac's verdict on the S0 gallery ("perfect... a replacement for the
+// sinkhole", with proper shadows) made these the contract. Source-tie laws,
+// because the render is canvas-side; the pixel truth lives in the surface
+// golden's MOUTH scenario.
+{
+  const world = stripCode(
+    readFileSync(new URL('../../src/space/surfaceWorld.js', import.meta.url), 'utf8'),
+  );
+  const at = world.indexOf('function renderCaveMouths');
+  const body = at < 0 ? '' : world.slice(at, at + 6500);
+
+  // 1. the sprite path exists and resolves against the world's own variant
+  assert(
+    /cavResolveFor\(cavVariant\)/.test(body),
+    'baked mouth: the sprite path resolves against the surface variant it sits on',
+  );
+  // 2. GAMEPLAY-TRUE SCALE: the measured void equals the walkable hole
+  assert(
+    /\(2 \* rx \* HOLE_FRAC\) \/ cavVoidPx/.test(body),
+    'baked mouth: the hole you see IS the hole you walk into (void == 2*rx*HOLE_FRAC)',
+  );
+  // 3. PROPER SHADOW: a multiplied sun-away ellipse under the rim, breathing
+  //    with the day on the same k-curve the old rubble used
+  const shadowAt = body.indexOf("globalCompositeOperation = 'multiply'");
+  const blitAt = body.indexOf('drawImage(cavDay');
+  assert(
+    shadowAt >= 0 && blitAt > shadowAt,
+    'baked mouth: the ground shadow is drawn, and drawn BEFORE the sprite',
+  );
+  assert(
+    /0\.35 \+ 0\.65 \* lit/.test(body.slice(shadowAt < 0 ? 0 : shadowAt - 300, blitAt < 0 ? 400 : blitAt)),
+    'baked mouth: the shadow breathes with the day (the rubble k-curve)',
+  );
+  // 4. night: the dark resolve crossfades in as the sun leaves
+  assert(
+    /drawImage\(cavNight/.test(body) && /1 - lit/.test(body),
+    'baked mouth: the night resolve crossfades by the sun',
+  );
+  // 5. the fallback survives verbatim: absent is worse than plain
+  assert(
+    /pRamp \? pRamp\[2\] : \[78, 70, 60\]/.test(body),
+    'baked mouth: the procedural sinkhole stays on as the cold-load fallback',
+  );
+  // 6. the atlas is INDEXED and must be repainted, never drawn raw
+  assert(
+    /resolveAtlas\(CAVA\.img/.test(world),
+    'baked mouth: the indexed atlas is repainted through formationPalette, never drawn raw',
+  );
+
+  // 7. ATLAS HONESTY: the golden waits for the atlases, so it can never again
+  //    hash a fallback and call it the sprite (the blind spot this arc found)
+  const parity = readFileSync(new URL('../surface-parity.mjs', import.meta.url), 'utf8');
+  assert(
+    /cavernAtlasStatus\(\) && extractorAtlasStatus\(\)/.test(parity),
+    'golden honesty: the capture waits for BOTH atlases before hashing',
+  );
+  assert(
+    /MOUTH\/sinkhole/.test(parity),
+    'golden honesty: a dedicated MOUTH scenario stands at a cave mouth',
+  );
+}
+
 if (t.tally().fail) t.done();
 t.done();

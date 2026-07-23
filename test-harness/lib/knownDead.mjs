@@ -37,4 +37,8 @@ export const KNOWN_DEAD = {
     setStationPortraits:
       'host-wiring API, documented in place: portraits are supplied by the app bundle, null degrades to frames',
   },
+  'src/space/surfaceWorld.js': {
+    __cavDrawnCount:
+      "[[Cavern Prop Arc]] S1 parity-honesty hook: exported for the harness to assert a MOUTH capture actually drew a baked mouth; consumption is riding the parallel session's in-flight surface-parity edit -- when it lands, this entry leaves (the hygiene law will say so)",
+  },
 };

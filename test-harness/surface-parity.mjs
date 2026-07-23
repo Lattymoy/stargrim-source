@@ -204,6 +204,7 @@ const SCENARIOS = [
     joy: { x: 0.3, y: -0.6 },
     seed: 8080,
   },
+  { name: 'MOUTH/sinkhole', biome: 'BARREN', arrival: false, findMouth: true },
 ];
 
 // The three combat scenarios above were WITHDRAWN earlier today as irreproducible and
@@ -224,7 +225,10 @@ const PAGE = `<!doctype html><meta charset="utf-8"><canvas id="c"></canvas>
 <script type="module">
 import {
   createSurface, renderSurface, updateMorph, resetMorphState, setPlayerWeapon,
+  cavernAtlasStatus, __placeForCapture,
 } from '/stargrim-source/src/space/surfaceWorld.js';
+import { extractorAtlasStatus } from '/stargrim-source/src/space/extractorRig.js';
+import { mouthsNear, MOUTH_CELL } from '/stargrim-source/src/space/caveMouths.js';
 import { BIOME_VARIANTS } from '/stargrim-source/src/space/biomePalettes.js';
 import { setGraphicsSettings } from '/stargrim-source/src/game/graphicsSettings.js';
 
@@ -278,6 +282,44 @@ window.__capture = (scn) => {
     distantTerrain: scn.distantTerrain || 'crisp',
   });
   createSurface(scn.biome, variant, scn.arrival);
+  // ATLAS HONESTY ([[Cavern Prop Arc]] S1): the loaders fetch async, so a
+  // synchronous capture only ever hashed the fallback draws -- the golden was
+  // blind to every baked sprite. Wait for both atlases to land (or fail
+  // terminally), then fall through to render.
+  return (async () => {
+    const t0 = performance.now();
+    while (!(cavernAtlasStatus() && extractorAtlasStatus()) && performance.now() - t0 < 4000)
+      await new Promise((r) => setTimeout(r, 25));
+  // MOUTH scenarios stand AT a cave mouth. The hunt is deterministic under the
+  // scenario's reseed: spiral outward cell by cell and take the first mouth,
+  // so the same seed finds the same hole on every run and every device.
+  if (scn.findMouth) {
+    let found = null;
+    outer: for (let r = 0; r < 60 && !found; r++) {
+      for (let ci = -r; ci <= r; ci++) {
+        for (const cj of r === 0 ? [0] : [-r, r]) {
+          for (const m of mouthsNear(ci * MOUTH_CELL, cj * MOUTH_CELL, MOUTH_CELL, scn.seed ?? 12345, null, 0)) {
+            found = m;
+            break outer;
+          }
+        }
+      }
+      for (let cj = -r + 1; cj <= r - 1; cj++) {
+        for (const ci of [-r, r]) {
+          for (const m of mouthsNear(ci * MOUTH_CELL, cj * MOUTH_CELL, MOUTH_CELL, scn.seed ?? 12345, null, 0)) {
+            found = m;
+            break outer;
+          }
+        }
+      }
+    }
+    if (found) {
+      // stand CLEAR of the lip: +26 landed inside the enter radius on wide
+      // mouths and the capture walked into the cave (ink 41, a black frame).
+      const clear = found.w * 0.5 * 0.86 + 46;
+      __placeForCapture(found.x, found.y + clear);
+    }
+  }
   // Driven scenarios tick the sim before the frame is taken, so updateMorph and the
   // combat/flight branches of renderMorph are actually entered. A static capture leaves
   // updateMorph at 0% executed and most FX sections in single digits.
@@ -303,6 +345,7 @@ window.__capture = (scn) => {
   for (let i = 0; i < d.length; i += 4)
     seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
   return { hash: hash(d), ink: seen.size };
+  })();
 };
 // A LIVE-LOOP primitive for the provers that lift this page (perf-budgets):
 // tick the sim and render a running frame, time advancing like the real loop.

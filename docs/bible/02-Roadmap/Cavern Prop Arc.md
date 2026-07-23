@@ -34,7 +34,31 @@ strip, published to `public/visual-changes/surface/cavern-mouth/`.
 Verified by eye before handover: the mouth reads — raised sculpted rim, dark
 descending void, biome-true rock, seeds varying the lip.
 
-## Staging (S1+ gated on Mac's eye)
+## S1 — the mouth replaces the sinkhole, with proper shadows: SHIPPED 2026-07-23
+
+Mac's verdict on the S0 sheets: "perfect... a replacement for the sinkhole,"
+with proper shadows. **A joint landing across both sessions, in the shared
+tree**: the S0 foundation (the bake, formationPalette, the gallery, the
+gameplay-true void-scale mapping) came from this session; the runtime came
+from the parallel one, and it is better than the draft it superseded —
+load-time MEASUREMENT of the cell's void/rim (a re-sculpt re-tunes the
+mapping with no code change), a day/night resolve pair crossfading with
+SUN.day exactly as the old rubble's k-curve did, the PROPER SHADOW (a soft
+sun-away multiply ellipse at the rim's outer radius seating the lip on the
+ground), the procedural sinkhole kept verbatim as the cold-load fallback
+(the extractor's own law: absent is worse than plain), and a parity-honesty
+hook — the harness awaits atlas resolve before hashing, closing the blind
+spot where every atlas sprite would have been captured mid-fetch as its
+fallback.
+
+Instruments grew with it: a MOUTH parity partition + baseline, a MOUTH perf
+group (inside budget), and the cave-mouths gate repointed to the new laws
+(56 asserts). One collision paid for the shared tree: this session's
+duplicate loader draft briefly aliased the other's imports; caught by lint,
+repaired to their shape. **Proof: full parity 21/21, 89/89 bare-exit,
+check 0.** The in-situ shot lives beside the gallery.
+
+## Staging (S2 next)
 
 - **S1 — the mouth replaces the sinkhole.** Wire the baked sprite into the
   surface's mouth render (variant-resolved via formationPalette, cached per
@@ -45,5 +69,4 @@ descending void, biome-true rock, seeds varying the lip.
   ceiling-hangers, columns, rubble, crystals as EMIT light sources) + the
   depth-correct blit in the cavern render.
 
-Open on Mac's eye: the S0 gallery verdict (any sculpt/tuning changes before
-wiring), and whether S2 rides immediately after S1.
+Open on Mac's eye: whether S2 (the five interior kinds) rides now.

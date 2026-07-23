@@ -32,10 +32,17 @@ export function initExtractorRig(deps) {
 // is missing, the extractor must still be visible rather than absent.
 const EXA = { img: null, m: null, ready: false, tried: false };
 
+export function extractorAtlasStatus() {
+  return EXA.tried ? EXA.ready || EXA.failed === true : false;
+}
+
 export function loadExtractorAtlas() {
   if (EXA.tried || typeof window === 'undefined') return;
   EXA.tried = true;
-  const bases = ['./foes', '/foes', '../public/foes'];
+  // '/stargrim-source/public/foes' serves the dev/parity server, whose page URL
+  // sits where the relative bases miss -- without it the golden only ever saw
+  // the fallback draw ([[Cavern Prop Arc]] S1's finding).
+  const bases = ['./foes', '/foes', '../public/foes', '/stargrim-source/public/foes'];
   (async () => {
     for (const base of bases) {
       try {
@@ -60,6 +67,7 @@ export function loadExtractorAtlas() {
         /* try the next base */
       }
     }
+    EXA.failed = true; // terminal: the fallback is the render
   })();
 }
 
