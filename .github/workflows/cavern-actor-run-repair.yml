@@ -46,7 +46,22 @@ jobs:
           cat cavern-actor-targeted.log
           exit 1
       - name: Run full suite
-        run: npm test
+        id: full_suite
+        continue-on-error: true
+        run: npm test > cavern-actor-full-suite.log 2>&1
+      - name: Upload full-suite diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cavern-actor-full-suite-${{ github.event.pull_request.head.sha }}
+          path: cavern-actor-full-suite.log
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce full suite
+        if: steps.full_suite.outcome != 'success'
+        run: |
+          tail -n 200 cavern-actor-full-suite.log
+          exit 1
       - name: Run repository verification
         run: npm run verify
       - name: Install browser
@@ -79,7 +94,7 @@ jobs:
           rm -f .github/scripts/cavern-gait-cadence-fix.py
           rm -f .github/workflows/cavern-actor-run-repair.yml
           rm -f .github/cavern-actor-rerun
-          rm -f cavern-actor-targeted.log
+          rm -f cavern-actor-targeted.log cavern-actor-full-suite.log
           git config user.name 'Fable'
           git config user.email 'actions@users.noreply.github.com'
           git add -A
