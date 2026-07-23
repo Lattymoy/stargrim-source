@@ -5,24 +5,10 @@ import { ITEMS, getItem, allItems, itemsByKind } from '../../src/inventory/items
 // checking nothing and reporting green.
 import { createGameState } from '../../src/game/gameState.js';
 import { createGrid, place, maxStack } from '../../src/inventory/grid.js';
-import { allOf } from '../lib/harness.mjs';
+import { harness, allOf } from '../lib/harness.mjs';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-}
+const t = harness('inventory-items');
+const ok = t.ok;
 
 const KINDS = ['weapon', 'consumable', 'material', 'warpcore', 'glint'];
 const isPosInt = (n) => Number.isInteger(n) && n > 0;
@@ -198,5 +184,4 @@ ok('a full-stack placement round-trips its count', () => {
   return pl.count === glint.stack && pl.item.id === 'glint';
 });
 
-console.log(`inventory-items: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

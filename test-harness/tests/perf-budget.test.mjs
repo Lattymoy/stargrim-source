@@ -12,23 +12,13 @@
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { stripCode, allOf } from '../lib/harness.mjs';
+import { harness, stripCode, allOf } from '../lib/harness.mjs';
 import { GROUPS } from '../lib/parityGroups.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const th = join(root, 'test-harness');
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    console.log('       ' + e.message);
-  }
-  console.log(`  ${r ? 'ok  ' : 'FAIL'} ${name}`);
-  r ? pass++ : fail++;
-};
+const t = harness('perf-budget');
+const ok = t.ok;
 
 const BUCKETS = ['terrain', 'blit', 'atmo', 'morph', 'total'];
 const file = JSON.parse(readFileSync(join(th, 'baselines', 'perf-budgets.json'), 'utf8'));
@@ -63,5 +53,4 @@ ok('the prover lifts the page, never copies it (calls __tick, defines no __captu
   return /__tick\.render/.test(prover) && !/__capture\s*=/.test(prover);
 });
 
-console.log(`perf-budget: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

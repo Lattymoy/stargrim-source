@@ -11,19 +11,12 @@ import {
   stepTransit,
   vesselPose,
 } from '../../src/vessel/transit.js';
+import { harness } from '../lib/harness.mjs';
 import { generateSystem } from '../../src/space/systemGenerator.js';
 import { computeOrbits } from '../../src/space/orbitalMechanics.js';
 
-let pass = 0;
-let fail = 0;
-function ok(name, cond) {
-  const v = typeof cond === 'function' ? cond() : cond;
-  if (v) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL: ${name}`);
-  }
-}
+const t = harness('vessel-transit');
+const ok = (name, cond, detail = '') => t.assert(cond, detail ? name + ' -- ' + detail : name);
 
 // a live resolver over a real generated system: bodies MOVE with tSec
 function makeResolver(sys) {
@@ -192,5 +185,5 @@ const resolverAt = makeResolver(sys);
   ok('control: no starId → path runs straight through the star', min2 < bodies.star.r);
 }
 
-console.log(`vessel-transit: ${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+if (t.tally().fail) t.done();
+t.done();

@@ -2,17 +2,11 @@
 // The generator moved out of the prototype's editor so the game can build a cavern from a
 // mouth's `cavernSeed`. What matters is that it is a pure function of that number.
 import { layoutFromSeed, roomPool } from '../../src/dungeon/cavernLayout.js';
+import { harness } from '../lib/harness.mjs';
 import { bakeComposite } from '../../src/dungeon/composite.js';
 
-let pass = 0,
-  fail = 0;
-function assert(ok, what, got) {
-  if (ok) pass++;
-  else {
-    fail++;
-    console.log('  FAIL:', what, got !== undefined ? '-- ' + got : '');
-  }
-}
+const t = harness('cavern-layout');
+const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got : m);
 
 const key = (o) => JSON.stringify([o.instances.map((i) => [i.block.name, i.x, i.y, i.hub]), o.connectors]);
 
@@ -94,5 +88,5 @@ const key = (o) => JSON.stringify([o.instances.map((i) => [i.block.name, i.x, i.
   assert(baked === 4, 'layout: what it returns bakes into a composite', `${baked}/4`);
 }
 
-console.log(`\ncavern-layout: ${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+if (t.tally().fail) t.done();
+t.done();

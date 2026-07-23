@@ -12,22 +12,15 @@
 // declarations that nothing else in the file mentions, and names that are both imported and
 // declared. Nothing here judges style -- only whether a thing is dead or doubled.
 import { readFileSync } from 'node:fs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const src = stripCode(readFileSync(join(root, 'prototypes/layout-builder.html'), 'utf8'));
 
-let pass = 0,
-  fail = 0;
-function assert(ok, what, got) {
-  if (ok) pass++;
-  else {
-    fail++;
-    console.log('  FAIL:', what, got !== undefined ? '-- ' + got : '');
-  }
-}
+const t = harness('prototype-hygiene');
+const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got : m);
 
 // declarations at the page's own indent (six spaces): its module scope
 const decls = new Set();
@@ -75,5 +68,5 @@ assert(
   stray.join(', '),
 );
 
-console.log(`\nprototype-hygiene: ${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+if (t.tally().fail) t.done();
+t.done();

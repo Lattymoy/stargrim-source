@@ -12,6 +12,7 @@
 //  6. FREE JUMPS: the black-hole descent and the gate warp cost nothing (Mac).
 // ═══════════════════════════════════════════════════════════════════════
 import { createGameState } from '../../src/game/gameState.js';
+import { harness } from '../lib/harness.mjs';
 import {
   coresHeld,
   canAffordWarp,
@@ -20,16 +21,8 @@ import {
   CORES_PER_HOP,
 } from '../../src/space/warpCores.js';
 
-let passed = 0;
-let failed = 0;
-function assert(cond, name, detail = '') {
-  if (cond) {
-    passed++;
-  } else {
-    failed++;
-    console.log(`  FAIL: ${name}${detail ? ' -- ' + detail : ''}`);
-  }
-}
+const t = harness('warp-cores');
+const assert = t.assert;
 
 const shipWith = (cargo) => ({ ship: { cargo } });
 
@@ -112,5 +105,4 @@ const shipWith = (cargo) => ({ ship: { cargo } });
   assert(spendCores(broke, 0) === true, 'a zero-cost jump succeeds on an empty purse');
 }
 
-console.log(`\nwarp-cores: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+t.done();

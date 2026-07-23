@@ -3,6 +3,7 @@
 // fires, or that quietly keeps everyone, would pass a naive test and gut the
 // mechanic. Each one is written so it fails if the rule stops biting.
 import { generate } from '../../src/starfarer/generator.js';
+import { harness } from '../lib/harness.mjs';
 import {
   isDue,
   payrollDue,
@@ -12,22 +13,8 @@ import {
   systemsSincePaid,
 } from '../../src/starfarer/wages.js';
 
-let pass = 0,
-  fail = 0;
-function ok(name, fn) {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-}
+const t = harness('crew-wages');
+const ok = t.ok;
 const mk = (over = {}) => ({ ...generate(4242), ...over });
 
 // ── the seeded record carries both factors, in band ──
@@ -160,5 +147,4 @@ ok(
   () => glintPerSystem([mk({ wageGlint: 90, payEvery: 1, alive: false })]) === 0,
 );
 
-console.log(`crew-wages: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

@@ -2,6 +2,7 @@
 // core-ward apex (black hole), neutron regional warps, range + determinism.
 
 import { generateGalaxy } from '../../src/space/map/galaxyGen.js';
+import { harness } from '../lib/harness.mjs';
 import { galaxyDanger, REGIONAL_INFLUENCE } from '../../src/space/map/galaxyField.js';
 import {
   applyGateOverlay,
@@ -9,16 +10,8 @@ import {
   gateKey,
 } from '../../src/space/neutronGates.js';
 
-let pass = 0;
-let fail = 0;
-const ok = (n, c) => {
-  if (typeof c === 'function') c = c();
-  if (c) pass++;
-  else {
-    fail++;
-    console.error('FAIL:', n);
-  }
-};
+const t = harness('galaxy-field');
+const ok = (n, c) => t.assert(typeof c === 'function' ? c() : c, n);
 
 // neutron is the seed regional influencer
 ok('neutron_star is a regional influencer', () => REGIONAL_INFLUENCE.neutron_star != null);
@@ -95,5 +88,4 @@ ok('deterministic', () => {
   return galaxyDanger(0.3, 0.2, g) === galaxyDanger(0.3, 0.2, g);
 });
 
-console.log(`galaxy-field: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

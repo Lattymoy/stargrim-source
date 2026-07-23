@@ -2,7 +2,7 @@
 // The distribution is the whole contract -- placement is pure, so it can be measured exactly
 // rather than eyeballed on a planet.
 import { readFileSync } from 'node:fs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import {
   mouthForCell,
   mouthsNear,
@@ -25,15 +25,8 @@ import {
   mouthDistScale,
 } from '../../src/space/caveMouths.js';
 
-let pass = 0,
-  fail = 0;
-function assert(ok, what, got) {
-  if (ok) pass++;
-  else {
-    fail++;
-    console.log('  FAIL:', what, got !== undefined ? '-- ' + got : '');
-  }
-}
+const t = harness('cave-mouths');
+const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got : m);
 
 // ── determinism: a mouth is a fact about a place, not a roll ──
 {
@@ -355,5 +348,5 @@ function assert(ok, what, got) {
   assert(/inRiverCorridor\(/.test(wblock), 'wrecks: share the same lava-river verdict');
 }
 
-console.log(`\ncave-mouths: ${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+if (t.tally().fail) t.done();
+t.done();

@@ -27,24 +27,10 @@ import {
 import { generateMorphSpec } from '../../src/morph/morphgen.js';
 import { makePalette, buildWalker, buildShip } from '../../src/morph/rover.js';
 import { buildProcBuggy } from '../../src/morph/morphbody.js';
-import { allOf } from '../lib/harness.mjs';
+import { harness, allOf } from '../lib/harness.mjs';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  let err = null;
-  try {
-    r = fn();
-  } catch (e) {
-    err = e;
-  }
-  if (r === true) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL ${name}${err ? ' -- ' + err.message : ''}`);
-  }
-}
+const t = harness('wreck-sites');
+const ok = t.ok;
 
 const CS = WRECK_CELL;
 const SEED = 1234;
@@ -310,5 +296,4 @@ ok('a site seed produces a complete, valid spec', () => {
   return true;
 });
 
-console.log(`wreck-sites: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

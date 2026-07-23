@@ -17,18 +17,10 @@ import {
   generate,
   MARKS_BLOOD,
 } from '../../src/starfarer/index.js';
-import { allOf } from '../lib/harness.mjs';
+import { harness, allOf } from '../lib/harness.mjs';
 
-let pass = 0;
-let fail = 0;
-const ok = (n, c) => {
-  if (typeof c === 'function') c = c();
-  if (c) pass++;
-  else {
-    fail++;
-    console.error('FAIL:', n);
-  }
-};
+const t = harness('starfarer-roster');
+const ok = (n, c) => t.assert(typeof c === 'function' ? c() : c, n);
 
 // helper: a guaranteed-survivor (computed hlth == 100, no blood mark)
 const makeSurvivor = (seed) => {
@@ -180,5 +172,4 @@ ok('handleDeath of unknown/dead id is a no-op', () => {
 });
 
 // ── report ──
-console.log(`\nstarfarer-roster: ${pass} passed, ${fail} failed`);
-if (fail > 0) process.exit(1);
+t.done();

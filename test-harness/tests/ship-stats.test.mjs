@@ -3,18 +3,11 @@
 // docs/bible/03-Systems/Ships.md (Movement stats).
 
 import { shipStats } from '../../src/sprite/ship/stats.js';
+import { harness } from '../lib/harness.mjs';
 import { SHIP_ARCHETYPES, defaultShipSpec, randomShipSpec } from '../../src/sprite/ship/index.js';
 
-let pass = 0;
-let fail = 0;
-const ok = (n, c) => {
-  if (typeof c === 'function') c = c();
-  if (c) pass++;
-  else {
-    fail++;
-    console.error('FAIL:', n);
-  }
-};
+const t = harness('ship-stats');
+const ok = (n, c) => t.assert(typeof c === 'function' ? c() : c, n);
 
 // ── determinism ──
 ok('deterministic', () => {
@@ -101,5 +94,5 @@ ok('class does not scale firepower', () => {
   return Math.abs(scout - hauler) < 0.001;
 });
 
-console.log(`ship-stats: ${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+if (t.tally().fail) t.done();
+t.done();

@@ -17,15 +17,9 @@
 //      an unknown biome plays nothing. surface <-> space hands off cleanly.
 // ═══════════════════════════════════════════════════════════════════════
 
-let passed = 0,
-  failed = 0;
-function assert(c, m) {
-  if (c) passed++;
-  else {
-    failed++;
-    console.log('  FAIL:', m);
-  }
-}
+const t = harness('ambience');
+import { harness } from '../lib/harness.mjs';
+const assert = t.assert;
 
 // ---- virtual clock (seconds) ----
 let now = 0;
@@ -773,5 +767,4 @@ const coreBefore = allOscs.length;
 playLootCore();
 assert(allOscs.length - coreBefore === 7, 'loot: the core builds a 3-note bell flourish + shimmer');
 
-console.log(`\nambience: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+t.done();

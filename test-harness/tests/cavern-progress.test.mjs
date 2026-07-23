@@ -7,7 +7,7 @@
 // bitten by that four times (a flinch constant, a room size, an entry radius, a hub test), so
 // the test asserts the absence as firmly as the presence.
 import { readFileSync } from 'node:fs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import {
   createCavernState,
   sanitizeCavernState,
@@ -21,15 +21,8 @@ import {
   leaveCavern,
 } from '../../src/dungeon/cavernProgress.js';
 
-let pass = 0,
-  fail = 0;
-function assert(ok, what, got) {
-  if (ok) pass++;
-  else {
-    fail++;
-    console.log('  FAIL:', what, got !== undefined ? '-- ' + got : '');
-  }
-}
+const t = harness('cavern-progress');
+const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got : m);
 
 const M = (ci, cj) => ({ ci, cj, x: ci * 900, y: cj * 900, w: 100, cavernSeed: 7 });
 
@@ -109,5 +102,5 @@ const M = (ci, cj) => ({ ci, cj, x: ci * 900, y: cj * 900, w: 100, cavernSeed: 7
   assert(/layoutFromSeed\(inside\.seed\)/.test(boot), 'progress: and rebuilds the cavern from its seed alone');
 }
 
-console.log(`\ncavern-progress: ${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+if (t.tally().fail) t.done();
+t.done();

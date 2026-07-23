@@ -2,27 +2,14 @@
 // is deterministic, finite, correctly biome-gated, and produces each biome's
 // characteristic relief. Run: node test-harness/tests/surface-world.test.mjs
 import { createSurface, elevAt, BIOME_FEATURE } from '../../src/space/surfaceWorld.js';
+import { harness } from '../lib/harness.mjs';
 // elevAt/roverGroundH live in terrainKernel.js since the Step C extraction; the aux
 // side-channels (riverLava/riverSpill/contElev/lavaSpill) are filled by out-param,
 // not by an accessor on the createSurface handle.
 import { roverGroundH } from '../../src/space/terrainKernel.js';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-}
+const t = harness('surface-world');
+const ok = t.ok;
 
 // sample elevAt over a wide grid (after the active biome is configured)
 function sample(step = 50, n = 90) {
@@ -115,5 +102,4 @@ ok('different biomes produce different terrain at the same point', () => {
   return elevAt(1500.5, 1500.5) !== lunar;
 });
 
-console.log(`surface-world: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

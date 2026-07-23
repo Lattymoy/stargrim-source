@@ -25,17 +25,10 @@ import {
   ZONE_WAVE_MIN,
   ZONE_WAVE_MAX,
 } from '../../src/space/encounterZones.js';
+import { harness } from '../lib/harness.mjs';
 
-let passed = 0;
-let failed = 0;
-function assert(cond, name, detail = '') {
-  if (cond) {
-    passed++;
-  } else {
-    failed++;
-    console.log(`  FAIL: ${name}${detail ? ' -- ' + detail : ''}`);
-  }
-}
+const t = harness('encounter-zones');
+const assert = t.assert;
 
 const CS = 320;
 const SEED = 1337;
@@ -265,5 +258,4 @@ function hashi(i, j, s) {
   assert(allIn, 'wall: clamps to the boundary on every bearing');
 }
 
-console.log(`\nencounter-zones: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+t.done();

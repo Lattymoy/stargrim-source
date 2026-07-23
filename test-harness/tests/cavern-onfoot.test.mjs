@@ -7,7 +7,7 @@
 // gate holds all three: the rifle weapon exists and is ranged, the cavern player renders
 // the figure, and the descent dismounts.
 import { readFileSync } from 'node:fs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RIFLE_COMBO, spawnBolt, BOLT_SPEED } from '../../src/space/combatCore.js';
@@ -15,15 +15,8 @@ import { RIFLE_COMBO, spawnBolt, BOLT_SPEED } from '../../src/space/combatCore.j
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => stripCode(readFileSync(join(root, p), 'utf8'));
 
-let pass = 0;
-let fail = 0;
-function ok(name, cond, detail = '') {
-  if (cond) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL ${name}${detail ? ' -- ' + detail : ''}`);
-  }
-}
+const t = harness('cavern-onfoot');
+const ok = (name, cond, detail = '') => t.assert(cond, detail ? name + ' -- ' + detail : name);
 
 // ── 1. THE RIFLE WEAPON exists and is a fast ranged single-shot ────────────────
 ok('RIFLE_COMBO exists', !!RIFLE_COMBO && Array.isArray(RIFLE_COMBO.steps));
@@ -111,5 +104,4 @@ ok(
   );
 }
 
-console.log(`cavern-onfoot: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

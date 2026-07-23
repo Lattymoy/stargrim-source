@@ -4,8 +4,10 @@ import { hash2, vnoise, fbm } from '../../src/space/celestial/noise.js';
 import { STAR_RAMPS, hexRgb, STAR_RAMP_RGB } from '../../src/space/celestial/palette.js';
 import { BIOME_VARIANTS } from '../../src/space/biomePalettes.js';
 
-let pass = 0, fail = 0;
-const ok = (n, c) => { if (c) pass++; else { fail++; console.error('FAIL:', n); } };
+import { harness } from '../lib/harness.mjs';
+const t = harness('celestial');
+// seventeen sections, one tally: every okN routes through the same assert
+const ok = (n, c) => t.assert(c, n);
 
 // noise determinism + range
 ok('hash2 deterministic', hash2(3, 7, 42) === hash2(3, 7, 42));
@@ -34,15 +36,13 @@ ok('hexRgb parses', JSON.stringify(hexRgb('#ffcf6f')) === JSON.stringify([255, 2
 ok('STAR_RAMP_RGB matches keys', Object.keys(STAR_RAMP_RGB).length === Object.keys(STAR_RAMPS).length);
 ok('STAR_RAMP_RGB triples', STAR_RAMP_RGB.yellow_dwarf.every((c) => c.length === 3));
 
-console.log(`\ncelestial: ${pass} passed, ${fail} failed`);
 
 // ── gas giant pure surface sampler ──
 import { hashSeed } from '../../src/space/celestial/noise.js';
 import { GAS_RAMPS } from '../../src/space/celestial/palette.js';
 import { gasSurface, GAS_TUNING, GAS_VARIANTS } from '../../src/space/celestial/gasGiant.js';
 
-let p2 = 0, f2 = 0;
-const ok2 = (n, c) => { if (c) p2++; else { f2++; console.error('FAIL:', n); } };
+const ok2 = ok;
 
 ok2('hashSeed deterministic', hashSeed(77777, 1) === hashSeed(77777, 1));
 ok2('hashSeed differs by salt', hashSeed(77777, 1) !== hashSeed(77777, 2));
@@ -67,14 +67,12 @@ ok2('gasSurface rotation-stable (lon shift = same lat band tone trend)', (() => 
 ok2('gas ramps 6-stop hex', Object.values(GAS_RAMPS).every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
 ok2('gas variants match ramps', GAS_VARIANTS.length === Object.keys(GAS_RAMPS).length);
 
-console.log(`celestial-gas: ${p2} passed, ${f2} failed`);
 
 // ── rocky body pure surface sampler ──
 import { ROCK_RAMPS } from '../../src/space/celestial/palette.js';
 import { rockSurface, ROCK_TUNING, ROCK_VARIANTS, LUNAR_VARIANTS } from '../../src/space/celestial/rocky.js';
 
-let p3 = 0, f3 = 0;
-const ok3 = (n, c) => { if (c) p3++; else { f3++; console.error('FAIL:', n); } };
+const ok3 = ok;
 
 let rockOk = true, rockRange = true;
 for (let i = 0; i < 2000; i++) {
@@ -99,14 +97,12 @@ ok3('rock ramps 6-stop hex', Object.values(ROCK_RAMPS).every((r) => r.length ===
 ok3('rock variants match BARREN biome', ROCK_VARIANTS.length === BIOME_VARIANTS.BARREN.length && ROCK_VARIANTS.every((n, i) => n === BIOME_VARIANTS.BARREN[i].name));
 ok3('lunar variants match LUNAR biome', LUNAR_VARIANTS.length === BIOME_VARIANTS.LUNAR.length && LUNAR_VARIANTS.every((n, i) => n === BIOME_VARIANTS.LUNAR[i].name));
 
-console.log(`celestial-rock: ${p3} passed, ${f3} failed`);
 
 // ── ice world pure surface sampler ──
 import { ICE_RAMPS } from '../../src/space/celestial/palette.js';
 import { iceSurface, ICE_TUNING, ICE_VARIANTS } from '../../src/space/celestial/ice.js';
 
-let p4 = 0, f4 = 0;
-const ok4 = (n, c) => { if (c) p4++; else { f4++; console.error('FAIL:', n); } };
+const ok4 = ok;
 
 let iceOk = true, iceRange = true;
 for (let i = 0; i < 2000; i++) {
@@ -129,14 +125,12 @@ ok4('iceSurface cracks darken some samples', (() => {
 ok4('ice ramps 6-stop hex', Object.values(ICE_RAMPS).every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
 ok4('ice variants match ICE biome', ICE_VARIANTS.length === BIOME_VARIANTS.ICE.length && ICE_VARIANTS.every((n, i) => n === BIOME_VARIANTS.ICE[i].name));
 
-console.log(`celestial-ice: ${p4} passed, ${f4} failed`);
 
 // ── scorched world pure surface sampler ──
 import { LAVA_RAMPS, SCORCHED_CRUST } from '../../src/space/celestial/palette.js';
 import { scorchedSurface, SCORCHED_TUNING, SCORCHED_VARIANTS } from '../../src/space/celestial/scorched.js';
 
-let p5 = 0, f5 = 0;
-const ok5 = (n, c) => { if (c) p5++; else { f5++; console.error('FAIL:', n); } };
+const ok5 = ok;
 
 let scoOk = true, scoRange = true, sawLava = false, sawCrust = false;
 for (let i = 0; i < 3000; i++) {
@@ -156,7 +150,6 @@ ok5('lava ramps 6-stop hex', Object.values(LAVA_RAMPS).every((r) => r.length ===
 ok5('crust ramp 6-stop hex', SCORCHED_CRUST.length === 6 && SCORCHED_CRUST.every((h) => /^#[0-9a-f]{6}$/i.test(h)));
 ok5('scorched variants match SCORCHED biome', SCORCHED_VARIANTS.length === BIOME_VARIANTS.SCORCHED.length && SCORCHED_VARIANTS.every((n, i) => n === BIOME_VARIANTS.SCORCHED[i].name));
 
-console.log(`celestial-scorched: ${p5} passed, ${f5} failed`);
 
 // ── temperate world pure surface sampler (multi-material) ──
 import {
@@ -164,8 +157,7 @@ import {
 } from '../../src/space/celestial/palette.js';
 import { temperateSurface, TEMPERATE_TUNING, TEMPERATE_VARIANTS } from '../../src/space/celestial/temperate.js';
 
-let p6 = 0, f6 = 0;
-const ok6 = (n, c) => { if (c) p6++; else { f6++; console.error('FAIL:', n); } };
+const ok6 = ok;
 
 let tOk = true, tRange = true;
 const matsSeen = new Set();
@@ -191,13 +183,11 @@ ok6('cloud drift: CLOUD_PHASE shifts cloud sampling', (() => {
 ok6('temperate ramps 6-stop hex', [TEMPERATE_OCEAN, TEMPERATE_CAP, TEMPERATE_CLOUD, ...Object.values(TEMPERATE_LAND_RAMPS)].every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
 ok6('temperate variants match VERDANT biome', TEMPERATE_VARIANTS.length === BIOME_VARIANTS.VERDANT.length && TEMPERATE_VARIANTS.every((n, i) => n === BIOME_VARIANTS.VERDANT[i].name));
 
-console.log(`celestial-temperate: ${p6} passed, ${f6} failed`);
 
 // ── per-instance variation ──
 import { varyTuning } from '../../src/space/celestial/vary.js';
 
-let p7 = 0, f7 = 0;
-const ok7 = (n, c) => { if (c) p7++; else { f7++; console.error('FAIL:', n); } };
+const ok7 = ok;
 
 const VSPEC = [
   { key: 'A', lo: 0, hi: 10, spread: 0.6 },
@@ -233,14 +223,12 @@ ok7('does not mutate base', (() => {
   return base.A === 5 && base.B === 2;
 })());
 
-console.log(`celestial-vary: ${p7} passed, ${f7} failed`);
 
 // ── station (built structure) discrete config + ramps ──
 import { STATION_HULL, STATION_PANEL, STATION_ACCENTS } from '../../src/space/celestial/palette.js';
 import { stationConfig } from '../../src/space/celestial/station.js';
 
-let p8 = 0, f8 = 0;
-const ok8 = (n, c) => { if (c) p8++; else { f8++; console.error('FAIL:', n); } };
+const ok8 = ok;
 
 ok8('stationConfig deterministic', (() => {
   const a = stationConfig(909), b = stationConfig(909);
@@ -259,14 +247,12 @@ ok8('station configs vary across seeds', (() => {
 ok8('station ramps 6-stop hex', [STATION_HULL, STATION_PANEL].every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
 ok8('station accents are rgb triples', Object.values(STATION_ACCENTS).every((c) => c.length === 3 && c.every((v) => v >= 0 && v <= 255)));
 
-console.log(`celestial-station: ${p8} passed, ${f8} failed`);
 
 // ── planetary rings (feature layer) config ──
 import { RING_RAMPS } from '../../src/space/celestial/palette.js';
 import { ringConfig } from '../../src/space/celestial/rings.js';
 
-let p9 = 0, f9 = 0;
-const ok9 = (n, c) => { if (c) p9++; else { f9++; console.error('FAIL:', n); } };
+const ok9 = ok;
 
 ok9('ringConfig deterministic', (() => {
   const a = ringConfig(555, 0.5), b = ringConfig(555, 0.5);
@@ -288,15 +274,13 @@ ok9('ring radii valid (rout > rin, sane tilt)', (() => {
 })());
 ok9('ring ramps 6-stop hex', Object.values(RING_RAMPS).every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
 
-console.log(`celestial-rings: ${p9} passed, ${f9} failed`);
 
 // ── exotic classes: black hole + neutron star configs ──
 import { BH_DISK_RAMPS, NEUTRON_RAMPS } from '../../src/space/celestial/palette.js';
 import { blackHoleConfig } from '../../src/space/celestial/blackHole.js';
 import { neutronConfig } from '../../src/space/celestial/neutronStar.js';
 
-let p10 = 0, f10 = 0;
-const okA = (n, c) => { if (c) p10++; else { f10++; console.error('FAIL:', n); } };
+const okA = ok;
 
 okA('blackHoleConfig deterministic', (() => {
   const a = blackHoleConfig(808), b = blackHoleConfig(808);
@@ -322,14 +306,12 @@ okA('exotic configs vary across seeds', (() => {
 })());
 okA('exotic ramps 6-stop hex', [...Object.values(BH_DISK_RAMPS), ...Object.values(NEUTRON_RAMPS)].every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
 
-console.log(`celestial-exotic: ${p10} passed, ${f10} failed`);
 
 // ── deep-space backdrop config ──
 import { NEBULA_PALETTES } from '../../src/space/celestial/palette.js';
 import { backdropConfig } from '../../src/space/celestial/backdrop.js';
 
-let p11 = 0, f11 = 0;
-const okB = (n, c) => { if (c) p11++; else { f11++; console.error('FAIL:', n); } };
+const okB = ok;
 
 okB('backdropConfig deterministic', (() => {
   const a = backdropConfig(444), b = backdropConfig(444);
@@ -348,14 +330,12 @@ okB('backdropConfig valid + varied', (() => {
 })());
 okB('nebula palettes are 3 rgb layers', Object.values(NEBULA_PALETTES).every((p) => p.length === 3 && p.every((c) => c.length === 3 && c.every((v) => v >= 0 && v <= 255))));
 
-console.log(`celestial-backdrop: ${p11} passed, ${f11} failed`);
 
 // ── comet config + ramps ──
 import { COMET_ION_RAMPS, COMET_DUST, COMET_NUC } from '../../src/space/celestial/palette.js';
 import { cometConfig } from '../../src/space/celestial/comet.js';
 
-let p12 = 0, f12 = 0;
-const okC = (n, c) => { if (c) p12++; else { f12++; console.error('FAIL:', n); } };
+const okC = ok;
 
 okC('cometConfig deterministic', (() => {
   const a = cometConfig(321), b = cometConfig(321);
@@ -369,13 +349,11 @@ okC('cometConfig valid + varied', (() => {
 })());
 okC('comet ramps 6-stop hex', [...Object.values(COMET_ION_RAMPS), COMET_DUST, COMET_NUC].every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
 
-console.log(`celestial-comet: ${p12} passed, ${f12} failed`);
 
 // ── panorama seam wrap ──
 import { tileFbmX } from '../../src/space/celestial/backdrop.js';
 
-let p13 = 0, f13 = 0;
-const okD = (n, c) => { if (c) p13++; else { f13++; console.error('FAIL:', n); } };
+const okD = ok;
 
 okD('tileFbmX wraps exactly at the seam', (() => {
   for (let k = 0; k < 60; k++) { const y = k * 0.13; if (tileFbmX(0, y, 42, 4, 5) !== tileFbmX(1, y, 42, 4, 5)) return false; }
@@ -387,14 +365,12 @@ okD('tileFbmX in [0,1]', (() => {
   return true;
 })());
 
-console.log(`celestial-panorama: ${p13} passed, ${f13} failed`);
 
 // ── asteroid: closed silhouette + config ──
 import { ROCK_RAMPS as ROCK_RAMPS_A } from '../../src/space/celestial/palette.js';
 import { asteroidConfig, silhouetteRadius, ASTEROID_TUNING } from '../../src/space/celestial/asteroid.js';
 
-let p14 = 0, f14 = 0;
-const okE = (n, c) => { if (c) p14++; else { f14++; console.error('FAIL:', n); } };
+const okE = ok;
 
 okE('asteroidConfig deterministic', (() => {
   const a = asteroidConfig(246), b = asteroidConfig(246);
@@ -420,14 +396,12 @@ okE('silhouette radius positive + bounded', (() => {
   return true;
 })());
 
-console.log(`celestial-asteroid: ${p14} passed, ${f14} failed`);
 
 // ── stargate: config + energy ramps ──
 import { STARGATE_ENERGY_RAMPS } from '../../src/space/celestial/palette.js';
 import { stargateConfig } from '../../src/space/celestial/stargate.js';
 
-let p15 = 0, f15 = 0;
-const okF = (n, c) => { if (c) p15++; else { f15++; console.error('FAIL:', n); } };
+const okF = ok;
 
 okF('stargateConfig deterministic', stargateConfig(357).energy === stargateConfig(357).energy);
 okF('stargateConfig valid + varied', (() => {
@@ -438,13 +412,11 @@ okF('stargateConfig valid + varied', (() => {
 })());
 okF('stargate energy ramps 6-stop hex', Object.values(STARGATE_ENERGY_RAMPS).every((r) => r.length === 6 && r.every((h) => /^#[0-9a-f]{6}$/i.test(h))));
 
-console.log(`celestial-stargate: ${p15} passed, ${f15} failed`);
 
 // ── derelict: config + hull width ──
 import { derelictConfig, hullHalfWidth, DERELICT_TUNING } from '../../src/space/celestial/derelict.js';
 
-let p16 = 0, f16 = 0;
-const okG = (n, c) => { if (c) p16++; else { f16++; console.error('FAIL:', n); } };
+const okG = ok;
 
 okG('derelictConfig deterministic', (() => {
   const a = derelictConfig(468), b = derelictConfig(468);
@@ -462,14 +434,12 @@ okG('hull has gaps (fractured)', (() => {
   return gaps > 10;
 })());
 
-console.log(`celestial-derelict: ${p16} passed, ${f16} failed`);
 
 // ── shattered planetoid: config ──
 import { LAVA_RAMPS as LAVA_C } from '../../src/space/celestial/palette.js';
 import { crackedConfig } from '../../src/space/celestial/crackedCore.js';
 
-let p17 = 0, f17 = 0;
-const okH = (n, c) => { if (c) p17++; else { f17++; console.error('FAIL:', n); } };
+const okH = ok;
 
 okH('crackedConfig deterministic', (() => {
   const a = crackedConfig(579), b = crackedConfig(579);
@@ -487,5 +457,4 @@ okH('split angles spread across the circle', (() => {
   return buckets.size >= 3;
 })());
 
-console.log(`celestial-cracked: ${p17} passed, ${f17} failed`);
-process.exit(fail + f2 + f3 + f4 + f5 + f6 + f7 + f8 + f9 + f10 + f11 + f12 + f13 + f14 + f15 + f16 + f17 ? 1 : 0);
+t.done();

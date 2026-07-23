@@ -18,22 +18,12 @@
 import { readFileSync, readdirSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const th = join(here, '..');
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    console.log('       ' + e.message);
-  }
-  console.log(`  ${r ? 'ok  ' : 'FAIL'} ${name}`);
-  r ? pass++ : fail++;
-};
+const t = harness('gate-hollowness');
+const ok = t.ok;
 
 // The analyzer. Works on STRIPPED suite text so a suite cannot satisfy or
 // dodge the law from its own comments; the waiver token is read from the RAW
@@ -77,5 +67,4 @@ ok('the detector clears the planted innocence', () => {
   return v.reads && v.strips;
 });
 
-console.log(`gate-hollowness: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

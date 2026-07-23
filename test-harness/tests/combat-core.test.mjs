@@ -38,18 +38,10 @@ import {
   spawnBolt,
   updateBolts,
 } from '../../src/space/combatCore.js';
-import { allOf } from '../lib/harness.mjs';
+import { harness, allOf } from '../lib/harness.mjs';
 
-let passed = 0;
-let failed = 0;
-function assert(cond, name, detail = '') {
-  if (cond) {
-    passed++;
-  } else {
-    failed++;
-    console.log(`  FAIL: ${name}${detail ? ' -- ' + detail : ''}`);
-  }
-}
+const t = harness('combat-core');
+const assert = t.assert;
 
 // ── 1. the combo contract + comboAnim continuity ──
 for (const def of [GREATSWORD_COMBO, HEAVYBOLT_COMBO]) {
@@ -437,5 +429,4 @@ for (const def of [GREATSWORD_COMBO, HEAVYBOLT_COMBO]) {
   );
 }
 
-console.log(`\ncombat-core: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+t.done();

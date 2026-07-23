@@ -14,27 +14,17 @@ import { readFileSync, readdirSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { GROUPS } from '../lib/parityGroups.mjs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const th = join(here, '..');
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    console.log('       ' + e.message);
-  }
-  console.log(`  ${r ? 'ok  ' : 'FAIL'} ${name}`);
-  r ? pass++ : fail++;
-};
+const t = harness('parity-baseline');
+const ok = t.ok;
 
 const harnessRaw = readFileSync(join(th, 'surface-parity.mjs'), 'utf8');
-const harness = stripCode(harnessRaw);
+const harnessCode = stripCode(harnessRaw);
 // scenario names are data: every `name: 'X'` in the SCENARIOS block
-const scenarioNames = [...harness.matchAll(/name:\s*'([^']+)'/g)].map((m) => m[1]);
+const scenarioNames = [...harnessCode.matchAll(/name:\s*'([^']+)'/g)].map((m) => m[1]);
 
 ok('the harness still declares scenarios this gate can see', () => scenarioNames.length >= 20);
 
@@ -57,11 +47,11 @@ ok('every group has a baseline file whose keys are exactly its scenarios', () =>
 });
 
 ok('the harness imports the shared partition (no private copy)', () => {
-  return /from '\.\/lib\/parityGroups\.mjs'/.test(harness) && !/const GROUPS\s*=/.test(harness);
+  return /from '\.\/lib\/parityGroups\.mjs'/.test(harnessCode) && !/const GROUPS\s*=/.test(harnessCode);
 });
 
 ok('a bare --update is refused', () => {
-  return /refusing --update without a group/.test(harness) && /process\.exit\(1\)/.test(harness);
+  return /refusing --update without a group/.test(harnessCode) && /process\.exit\(1\)/.test(harnessCode);
 });
 
 const ownersRaw = readFileSync(join(th, 'OWNERS.md'), 'utf8');
@@ -78,5 +68,4 @@ ok('OWNERS <-> tests/ is a bijection with no UNASSIGNED', () => {
   );
 });
 
-console.log(`parity-baseline: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

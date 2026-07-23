@@ -22,21 +22,11 @@
 import { readFileSync, readdirSync, statSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { stripCode, allOf } from '../lib/harness.mjs';
+import { harness, stripCode, allOf } from '../lib/harness.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    console.log('       ' + e.message);
-  }
-  console.log(`  ${r ? 'ok  ' : 'FAIL'} ${name}`);
-  r ? pass++ : fail++;
-};
+const t = harness('bible-drift');
+const ok = t.ok;
 
 // tokens that are prose emphasis, not identifiers
 const STOP = new Set(['TEMP', 'NAMES', 'RANDOM', 'FLAME', 'SURF', 'NOTE', 'TODO', 'STATUS']);
@@ -127,5 +117,4 @@ ok('the collision ledger does not outlive its collisions', () => {
   });
 });
 
-console.log(`bible-drift: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

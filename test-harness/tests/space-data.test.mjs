@@ -9,6 +9,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { makeRng } from '../../src/space/rng.js';
+import { harness } from '../lib/harness.mjs';
 import { validateSystem, computeOrbits } from '../../src/space/orbitalMechanics.js';
 import {
   generatePlanetName,
@@ -19,24 +20,17 @@ import {
 } from '../../src/space/systemGenerator.js';
 import { getSystem, getDefaultSeed, clearSystemCache } from '../../src/space/systemRegistry.js';
 
-let pass = 0;
-let fail = 0;
-function ok(name, cond) {
-  if (cond) pass++;
-  else {
-    fail++;
-    console.error('FAIL:', name);
-  }
-}
-function throws(name, fn) {
-  try {
-    fn();
-    fail++;
-    console.error('FAIL (expected throw):', name);
-  } catch {
-    pass++;
-  }
-}
+const t = harness('space-data');
+const ok = (name, cond, detail = '') => t.assert(cond, detail ? name + ' -- ' + detail : name);
+const throws = (name, fn) =>
+  t.ok(name, () => {
+    try {
+      fn();
+      return false;
+    } catch {
+      return true;
+    }
+  });
 const approx = (a, b, eps = 1e-9) => Math.abs(a - b) < eps;
 
 // ── fixture: a compact but complete system ──
@@ -344,5 +338,4 @@ ok(
   ok('registry: coerces seed to uint32 (same key)', getSystem(4242) === getSystem(4242 >>> 0));
 }
 
-console.log(`\nspace-data: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

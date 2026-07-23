@@ -9,23 +9,13 @@
 // BOUND. Not a look gate -- the bakes and Mac's eye own the look -- just the
 // line under which a mesh is not a mesh.
 // ─────────────────────────────────────────────────────────────────────────
-import { allOf } from '../lib/harness.mjs';
+import { harness, allOf } from '../lib/harness.mjs';
 import { buildExtractor, exFaces } from '../../src/vessel/extractorModel.js';
 import { FORMATION, buildFormation } from '../../src/dungeon/cavernModels.js';
 import { BUILDING_TYPES, buildBuilding, structureFaces } from '../../src/space/structureModels.js';
 
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    console.log('       ' + e.message);
-  }
-  console.log(`  ${r ? 'ok  ' : 'FAIL'} ${name}`);
-  r ? pass++ : fail++;
-};
+const t = harness('model-floor');
+const ok = t.ok;
 
 const BOUND = 4000; // world units; every sculpt in the game is far inside this
 const soundFaces = (faces, label) => {
@@ -86,5 +76,4 @@ ok('every building type is sound across seeds', () => {
   );
 });
 
-console.log(`model-floor: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

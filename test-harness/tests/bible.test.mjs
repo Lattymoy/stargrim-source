@@ -15,27 +15,14 @@
 // not exist is still doing something. Sound.md carried three of those in one sentence
 // (an asset, its consumer and its audition page, none of which existed).
 import { readFileSync, readdirSync, statSync } from 'fs';
+import { harness } from '../lib/harness.mjs';
 import { fileURLToPath } from 'url';
 import { dirname, join, basename } from 'path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  let err = null;
-  try {
-    r = fn();
-  } catch (e) {
-    err = e;
-  }
-  if (r === true) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL ${name}${err ? ' -- ' + err.message : ''}`);
-  }
-}
+const t = harness('bible');
+const ok = t.ok;
 
 const docs = [];
 (function walk(d) {
@@ -102,5 +89,4 @@ ok('every wikilink resolves', () => {
   return bad.length === 0;
 });
 
-console.log(`bible: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

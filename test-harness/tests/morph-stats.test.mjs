@@ -8,24 +8,10 @@
 // loaded morph is how a haul comes home" -- and a CRITICAL wreck spills it. It was
 // settled design with no implementation: generateMorphSpec rolled no stats at all.
 import { generateMorphSpec, CLASSES, CLASS_IDS, starterSpec } from '../../src/morph/morphgen.js';
-import { allOf } from '../lib/harness.mjs';
+import { harness, allOf } from '../lib/harness.mjs';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  let err = null;
-  try {
-    r = fn();
-  } catch (e) {
-    err = e;
-  }
-  if (r === true) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL ${name}${err ? ' -- ' + err.message : ''}`);
-  }
-}
+const t = harness('morph-stats');
+const ok = t.ok;
 
 const N = 4000;
 const specs = Array.from({ length: N }, (_, i) => generateMorphSpec(i));
@@ -228,5 +214,4 @@ ok('class overrides archetype rather than losing to it', () => {
   return ironBantams.every((s) => !['BRICK', 'MULE', 'LONGHAUL'].includes(s.body.buggy.family));
 });
 
-console.log(`morph-stats: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

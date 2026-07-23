@@ -27,24 +27,10 @@
 // at one lands squarely on the other, and checking by hand catches whichever you
 // happened to think of.
 import { makePalette, buildShip, buildWalker } from '../../src/morph/rover.js';
+import { harness } from '../lib/harness.mjs';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  let err = null;
-  try {
-    r = fn();
-  } catch (e) {
-    err = e;
-  }
-  if (r === true) {
-    pass++;
-  } else {
-    fail++;
-    console.log(`  FAIL ${name}${err ? ' -- ' + err.message : ''}`);
-  }
-}
+const t = harness('morph-fold');
+const ok = t.ok;
 
 const C = makePalette('ALLIANCE');
 const SHIP_FAMS = {
@@ -236,5 +222,4 @@ ok('bot head variants stay distinct when deployed', () => {
   return seen.size === 5;
 });
 
-console.log(`morph-fold: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

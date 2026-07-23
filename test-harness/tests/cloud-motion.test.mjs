@@ -16,25 +16,15 @@
 // reimplementation stays green when the real code breaks).
 // ─────────────────────────────────────────────────────────────────────────
 import { readFileSync } from 'fs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { cloudFieldPlacement } from '../../src/space/surfaceWorld.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    console.log('       ' + e.message);
-  }
-  console.log(`  ${r ? 'ok  ' : 'FAIL'} ${name}`);
-  r ? pass++ : fail++;
-};
+const t = harness('cloud-motion');
+const ok = t.ok;
 
 // the live numbers: sa = ZV * span/res, sd = T_CT * ZV * span/res. Sweep a
 // spread around them so the law holds for every form's ZV and any retune.
@@ -127,5 +117,4 @@ ok('the tiled buffer always covers the whole view, both axes', () => {
   });
 }
 
-console.log(`cloud-motion: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

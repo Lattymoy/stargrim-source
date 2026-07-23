@@ -1,10 +1,12 @@
-// Shared gate scaffold.
+// Shared gate scaffold — THE counter, since S3 (Gate Housekeeping Arc,
+// 2026-07-22): every assert suite runs through this file. The migration was
+// verified per-suite by tally identity (same pass/fail count, same exit) and
+// the one exception is documented where it lives: class-editor-audit.mjs is a
+// body-count REPORTER, not an assert suite, and forcing a fabricated pass
+// tally onto it would lie.
 //
-// Thirty suites predate this file and each carries its own copy of the same counter,
-// in two idioms: ok(name, fn) and assert(cond, msg). Both are supported here so a
-// migration is a mechanical swap rather than a rewrite. Existing suites were left
-// alone deliberately — they are green, and churning thirty working gates to remove
-// boilerplate trades a real risk for a cosmetic gain. Use this in new suites.
+// Two idioms: ok(name, fn) — a THUNK that must return literal true or false —
+// and assert(cond, msg) for value-style checks (truthy by design).
 //
 //   import { harness } from '../lib/harness.mjs';
 //   const t = harness('inventory-items');
@@ -40,6 +42,14 @@ export function harness(label) {
         r = fn();
       } catch (e) {
         err = e;
+      }
+      // S3, decision 2: a thunk returning a NON-BOOLEAN is a gate bug, not a
+      // logic failure — `s.match(...)` leaking through `&&` was recorded
+      // passing and failing gates by accident on both sides. Loud, not quiet.
+      if (err === null && typeof r !== 'boolean') {
+        throw new Error(
+          `gate bug in '${label}': assertion '${name}' returned ${typeof r} — thunks return true or false`,
+        );
       }
       record(name, r === true, err);
       return r === true;

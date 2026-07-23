@@ -5,24 +5,10 @@
 import { StationPanelController, hireFee } from '../../src/ui/stationPanelController.js';
 import { countStack } from '../../src/inventory/stacks.js';
 import { layoutStationPanel } from '../../src/ui/stationPanel.js';
-import { allOf } from '../lib/harness.mjs';
+import { harness, allOf } from '../lib/harness.mjs';
 
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-};
+const t = harness('station-panel-controller');
+const ok = t.ok;
 // a controller with geometry, without needing a canvas
 // A controller with geometry and a purse deep enough that the hire FEE is not
 // what is under test. Fee behaviour has its own block below.
@@ -362,5 +348,4 @@ function layoutBays(L) {
   return ids.map((id, i) => ({ id, x: L.x0 + i * bw, y: L.topY, w: bw, h: L.bayH }));
 }
 
-console.log(`station-panel-controller: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

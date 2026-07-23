@@ -20,17 +20,10 @@ import {
   MARKS_BLOOD,
   MARK_CAP,
 } from '../../src/starfarer/index.js';
+import { harness } from '../lib/harness.mjs';
 
-let pass = 0;
-let fail = 0;
-const ok = (n, c) => {
-  if (typeof c === 'function') c = c();
-  if (c) pass++;
-  else {
-    fail++;
-    console.error('FAIL:', n);
-  }
-};
+const t = harness('starfarer');
+const ok = (n, c) => t.assert(typeof c === 'function' ? c() : c, n);
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -350,5 +343,4 @@ ok('sanitize idempotent over 10k random mutations', () => {
 });
 
 // ── report ──
-console.log(`\nstarfarer: ${pass} passed, ${fail} failed`);
-if (fail > 0) process.exit(1);
+t.done();

@@ -20,23 +20,10 @@ import {
   isStackable,
   maxStack,
 } from '../../src/inventory/grid.js';
+import { harness } from '../lib/harness.mjs';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-}
+const t = harness('inventory-grid');
+const ok = t.ok;
 
 // shape fixtures — the grid reads only id/w/h/stack, so these are footprints, not
 // catalog items. Named for shape since the catalog cleanup (2026-07-19) removed the
@@ -244,5 +231,4 @@ ok('pids are deterministic by op order', () => {
   return x[0] === y[0] && x[1] === y[1] && x[0] === 1 && x[1] === 2;
 });
 
-console.log(`inventory-grid: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

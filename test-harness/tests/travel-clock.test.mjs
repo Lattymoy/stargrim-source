@@ -3,27 +3,14 @@
 // ticks, or a payroll that never charges, would leave every wage test green
 // while crew stayed free forever.
 import { createGameState } from '../../src/game/gameState.js';
+import { harness } from '../lib/harness.mjs';
 import { advanceTravel, systemsVisited } from '../../src/game/travelClock.js';
 import { generate } from '../../src/starfarer/generator.js';
 import { countStack } from '../../src/inventory/stacks.js';
 import { isRunOver } from '../../src/starfarer/roster.js';
 
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-};
+const t = harness('travel-clock');
+const ok = t.ok;
 const mk = (n, wage, every = 1) => ({
   ...generate(n),
   lastPaidAt: 0,
@@ -122,5 +109,4 @@ ok('the hold is never overdrawn', () => {
   return countStack(g.ship.cargo, 'glint') >= 0;
 });
 
-console.log(`travel-clock: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

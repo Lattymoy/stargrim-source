@@ -11,7 +11,7 @@
 // out of the rover through the UI and then finding a mouth that is minutes apart by design.
 // That is a playtest, not a test, and it is honest to say so rather than fake it.
 import { readFileSync } from 'node:fs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -30,15 +30,8 @@ import { bakeComposite } from '../../src/dungeon/composite.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
-let pass = 0,
-  fail = 0;
-function assert(ok, what, got) {
-  if (ok) pass++;
-  else {
-    fail++;
-    console.log('  FAIL:', what, got !== undefined ? '-- ' + got : '');
-  }
-}
+const t = harness('cave-entry');
+const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got : m);
 
 // ── the world asks the right question ──
 {
@@ -245,5 +238,5 @@ function assert(ok, what, got) {
   );
 }
 
-console.log(`\ncave-entry: ${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+if (t.tally().fail) t.done();
+t.done();

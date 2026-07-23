@@ -13,17 +13,10 @@ import {
   CELL_H,
   BASELINE,
 } from '../../src/ui/pixelText.js';
+import { harness } from '../lib/harness.mjs';
 
-let pass = 0;
-let fail = 0;
-const ok = (n, c) => {
-  if (typeof c === 'function') c = c();
-  if (c) pass++;
-  else {
-    fail++;
-    console.error('FAIL:', n);
-  }
-};
+const t = harness('pixel-text');
+const ok = (n, c) => t.assert(typeof c === 'function' ? c() : c, n);
 
 // fake ctx that records ink rects into a set of "x,y" pixel keys (scale-1 cells
 // expanded), so we can assert exact raster output deterministically.
@@ -170,5 +163,4 @@ ok('baseline anchor places cap-top above y', () => {
   return minY === 20 - BASELINE;
 });
 
-console.log(`\npixel-text: ${pass} passed, ${fail} failed`);
-if (fail > 0) process.exit(1);
+t.done();

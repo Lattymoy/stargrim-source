@@ -8,21 +8,11 @@
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { stripSh } from '../lib/harness.mjs';
+import { harness, stripSh } from '../lib/harness.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    console.log('       ' + e.message);
-  }
-  console.log(`  ${r ? 'ok  ' : 'FAIL'} ${name}`);
-  r ? pass++ : fail++;
-};
+const t = harness('precommit-hook');
+const ok = t.ok;
 
 const raw = readFileSync(join(root, '.husky', 'pre-commit'), 'utf8');
 const hook = stripSh(raw);
@@ -45,5 +35,4 @@ ok('lint/format/typecheck still run (npm run check survives the hardening)', () 
   return /npm run check/.test(hook);
 });
 
-console.log(`precommit-hook: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

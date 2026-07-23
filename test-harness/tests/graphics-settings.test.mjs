@@ -9,16 +9,10 @@ import {
   surfaceResolutionLabel,
   surfaceResolutionScale,
 } from '../../src/game/graphicsSettings.js';
+import { harness } from '../lib/harness.mjs';
 
-let pass = 0;
-let fail = 0;
-function assert(ok, what, got) {
-  if (ok) pass++;
-  else {
-    fail++;
-    console.log('  FAIL:', what, got !== undefined ? '-- ' + got : '');
-  }
-}
+const t = harness('graphics-settings');
+const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got : m);
 
 function memoryStorage(seed = null) {
   const data = new Map(seed ? [[GRAPHICS_STORAGE_KEY, seed]] : []);
@@ -85,5 +79,5 @@ assert(nextDistantTerrain('smooth') === 'crisp', 'distant mode cycle wraps');
 assert(surfaceResolutionLabel('native') === 'NATIVE', 'native label is player-facing');
 assert(distantTerrainLabel('smooth') === 'SMOOTH', 'distant label is player-facing');
 
-console.log(`\ngraphics-settings: ${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+if (t.tally().fail) t.done();
+t.done();

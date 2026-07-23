@@ -18,6 +18,7 @@ import {
   setFieldChunk,
   getFieldChunk,
 } from '../../src/space/terrainKernel.js';
+import { harness } from '../lib/harness.mjs';
 import {
   bakeChunk,
   sampleChunk,
@@ -37,22 +38,8 @@ import {
   gridPublish,
 } from '../../src/space/terrainCache.js';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-}
+const t = harness('terrain-cache');
+const ok = t.ok;
 
 const BIOMES = {
   ROCKY: { craterAmt: 1, barrenAmt: 1, iceAmt: 0, lavaAmt: 0, tempAmt: 0 },
@@ -503,5 +490,4 @@ function bakeAt(g, w) {
   return c;
 }
 
-console.log(`terrain-cache: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

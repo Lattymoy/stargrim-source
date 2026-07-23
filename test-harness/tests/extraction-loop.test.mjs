@@ -2,24 +2,10 @@
 // headlessly, so this gates the parts that silently produce NaN or an unreachable
 // state -- which is exactly what shipped and what the audit caught.
 import { DEPOSIT_BAND } from '../../src/inventory/materials.js';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-};
+const t = harness('extraction-loop');
+const ok = t.ok;
 
 const YIELD_PER_WAVE = 3;
 const wavesFor = (units) => Math.max(1, Math.min(5, Math.ceil(units / YIELD_PER_WAVE)));
@@ -235,5 +221,4 @@ ok('the occupied seam ring is suppressed while extracting', () => {
   );
 });
 
-console.log(`extraction-loop: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

@@ -2,19 +2,12 @@
 // morphologies, nested-seed integrity, node/system class consistency.
 
 import { mixSeed, childSeed, makeRng } from '../../src/space/map/cosmosSeeds.js';
+import { harness } from '../lib/harness.mjs';
 import { generateGalaxy, GALAXY_TYPES } from '../../src/space/map/galaxyGen.js';
 import { generateSystem, getStarClassIds } from '../../src/space/systemGenerator.js';
 
-let pass = 0;
-let fail = 0;
-const ok = (n, c) => {
-  if (typeof c === 'function') c = c();
-  if (c) pass++;
-  else {
-    fail++;
-    console.error('FAIL:', n);
-  }
-};
+const t = harness('space-map');
+const ok = (n, c) => t.assert(typeof c === 'function' ? c() : c, n);
 
 // ── cosmos seeds ──
 ok('mixSeed deterministic', mixSeed(1, 2, 3) === mixSeed(1, 2, 3));
@@ -418,5 +411,4 @@ ok('different universe seeds -> different fields', () => {
   return JSON.stringify(universeChunk(1, 0, 0)) !== JSON.stringify(universeChunk(2, 0, 0));
 });
 
-console.log(`space-map: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

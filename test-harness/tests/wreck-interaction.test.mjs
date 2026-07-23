@@ -12,24 +12,10 @@ import { wreckForCell, WRECK_CELL } from '../../src/space/wreckSites.js';
 import { generateMorphSpec } from '../../src/morph/morphgen.js';
 import { MATERIAL_BY_TYPE } from '../../src/inventory/materials.js';
 import { getItem } from '../../src/inventory/items.js';
-import { allOf } from '../lib/harness.mjs';
+import { harness, allOf } from '../lib/harness.mjs';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  let err = null;
-  try {
-    r = fn();
-  } catch (e) {
-    err = e;
-  }
-  if (r === true) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL ${name}${err ? ' -- ' + err.message : ''}`);
-  }
-}
+const t = harness('wreck-interaction');
+const ok = t.ok;
 
 const sites = [];
 for (let i = 0; i < 90 && sites.length < 500; i++)
@@ -137,5 +123,4 @@ ok('the data chip stays rare, and favours the fresher wreck', () => {
   return h < 0.1 && c < 0.25 && c > h;
 });
 
-console.log(`wreck-interaction: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

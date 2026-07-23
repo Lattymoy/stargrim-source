@@ -19,23 +19,10 @@
 //
 // Run: node test-harness/tests/near-clip.test.mjs
 import { configure, computeSun, rasterTerrain, elevAt } from '../../src/space/terrainKernel.js';
+import { harness } from '../lib/harness.mjs';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-}
+const t = harness('near-clip');
+const ok = t.ok;
 
 const BIOMES = {
   ROCKY: { craterAmt: 1, barrenAmt: 1, iceAmt: 0, lavaAmt: 0, tempAmt: 0 },
@@ -158,5 +145,4 @@ ok('the 320u cap covers the worst rise any biome produces within 500u', () => {
   return worst * (T_HS / T_CT) <= 320;
 });
 
-console.log(`near-clip: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

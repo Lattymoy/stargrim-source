@@ -5,7 +5,7 @@
 // nothing while extracting -- so the prototype's silence came across intact and nobody
 // noticed, because no test asked what a kill was worth.
 import { readFileSync } from 'node:fs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import {
   makeDrop,
   dropsForKill,
@@ -17,15 +17,8 @@ import {
   VAC_DUR,
 } from '../../src/space/combatDrops.js';
 
-let pass = 0,
-  fail = 0;
-function assert(ok, what, got) {
-  if (ok) pass++;
-  else {
-    fail++;
-    console.log('  FAIL:', what, got !== undefined ? '-- ' + got : '');
-  }
-}
+const t = harness('combat-drops');
+const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got : m);
 
 // ── a kill always pays ──
 {
@@ -88,5 +81,5 @@ function assert(ok, what, got) {
   assert(/startVacuum\(/.test(cav), 'drops: and a cleared cavern sweeps the room');
 }
 
-console.log(`\ncombat-drops: ${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+if (t.tally().fail) t.done();
+t.done();

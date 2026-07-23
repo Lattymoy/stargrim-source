@@ -6,18 +6,10 @@
 // the palette has every slot; and flatBlack collapses all tones to one ink.
 
 import { buildFigure, figurePalette, figureGait, FIGURE_H } from '../../prototypes/figure.js';
-import { allOf } from '../lib/harness.mjs';
+import { harness, allOf } from '../lib/harness.mjs';
 
-let pass = 0;
-let fail = 0;
-const ok = (n, c) => {
-  if (typeof c === 'function') c = c();
-  if (c) pass++;
-  else {
-    fail++;
-    console.error('FAIL:', n);
-  }
-};
+const t = harness('figure');
+const ok = (n, c) => t.assert(typeof c === 'function' ? c() : c, n);
 
 const P = figurePalette();
 const faces = buildFigure(P, {});
@@ -253,5 +245,5 @@ ok(
   );
 }
 
-console.log(`figure: ${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+if (t.tally().fail) t.done();
+t.done();

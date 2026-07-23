@@ -1,22 +1,15 @@
 // The surface quality contract is ownership, not a particular benchmark:
 // frame timing may be observed, but it may never change what the player sees.
 import { readFileSync } from 'node:fs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (path) => stripCode(readFileSync(join(root, path), 'utf8'));
 
-let pass = 0;
-let fail = 0;
-function assert(ok, what, got) {
-  if (ok) pass++;
-  else {
-    fail++;
-    console.log('  FAIL:', what, got !== undefined ? '-- ' + got : '');
-  }
-}
+const t = harness('surface-quality-contract');
+const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got : m);
 
 const world = read('src/space/surfaceWorld.js');
 const scene = read('src/space/surfaceScene.js');
@@ -80,5 +73,5 @@ assert(
   'the live harness fails if load changes Native resolution',
 );
 
-console.log(`\nsurface-quality-contract: ${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+if (t.tally().fail) t.done();
+t.done();

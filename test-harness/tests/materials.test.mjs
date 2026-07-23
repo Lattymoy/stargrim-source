@@ -8,24 +8,11 @@ import {
   MATERIAL_BY_TYPE,
   DEPOSIT_BAND,
 } from '../../src/inventory/materials.js';
+import { harness } from '../lib/harness.mjs';
 import { getItem } from '../../src/inventory/items.js';
 
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-};
+const t = harness('materials');
+const ok = t.ok;
 
 ok('Iso-14 is a real registered item', () => {
   const it = getItem('iso14');
@@ -163,5 +150,4 @@ ok(
   () => extract({}, 1, 'p', 'gas_giant', 5) === null && extract({}, 1, 'p', 'nonsense', 5) === null,
 );
 
-console.log(`materials: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

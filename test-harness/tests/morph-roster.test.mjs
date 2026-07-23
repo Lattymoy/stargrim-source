@@ -18,23 +18,10 @@ import {
   equip,
   loseMorph,
 } from '../../src/game/morphRoster.js';
+import { harness } from '../lib/harness.mjs';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  let err = null;
-  try {
-    r = fn();
-  } catch (e) {
-    err = e;
-  }
-  if (r === true) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL ${name}${err ? ' -- ' + err.message : ''}`);
-  }
-}
+const t = harness('morph-roster');
+const ok = t.ok;
 
 const A = { id: 'A' };
 const B = { id: 'B' };
@@ -173,5 +160,4 @@ ok('losing the last morph leaves nothing equipped, not a dangling index', () => 
   return r.slots.length === 0 && r.equipped === -1 && equippedSpec(r) === null;
 });
 
-console.log(`morph-roster: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

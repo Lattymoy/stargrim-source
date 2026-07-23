@@ -7,7 +7,7 @@
 // segmented amber survey mark with a grade field, a green downward chevron with a
 // threshold arc). This is browser-only render code, so the contract is checked at source.
 import { readFileSync } from 'fs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -20,22 +20,8 @@ const CYAN = '125,232,243';
 const AMBER = '247,179,77';
 const GREEN = '120,240,150';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  let err = null;
-  try {
-    r = fn();
-  } catch (e) {
-    err = e;
-  }
-  if (r === true) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL ${name}${err ? ' -- ' + err.message : ''}`);
-  }
-}
+const t = harness('node-markers');
+const ok = t.ok;
 
 // Count how many times each colour is passed to each shared primitive.
 function ringCallsWith(rgb) {
@@ -104,5 +90,4 @@ ok('the cavern ring uses a legible marker radius, not the hole radius', () => {
   return !/mouthRadius/.test(radiusArg);
 });
 
-console.log(`node-markers: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

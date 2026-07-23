@@ -19,7 +19,7 @@
 // shape will not announce themselves. So this asserts the SHAPE both sides rely on,
 // rather than that some function ran.
 import { readFileSync } from 'fs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -33,22 +33,8 @@ const strip = stripCode;
 const world = strip(readFileSync(join(root, 'src', 'space', 'surfaceWorld.js'), 'utf8'));
 const scene = strip(readFileSync(join(root, 'src', 'space', 'surfaceScene.js'), 'utf8'));
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  let err = null;
-  try {
-    r = fn();
-  } catch (e) {
-    err = e;
-  }
-  if (r === true) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL ${name}${err ? ' -- ' + err.message : ''}`);
-  }
-}
+const t = harness('loot-payout');
+const ok = t.ok;
 
 // the function body, to its closing brace
 function bodyOf(src, name) {
@@ -113,5 +99,4 @@ ok('every field on the pendingLoot buffer is delivered', () => {
   return fields.every((f) => new RegExp(`\\b${f}\\s*:`).test(take));
 });
 
-console.log(`loot-payout: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

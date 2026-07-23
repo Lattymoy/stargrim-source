@@ -11,22 +11,15 @@
 // not a behaviour test, and that is the point -- it costs nothing and it catches the exact
 // class of break that a renaming or a removal causes on the other side of a seam.
 import { readFileSync } from 'node:fs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => stripCode(readFileSync(join(root, p), 'utf8'));
 
-let pass = 0,
-  fail = 0;
-function assert(ok, what, got) {
-  if (ok) pass++;
-  else {
-    fail++;
-    console.log('  FAIL:', what, got !== undefined ? '-- ' + got : '');
-  }
-}
+const t = harness('cavern-scene-contract');
+const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got : m);
 
 const scene = read('src/dungeon/cavernScene.js');
 
@@ -149,5 +142,5 @@ assert(
   'contract: the runtime registers CavernScene',
 );
 
-console.log(`\ncavern-scene-contract: ${pass} passed, ${fail} failed  (${checked} joins)`);
-if (fail) process.exit(1);
+if (t.tally().fail) t.done();
+t.done();

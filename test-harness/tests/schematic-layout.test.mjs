@@ -5,6 +5,7 @@
 // See docs/bible/02-Roadmap/System Schematic Arc.md (Piece 2).
 
 import { generateSystem } from '../../src/space/systemGenerator.js';
+import { harness } from '../lib/harness.mjs';
 import { layoutSystem, LAYOUT_DEFAULTS } from '../../src/space/map/schematicLayout.js';
 import { habitableBand, classifyOrbit, hasHabitableBand } from '../../src/space/ecosystem.js';
 import {
@@ -17,16 +18,8 @@ import {
   panLimitsX,
 } from '../../src/space/map/schematicRender.js';
 
-let pass = 0;
-let fail = 0;
-const ok = (n, c) => {
-  if (typeof c === 'function') c = c();
-  if (c) pass++;
-  else {
-    fail++;
-    console.error('FAIL:', n);
-  }
-};
+const t = harness('schematic-layout');
+const ok = (n, c) => t.assert(typeof c === 'function' ? c() : c, n);
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ── ecosystem ──
@@ -546,5 +539,4 @@ ok('describeBody belt reports ASTEROID BELT + orbit', () => {
   return true;
 });
 
-console.log(`\nschematic-layout: ${pass} passed, ${fail} failed`);
-if (fail > 0) process.exit(1);
+t.done();

@@ -33,18 +33,10 @@ import {
 } from '../../src/dungeon/foes.js';
 import { MELEE_HIT_FLASH, GREATSWORD_COMBO, SMASH_PER_KILL } from '../../src/space/combatCore.js';
 import { createCavernSim } from '../../src/dungeon/cavernSim.js';
-import { allOf } from '../lib/harness.mjs';
+import { harness, allOf } from '../lib/harness.mjs';
 
-let passed = 0;
-let failed = 0;
-function assert(cond, name, detail = '') {
-  if (cond) {
-    passed++;
-  } else {
-    failed++;
-    console.log(`  FAIL: ${name}${detail ? ' -- ' + detail : ''}`);
-  }
-}
+const t = harness('dungeon-foes');
+const assert = t.assert;
 
 // a straight-line findPath stub: open ground, no walls (the grammar under test is the
 // state machine; mesh routing is Phase A's proven ground).
@@ -694,7 +686,7 @@ const mkRavCtx = (player, dt, over = {}) => {
   assert(run(30) === run(120), 'flicker: 30fps and 120fps walk the same timeline');
 }
 
-if (failed > 0) process.exit(1);
+if (t.tally().fail) t.done();
 
 // ── THE DAMAGE MODEL IS THE SURFACE'S (Mac 2026-07-21: "it all needs to be 1 to 1") ──
 // hitFoe used to carry its own: its own flinch constant (0.18, commented "the surface
@@ -792,5 +784,4 @@ if (failed > 0) process.exit(1);
   assert(g.dead, 'smash: the husk dies to the string');
   assert(Math.abs(t.smash - SMASH_PER_KILL) < 1e-9, 'smash: one kill charges SMASH_PER_KILL', String(t.smash));
 }
-
-console.log(`\ndungeon-foes: ${passed} passed, ${failed} failed`);
+t.done();

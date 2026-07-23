@@ -12,6 +12,7 @@ import {
   ARCHETYPES,
   sideSeats,
 } from '../../src/morph/morphgen.js';
+import { harness } from '../lib/harness.mjs';
 import {
   makePalette,
   buildRover,
@@ -22,15 +23,8 @@ import {
 } from '../../src/morph/rover.js';
 import { buildProcBuggy, BUGGY_FAMILIES, SHIP_FAMILIES } from '../../src/morph/morphbody.js';
 
-let pass = 0,
-  fail = 0;
-function assert(ok, label, detail) {
-  if (ok) pass++;
-  else {
-    fail++;
-    console.log('  FAIL: ' + label + (detail ? ' -- ' + detail : ''));
-  }
-}
+const t = harness('morphgen');
+const assert = t.assert;
 const isRGB = (c) =>
   Array.isArray(c) && c.length === 3 && c.every((v) => Number.isInteger(v) && v >= 0 && v <= 255);
 
@@ -1352,5 +1346,5 @@ const isRGB = (c) =>
   assert(ok, 'generated specs compose through the full pipeline (all tiers, all forms)', why);
 }
 
-console.log(`\nmorphgen: ${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+if (t.tally().fail) t.done();
+t.done();

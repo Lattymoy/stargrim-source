@@ -16,6 +16,7 @@
 // Math.random() under src/audio/ re-opens it, and the failure is silent — nothing
 // crashes, replays just quietly stop matching.
 import { readdirSync, readFileSync, statSync } from 'fs';
+import { harness } from '../lib/harness.mjs';
 import { fileURLToPath } from 'url';
 import { dirname, join, relative, sep } from 'path';
 
@@ -23,21 +24,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(dirname(here));
 const audioDir = join(root, 'src', 'audio');
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-}
+const t = harness('audio-rng');
+const ok = t.ok;
 
 const walk = (d, out = []) => {
   for (const e of readdirSync(d)) {
@@ -145,5 +133,4 @@ ok('different seeds give different streams', () => {
   return arand() !== a;
 });
 
-console.log(`audio-rng: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

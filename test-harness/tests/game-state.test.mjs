@@ -8,25 +8,12 @@ import {
   markDiscovered,
   isDiscovered,
 } from '../../src/game/gameState.js';
+import { harness } from '../lib/harness.mjs';
 import { Scene, isScene } from '../../src/game/Scene.js';
 import { universeLocation, withGalaxy } from '../../src/space/map/cosmosSpine.js';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-}
+const t = harness('game-state');
+const ok = t.ok;
 
 // ── game state ──
 ok('createGameState is deterministic from rootSeed', () => {
@@ -131,5 +118,4 @@ ok('isScene duck-types correctly', () => {
   return isScene(good) && !isScene(bad1) && !isScene(bad2) && !isScene(null);
 });
 
-console.log(`game-state: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

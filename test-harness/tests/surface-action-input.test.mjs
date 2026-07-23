@@ -4,7 +4,7 @@
 // The action button now owns both without conflating them: tap performs the current
 // interaction (TAKE OFF confirmation in ship flight), while hold + vertical drag morphs.
 import { readFileSync } from 'fs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -12,22 +12,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const src = readFileSync(join(root, 'src', 'space', 'surfaceScene.js'), 'utf8');
 const code = stripCode(src);
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let result = false;
-  let error = null;
-  try {
-    result = fn();
-  } catch (e) {
-    error = e;
-  }
-  if (result === true) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL ${name}${error ? ' -- ' + error.message : ''}`);
-  }
-}
+const t = harness('surface-action-input');
+const ok = t.ok;
 
 function method(name, nextName) {
   const start = code.indexOf(`  ${name}(`);
@@ -65,5 +51,4 @@ ok('ship-flight action tap opens TAKE OFF confirmation before other interactions
 );
 ok('pointer release no longer contains direct swipe morph routing', () => !/morphInput\(/.test(up));
 
-console.log(`surface-action-input: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

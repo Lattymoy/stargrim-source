@@ -20,7 +20,7 @@ import {
   MOUTH_CHANCE,
   setMouthDryTest,
 } from '../../src/space/caveMouths.js';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import * as K from '../../src/space/terrainKernel.js';
 import {
   zoneForCell,
@@ -36,22 +36,8 @@ import {
   clearZoneCaches,
 } from '../../src/space/encounterZones.js';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  let err = null;
-  try {
-    r = fn();
-  } catch (e) {
-    err = e;
-  }
-  if (r === true) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL ${name}${err ? ' -- ' + err.message : ''}`);
-  }
-}
+const t = harness('zone-spacing');
+const ok = t.ok;
 
 // the shipped cell size. Kept here rather than imported because surfaceWorld is
 // browser-coupled; the drift guard below is what keeps the two honest.
@@ -349,5 +335,4 @@ ok('the priority is order-independent', () => {
   return fwd.join(',') === rev.join(',');
 });
 
-console.log(`zone-spacing: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

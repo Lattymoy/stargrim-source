@@ -18,24 +18,10 @@
 import { makePalette, buildRover, buildWalker, buildShip } from '../../src/morph/rover.js';
 import { buildProcBuggy } from '../../src/morph/morphbody.js';
 import { generateMorphSpec } from '../../src/morph/morphgen.js';
-import { allOf } from '../lib/harness.mjs';
+import { harness, allOf } from '../lib/harness.mjs';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  let err = null;
-  try {
-    r = fn();
-  } catch (e) {
-    err = e;
-  }
-  if (r === true) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL ${name}${err ? ' -- ' + err.message : ''}`);
-  }
-}
+const t = harness('player-morph');
+const ok = t.ok;
 
 const C = makePalette('ALLIANCE');
 const sig = (fs) =>
@@ -151,5 +137,4 @@ ok('every claimed form builds finite geometry', () =>
   }),
 );
 
-console.log(`player-morph: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

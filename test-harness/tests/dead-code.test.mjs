@@ -6,23 +6,14 @@
 // Laws #2, no copies).
 // ─────────────────────────────────────────────────────────────────────────
 import { fileURLToPath } from 'url';
+import { harness } from '../lib/harness.mjs';
 import { dirname, join } from 'path';
 import { deadScan } from '../lib/deadScan.mjs';
 import { KNOWN_DEAD } from '../lib/knownDead.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    console.log('       ' + e.message);
-  }
-  console.log(`  ${r ? 'ok  ' : 'FAIL'} ${name}`);
-  r ? pass++ : fail++;
-};
+const t = harness('dead-code');
+const ok = t.ok;
 
 const hits = deadScan(root);
 
@@ -42,5 +33,4 @@ ok('no KNOWN verdict outlives its subject (a wired or deleted name leaves the le
   return stale.length === 0;
 });
 
-console.log(`dead-code: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

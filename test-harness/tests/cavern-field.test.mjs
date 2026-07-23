@@ -2,19 +2,13 @@
 // Extracted from the walk view in the Cavern Integration Arc, Phase 0 slice 4 -- the frame
 // oracle proves the pixels did not move, and this proves the contract holds on its own.
 import { bakeComposite, CELL, ROCK } from '../../src/dungeon/composite.js';
+import { harness } from '../lib/harness.mjs';
 import { WALK_T } from '../../src/dungeon/dungeonNav.js';
 import { createCavernField } from '../../src/dungeon/cavernField.js';
 import { genModuleRoom, FLOOR } from '../../src/dungeon/modules.js';
 
-let pass = 0,
-  fail = 0;
-function assert(ok, what, got) {
-  if (ok) pass++;
-  else {
-    fail++;
-    console.log('  FAIL:', what, got !== undefined ? '-- ' + got : '');
-  }
-}
+const t = harness('cavern-field');
+const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got : m);
 
 const a = genModuleRoom('cave', 40, 0.4, undefined, 11);
 const b = genModuleRoom('hall', 40, 0.4, undefined, 12);
@@ -98,5 +92,5 @@ assert(F.combatAt(F.WXMIN - 900, 0) === 0, 'field: combatAt is 0 off the grid');
   assert(seen > 0, 'field: the fixture has a combat mask to read');
 }
 
-console.log(`\ncavern-field: ${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+if (t.tally().fail) t.done();
+t.done();

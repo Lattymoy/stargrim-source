@@ -25,25 +25,12 @@ import {
   placementStats,
   DEPOSIT_CELL,
 } from '../../src/space/encounterZones.js';
+import { harness } from '../lib/harness.mjs';
 import { wrecksNear, WRECK_CELL } from '../../src/space/wreckSites.js';
 import { mouthsNear, MOUTH_CELL } from '../../src/space/caveMouths.js';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  let err = null;
-  try {
-    r = fn();
-  } catch (e) {
-    err = e;
-  }
-  if (r === true) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL ${name}${err ? ' -- ' + err.message : ''}`);
-  }
-}
+const t = harness('placement-cost');
+const ok = t.ok;
 
 const SEED = 1; // surfaceWorld's zone-placement seed
 const ZC = 480; // surfaceWorld's ZONE_CELL
@@ -139,5 +126,4 @@ ok('clearing actually empties, it does not just reset the counter', () => {
   });
 }
 
-console.log(`placement-cost: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

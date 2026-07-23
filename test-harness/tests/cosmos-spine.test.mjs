@@ -10,26 +10,13 @@ import {
   locationToParams,
   locationFromParams,
 } from '../../src/space/map/cosmosSpine.js';
+import { harness } from '../lib/harness.mjs';
 import { childSeed } from '../../src/space/map/cosmosSeeds.js';
 import { universeChunk, queryUniverse } from '../../src/space/map/universeGen.js';
 import { generateGalaxy } from '../../src/space/map/galaxyGen.js';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-}
+const t = harness('cosmos-spine');
+const ok = t.ok;
 
 // ── The chain the spine documents matches what the generators implement ──
 // universeChunk exposes galaxySeed; generateGalaxy(galaxySeed) exposes node.systemSeed.
@@ -131,5 +118,4 @@ ok('partial location omits unset tiers in params', () => {
   return s.includes('g=9') && !s.includes('s=') && !s.includes('b=');
 });
 
-console.log(`cosmos-spine: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

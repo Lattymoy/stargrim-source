@@ -1,6 +1,29 @@
 # Gate Housekeeping Arc
 
-**Status:** EXECUTING (opened 2026-07-22, Mac; handed to the session same day:
+**Status:** COMPLETE (2026-07-22, all nine stages shipped in one delegated
+day). The arc's exit state: one counter (`lib/harness.mjs`, S3), one strip
+(S2), one partition shared by golden + coverage + budgets (S1/S5/S9), a
+hardened hook (S8), the dead-code and drift lines held mechanically (S6/S7),
+and the survey + locked extraction order waiting on the other side (S4). The
+next arc is the surfaceWorld carve, slice 1: wreckRender.
+
+**S3 SHIPPED 2026-07-22 (decision 2 executed, arc CLOSED)**: every assert
+suite now runs through `lib/harness.mjs` — 93 suites migrated (76 by a
+tolerant three-family migrator, 17 repaired from its two honest bug classes,
+celestial's seventeen sub-tallies collapsed by hand to one, 84 = 84), each
+verified by TALLY IDENTITY: same pass/fail count, same exit, or it flagged.
+The identity check earned its keep immediately — dungeon-foes silently lost
+24 assertions to a mid-file early-exit and the check refused the green.
+`class-editor-audit` is the one documented exception: a body-count REPORTER,
+not an assert suite; a fabricated pass tally would lie. THEN the flip:
+`t.ok` now THROWS on a non-boolean thunk return ("gate bug in ...") — and the
+fix wave was EMPTY, 82/82 on first run with the throw live, proven red by a
+planted truthy-string return. The one-shot migrator was deleted after use
+(the dead-code gate's own law). The uncommitted-restore trap struck a FOURTH
+time during the proofs, with the law already on the books — checkout reverted
+the migrated model-floor to its pre-migration shape mid-red-proof.
+
+(prior status: EXECUTING (opened 2026-07-22, Mac; handed to the session same day:
 "lead this like its your baby"). Order LOCKED: **S8 → S1 → S2 → S3**, the S4 survey
 read-only in parallel, S5–S7 and S9 sequenced after. Decisions locked: golden
 splits by scenario group + SUITE-OWNERS ledger (1); `harness.ok` throws on

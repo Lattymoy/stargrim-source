@@ -16,6 +16,7 @@
 //     off the overlaid nodes, so its neutron band tracks the real gates.
 // ═══════════════════════════════════════════════════════════════════════
 import { generateGalaxy } from '../../src/space/map/galaxyGen.js';
+import { harness } from '../lib/harness.mjs';
 import { generateSystem } from '../../src/space/systemGenerator.js';
 import { galaxyDanger } from '../../src/space/map/galaxyField.js';
 import {
@@ -32,16 +33,8 @@ import {
   FIELD_GATE_CHANCE,
 } from '../../src/space/neutronGates.js';
 
-let passed = 0;
-let failed = 0;
-function assert(cond, name, detail = '') {
-  if (cond) {
-    passed++;
-  } else {
-    failed++;
-    console.log(`  FAIL: ${name}${detail ? ' -- ' + detail : ''}`);
-  }
-}
+const t = harness('neutron-gates');
+const assert = t.assert;
 
 const neutronsIn = (g) => g.nodes.filter((n) => n.starClass === NEUTRON_CLASS);
 const SEEDS = [1, 7, 42, 913, 20260719];
@@ -232,5 +225,4 @@ const SEEDS = [1, 7, 42, 913, 20260719];
   );
 }
 
-console.log(`\nneutron-gates: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+t.done();

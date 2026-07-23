@@ -11,23 +11,10 @@ import {
   MORPH_STEPS,
   YAWS,
 } from '../../src/morph/morphBake.js';
+import { harness } from '../lib/harness.mjs';
 
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-};
+const t = harness('morph-bake');
+const ok = t.ok;
 
 const CW = 96,
   CH = 112;
@@ -165,5 +152,4 @@ if (canvasMod) {
   console.log('  (skipped the byte-identity check: no canvas module here)');
 }
 
-console.log(`morph-bake: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

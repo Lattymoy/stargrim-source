@@ -10,25 +10,12 @@ import {
   DANGER_BANDS,
   DANGER_PER_UNIT,
 } from '../../src/game/danger.js';
+import { harness } from '../lib/harness.mjs';
 import { createGameState } from '../../src/game/gameState.js';
 import { advanceTravel } from '../../src/game/travelClock.js';
 
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-};
+const t = harness('danger');
+const ok = t.ok;
 
 ok('a new game starts at zero danger', () => danger(createGameState(1)) === 0);
 ok('a fresh galaxy is the quietest band', () => dangerBand(createGameState(1)).id === 'quiet');
@@ -126,5 +113,4 @@ ok('the ramp rises with the meter', () => {
   return dangerLevel(g) > a;
 });
 
-console.log(`danger: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

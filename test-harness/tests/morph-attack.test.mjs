@@ -24,18 +24,10 @@ import {
   buildWalker,
   walkerPose,
 } from '../../src/morph/rover.js';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 
-let passed = 0;
-let failed = 0;
-function assert(cond, name, detail = '') {
-  if (cond) {
-    passed++;
-  } else {
-    failed++;
-    console.log(`  FAIL: ${name}${detail ? ' -- ' + detail : ''}`);
-  }
-}
+const t = harness('morph-attack');
+const assert = t.assert;
 const close = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
 
 // ── 1. the IK stretch cap ──
@@ -587,5 +579,4 @@ for (let seq = 0; seq < 4; seq++) {
   );
 }
 
-console.log(`\nmorph-attack: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+t.done();

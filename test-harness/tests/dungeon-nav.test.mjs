@@ -23,6 +23,7 @@
 //     (every seal-zone anchors) while staying unreachable from the entrance.
 // ═══════════════════════════════════════════════════════════════════════
 import { bakeComposite, makeHfSampler, CELL } from '../../src/dungeon/composite.js';
+import { harness } from '../lib/harness.mjs';
 import { layoutFromSeed } from '../../src/dungeon/cavernLayout.js';
 import {
   buildDungeonNav,
@@ -37,16 +38,8 @@ import {
   BORDER,
 } from '../../src/dungeon/dungeonNav.js';
 
-let passed = 0;
-let failed = 0;
-function assert(cond, name, detail = '') {
-  if (cond) {
-    passed++;
-  } else {
-    failed++;
-    console.log(`  FAIL: ${name}${detail ? ' -- ' + detail : ''}`);
-  }
-}
+const t = harness('dungeon-nav');
+const assert = t.assert;
 
 const FLOOR = -13;
 const rect = (gw, gh, type) => ({
@@ -512,5 +505,4 @@ const gauntlet = () => {
   assert(polys > 5000, `the stress actually stresses (${polys} polys)`, `only ${polys} polys`);
 }
 
-console.log(`\ndungeon-nav: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+t.done();

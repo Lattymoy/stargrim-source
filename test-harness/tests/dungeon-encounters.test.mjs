@@ -17,6 +17,7 @@
 //     can always reach the player).
 // ═══════════════════════════════════════════════════════════════════════
 import { bakeComposite, CELL } from '../../src/dungeon/composite.js';
+import { harness } from '../lib/harness.mjs';
 import {
   buildDungeonNav,
   findDungeonPath,
@@ -35,16 +36,8 @@ import {
   DOOR_STANDOFF,
 } from '../../src/dungeon/encounters.js';
 
-let passed = 0;
-let failed = 0;
-function assert(cond, name, detail = '') {
-  if (cond) {
-    passed++;
-  } else {
-    failed++;
-    console.log(`  FAIL: ${name}${detail ? ' -- ' + detail : ''}`);
-  }
-}
+const t = harness('dungeon-encounters');
+const assert = t.assert;
 
 const FLOOR = -13;
 const rect = (gw, gh, type) => ({
@@ -357,5 +350,4 @@ const chf = buildDungeonNav(comp, { x: 0, y: 0 });
   );
 }
 
-console.log(`\ndungeon-encounters: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+t.done();

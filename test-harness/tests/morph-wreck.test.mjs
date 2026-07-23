@@ -16,24 +16,11 @@
 // wreck every time it is looked at, or it reads as a rendering artefact rather than a
 // thing that happened.
 import { makePalette, buildRover, buildWalker, buildShip } from '../../src/morph/rover.js';
+import { harness } from '../lib/harness.mjs';
 import { wreckMorph, WRECK_STATE, damageToState, stateToDamage } from '../../src/morph/wreck.js';
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  let err = null;
-  try {
-    r = fn();
-  } catch (e) {
-    err = e;
-  }
-  if (r === true) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL ${name}${err ? ' -- ' + err.message : ''}`);
-  }
-}
+const t = harness('morph-wreck');
+const ok = t.ok;
 
 const C = makePalette('DESERT');
 const FORMS = {
@@ -378,5 +365,4 @@ ok('flame is hot at the root and smokes out at the tip', () => {
   return l(lows[0].b) > 120;
 });
 
-console.log(`morph-wreck: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

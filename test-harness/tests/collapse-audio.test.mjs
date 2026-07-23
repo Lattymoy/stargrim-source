@@ -25,17 +25,10 @@ import {
   LAYER_TAKES,
   LAYER_MIX,
 } from '../../src/space/warp/collapseTransition.js';
-import { allOf } from '../lib/harness.mjs';
+import { harness, allOf } from '../lib/harness.mjs';
 
-let passed = 0;
-let failed = 0;
-function assert(cond, name, detail = '') {
-  if (cond) passed++;
-  else {
-    failed++;
-    console.log(`  FAIL: ${name}${detail ? ' -- ' + detail : ''}`);
-  }
-}
+const t = harness('collapse-audio');
+const assert = t.assert;
 const cue = (sheet, id) => sheet.find((x) => x.id === id);
 
 const T = COLLAPSE_TUNING;
@@ -191,5 +184,4 @@ const line = point + T.LINE_S;
   );
 }
 
-console.log(`\ncollapse-audio: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+t.done();

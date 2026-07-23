@@ -8,27 +8,13 @@
 import { readFileSync, existsSync, readdirSync, statSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join, relative } from 'path';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(dirname(here));
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-}
+const t = harness('shell');
+const ok = t.ok;
 
 const walk = (d, out = []) => {
   for (const e of readdirSync(d)) {
@@ -102,5 +88,4 @@ ok('every src/game module is reachable from startRuntime', () => {
   return unreached.length === 0;
 });
 
-console.log(`shell: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

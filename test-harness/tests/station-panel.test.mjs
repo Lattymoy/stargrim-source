@@ -2,22 +2,10 @@
 // what the controller HIT-TESTS against: if the field collapses or the strip
 // escapes the body, taps land on nothing and the failure is silent on screen.
 import { STATION_BAYS, layoutStationPanel, stationStripMetrics } from '../../src/ui/stationPanel.js';
+import { harness } from '../lib/harness.mjs';
 
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
-  try {
-    r = fn();
-  } catch {
-    r = false;
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-};
+const t = harness('station-panel');
+const ok = t.ok;
 
 ok('a closed panel collapses onto the bar', () => {
   const L = layoutStationPanel(430, 600, 0);
@@ -87,5 +75,4 @@ ok('MECHANIC is present — the one bay with defined behaviour', () =>
   STATION_BAYS.some((b) => b.id === 'mech'));
 ok('bay ids are unique', () => new Set(STATION_BAYS.map((b) => b.id)).size === STATION_BAYS.length);
 
-console.log(`station-panel: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

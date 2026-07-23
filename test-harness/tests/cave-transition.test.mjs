@@ -10,18 +10,11 @@
 // has never had, so the branch fell through and the swap was an instant cut. Nothing failed.
 // A test that asserts the Runtime knows this effect is the guard against that repeating.
 import { readFileSync } from 'node:fs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import { startCave, tickCave, caveDone, caveProgress, CAVE_TIMING } from '../../src/space/caveTransition.js';
 
-let pass = 0,
-  fail = 0;
-function assert(ok, what, got) {
-  if (ok) pass++;
-  else {
-    fail++;
-    console.log('  FAIL:', what, got !== undefined ? '-- ' + got : '');
-  }
-}
+const t = harness('cave-transition');
+const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got : m);
 
 // ── the beat runs once, on the clock it is handed ──
 {
@@ -84,5 +77,5 @@ function assert(ok, what, got) {
   assert(/caveContext\(/.test(sc), 'surface: it provides the caveContext the branch reads');
 }
 
-console.log(`\ncave-transition: ${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+if (t.tally().fail) t.done();
+t.done();

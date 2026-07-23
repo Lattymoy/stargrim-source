@@ -11,16 +11,10 @@
 // resizeCavernView mutates live module bindings; read them through the namespace import so
 // each assertion sees the current value, not an import-time snapshot.
 import * as view from '../../src/dungeon/cavernTerrain.js';
+import { harness } from '../lib/harness.mjs';
 
-let pass = 0;
-let fail = 0;
-function ok(name, cond, detail = '') {
-  if (cond) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL ${name}${detail ? ' -- ' + detail : ''}`);
-  }
-}
+const t = harness('cavern-view');
+const ok = (name, cond, detail = '') => t.assert(cond, detail ? name + ' -- ' + detail : name);
 
 // 1. a landscape display: the view must become that size, not stay 270x480.
 {
@@ -72,5 +66,4 @@ function ok(name, cond, detail = '') {
 // reset to the default so import order does not leak a size into other suites
 view.resizeCavernView(270, 480);
 
-console.log(`cavern-view: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

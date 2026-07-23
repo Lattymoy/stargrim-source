@@ -16,7 +16,7 @@
 // date. If a module is allowed to sit unreachable, that decision should be
 // visible here rather than invisible in the tree.
 import { readdirSync, readFileSync, statSync, existsSync } from 'fs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import { fileURLToPath } from 'url';
 import { join, dirname, relative, resolve } from 'path';
 
@@ -39,22 +39,8 @@ const KNOWN = {
     'combat-voice experiment, superseded by the baked combat audio. Kept deliberately.',
 };
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    r = false;
-    if (process.env.VERBOSE) console.error(name, e);
-  }
-  if (r) pass++;
-  else {
-    fail++;
-    console.log('FAIL:', name);
-  }
-}
+const t = harness('orphans');
+const ok = t.ok;
 
 const walk = (d, out = []) => {
   if (!existsSync(d)) return out;
@@ -137,5 +123,4 @@ ok('every KNOWN exception is still actually unreachable (stale entries are remov
   return stale.length === 0;
 });
 
-console.log(`orphans: ${pass} passed, ${fail} failed  (${unreached.length} known-unreachable)`);
-process.exit(fail ? 1 : 0);
+t.done();

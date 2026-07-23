@@ -2,7 +2,7 @@
 // tap will perform, then switch to a live morph rail while it is held and dragged.
 
 import { readFileSync } from 'fs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -11,21 +11,8 @@ const scene = stripCode(readFileSync(join(root, 'src', 'space', 'surfaceSceneVis
 const visual = stripCode(readFileSync(join(root, 'src', 'ui', 'surfaceActionVisual.js'), 'utf8'));
 const boot = stripCode(readFileSync(join(root, 'src', 'game', 'startRuntime.js'), 'utf8'));
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let result = false;
-  try {
-    result = fn();
-  } catch {
-    result = false;
-  }
-  if (result) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL ${name}`);
-  }
-}
+const t = harness('surface-action-visual');
+const ok = t.ok;
 
 ok('the runtime registers the visual surface scene', () =>
   /from ['"]\.\.\/space\/surfaceSceneVisual\.js['"]/.test(boot),
@@ -59,5 +46,4 @@ ok('the visual layer stays canvas-only and palette-bound', () =>
   !/document\.|createElement|innerHTML|<svg|SVG/.test(visual),
 );
 
-console.log(`surface-action-visual: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

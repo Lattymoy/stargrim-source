@@ -11,22 +11,12 @@
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { stripCode, allOf } from '../lib/harness.mjs';
+import { harness, stripCode, allOf } from '../lib/harness.mjs';
 import { RENDER_FEATURES } from '../../src/space/surfaceWorld.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-let pass = 0,
-  fail = 0;
-const ok = (name, fn) => {
-  let r = false;
-  try {
-    r = fn();
-  } catch (e) {
-    console.log('       ' + e.message);
-  }
-  console.log(`  ${r ? 'ok  ' : 'FAIL'} ${name}`);
-  r ? pass++ : fail++;
-};
+const t = harness('render-features');
+const ok = t.ok;
 
 const world = stripCode(readFileSync(join(root, 'src', 'space', 'surfaceWorld.js'), 'utf8'));
 const cover = stripCode(readFileSync(join(root, 'test-harness', 'golden-coverage.mjs'), 'utf8'));
@@ -58,5 +48,4 @@ ok('the coverage prover lifts the parity page and scenarios, never a copy', () =
   return /surface-parity\.mjs/.test(cover) && !/__capture\s*=/.test(cover);
 });
 
-console.log(`render-features: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();

@@ -17,7 +17,7 @@
 // same audit found the Phaser gate was not -- so every assertion here is proven against
 // the exact prior defect it is meant to stop.
 import { readFileSync } from 'fs';
-import { stripCode } from '../lib/harness.mjs';
+import { harness, stripCode } from '../lib/harness.mjs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -28,22 +28,8 @@ const src = readFileSync(SRC, 'utf8');
 // matches its own documentation is worthless
 const code = stripCode(src);
 
-let pass = 0;
-let fail = 0;
-function ok(name, fn) {
-  let r = false;
-  let err = null;
-  try {
-    r = fn();
-  } catch (e) {
-    err = e;
-  }
-  if (r === true) pass++;
-  else {
-    fail++;
-    console.log(`  FAIL ${name}${err ? ' -- ' + err.message : ''}`);
-  }
-}
+const t = harness('wreck-render');
+const ok = t.ok;
 
 ok('the source was read and comments stripped', () => code.length > 20000);
 
@@ -149,5 +135,4 @@ ok('the old bare cutoff is gone from the distance test', () => {
   return !/dist\s*>\s*WRECK_FULL_DIST/.test(block);
 });
 
-console.log(`wreck-render: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+t.done();
