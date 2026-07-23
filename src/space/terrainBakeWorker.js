@@ -6,12 +6,13 @@
 // It shares no memory with the main thread, so it receives the surface's biome amounts as
 // plain data, bakes a whole chunk, and transfers the channel buffers back zero-copy. The
 // main thread reassembles them into a chunk (see attachBaked in terrainCache).
-import { configure } from './terrainKernel.js';
+import { configure, setSurfaceCarve } from './terrainKernel.js';
 import { bakeChunk, chunkBuffers } from './terrainCache.js';
 
 onmessage = (e) => {
   const m = e.data;
-  configure(m.amounts);
+  configure(m.amounts); // clears any prior carve
+  if (m.carve) setSurfaceCarve(m.carve);
   const c = bakeChunk(m.x0, m.y0, m.n, m.step);
   const { channels, transfer } = chunkBuffers(c);
   postMessage(

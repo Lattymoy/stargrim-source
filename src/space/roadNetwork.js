@@ -540,12 +540,7 @@ export function profileRoute(points, cls = ROAD_CLASSES.road, opts = {}) {
  *
  * carveHeight(sample, distFromCentre, naturalZ) -> z the terrain should take
  */
-export function carveHeight(sample, dist, naturalZ) {
-  if (dist <= sample.corridor) return sample.roadZ;
-  const t = Math.min(1, (dist - sample.corridor) / sample.skirt);
-  const e = t * t * (3 - 2 * t); // smoothstep out to untouched ground
-  return sample.roadZ + (naturalZ - sample.roadZ) * e;
-}
+export { carveHeight } from './terrainKernel.js';
 
 /**
  * Assemble a whole network.

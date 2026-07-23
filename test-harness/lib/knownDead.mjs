@@ -25,7 +25,6 @@ export const KNOWN_DEAD = {
     setElapsed: 'save-staging: the elapsed-restore hook for the greenfield persistence (ported clock API; the loader is what will call it)',
   },
   'src/space/roadNetwork.js': {
-    carveHeight: 'terrain-integration API: route profiles already emit corridor/skirt carve data; the terrain height consumer is the staged caller',
   },
   'src/space/surfaceScene.js': {
     _confirmWreckClaim: 'designed-pending: the full-roster claim confirmation, recorded NOT YET WIRED (S3 wreck work)',

@@ -81,6 +81,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | station-panel-controller.test.mjs | VESSEL |
 | station-panel.test.mjs | VESSEL |
 | structure-models.test.mjs | SETTLEMENT |
+| terrain-carve.test.mjs | SETTLEMENT |
 | surface-action-input.test.mjs | SURFACE |
 | surface-action-visual.test.mjs | SURFACE |
 | surface-ground-cloud-visibility.test.mjs | SURFACE |

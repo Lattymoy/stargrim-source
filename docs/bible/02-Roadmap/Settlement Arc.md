@@ -264,6 +264,30 @@ rivers**, so it is the one to test water behaviour against.
 
 ## The integration contract
 
+**S1 SHIPPED 2026-07-23 -- the kernel carve choke point.** Mac lifted the integration
+deferral with two conditions: careful, and built so it never needs a refactor. The shape
+that satisfies both: settlements never enter `surfaceWorld`'s body at all (the extraction
+arc is sawing it; a born-extracted module follows), and the terrain reshaping happens at
+ONE data-driven choke point inside `terrainKernel` -- `setSurfaceCarve({roads, cities})`
+takes flat Float32Arrays (roads stride 5: x, y, roadZ, corridor, skirt; cities stride 6:
+cx, cy, hx, hy, platformZ, skirt), builds a spatial hash (cell 256u, each sample indexed
+into every cell its influence touches, so the hot-path miss is one Map.get), and BOTH
+`elevAt` and `roverGroundH` apply `carveAt` as their final step -- every consumer (live
+raster, cache bake, both workers) inherits the carved ground and the cache's gh == wz
+identity cannot split. `carveHeight` single-homes in the kernel (the network layer
+re-exports it; the staged knownDead entry expired). Workers: the bake worker takes carve
+per job beside `amounts`; the raster worker re-runs `configure` every frame, so configure
+does NOT clear the carve -- the host ships it version-gated (once per `setSurfaceCarve`,
+frames otherwise carry only the version) and surface setup clears explicitly. Values are
+f32 (clone weight); the corridor equality is exact at `Math.fround`. Gated by
+`terrain-carve.test.mjs` (11), six break classes red including the identity split and the
+raster hand-off. Bake cost measured for S2: scatter+network 0.7-1.4s per planet across
+biomes -- an async settlementBakeWorker on the terrainBakeWorker pattern, not an arrival
+hitch. Next: S2 the bake pipeline, S3 the born-extracted render module flag-gated OFF in
+the registry, S4 city/building rendering, S5 the flag flip on Mac's eye.
+
+
+
 None of this is wired in. When it is, this is the shape:
 
 **Roads and cities carve the height field; they are not drawn on top of it.** For any world
