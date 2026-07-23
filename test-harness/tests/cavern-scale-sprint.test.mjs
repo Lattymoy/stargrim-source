@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { harness, stripCode } from '../lib/harness.mjs';
 import { driveFoot } from '../../src/morph/drive.js';
 import { FOE_HEIGHT_U } from '../../src/dungeon/cavernBodies.js';
-import { RUN_GAIT } from '../../src/ui/figure.js';
+import { RUN_GAIT, buildFigure, figurePalette } from '../../src/ui/figure.js';
 import { PLAYER_HEIGHT_U } from '../../src/dungeon/cavernPlayer.js';
 import { CAVERN_FOOT_SPEED, CAVERN_GAIT_SCALE } from '../../src/dungeon/cavernSim.js';
 
@@ -93,11 +93,39 @@ t.ok(
 );
 t.ok(
   'rifle stays two-handed while sprinting and draws outside combat aim',
+  // d1319a56 gave the sprint a low carry, so the arm target is no longer a const
+  // (it takes a sprint adjustment). The INTENT this guards is unchanged: the hold
+  // is still two-handed, still keyed off rifleHold, and still drawn outside aim.
   () =>
     figureSrc.includes('const rifleHold = Math.max(rifleCarry, shoot)') &&
     figureSrc.includes('run * (1 - rifleHold)') &&
-    figureSrc.includes('const target = (toolArm ? 1.02 : 1.18) + brace;') &&
+    figureSrc.includes('let target = (toolArm ? 1.02 : 1.18) + brace;') &&
     figureSrc.includes('if (rifleHold > 0.02 && handL && handR)'),
+);
+t.ok(
+  'a sprinting weapon points DOWN, and aiming overrides it',
+  // the carry only engages at a run, and `shoot` cancels it, so a fight keeps the
+  // rifle in the shoulder at a dead run. Measured, not just grepped.
+  () => {
+    const tip = (o) => {
+      const f = buildFigure(figurePalette(), o);
+      let best = null;
+      let bd = -1;
+      for (const q of f)
+        for (const pt of q.p) {
+          const d = Math.hypot(pt[0], pt[1]);
+          if (d > bd) {
+            bd = d;
+            best = pt;
+          }
+        }
+      return best[2];
+    };
+    const stand = tip({ rifle: 1, phase: 1.2 });
+    const sprint = tip({ rifle: 1, mov: 1, run: 1, phase: 1.2 });
+    const aiming = tip({ rifle: 1, shoot: 1, mov: 1, run: 1, phase: 1.2 });
+    return sprint < stand - 3 && aiming > stand - 1;
+  },
 );
 
 t.done();
