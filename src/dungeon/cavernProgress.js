@@ -11,10 +11,11 @@
 //
 //   found    mouths the player has stood at -- a map can draw them, and a mouth you have
 //            never seen should not be on it
-//   cleared  caverns whose fights are done, so a cleared cavern stays cleared
-//   inside   the address of the cavern the player is in, so closing the game underground and
-//            opening it again puts you back underground rather than on the surface above
+//   cleared  caverns whose fights are done, so a cleared cavern stays cleared in game state
+//   inside   the address of the cavern the player is in, so a future save layer can resume it
 //
+// This module defines the serialisable slice; it does not itself write browser storage. Until
+// the project-wide save layer owns `game`, these values persist for the live runtime session.
 // The address is a planet plus a CELL, never a position: a cell is the same fact on every
 // device and at every scale, where a position is a float that a later change to placement
 // would silently invalidate.
@@ -63,8 +64,9 @@ export function isCleared(state, body, seed) {
 }
 
 /**
- * Going under. Records where, so a session that ends down here resumes down here -- the mouth
- * cell is what a resume needs, because everything else about the cavern rebuilds from it.
+ * Going under. Records the deterministic resume address. A project-wide save layer can
+ * serialise this slice later; during the current runtime it is the authoritative in-memory
+ * location.
  */
 export function enterCavern(state, body, mouth, seed) {
   state.inside = { body, ci: mouth.ci, cj: mouth.cj, seed: seed >>> 0 };
@@ -78,8 +80,8 @@ export function leaveCavern(state) {
 }
 
 /**
- * Fold a loaded save into a fresh state, so an old save without this slice still boots and a
- * newer one keeps what it had. Same tolerance the rest of the spine gives its own slices.
+ * Fold a loaded or in-memory state into a fresh shape, so an older state without this slice
+ * still boots and a newer one keeps what it had.
  */
 export function sanitizeCavernState(raw) {
   const s = createCavernState();
