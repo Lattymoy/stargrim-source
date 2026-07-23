@@ -25,6 +25,7 @@ jobs:
       - name: Apply cavern scale and sprint repair
         run: |
           python .github/scripts/cavern-scale-sprint-repair.py
+          python .github/scripts/cavern-player-scale-contract.py
           python .github/scripts/cavern-scale-sprint-contracts.py
       - name: Format changed sources
         run: npx prettier --write src/morph/drive.js src/ui/figure.js src/dungeon/cavernBodies.js src/dungeon/cavernPlayer.js src/dungeon/cavernScene.js src/dungeon/cavernSim.js test-harness/OWNERS.md test-harness/tests/cavern-presentation.test.mjs test-harness/tests/cavern-scale-sprint.test.mjs test-harness/cavern-scale-sprint-smoke.mjs
@@ -100,6 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           rm -f .github/scripts/cavern-scale-sprint-repair.py
+          rm -f .github/scripts/cavern-player-scale-contract.py
           rm -f .github/scripts/cavern-scale-sprint-contracts.py
           rm -f .github/cavern-scale-sprint-rerun
           rm -f cavern-scale-sprint-targeted.log cavern-scale-sprint-full.log
