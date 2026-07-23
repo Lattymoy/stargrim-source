@@ -304,9 +304,22 @@ field-grid rebuild so no chunk bakes against a stale carve. The seed derives fro
 S3, loudly, in `applyBake`: chunks the field cache baked before an async layout lands are
 pre-carve; the ring must be invalidated at that moment or cached and live terrain disagree
 along roads. Gated by `settlement-bake.test.mjs` (11), six break classes red including a
-poisoned-carve probe the first cut could not see. Next: S3 the render module + the cache
-invalidation, S4 city/building rendering, S5 the registry flag + golden rebaseline on
-Mac's eye.
+poisoned-carve probe the first cut could not see. **S3 SHIPPED 2026-07-23 -- ground rendering + cache-era coherence.** Roads and platforms
+appear as GROUND MATERIAL inside `rasterTerrain` itself -- conformal by construction, no
+sprites, no decals: `carveMatAt(wx, wy)` (same spatial index as the height carve) returns
+paved / shoulder / platform, the raster swaps the biome base colour for the settlement
+material and the rock texture yields to paving; the skirt stays mat 0 and wears the biome's
+own ground under the height blend. The road carve row grew to stride 6 -- [x, y, roadZ,
+pavedHalf, corridor, skirt] -- because the paved band is the class's own width, not a
+guessed fraction of the corridor. Cache coherence rooted in terrainCache, self-healing:
+every chunk stamps the carve VERSION it baked under, `gridWant` sweeps stale-era chunks
+per frame, `gridPublish` refuses a publish from an older era, and the bake-worker job now
+CARRIES the carve and echoes main's era back (the S1 source-tie had checked only the
+workers' consumption and missed that the job never carried it -- supply, echo, stamp,
+sweep and refuse are all tied now, plus behavioural sweep/refuse assertions). No
+surfaceWorld render diff at all: with no layout the raster pays one null check per pixel.
+Next: S4 city structure + building rendering (Mac's call pending: live oblique faces vs a
+sprite bake), S5 the registry flag + golden rebaseline on Mac's eye.
 
 
 

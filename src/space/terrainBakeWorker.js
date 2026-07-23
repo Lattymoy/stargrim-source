@@ -11,8 +11,8 @@ import { bakeChunk, chunkBuffers } from './terrainCache.js';
 
 onmessage = (e) => {
   const m = e.data;
-  configure(m.amounts); // clears any prior carve
-  if (m.carve) setSurfaceCarve(m.carve);
+  configure(m.amounts);
+  setSurfaceCarve(m.carve && (m.carve.roads || m.carve.cities) ? m.carve : null);
   const c = bakeChunk(m.x0, m.y0, m.n, m.step);
   const { channels, transfer } = chunkBuffers(c);
   postMessage(
@@ -25,6 +25,7 @@ onmessage = (e) => {
       n: m.n,
       step: m.step,
       amounts: m.amounts,
+      carveV: m.carve ? m.carve.v : 0, // MAIN's era, echoed -- gridPublish compares
       channels,
     },
     { transfer },

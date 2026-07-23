@@ -66,13 +66,14 @@ export function bakeSettlementLayout(seed, amounts, opts = {}) {
   // city platform is a rect row
   let total = 0;
   for (const l of net.links) total += l.profile.samples.length;
-  const roads = new Float32Array(total * 5);
+  const roads = new Float32Array(total * 6);
   let w = 0;
   for (const l of net.links)
     for (const sm of l.profile.samples) {
       roads[w++] = sm.x;
       roads[w++] = sm.y;
       roads[w++] = sm.roadZ;
+      roads[w++] = l.cls.width / 2; // the paved driving band
       roads[w++] = sm.corridor;
       roads[w++] = sm.skirt;
     }

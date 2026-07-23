@@ -80,7 +80,7 @@ t.ok('the carve round-trips through the kernel: city centres read platformZ, roa
 });
 t.ok('carve arrays are well-formed: strides exact, every value finite', () => {
   return (
-    bake.carve.roads.length % 5 === 0 &&
+    bake.carve.roads.length % 6 === 0 &&
     bake.carve.cities.length % 6 === 0 &&
     bake.carve.roads.every(Number.isFinite) &&
     bake.carve.cities.every(Number.isFinite)
@@ -90,13 +90,14 @@ t.ok('the bake probes UNCARVED ground -- a poison carve left by a prior surface 
   configure(BARREN);
   // poison: a fat carve across the bake region, as if a previous surface's
   // layout was never cleared
-  const poison = new Float32Array(200 * 5);
+  const poison = new Float32Array(200 * 6);
   for (let i = 0; i < 200; i++) {
-    poison[i * 5] = -9000 + i * 90;
-    poison[i * 5 + 1] = 0;
-    poison[i * 5 + 2] = 500; // absurd height: any probe through it screams
-    poison[i * 5 + 3] = 120;
-    poison[i * 5 + 4] = 120;
+    poison[i * 6] = -9000 + i * 90;
+    poison[i * 6 + 1] = 0;
+    poison[i * 6 + 2] = 500; // absurd height: any probe through it screams
+    poison[i * 6 + 3] = 60;
+    poison[i * 6 + 4] = 120;
+    poison[i * 6 + 5] = 120;
   }
   setSurfaceCarve({ roads: poison, cities: null });
   const b = bakeSettlementLayout(41, BARREN);
@@ -126,7 +127,7 @@ t.ok('the seed is stable in what determines the surface', () => {
 t.ok('the switch is OFF until S5 and clearSettlements clears the kernel', () => {
   configure(BARREN);
   const z0 = elevAt(7, 7);
-  setSurfaceCarve({ roads: new Float32Array([7, 7, z0 + 5, 40, 60]), cities: null });
+  setSurfaceCarve({ roads: new Float32Array([7, 7, z0 + 5, 26, 40, 60]), cities: null });
   clearSettlements();
   return SETTLEMENTS_ENABLED === false && elevAt(7, 7) === z0;
 });

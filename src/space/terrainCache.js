@@ -45,6 +45,7 @@ import {
   iceAmt,
   lavaAmt,
   tempAmt,
+  getSurfaceCarve,
 } from './terrainKernel.js';
 
 // The SAMPLER lives in the kernel (rasterTerrain reads it, and the kernel must not import
@@ -194,6 +195,12 @@ export function bakeRows(c, maxRows) {
 export function bakeChunk(x0, y0, n, step) {
   const c = beginChunk(x0, y0, n, step);
   bakeRows(c, n);
+  // CARVE COHERENCE (Settlement Arc S3): a chunk records the settlement-carve
+  // version its heights were read under. When the version moves -- an async
+  // settlement bake landing mid-session -- gridWant sweeps the stale chunks
+  // and the ring rebakes carved. Self-healing at the cache layer: no caller
+  // has to remember to invalidate.
+  c.carveV = getSurfaceCarve().v;
   return c;
 }
 
@@ -243,6 +250,7 @@ export function createGrid(cells = 512, step = suggestedStep()) {
     slots: new Array(16).fill(null),
     wip: null, // the chunk under construction, if any
     baked: 0, // lifetime counter of COMPLETED chunks, for budgeting and tests
+    carveV: getSurfaceCarve().v, // settlement-carve era; gridWant sweeps on change
   };
 }
 
@@ -358,6 +366,8 @@ export function attachBaked(msg) {
     y0: msg.y0,
     n: msg.n,
     step: msg.step,
+    carveV: msg.carveV, // the settlement-carve era the worker baked under
+
     inv: 1 / msg.step,
     craterAmt: msg.amounts.craterAmt,
     iceAmt: msg.amounts.iceAmt,
@@ -382,6 +392,14 @@ export function attachBaked(msg) {
  * thread, or a bake worker off it.
  */
 export function gridWant(g, wx, wy, vx = 0, vy = 0) {
+  // carve-version sweep: drop every resident chunk baked under an older
+  // settlement carve, then let the normal want logic rebake the neighbourhood
+  const cv = getSurfaceCarve().v;
+  if (g.carveV !== cv) {
+    for (let i = 0; i < g.slots.length; i++)
+      if (g.slots[i] !== null && g.slots[i].carveV !== cv) g.slots[i] = null;
+    g.carveV = cv;
+  }
   const ci = Math.floor(wx * g.inv),
     cj = Math.floor(wy * g.inv);
   const want = [[ci, cj]];
@@ -419,6 +437,9 @@ export function gridWant(g, wx, wy, vx = 0, vy = 0) {
 
 /** Publish a completed chunk into the grid. Evicts whatever shared its slot. */
 export function gridPublish(g, c) {
+  // a bake that raced a carve change is meaningless under the new ground --
+  // same law as the surface-change drop in the bake worker's reply handler
+  if (c.carveV !== undefined && c.carveV !== getSurfaceCarve().v) return g.baked;
   g.slots[((c.ci & 3) << 2) | (c.cj & 3)] = c;
   g.baked++;
   return g.baked;

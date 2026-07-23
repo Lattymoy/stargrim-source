@@ -151,6 +151,7 @@ import {
   dispose as workerDispose,
 } from './terrainWorkerHost.js';
 import { initSettlements, settlementSeed } from './settlementWorld.js';
+import { getSurfaceCarve } from './terrainKernel.js';
 import {
   GREATSWORD_COMBO,
   HEAVYBOLT_COMBO,
@@ -985,7 +986,12 @@ function bakeWorkerTick(px, py, vx, vy) {
   if (want === null) return true; // neighbourhood already resident
   bakeInFlight = true;
   bakeStartedAt = performance.now();
-  bakeWorker.postMessage({ ...want, id: ++bakeSeq, amounts: currentAmounts() });
+  bakeWorker.postMessage({
+    ...want,
+    id: ++bakeSeq,
+    amounts: currentAmounts(),
+    carve: getSurfaceCarve(),
+  });
   return true;
 }
 let bakeSeq = 0;
