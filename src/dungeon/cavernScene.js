@@ -40,7 +40,7 @@ import { createCavernTerrain, BW, BH, RHL, ZV, T_CT } from './cavernTerrain.js';
 import { createCavernOverlay } from './cavernOverlay.js';
 import { createFoeRender } from './cavernBodies.js';
 import { createPlayerRender } from './cavernPlayer.js';
-import { createCavernSim } from './cavernSim.js';
+import { createCavernSim, PLAYER_REACH_SCALE } from './cavernSim.js';
 import { drawFloater } from '../space/combatFloaters.js';
 import { stepRing, drawRing, makeRing } from '../space/combatRing.js';
 import { playUiTap, playUiOpen, playUiClose } from '../audio/uiAudio.js';
@@ -216,7 +216,17 @@ export class CavernScene extends Scene {
     // the ring EASES here, where the delta lives; render only draws it. Model in update,
     // picture in render -- the same split every other part of this scene keeps.
     const anim = sim.comboActive ? comboAnim(sim.combo, sim.comboT) : null;
-    stepRing(this._ring, sim.combo, anim, ENEMY_R, s);
+    // Same scale the melee hit test uses, so the ring keeps its promise. The
+    // heavybolt is NOT scaled: it draws a firing lane, and its target marking
+    // still uses the full range -- shrinking the lane alone would misreport it.
+    stepRing(
+      this._ring,
+      sim.combo,
+      anim,
+      ENEMY_R,
+      s,
+      sim.weapon === 'heavybolt' ? 1 : PLAYER_REACH_SCALE,
+    );
 
     // The shared top-bar panels use the surface's rates and never overlap.
     const target = this._menuOpen ? 1 : 0;

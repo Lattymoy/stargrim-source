@@ -24,10 +24,14 @@ const COL = '125,232,243';
  * @param {object|null} anim comboAnim's output, or null when the string is idle
  * @param {number} enemyR the body radius the reach is padded by
  * @param {number} dt seconds
+ * @param {number} [rangeScale] per-scene reach multiplier on the BLADE range only
+ *   (the enemy body radius is not scaled -- that is the foe's size, not our reach).
+ *   The dungeon runs below 1; the surface leaves it at 1.
  */
-export function stepRing(ring, combo, anim, enemyR, dt) {
+export function stepRing(ring, combo, anim, enemyR, dt, rangeScale = 1) {
   const live = anim && !anim.idle ? anim.step : null;
-  const targetR = (live ? live.range : Math.max(...combo.steps.map((w) => w.range))) + enemyR;
+  const targetR =
+    (live ? live.range : Math.max(...combo.steps.map((w) => w.range))) * rangeScale + enemyR;
   const targetArc = live ? live.arc : combo.steps[0].arc;
   if (ring.r === 0) ring.r = targetR; // no grow-from-nothing on the first frame
   const k = Math.min(1, dt * EASE);

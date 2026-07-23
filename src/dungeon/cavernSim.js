@@ -89,6 +89,15 @@ const DEFEAT_FLASH_S = 0.6; // and its red wash
  *   nothing of save state: it reports, the scene records -- the same split the world/scene
  *   seam already uses for entry.
  */
+// THE DUNGEON'S REACH. The combo definitions are SHARED with the surface, but the
+// cavern renders at ZV 1.45 against the surface rover's 1.25, so the identical
+// world reach drew ~16% bigger on screen and read as over-long. This trims the
+// blade range in the dungeon only. It is applied to BOTH the hit test and the
+// reach ring from this one constant, because the ring exists to promise that an
+// enemy inside it is not whiffed at -- shrinking the drawing alone would make the
+// ring lie. The enemy body radius is NOT scaled: that is the foe's size.
+export const PLAYER_REACH_SCALE = 0.8;
+
 export function createCavernSim({
   field,
   combo,
@@ -251,7 +260,9 @@ export function createCavernSim({
           nearestE = f;
         }
       }
-      const inReach = !!nearestE && Math.sqrt(nearD) < comboReach(S.combo);
+      // scaled with the hit test, or the string would keep holding for enemies the
+      // shortened blade can no longer actually reach
+      const inReach = !!nearestE && Math.sqrt(nearD) < comboReach(S.combo) * PLAYER_REACH_SCALE;
       const holdString = holdsString({
         stopped,
         blocked: false,
@@ -331,7 +342,8 @@ export function createCavernSim({
               ey = f.y - S.player.y;
             // reach is the blade tip PLUS the body radius, so an enemy inside the ring is
             // never slashed-at and missed (the surface's own dead-shell fix)
-            if (!inStrikeCone(ex, ey, w.range + ENEMY_R, S.combatFace, w.arc)) continue;
+            if (!inStrikeCone(ex, ey, w.range * PLAYER_REACH_SCALE + ENEMY_R, S.combatFace, w.arc))
+              continue;
             const dd = Math.hypot(ex, ey) || 1;
             // a kill charges the gauge, whatever landed it -- blade, bolt or coup
             if (hitFoe(f, w.dmg, ex / dd, ey / dd, w.knock)) {
