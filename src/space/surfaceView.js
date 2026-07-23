@@ -23,12 +23,19 @@ export const V = {
   nowT: 0,
   dtReal: 0,
   // projection / camera
-  ZV: 1.25,
-  T_CT: 1,
-  T_HS: 0,
+  ZV: 1.25, // vertical projection scale; eased per form (rover 1.25 / walker 1.45, proto 2502-2509)
+  T_CT: 1, // terrain tilt (from camTilt; boot-assigned, re-derived per frame under combat)
+  T_HS: 1.25, // elevation -> screen px (relief; compresses a touch at the steeper combat angle)
   HORIZON: 0,
-  camZ: 0,
-  camShX: 0,
+  camZ: 0, // eased to the rover's ground height by updateMorph
+  camVert: 0, // camera vertical: landing bob + speed rumble, set by updateMorph
+  camBob: 0, // landing-bob spring (kicked by touchdown impact in updateMorph)
+  camBobV: 0,
+  camShX: 0, // horizontal shake: 0 in traversal; combat footstep/strike shake + kick drive it
+  camShakeAmp: 0, // footstep/seal shake amplitude; decays fast, resampled per frame
+  camKickX: 0, // directional strike punch ALONG the cut (springs back); rides dtReal
+  camKickY: 0,
+  camTilt: 0, // boot-assigned to TILT_EXPLORE by surfaceWorld; eases toward TILT_COMBAT in a fight
   // world mode
   gasGiantMode: false,
   onFoot: false,

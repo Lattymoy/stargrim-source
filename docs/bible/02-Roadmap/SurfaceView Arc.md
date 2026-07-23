@@ -29,6 +29,25 @@ five flags, 88/88 suites with the exit read bare.** V1's payoff is
 structural: the slices no longer hold private copies of the view, so V2's
 writer migration touches one object, not four mirrors.
 
+## V2 — the camera cluster's writers migrate: SHIPPED 2026-07-23
+
+The thirteen camera/view names (camZ, camVert, camBob, camBobV, camShX,
+camShakeAmp, camKickX, camKickY, camTilt, ZV, T_CT, T_HS, HORIZON) now LIVE
+on V — the world-side lets are deleted, every writer in the four-region mesh
+(combat shake, drive ease, flight-API resets, on-foot gait) and every reader
+renamed in one pass. Boot semantics preserved by two boot-assign lines
+(V.camTilt = TILT_EXPLORE; V.T_CT = cos of it) with T_HS's flat 1.25 trued
+in V's own defaults; the head Object.assign dropped the migrated rows. The
+one structural subtlety: rasterTerrain's options payloads pass these names
+as OBJECT KEYS — the lone-shorthand rows became explicit `name: V.name`
+before the general rename ran, so the pure raster's contract (which
+near-clip.test builds by hand) never moved. The V1 machinery carried it:
+string masking, comment skip, key guard, the interpolation sweep — and the
+13-name rename across a 5,700-line file landed with ZERO lint errors on the
+first pass. Proof: parity 20/20 twice (post-rename and post-prettier),
+coverage all five, 88/88 bare-exit. Remaining stages: V3 (motion / figure /
+park cluster), V4 (the drive step moves as a function of V).
+
 ## Why the drive would not slice
 
 `updateMorph` (1,590 lines) fuses four subsystems: the drive proper, the

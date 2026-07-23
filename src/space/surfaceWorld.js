@@ -299,8 +299,6 @@ const cam = { x: 0, y: 0 };
 // Optional far-band interpolation. This is a PLAYER setting, not a hidden
 // quality response: crisp is the default, smooth softens only the distant band.
 const HORIZON_SOFT_FRAC = 0.34;
-let camZ = 0; // eased to the rover's ground height by updateMorph
-let camVert = 0; // camera vertical: landing bob + speed rumble, set by updateMorph
 let arrivalT = null; // ship-arrival descent timer (s); null when not arriving (spawn-from-orbit)
 let exitT = null; // surface-exit ascent timer (s); null when not taking off (inverse of arrivalT)
 // gas-giant atmosphere flight: no terrain. renderGasSky paints the gas-gradient backdrop + core glow,
@@ -319,17 +317,12 @@ let arrivalColX = 0,
   arrivalColY = 0; // the spawn: the camera holds here until the ship glides in to it, then follows
 // (the arrival-atmosphere deck -- cloud planes, palettes, haze, renderArrivalAtmo,
 // GAS_CRUISE with it -- moved to surfaceAtmo.js: extraction slice 2.)
-let camBob = 0, // landing-bob spring (kicked by touchdown impact in updateMorph)
-  camBobV = 0;
-let camShX = 0; // horizontal shake: 0 in traversal; combat footstep/strike shake + kick drive it
 let nowT = 0; // animation phase (lava crust / foam drift); set per frame
-let ZV = 1.25; // vertical projection scale; eased per form (rover 1.25 / walker 1.45, proto 2502-2509)
-let HORIZON = 0;
 const TILT_EXPLORE = 0.92; // the traversal viewing angle
 const TILT_COMBAT = 1.14; // steeper: a sealed fight is framed from higher up (proto 1156)
-let camTilt = TILT_EXPLORE; // eases toward TILT_COMBAT while an arena is sealed
-let T_CT = Math.cos(camTilt), // terrain tilt (from camTilt; re-derived per frame under combat)
-  T_HS = 1.25; // elevation -> screen px (relief; compresses a touch at the steeper combat angle)
+V.camTilt = TILT_EXPLORE; // eases toward TILT_COMBAT while an arena is sealed
+V.T_CT = Math.cos(V.camTilt); // terrain tilt (from camTilt; re-derived per frame under combat)
+// (T_HS boot value lives in surfaceView.js with the object)
 // ── combat substrate (the encounter wiring lands over combatCore + encounterZones across the
 //    coming slices). For now: the camera-frame + impact-freeze foundation. ──
 let arena = null; // the live sealed arena { x, y, radius, key, sealT } while a fight is on
@@ -337,9 +330,6 @@ let combatCamW = 0; // 0 traversal .. 1 combat: eases the steeper tilt + push-in
 let hitstopT = 0; // impact freeze: world time crawls to ~8% while > 0 (a finisher/coup lands)
 let dtReal = 0; // real frame dt (never crawls) — decays the timer, the shake, and muzzle work
 let dtScene = 0; // world dt (crawls under hitstop) — for render-side FX that should HANG (blade smear)
-let camShakeAmp = 0; // footstep/seal shake amplitude; decays fast, resampled per frame
-let camKickX = 0, // directional strike punch ALONG the cut (springs back); rides dtReal
-  camKickY = 0;
 const SEED = 1; // zone-placement seed (surfaceWorld's terrain is deterministic; fixed for now)
 const ZONE_CELL = 480; // world units per zone cell (was 320; see ZONE_CHANCE in encounterZones.js)
 // biome -> celestial type, the inverse of CELESTIAL_TO_BIOME, so the surface can
@@ -625,7 +615,7 @@ function commitExtractionWave() {
   startCombatMusic();
   stopMusic();
   arenaPlayerHP = arenaPlayerHP > 0 ? arenaPlayerHP : 100;
-  camShakeAmp = Math.min(4, camShakeAmp + 2.2);
+  V.camShakeAmp = Math.min(4, V.camShakeAmp + 2.2);
   enemies.length = 0;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * 6.283 + hash(i, E.wave, 3) * 0.6;
@@ -693,7 +683,7 @@ const eventMarkers = []; // glowing-tip telegraph beacons (world-space): { x, y,
 // is invisible from altitude, so without this the amber and green nodes would vanish in
 // flight while the cyan one showed a column; this makes all three read the same.
 function drawNodeBeacon(cx, cy, rgb, pulse) {
-  const h = 84 * T_HS * ZV * (1 + 0.05 * pulse);
+  const h = 84 * V.T_HS * V.ZV * (1 + 0.05 * pulse);
   const tipY = cy - h;
   const grad = gctx.createLinearGradient(cx, cy, cx, tipY);
   grad.addColorStop(0, `rgba(${rgb},0)`);
@@ -845,7 +835,7 @@ let terImg = null,
 function sizeBuffers(w, h) {
   BW = w;
   BH = h;
-  HORIZON = Math.round(BH * 0.62);
+  V.HORIZON = Math.round(BH * 0.62);
   if (!terBuf) {
     terBuf = document.createElement('canvas');
     terCtx = terBuf.getContext('2d');
@@ -1035,15 +1025,15 @@ function renderTerrain() {
   }
   rasterTerrain({
     cam,
-    camZ,
-    camVert,
-    camShX,
+    camZ: V.camZ,
+    camVert: V.camVert,
+    camShX: V.camShX,
     nowT,
     RS,
-    ZV,
-    HORIZON,
-    T_CT,
-    T_HS,
+    ZV: V.ZV,
+    HORIZON: V.HORIZON,
+    T_CT: V.T_CT,
+    T_HS: V.T_HS,
     BH,
     pRamp,
     W_SHALLOW,
@@ -1070,15 +1060,15 @@ function renderTerrainWorker() {
     h = terBuf.height;
   const ctxData = {
     cam,
-    camZ,
-    camVert,
-    camShX,
+    camZ: V.camZ,
+    camVert: V.camVert,
+    camShX: V.camShX,
     nowT,
     RS,
-    ZV,
-    HORIZON,
-    T_CT,
-    T_HS,
+    ZV: V.ZV,
+    HORIZON: V.HORIZON,
+    T_CT: V.T_CT,
+    T_HS: V.T_HS,
     BH,
     pRamp,
     W_SHALLOW,
@@ -1159,12 +1149,6 @@ function renderSurface(ctx, w, h, opts) {
     BH,
     nowT,
     dtReal,
-    ZV,
-    T_CT,
-    T_HS,
-    HORIZON,
-    camZ,
-    camShX,
     gasGiantMode,
     onFoot,
     arrivalT,
@@ -1199,7 +1183,7 @@ function renderSurface(ctx, w, h, opts) {
   if (gasGiantMode) {
     // gas giant: no terrain. Paint the banded atmosphere, then the ship on top. Fixed-cost render,
     // so no terrain buffer is presented; the selected resolution remains untouched.
-    HORIZON = Math.round(BH * 0.62);
+    V.HORIZON = Math.round(BH * 0.62);
     computeSun(tod);
     renderGasSky(ctx, w, h); // gas-gradient sky + core glow backdrop (no terrain)
     renderArrivalAtmo(ctx, w, h); // the reused cloud deck IS the atmosphere -- all decks, no fade
@@ -1226,7 +1210,7 @@ function renderSurface(ctx, w, h, opts) {
   // relying on an upscale that does not exist. Terrain sampling itself is
   // unchanged, and the play area remains crisp.
   const splitY = SMOOTH_DISTANT_TERRAIN
-    ? Math.min(h, Math.max(0, Math.round(HORIZON + (h - HORIZON) * HORIZON_SOFT_FRAC)))
+    ? Math.min(h, Math.max(0, Math.round(V.HORIZON + (h - V.HORIZON) * HORIZON_SOFT_FRAC)))
     : 0;
   const srcSplit = splitY > 0 ? Math.round((splitY / h) * terBuf.height) : 0;
   if (srcSplit > 0) {
@@ -1349,10 +1333,10 @@ function renderSurface(ctx, w, h, opts) {
 
 // project a world point to frame space (re-added — the rover placement needs it)
 function projX(wx) {
-  return BW / 2 + (wx - cam.x - camShX) * ZV;
+  return BW / 2 + (wx - cam.x - V.camShX) * V.ZV;
 }
 function projY(wy, wz) {
-  return HORIZON + (wy - cam.y) * T_CT * ZV - (wz - camZ - camVert) * T_HS * ZV;
+  return V.HORIZON + (wy - cam.y) * V.T_CT * V.ZV - (wz - V.camZ - V.camVert) * V.T_HS * V.ZV;
 }
 function w2sG(wx, wy) {
   return [projX(wx), projY(wy, elevAt(wx, wy))]; // world ground point -> screen
@@ -1764,7 +1748,7 @@ function driveFigure(dt, joy) {
   // camera tracks the figure (the morph's own follow is skipped on foot)
   cam.x += (buggy.x - cam.x) * Math.min(1, dt * 8);
   cam.y += (buggy.y - cam.y) * Math.min(1, dt * 8);
-  camZ += (elevAt(buggy.x, buggy.y) - camZ) * Math.min(1, dt * 5); // track ground height so the figure does not drift vertically over relief
+  V.camZ += (elevAt(buggy.x, buggy.y) - V.camZ) * Math.min(1, dt * 5); // track ground height so the figure does not drift vertically over relief
 }
 
 // ── on-foot: paint the piloted starfarer (the npc-editor figure) at the morph's
@@ -1856,10 +1840,10 @@ function renderParkedMorph() {
   const baseW = roverBuf.width;
   depthClipDraw(
     roverBuf,
-    Math.round(sgx - (baseW * ZV) / 2),
-    Math.round(groundSY - ROVER_ANCHOR * ZV),
-    Math.round(baseW * ZV),
-    Math.round(roverBuf.height * ZV),
+    Math.round(sgx - (baseW * V.ZV) / 2),
+    Math.round(groundSY - ROVER_ANCHOR * V.ZV),
+    Math.round(baseW * V.ZV),
+    Math.round(roverBuf.height * V.ZV),
     relY,
     gzr,
     undefined,
@@ -1868,7 +1852,7 @@ function renderParkedMorph() {
   // close enough to climb in, so the enter action is legible (tapping out of range is a no-op)
   if (Math.hypot(buggy.x - parkX, buggy.y - parkY) <= MOUNT_RANGE) {
     const pulse = 0.5 + 0.5 * Math.sin(nowT * 0.005);
-    const rx = baseW * ZV * 0.46 * (0.93 + 0.07 * pulse);
+    const rx = baseW * V.ZV * 0.46 * (0.93 + 0.07 * pulse);
     gctx.save();
     gctx.globalAlpha = 0.22 + 0.32 * pulse;
     gctx.strokeStyle = 'rgba(255, 198, 116, 1)';
@@ -1896,7 +1880,7 @@ function exitMorph() {
   // neutralize the morph-driven camera offsets: updateMorph (which recomputes them
   // each frame) is skipped on foot, so without this an exit while moving freezes a
   // small bob/shake offset on the figure view. resetMorphState zeros the same set.
-  camVert = camShX = camBob = camShakeAmp = camKickX = camKickY = 0;
+  V.camVert = V.camShX = V.camBob = V.camShakeAmp = V.camKickX = V.camKickY = 0;
   return true;
 }
 function enterMorph() {
@@ -1955,7 +1939,7 @@ function forceDismount() {
   parkHeading = buggy.heading;
   buggy.vx = buggy.vy = buggy.vz = 0;
   buggy.air = false;
-  camVert = camShX = camBob = camShakeAmp = camKickX = camKickY = 0;
+  V.camVert = V.camShX = V.camBob = V.camShakeAmp = V.camKickX = V.camKickY = 0;
   return true;
 }
 
@@ -2098,7 +2082,7 @@ export function cavernForMouth(m) {
 
 export function mouthScreenPos(m) {
   const gz = elevAt(m.x, m.y);
-  return { x: projX(m.x), y: projY(m.y, gz), r: Math.max(12, m.w * 0.5 * HOLE_FRAC * ZV) };
+  return { x: projX(m.x), y: projY(m.y, gz), r: Math.max(12, m.w * 0.5 * HOLE_FRAC * V.ZV) };
 }
 
 export function enteredMouth() {
@@ -2280,14 +2264,14 @@ function enterFoundMorph(site, spec) {
   exitT = null;
   cam.x = site.x;
   cam.y = site.y;
-  camZ = z;
-  camVert = 0;
-  camShX = 0;
-  camBob = 0;
-  camBobV = 0;
-  camShakeAmp = 0;
-  camKickX = 0;
-  camKickY = 0;
+  V.camZ = z;
+  V.camVert = 0;
+  V.camShX = 0;
+  V.camBob = 0;
+  V.camBobV = 0;
+  V.camShakeAmp = 0;
+  V.camKickX = 0;
+  V.camKickY = 0;
   return true;
 }
 
@@ -2336,9 +2320,9 @@ function renderCaveMouths() {
     // with range -- fine for terrain, wrong for a hole in the ground. 1 at the camera's own
     // position, so what you can USE is what you can SEE at the moment you stand there.
     const ds = mouthDistScale(m, cam.x, cam.y);
-    const rx = (m.w / 2) * ZV * ds;
+    const rx = (m.w / 2) * V.ZV * ds;
     if (sx < -rx - 60 || sx > BW + rx + 60 || sy < -80 || sy > BH + 80) continue;
-    const ry = rx * T_CT;
+    const ry = rx * V.T_CT;
 
     // THE RING: broken rock thrown up around the hole. Twenty-odd blocks whose size and
     // wander come from the mouth's own cell, so the same sinkhole is the same rubble on
@@ -2359,7 +2343,7 @@ function renderCaveMouths() {
       // brightness the constant did while carrying the world's hue.
       const rub = pRamp ? pRamp[2] : [78, 70, 60];
       gctx.fillStyle = `rgb(${(rub[0] * v * k) | 0},${(rub[1] * v * k) | 0},${(rub[2] * v * k) | 0})`;
-      const sz = (4 + ((m.ci * 13 + i * 5) % 6)) * ZV * 0.5;
+      const sz = (4 + ((m.ci * 13 + i * 5) % 6)) * V.ZV * 0.5;
       gctx.fillRect(px - sz / 2, py - sz / 2, sz, sz);
     }
 
@@ -2378,7 +2362,7 @@ function renderCaveMouths() {
       gctx.beginPath();
       gctx.ellipse(
         sx,
-        sy + t * 2 * ZV,
+        sy + t * 2 * V.ZV,
         // HOLE_FRAC is shared with atMouth: the hole drawn here IS the hole you walk into
         rx * HOLE_FRAC * (1 - t * 0.6),
         ry * HOLE_FRAC * (1 - t * 0.6),
@@ -2474,7 +2458,7 @@ function renderMorph() {
       const px = Math.cos(tk.h) * 1.6,
         py = Math.sin(tk.h) * 1.0;
       gctx.fillRect(sx - 1, sy - 1, 2, 2); // heel
-      gctx.fillRect(sx + px - 1, sy + py * T_CT - 1, 2, 1); // toe
+      gctx.fillRect(sx + px - 1, sy + py * V.T_CT - 1, 2, 1); // toe
     }
     gctx.globalAlpha = 1;
     // tread ticks (perpendicular grooves across each tire)
@@ -2519,7 +2503,7 @@ function renderMorph() {
     }
     gctx.lineWidth = 1;
     gctx.beginPath();
-    gctx.ellipse(cx, cy, rad, Math.max(1, rad * T_CT), 0, 0, 6.283);
+    gctx.ellipse(cx, cy, rad, Math.max(1, rad * V.T_CT), 0, 0, 6.283);
     gctx.stroke();
     gctx.globalCompositeOperation = 'source-over';
   }
@@ -2585,10 +2569,10 @@ function renderMorph() {
         gctx.strokeStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
         gctx.beginPath();
         gctx.moveTo(sx, sy);
-        gctx.lineTo(sx - (pd.vx / psp) * len, sy - (pd.vy / psp) * len * T_CT);
+        gctx.lineTo(sx - (pd.vx / psp) * len, sy - (pd.vy / psp) * len * V.T_CT);
         gctx.stroke();
       } else {
-        const r = Math.max(1, Math.round(pd.r * ZV * (0.45 + k * 0.55))); // shrink as it fades
+        const r = Math.max(1, Math.round(pd.r * V.ZV * (0.45 + k * 0.55))); // shrink as it fades
         gctx.globalAlpha = k * 0.6;
         gctx.fillRect(sx, sy, r, r);
         if (r >= 2) {
@@ -2638,8 +2622,8 @@ function renderMorph() {
       if (!wOk) continue;
       const zx = projX(z.x),
         zy = projY(z.y, elevAt(z.x, z.y));
-      const rx = z.radius * ZV,
-        ry = z.radius * ZV * T_CT;
+      const rx = z.radius * V.ZV,
+        ry = z.radius * V.ZV * V.T_CT;
       if (zx < -rx - 40 || zx > BW + rx + 40 || zy < -ry - 60 || zy > BH + ry + 60) continue;
       const pulse = 0.5 + 0.5 * Math.sin(nowT / 600 + (z.key % 7));
       gctx.save();
@@ -2857,12 +2841,12 @@ function renderMorph() {
   // surface rather than its submerged rest line (proto 3876-3878)
   const shSurf = overWater ? WATER_LVL : gzr;
   const airH = Math.max(0, buggy.z - shSurf); // height above that surface (world u)
-  const liftPx = airH * T_HS * ZV; // that height in screen px
+  const liftPx = airH * V.T_HS * V.ZV; // that height in screen px
   // BOOSTER LEAP: a live greatsword swing can rocket the whole rig up (atkLift). Only the sprite
   // rises — the shadow stays on the ground below — so the leap reads as height, not a teleport.
   // groundSY already carries the jump lift, so this is the ONLY term to fold (proto 4331-4335). ──
-  const atkLiftPx = playerAtk && pSnap ? pSnap.atkLift * T_HS * ZV : 0;
-  const shK = 1 / (1 + (liftPx / T_HS) * 0.12); // shadow fades as the rover rises
+  const atkLiftPx = playerAtk && pSnap ? pSnap.atkLift * V.T_HS * V.ZV : 0;
+  const shK = 1 / (1 + (liftPx / V.T_HS) * 0.12); // shadow fades as the rover rises
   // ── body attitude (proto 3845-3856): the walker stands more upright (postureK scales the
   //    terrain pitch/roll down), the transform adds a kinetic chest-up/dive (morphPitch). The
   //    ship trim (shipPitch) + bank roll (shipRoll) are 0 until the ship form lands. ──
@@ -2884,7 +2868,7 @@ function renderMorph() {
     pitch: buggy.pitchOut * postureK + morphPitch,
     roll: buggy.rollOut * postureK,
     susp: isWalker ? null : buggy.susp,
-    scale: ROVER_SCALE * ZV,
+    scale: ROVER_SCALE * V.ZV,
     ox: sox,
     oy: soy,
     sunDir: SUN.dir,
@@ -2894,7 +2878,7 @@ function renderMorph() {
   const tEl = Math.max(0.32, SUN.dir[2] / hz);
   // airborne: the shadow detaches toward anti-sun by the rover's height above the ground
   const offx = (-SUN.dir[0] / tEl) * airH * ROVER_SCALE;
-  const offy = (-SUN.dir[1] / tEl) * airH * ROVER_SCALE * T_CT;
+  const offy = (-SUN.dir[1] / tEl) * airH * ROVER_SCALE * V.T_CT;
   // a submerged rover casts no shadow over water; over lava the shadow fades as it sinks in
   // (proto 3883-3886). Airborne over a liquid it still casts on the surface.
   let subM = 1;
@@ -2990,12 +2974,12 @@ function renderMorph() {
       shh = Math.sin(buggy.heading);
     const hlOn = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
     if (hlOn > 0.02) {
-      const SCb = ROVER_SCALE * ZV,
+      const SCb = ROVER_SCALE * V.ZV,
         STb = Math.sin(0.92);
       const poseB = { heading: buggy.heading, pitch: buggy.pitchOut, roll: buggy.rollOut };
       const lampScr = (m) => {
         const r = roverRotate(poseB, m[0], m[1], m[2]);
-        return [sgx + r[0] * SCb, groundSY + (r[1] * T_CT - r[2] * STb) * SCb];
+        return [sgx + r[0] * SCb, groundSY + (r[1] * V.T_CT - r[2] * STb) * SCb];
       };
       const nL = lampScr([11.8, 1.85, 3.25]),
         nR = lampScr([11.8, -1.85, 3.25]);
@@ -3068,7 +3052,7 @@ function renderMorph() {
         // 3) hot pool where the beam actually lands (climbs walls, shrinks when blocked)
         const hr = Math.max(7, Math.min(22, reach * 0.34)) * blo;
         gctx.translate(hitScr[0], hitScr[1]);
-        gctx.scale(1, T_CT);
+        gctx.scale(1, V.T_CT);
         const hg = gctx.createRadialGradient(0, 0, 0, 0, 0, hr);
         hg.addColorStop(0, 'rgba(255,248,216,' + Math.min(0.75, 0.5 * I * conc).toFixed(3) + ')');
         hg.addColorStop(0.5, 'rgba(255,238,190,' + (0.16 * I * conc).toFixed(3) + ')');
@@ -3119,8 +3103,8 @@ function renderMorph() {
     drawRing(gctx, ringState, {
       cx: projX(buggy.x),
       cy: projY(buggy.y, elevAt(buggy.x, buggy.y)),
-      zv: ZV,
-      tct: T_CT,
+      zv: V.ZV,
+      tct: V.T_CT,
       heading: buggy.heading,
       weapon: playerWeapon,
       firing: comboActive,
@@ -3132,8 +3116,8 @@ function renderMorph() {
       const grow = Math.max(0, Math.min(1, 1 - e.slamT / SLAM_TOTAL));
       const [mx, my] = w2sG(e.slamX, e.slamY);
       const wR = SLAM_R; // SLAM radius -- the larger telegraph (matches the hit check)
-      const rx = wR * ZV,
-        ry = wR * ZV * T_CT;
+      const rx = wR * V.ZV,
+        ry = wR * V.ZV * V.T_CT;
       gctx.save();
       gctx.globalAlpha = 0.2 + 0.4 * grow;
       gctx.fillStyle = '#ff3b30';
@@ -3176,8 +3160,8 @@ function renderMorph() {
   // landing squash: on touchdown buggy.sq goes negative, compressing the sprite
   // (wider + shorter) and easing back to 0 — the base stays planted via the anchor
   const sq = buggy.sq;
-  const sx2 = (1 - sq * 0.5) * ZV,
-    sy2 = (1 + sq) * ZV;
+  const sx2 = (1 - sq * 0.5) * V.ZV,
+    sy2 = (1 + sq) * V.ZV;
   const w2 = blitBuf.width * sx2,
     h2 = blitBuf.height * sy2;
   // anchor from the ORIGINAL sprite dims; the pads are margins scaled the same way, so the hull
@@ -3200,7 +3184,7 @@ function renderMorph() {
   //    are projected with the same pose/lampPos as any emitter; groundSY already carries the lift,
   //    so atkLiftPx folds out (the booster-leap is deferred). (proto 4355-4426) ──
   if (isWalker && pSnap) {
-    const SCl = ROVER_SCALE * ZV,
+    const SCl = ROVER_SCALE * V.ZV,
       STl = Math.sin(0.92);
     const pose = {
       heading: buggy.heading,
@@ -3209,7 +3193,7 @@ function renderMorph() {
     };
     const lampPos = (m) => {
       const r = roverRotate(pose, m[0], m[1], m[2]);
-      return [sgx + r[0] * SCl, groundSY - atkLiftPx + (r[1] * T_CT - r[2] * STl) * SCl];
+      return [sgx + r[0] * SCl, groundSY - atkLiftPx + (r[1] * V.T_CT - r[2] * STl) * SCl];
     };
     const hot = playerAtk && pSnap.bladeGlow > 0.3;
     if (hot) {
@@ -3258,7 +3242,7 @@ function renderMorph() {
   //    the receiver anchors the shell eject; the bore mouth in WORLD (hbMuzzleW) is the slug / shell
   //    spawn. Snapshot-projected (pSnap) so an enemy build can't steal the anchor. (proto 4427-4471) ──
   if (playerWeapon === 'heavybolt' && isWalker && buggy.morph > 0.9 && pSnap) {
-    const SCl = ROVER_SCALE * ZV,
+    const SCl = ROVER_SCALE * V.ZV,
       STl = Math.sin(0.92);
     const pose = {
       heading: buggy.heading,
@@ -3267,7 +3251,7 @@ function renderMorph() {
     };
     const lampPos = (m) => {
       const r = roverRotate(pose, m[0], m[1], m[2]);
-      return [sgx + r[0] * SCl, groundSY - atkLiftPx + (r[1] * T_CT - r[2] * STl) * SCl];
+      return [sgx + r[0] * SCl, groundSY - atkLiftPx + (r[1] * V.T_CT - r[2] * STl) * SCl];
     };
     const mz = lampPos(pSnap.muzzle);
     muzzleScreen = { mz, recv: lampPos(pSnap.gunRear) };
@@ -3280,7 +3264,7 @@ function renderMorph() {
     // muzzle flash: a hard white core in an amber bloom, hanging through its own short timer
     if (muzzleFlashT > 0) {
       const k = Math.min(1, muzzleFlashT / 0.08);
-      const rad = 22 * (ZV / 2.2) * (0.7 + 0.5 * k);
+      const rad = 22 * (V.ZV / 2.2) * (0.7 + 0.5 * k);
       const g2 = gctx.createRadialGradient(mz[0], mz[1], 0, mz[0], mz[1], rad);
       g2.addColorStop(0, 'rgba(255,248,224,' + (0.95 * k).toFixed(2) + ')');
       g2.addColorStop(0.35, 'rgba(255,186,96,' + (0.7 * k).toFixed(2) + ')');
@@ -3294,7 +3278,7 @@ function renderMorph() {
     // the lob's charge: an orb swelling at the bore through the raise
     if (playerGun && playerGun.lob && pSnap.gunGlow > 0.5) {
       const ck = Math.min(1, (pSnap.gunGlow - 0.5) / 1.0);
-      const rad = 12 * (ZV / 2.2) * (0.4 + ck);
+      const rad = 12 * (V.ZV / 2.2) * (0.4 + ck);
       const g3 = gctx.createRadialGradient(mz[0], mz[1], 0, mz[0], mz[1], rad);
       g3.addColorStop(0, 'rgba(255,244,214,' + (0.85 * ck).toFixed(2) + ')');
       g3.addColorStop(1, 'rgba(255,156,64,0)');
@@ -3313,7 +3297,7 @@ function renderMorph() {
   //    the soles hold a fading heat glow. Same pose/lampPos as every emitter — folds atkLiftPx in.
   //    (proto 4478-4525) ──
   if (isWalker && pSnap) {
-    const SCl = ROVER_SCALE * ZV,
+    const SCl = ROVER_SCALE * V.ZV,
       STl = Math.sin(0.92);
     const pose = {
       heading: buggy.heading,
@@ -3322,7 +3306,7 @@ function renderMorph() {
     };
     const lampPos = (m) => {
       const r = roverRotate(pose, m[0], m[1], m[2]);
-      return [sgx + r[0] * SCl, groundSY - atkLiftPx + (r[1] * T_CT - r[2] * STl) * SCl];
+      return [sgx + r[0] * SCl, groundSY - atkLiftPx + (r[1] * V.T_CT - r[2] * STl) * SCl];
     };
     const lampRelY = buggy.y - cam.y;
     const glow = (x, y, rad, rgb, a) => {
@@ -3343,7 +3327,7 @@ function renderMorph() {
     // landing-assist (physics) also fires the retro while easing a descent near the ground, so
     // the plume shows whenever the boosters are cushioning a landing (buggy + bot).
     const boost = buggy.air && buggy.vz > -4 ? Math.min(1, (buggy.vz + 6) / 18) : 0;
-    const nearGround = liftPx < 22 * T_HS; // within the landing-assist height window
+    const nearGround = liftPx < 22 * V.T_HS; // within the landing-assist height window
     const retroR = buggy.air && buggy.vz < -6 && nearGround ? Math.min(1, (-buggy.vz - 4) / 16) : 0;
     const atkFire = playerAtk ? Math.min(1.4, pSnap.atkBoost) : 0;
     const fire = Math.max(boost, retroR * 0.95, atkFire);
@@ -3377,7 +3361,7 @@ function renderMorph() {
   //    all on the same pose/lampPos/glow as every emitter. The ship jet-ribbon spawn already lives
   //    with the ribbon render above, so it's not repeated here. (proto 4530-4625) ──
   {
-    const SCl = ROVER_SCALE * ZV,
+    const SCl = ROVER_SCALE * V.ZV,
       STl = Math.sin(0.92);
     const pose = {
       heading: buggy.heading,
@@ -3386,7 +3370,7 @@ function renderMorph() {
     };
     const lampPos = (m) => {
       const r = roverRotate(pose, m[0], m[1], m[2]);
-      return [sgx + r[0] * SCl, groundSY - atkLiftPx + (r[1] * T_CT - r[2] * STl) * SCl];
+      return [sgx + r[0] * SCl, groundSY - atkLiftPx + (r[1] * V.T_CT - r[2] * STl) * SCl];
     };
     const lampRelY = buggy.y - cam.y;
     const glow = (x, y, rad, rgb, a) => {
@@ -3402,7 +3386,7 @@ function renderMorph() {
     };
     const faceVis = (n) => {
       const r = roverRotate(pose, n[0], n[1], n[2]);
-      return Math.max(0, Math.min(1, (r[1] * T_CT + r[2] * STl) * 1.5 + 0.18));
+      return Math.max(0, Math.min(1, (r[1] * V.T_CT + r[2] * STl) * 1.5 + 0.18));
     };
     const hlOn = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
     gctx.save();
@@ -3562,7 +3546,7 @@ function updateMorph(dt, joy) {
       if ((prevM - 0.5) * (buggy.morph - 0.5) <= 0 && prevM !== buggy.morph) {
         // the chassis reconfigures: squash pulse + a ring of kicked dust
         buggy.sq = -0.3;
-        camBobV += 9;
+        V.camBobV += 9;
         const vhX = Math.max(0, buggy.z - elevAt(buggy.x, buggy.y)); // ring at vehicle height
         for (let d2 = 0; d2 < 14; d2++) {
           const a = (d2 / 14) * 6.283;
@@ -3616,7 +3600,7 @@ function updateMorph(dt, joy) {
         });
       if ((prevS - 0.5) * (buggy.morphS - 0.5) <= 0 && prevS !== buggy.morphS) {
         buggy.sq = -0.3;
-        camBobV += 9;
+        V.camBobV += 9;
         // folding OFF the ship at altitude: gravity takes the machine from here
         if (buggy.morphS < 0.5 && buggy.z - elevAt(buggy.x, buggy.y) > 1.5 && !buggy.air) {
           buggy.air = true;
@@ -3803,7 +3787,7 @@ function updateMorph(dt, joy) {
           buggy.vy *= 1.18;
         }
       }
-      camBobV += Math.min(45, impact) * 0.22; // landing jolts the camera, not the sprite
+      V.camBobV += Math.min(45, impact) * 0.22; // landing jolts the camera, not the sprite
       buggy.vz = 0;
       buggy.sq = -Math.min(0.26, 0.05 + impact * 0.0052); // squash scales with the hit
       const nLand = Math.min(22, 5 + Math.round(impact * 0.42)); // more debris on harder hits
@@ -3889,7 +3873,7 @@ function updateMorph(dt, joy) {
         buggy.z = zTgt;
         // hand off the moment the ship clears the right edge (it has climbed + flown out of frame),
         // with the full duration as a fallback -- avoids a dead beat of empty surface after it leaves
-        if ((BW > 0 && (buggy.x - cam.x) * ZV > BW / 2 + 70) || exitT >= EXIT_DUR) exitT = null;
+        if ((BW > 0 && (buggy.x - cam.x) * V.ZV > BW / 2 + 70) || exitT >= EXIT_DUR) exitT = null;
       } else {
         const hovTgt = gasGiantMode
           ? GAS_CRUISE + Math.min(30, speed * 0.18) // gas: cruise inside the cloud band
@@ -4001,7 +3985,7 @@ function updateMorph(dt, joy) {
   buggy.sq += (0 - buggy.sq) * Math.min(1, dt * 9);
   buggy.wheelRot += (speed * dt) / 4;
   // camera height eases to the ground (proto 2485)
-  camZ += ((shipLock ? buggy.z : gz) - camZ) * Math.min(1, dt * (shipLock ? 2.4 : 5));
+  V.camZ += ((shipLock ? buggy.z : gz) - V.camZ) * Math.min(1, dt * (shipLock ? 2.4 : 5));
   // weight transfer: smoothed accel -> accPitch, consumed by pitchOut next frame (proto 2487-2490)
   const dSp = (speed - buggy.prevSpeed) / (dt > 1e-4 ? dt : 1e-4);
   buggy.accSm += (dSp - buggy.accSm) * Math.min(1, dt * 6);
@@ -4017,8 +4001,8 @@ function updateMorph(dt, joy) {
   buggy.turnRoll += (leanT - buggy.turnRoll) * Math.min(1, dt * 7);
   buggy.rollOut = buggy.roll + buggy.turnRoll;
   // camera bob spring back to rest (kicked by the touchdown impact above; proto 2499-2500)
-  camBobV += (-camBob * 55 - camBobV * 8) * dt;
-  camBob += camBobV * dt;
+  V.camBobV += (-V.camBob * 55 - V.camBobV * 8) * dt;
+  V.camBob += V.camBobV * dt;
   // ── ENCOUNTERS: only the grounded WALKER form fights (not the rover, not in flight). Driving
   //    the walker into an idle zone seals it into an arena (one fight at a time); walkable rejects
   //    water + cliff faces so a zone never centers off-map. The wave spawn + HP land with the next
@@ -4050,7 +4034,7 @@ function updateMorph(dt, joy) {
       startCombatMusic(); // the driving combat loop takes over...
       stopMusic(); // ...and the calm surface music yields to it
       arenaPlayerHP = 100; // every encounter starts at full
-      camShakeAmp = Math.min(4, camShakeAmp + 2.2); // the seal SLAMS in
+      V.camShakeAmp = Math.min(4, V.camShakeAmp + 2.2); // the seal SLAMS in
       // spawn the wave on a ring inside the wall. The wave splits MELEE (slammers that walk
       // in, root, and crash a growing-circle SLAM at your spot) and RANGED Lancers (STATIONARY
       // turrets that root where they spawn and fire a charged 3-round volley down a locked aim-lane).
@@ -4103,7 +4087,7 @@ function updateMorph(dt, joy) {
       // flash the wall at the contact arc -- it is what makes a boundary feel like
       // a surface rather than a drawing
       wallStrike = 1;
-      wallStrikeAng = Math.atan2((buggy.y - arena.y) * T_CT, buggy.x - arena.x);
+      wallStrikeAng = Math.atan2((buggy.y - arena.y) * V.T_CT, buggy.x - arena.x);
       const vn = buggy.vx * -pcf.nx + buggy.vy * -pcf.ny;
       if (vn > 0) {
         buggy.vx -= -pcf.nx * vn;
@@ -4201,13 +4185,13 @@ function updateMorph(dt, joy) {
           e.vx = bo.vx;
           e.vy = bo.vy;
           e.z = Math.max(e.z, 3);
-          camShakeAmp = Math.min(4, camShakeAmp + 0.6);
+          V.camShakeAmp = Math.min(4, V.camShakeAmp + 0.6);
           const wsx = projX(e.x),
             wsy = projY(e.y, elevAt(e.x, e.y));
           for (let k = 0; k < 4; k++)
             sparks.push({
               x: wsx,
-              y: wsy - e.z * ZV,
+              y: wsy - e.z * V.ZV,
               vx: (Math.random() - 0.5) * 90,
               vy: -30 - Math.random() * 50,
               life: 0.2 + Math.random() * 0.15,
@@ -4264,7 +4248,7 @@ function updateMorph(dt, joy) {
               const md = Math.hypot(e.slamX - exTgt.x, e.slamY - exTgt.y);
               if (md < SLAM_R && smashFlash <= 0) {
                 exTgt.hp = Math.max(0, exTgt.hp - 14);
-                camShakeAmp = Math.min(4, camShakeAmp + 1.6);
+                V.camShakeAmp = Math.min(4, V.camShakeAmp + 1.6);
                 floaters.push({
                   x: exTgt.x,
                   y: exTgt.y,
@@ -4302,10 +4286,10 @@ function updateMorph(dt, joy) {
               });
               playerHitFlash = 0.25; // a sharp red edge-pulse: you took the slam
               playerHit(); // the slam connected
-              camShakeAmp = Math.min(8, camShakeAmp + 2.5); // a connect kicks harder
+              V.camShakeAmp = Math.min(8, V.camShakeAmp + 2.5); // a connect kicks harder
             }
             hitstopT = Math.max(hitstopT, hitstopFor(_slamStep)); // the impact FREEZE (weight)
-            camShakeAmp = Math.min(7, camShakeAmp + 4.2); // a heavy jolt
+            V.camShakeAmp = Math.min(7, V.camShakeAmp + 4.2); // a heavy jolt
             spawnEventMarker(e.slamX, e.slamY, '255,75,55', 1.0, SLAM_R + 3); // impact shock
             e.slamRec = SLAM_REC; // the crash-through + settle tail
             e.hitCd = 1.7;
@@ -4406,7 +4390,7 @@ function updateMorph(dt, joy) {
       defeatT = 1.4;
       defeatFlash = 0.6;
       hitstopT = 0.25;
-      camShakeAmp = 4;
+      V.camShakeAmp = 4;
     }
     // ── STOP-TO-ATTACK: the player attacks only while STOPPED with an enemy in reach; the
     //    committed combo string runs off comboT (reset the instant you move). The string holds
@@ -4482,9 +4466,9 @@ function updateMorph(dt, joy) {
           weaponSwing('gun', w.lob); // the muzzle report + the duck
           // recoil: the cannon answers — the camera kicks BACK along the bore, harder on the mortar
           const rk = w.lob ? 4.2 : 2.6;
-          camKickX -= Math.cos(combatFace) * rk;
-          camKickY -= Math.sin(combatFace) * rk * 0.6 + (w.lob ? 1.2 : 0.5);
-          camShakeAmp = Math.min(4, camShakeAmp + (w.lob ? 2.4 : 1.1));
+          V.camKickX -= Math.cos(combatFace) * rk;
+          V.camKickY -= Math.sin(combatFace) * rk * 0.6 + (w.lob ? 1.2 : 0.5);
+          V.camShakeAmp = Math.min(4, V.camShakeAmp + (w.lob ? 2.4 : 1.1));
           // shell eject off the receiver (screen-space brass)
           if (muzzleScreen) {
             sparks.push({
@@ -4607,7 +4591,7 @@ function updateMorph(dt, joy) {
           for (let k = 0; k < (w.heavy ? 7 : 3); k++)
             sparks.push({
               x: hsx,
-              y: hsy - e.z * ZV,
+              y: hsy - e.z * V.ZV,
               vx: nx * (60 + Math.random() * 80) + (Math.random() - 0.5) * 40,
               vy: ny * 40 - 40 - Math.random() * 50,
               life: 0.22 + Math.random() * 0.18,
@@ -4620,9 +4604,9 @@ function updateMorph(dt, joy) {
           // the camera ALONG the cut
           hitstopT = hitstopFor(w);
           const kick = w.heavy ? 5 : 2.2;
-          camKickX += Math.cos(combatFace) * kick;
-          camKickY += Math.sin(combatFace) * kick * 0.6;
-          camShakeAmp = Math.min(4, camShakeAmp + (w.heavy ? 1.6 : 0.4));
+          V.camKickX += Math.cos(combatFace) * kick;
+          V.camKickY += Math.sin(combatFace) * kick * 0.6;
+          V.camShakeAmp = Math.min(4, V.camShakeAmp + (w.heavy ? 1.6 : 0.4));
           if (w.heavy) slamFlash = 0.12;
         }
       }
@@ -4662,7 +4646,7 @@ function updateMorph(dt, joy) {
       for (let k = 0; k < 4; k++)
         sparks.push({
           x: hsx,
-          y: hsy - hit.z * ZV,
+          y: hsy - hit.z * V.ZV,
           vx: bo.dx * (70 + Math.random() * 70) + (Math.random() - 0.5) * 40,
           vy: bo.dy * 40 - 45 - Math.random() * 50,
           life: 0.22 + Math.random() * 0.16,
@@ -4704,7 +4688,7 @@ function updateMorph(dt, joy) {
       });
       playerHitFlash = 0.25; // the sharp red edge-pulse: a round bit
       playerHit(); // an enemy round connected
-      camShakeAmp = Math.min(8, camShakeAmp + 2.2);
+      V.camShakeAmp = Math.min(8, V.camShakeAmp + 2.2);
       impactFlashes.push({ x: buggy.x, y: buggy.y, z: 9, age: 0, life: 0.12 });
       hitstopT = Math.max(hitstopT, 0.04);
     }
@@ -4730,7 +4714,7 @@ function updateMorph(dt, joy) {
           py2 = projY(L.y, elevAt(L.x, L.y));
         sparks.push({
           x: px2,
-          y: py2 - L.z * T_HS * ZV,
+          y: py2 - L.z * V.T_HS * V.ZV,
           vx: (Math.random() - 0.5) * 26,
           vy: 8 + Math.random() * 14,
           life: 0.16 + Math.random() * 0.12,
@@ -4792,7 +4776,7 @@ function updateMorph(dt, joy) {
       }
       slamFlash = Math.max(slamFlash, 0.1);
       hitstopT = Math.max(hitstopT, any ? 0.13 : 0.07);
-      camShakeAmp = 4;
+      V.camShakeAmp = 4;
     }
     // expose the swing / aim for the player's render (drives buildWalker's atk or gun); the rest
     // beat reports idle, so the bot settles back into carry
@@ -4820,7 +4804,7 @@ function updateMorph(dt, joy) {
       smashMeter = 0;
       smashFlash = 0.55;
       playerCoup(); // the screen-clearing finisher
-      camShakeAmp = 4;
+      V.camShakeAmp = 4;
       hitstopT = 0.12;
       for (const e of enemies) {
         if (e.dead) continue;
@@ -4887,16 +4871,16 @@ function updateMorph(dt, joy) {
   combatCamW += (combatCam - combatCamW) * Math.min(1, dt * 3.2);
   let zTgtV = shipLock ? 1.0 : walker ? 1.45 : 1.25; // per-form lens (proto 2502-2509)
   zTgtV *= 1 + 0.12 * combatCamW; // a gentle combat push-in (the bigger arena stays roomy)
-  ZV += (zTgtV - ZV) * Math.min(1, dt * 2.5);
-  camTilt += ((arena ? TILT_COMBAT : TILT_EXPLORE) - camTilt) * Math.min(1, dt * 3.2);
-  T_CT = Math.cos(camTilt);
-  T_HS = 1.25 - 0.18 * combatCamW; // relief compresses a touch at the steeper combat angle
-  camShakeAmp *= Math.exp(-dt * 9); // footstep/seal shake amplitude decays fast
-  camKickX *= Math.exp(-dtReal * 11); // directional strike punch springs back (through hitstop)
-  camKickY *= Math.exp(-dtReal * 11);
-  camShX = (Math.random() - 0.5) * 2 * camShakeAmp + camKickX;
+  V.ZV += (zTgtV - V.ZV) * Math.min(1, dt * 2.5);
+  V.camTilt += ((arena ? TILT_COMBAT : TILT_EXPLORE) - V.camTilt) * Math.min(1, dt * 3.2);
+  V.T_CT = Math.cos(V.camTilt);
+  V.T_HS = 1.25 - 0.18 * combatCamW; // relief compresses a touch at the steeper combat angle
+  V.camShakeAmp *= Math.exp(-dt * 9); // footstep/seal shake amplitude decays fast
+  V.camKickX *= Math.exp(-dtReal * 11); // directional strike punch springs back (through hitstop)
+  V.camKickY *= Math.exp(-dtReal * 11);
+  V.camShX = (Math.random() - 0.5) * 2 * V.camShakeAmp + V.camKickX;
   const rumble = Math.min(1, speed / MAX) * 0.45 * Math.sin(nowT * 0.05);
-  camVert = camBob + rumble + camKickY;
+  V.camVert = V.camBob + rumble + V.camKickY;
   // brake signal, then commit prevSpeed after dSp + brake have read it (proto 2523-2525)
   buggy.brake += ((buggy.prevSpeed - speed > 0.4 ? 1 : 0) - buggy.brake) * Math.min(1, dt * 12);
   buggy.prevSpeed = speed;
@@ -4922,7 +4906,7 @@ function updateMorph(dt, joy) {
       if (!waterContact && !lavaContact)
         tracks.push({ x: fpx, y: fpy, h: buggy.heading, fp: true, t: nowT });
       if (tracks.length > 1400) tracks.shift();
-      camBobV += (2.6 + 1.6 * runK) * Math.min(1, speed / 40); // each stride PLANTS; sprint hits harder
+      V.camBobV += (2.6 + 1.6 * runK) * Math.min(1, speed / 40); // each stride PLANTS; sprint hits harder
       if (!waterContact && Math.random() < 0.8 + runK * 0.4)
         dust.push({
           x: fpx,
@@ -5142,10 +5126,10 @@ function resetMorphState() {
   buggy.gearS = 1;
   buggy.z = elevAt(0, 0);
   buggy.prevGz = buggy.z;
-  camZ = buggy.z;
-  camBob = 0;
-  camBobV = 0;
-  camVert = 0;
+  V.camZ = buggy.z;
+  V.camBob = 0;
+  V.camBobV = 0;
+  V.camVert = 0;
   cam.x = 0;
   cam.y = 0;
   dust.length = 0;
@@ -5209,12 +5193,12 @@ function resetMorphState() {
   zoneRt.active = null;
   hitstopT = 0;
   combatCamW = 0;
-  camShakeAmp = 0;
-  camKickX = 0;
-  camKickY = 0;
-  camTilt = TILT_EXPLORE;
-  T_CT = Math.cos(TILT_EXPLORE);
-  T_HS = 1.25;
+  V.camShakeAmp = 0;
+  V.camKickX = 0;
+  V.camKickY = 0;
+  V.camTilt = TILT_EXPLORE;
+  V.T_CT = Math.cos(TILT_EXPLORE);
+  V.T_HS = 1.25;
   buggy.rippleT = 0;
 }
 // ── ship arrival: seed the morpher in SHIP form at the orbit drop-in altitude so it descends
@@ -5231,7 +5215,7 @@ function startArrival() {
   arrivalColY = buggy.y;
   buggy.hoverZ = ARRIVAL_ALT;
   buggy.z = fl + ARRIVAL_ALT;
-  buggy.x = arrivalColX - (BW > 0 ? (BW / ZV) * 1.1 : 700); // start offscreen-left; glides right into frame
+  buggy.x = arrivalColX - (BW > 0 ? (BW / V.ZV) * 1.1 : 700); // start offscreen-left; glides right into frame
   buggy.vz = 0;
   buggy.vx = ARRIVAL_SPEED; // already moving: the glide flies it in, it never stops
   buggy.vy = 0;
@@ -5240,10 +5224,10 @@ function startArrival() {
   buggy.gearS = 0; // gear stowed at altitude, drops near touchdown
   buggy.bankS = ARRIVAL_ENTRY_BANK; // already banked as it sweeps in
   buggy.climbS = 0;
-  camZ = buggy.z;
+  V.camZ = buggy.z;
   cam.x = arrivalColX; // hold the camera on the spawn so the ship enters from offscreen
   cam.y = arrivalColY;
-  camVert = 0;
+  V.camVert = 0;
   arrivalT = 0;
   playSfx('descent'); // sustained glide roar across the ~5.5s descent, easing at touchdown (all bodies)
 }
@@ -5263,9 +5247,9 @@ function flightDebug() {
     vz: buggy.vz,
     cx: cam.x,
     cy: cam.y,
-    cz: camZ,
-    cvert: camVert,
-    alt: camZ - elevAt(cam.x, cam.y),
+    cz: V.camZ,
+    cvert: V.camVert,
+    alt: V.camZ - elevAt(cam.x, cam.y),
     floor: buggy.flightFloor,
     morphS: buggy.morphS,
     arriving: arrivalT != null,
@@ -5337,7 +5321,7 @@ function walkerLaunchBlast() {
       seed: Math.random() * 6.28,
     });
   }
-  camBobV += 3;
+  V.camBobV += 3;
 }
 function morphInput(dir) {
   if (gasGiantMode) return; // gas-giant flight is ship-locked: no morph to the ground forms
@@ -5346,7 +5330,7 @@ function morphInput(dir) {
     // COMBAT LOCK: no transformation inside a sealed arena — you fight in the form you brought.
     // A red blip + a nudge says locked. (proto 5264-5269)
     spawnEventMarker(buggy.x, buggy.y, '255,70,60', 0.4, 16);
-    camShakeAmp = Math.min(4, camShakeAmp + 0.8);
+    V.camShakeAmp = Math.min(4, V.camShakeAmp + 0.8);
     return;
   }
   buggy.wasAir = true; // break the tire ribbon at the transformation seam (proto 5271)
@@ -5594,7 +5578,7 @@ export function createSurface(biome, variant, arrival = true) {
     buggy.y = sy;
     buggy.z = elevAt(sx, sy);
     buggy.prevGz = buggy.z;
-    camZ = buggy.z;
+    V.camZ = buggy.z;
     cam.x = sx;
     cam.y = sy;
   }
