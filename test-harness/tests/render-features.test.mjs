@@ -27,9 +27,12 @@ const world = readdirSync(join(root, 'src', 'space'))
 const registry = stripCode(readFileSync(join(root, 'src', 'space', 'renderFeatures.js'), 'utf8'));
 const cover = stripCode(readFileSync(join(root, 'test-harness', 'golden-coverage.mjs'), 'utf8'));
 
-ok('the registry carries exactly the five feature flags', () => {
+ok('the registry carries exactly the six feature flags', () => {
   const keys = Object.keys(RENDER_FEATURES).sort().join('|');
-  return keys === ['atmo', 'caveMouths', 'eventRings', 'extractor', 'wrecks'].join('|');
+  return (
+    keys ===
+    ['atmo', 'caveMouths', 'eventRings', 'extractor', 'settlements', 'wrecks'].join('|')
+  );
 });
 
 ok('every flag ships true (the flags are harness surface, not gameplay)', () => {

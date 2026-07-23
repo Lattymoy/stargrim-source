@@ -1,6 +1,6 @@
 # Settlement Arc
 
-**Status:** PROTOTYPE, NOT INTEGRATED (2026-07-22). Four systems built and tuner-complete
+**Status:** INTEGRATED, FLAG ON (2026-07-23; golden rebaseline pending Mac's standalone run). Four systems built, tuner-complete
 — surface buildings, the road ribbon, the city foundation, and the terrain-aware road
 network. **Nothing is wired into the game.** No runtime module imports any of it; the only
 consumers are the four tuner pages. Integration is the whole of the remaining work and is
@@ -340,8 +340,26 @@ wreckRender doctrine -- injected deps beside `initWreckRender`, per-frame state 
 and surfaceWorld's whole S4 diff is one import block, one render line, one init line.
 **Split to S4b for Mac's eye: city walls + gateways** (they need a world-px scale
 decision; the platform, pads and streets already read from the carve + material).
-settlement-bake grows to 17; six more break classes red. Next: S4b walls/gateways, S5 the
-registry flag + golden rebaseline on Mac's eye.
+settlement-bake grows to 17; six more break classes red.
+
+**S5 SHIPPED 2026-07-23 -- EVERYTHING ON.** `RENDER_FEATURES.settlements: true` (the sixth
+registry flag), consulted at BOTH choke points (the bake in `settlementWorld`, the draw in
+`settlementRender`); the module switch retired. The parity harness gets a SYNCHRONOUS bake
+path -- the page sets `window.__settleSync`, `initSettlements` bakes inline (layout +
+sprite atlas, one shared body) so a capture can never race the async landing; the field
+cache survived async because it is byte-neutral, and the carve is not. The coverage law is
+ALSO proven headless now: `rasterTerrain` on plain typed arrays moves >100 bytes with a
+landed carve and restores to zero on clear, gated in `terrain-carve`. Flip-audit sweep,
+all five biomes with the flag on: sync bake 1.8-2.5s (the game's worker path absorbs it;
+the parity page pays ~2s per scenario boot), the elevAt/roverGroundH identity holds under
+live carves everywhere off-ice, buildings 10-19 per world. **OPEN DESIGN QUESTION for Mac
+(audit F6): lava worlds can be genuinely SEVERED** -- at seed 41 no city pair routes even
+at the finest lattice with a 900k expand budget; every link honestly drops. Options: lava
+bridges as a highway capability, basin-clustered scatter, or isolation as lava-world
+character. **REBASELINE (Mac's standalone run):**
+`node test-harness/surface-parity.mjs --update all` -- every group moves because the
+ground itself changed; say so in the commit per the harness's own rule. Remaining: S4b
+walls/gateways on Mac's scale eye, and F6's call.
 
 
 

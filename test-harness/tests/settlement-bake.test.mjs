@@ -12,11 +12,8 @@ import { project, spriteBounds, shelfPack, paintFaces, shadeStep as shadeStepRef
 import { buildBuilding } from '../../src/space/structureModels.js';
 import { structurePalette } from '../../src/space/structurePalette.js';
 import { configure, elevAt, setSurfaceCarve } from '../../src/space/terrainKernel.js';
-import {
-  SETTLEMENTS_ENABLED,
-  clearSettlements,
-  settlementSeed,
-} from '../../src/space/settlementWorld.js';
+import { clearSettlements, settlementSeed, initSettlements } from '../../src/space/settlementWorld.js';
+import { RENDER_FEATURES } from '../../src/space/renderFeatures.js';
 
 const t = harness('settlement-bake');
 const BARREN = { craterAmt: 0, barrenAmt: 1, iceAmt: 0, lavaAmt: 0, tempAmt: 0 };
@@ -139,14 +136,42 @@ t.ok('the seed is stable in what determines the surface', () => {
     settlementSeed('peaks', 'a') !== settlementSeed('lava', 'a')
   );
 });
-t.ok('the switch is OFF until S5 and clearSettlements clears the kernel', () => {
+t.ok('S5: the registry flag is ON, consulted at BOTH the bake and the draw, and clear clears', () => {
   configure(BARREN);
   const z0 = elevAt(7, 7);
   setSurfaceCarve({ roads: new Float32Array([7, 7, z0 + 5, 26, 40, 60]), cities: null });
   clearSettlements();
-  return SETTLEMENTS_ENABLED === false && elevAt(7, 7) === z0;
+  const cleared = elevAt(7, 7) === z0;
+  const host = stripCode(
+    readFileSync(new URL('../../src/space/settlementWorld.js', import.meta.url), 'utf8'),
+  );
+  const rend = stripCode(
+    readFileSync(new URL('../../src/space/settlementRender.js', import.meta.url), 'utf8'),
+  );
+  return (
+    RENDER_FEATURES.settlements === true &&
+    cleared &&
+    /if \(!RENDER_FEATURES\.settlements\) return;/.test(host) &&
+    /if \(!RENDER_FEATURES\.settlements\) return;/.test(rend)
+  );
 });
-t.ok('the host contracts hold in source: stale-generation drop, watchdog, dynamic fallback import', () => {
+t.ok('the FULL ON flow lands synchronously headless: initSettlements carves the world', () => {
+  configure(BARREN);
+  const c0 = bake.cities[0];
+  clearSettlements();
+  const before = elevAt(c0.x, c0.y); // natural ground at the future city
+  initSettlements(41, BARREN);
+  // no Worker in node: the sync path ran inline; the carve is live NOW.
+  // the centre reads its PAD (three-level law), exactly at f32
+  const after = elevAt(c0.x, c0.y);
+  const pad = c0.pads.find(
+    (pd) => Math.abs(c0.x - pd.x) <= pd.hx && Math.abs(c0.y - pd.y) <= pd.hy,
+  );
+  const carved = pad !== undefined && after !== before && after === Math.fround(pad.z);
+  clearSettlements();
+  return carved;
+});
+t.ok('the host contracts hold in source: stale-generation drop, watchdog, the sync bake body', () => {
   const host = stripCode(
     readFileSync(new URL('../../src/space/settlementWorld.js', import.meta.url), 'utf8'),
   );
@@ -155,9 +180,8 @@ t.ok('the host contracts hold in source: stale-generation drop, watchdog, dynami
   );
   return (
     /if \(e\.data\.id !== gen\) return;/.test(host) &&
-    /if \(myGen !== gen\) return;/.test(host) &&
     /WATCHDOG_MS/.test(host) &&
-    /import\('\.\/settlementBake\.js'\)/.test(host) &&
+    /bakeSettlementLayout\(seed, amounts, opts\)/.test(host) &&
     /initSettlements\(settlementSeed\(feature/.test(surf)
   );
 });
@@ -268,10 +292,14 @@ t.ok('the render seam holds in source: worker sprites, host atlas, slice gates, 
     readFileSync(new URL('../../src/space/surfaceWorld.js', import.meta.url), 'utf8'),
   );
   return (
-    /typeof OffscreenCanvas === 'undefined'/.test(wk) &&
-    /transferToImageBitmap\(\)/.test(wk) &&
+    /bakeBuildingAtlas/.test(wk) &&
+    /import \{ bakeBuildingAtlas \} from '\.\/settlementSprites\.js'/.test(wk) &&
     /settlementSprites/.test(host) &&
-    /if \(!SETTLEMENTS_ENABLED\) return;/.test(rend) &&
+    /window\['__settleSync'\]/.test(host) &&
+    /if \(!RENDER_FEATURES\.settlements\) return;/.test(rend) &&
+    /transferToImageBitmap\(\)/.test(
+      stripCode(readFileSync(new URL('../../src/space/settlementSprites.js', import.meta.url), 'utf8')),
+    ) &&
     /order\.sort\(\(a, q\) => a\.b\.y - q\.b\.y\);/.test(rend) &&
     /renderSettlements\(\);/.test(surf) &&
     /initSettlementRender\(\{ projX, projY \}\);/.test(surf)

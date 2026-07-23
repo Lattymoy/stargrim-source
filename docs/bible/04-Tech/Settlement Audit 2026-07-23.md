@@ -104,3 +104,39 @@ S4 (buildings + city structure via the locked sprite path; `placeBuildings` join
 bake), S5 (registry flag + golden rebaseline), F2's trim decision inside S4, and the arc's
 standing non-integration items (faction colour, ruined state, NPCs, the roadside-building
 hook).
+
+## Addendum, same date -- the S4/S5 flip audit
+
+Run after S4 shipped and Mac called the flip. New probe sweep, ALL FIVE biomes with the
+flag on and the synchronous path (the same body the parity page now uses):
+
+| biome | sync bake | links | buildings | dropped | identity off-ice |
+|---|---|---|---|---|---|
+| crater | 2,497ms | 17 | 14 | 0 | holds |
+| barren | 1,814ms | 17 | 10 | 0 | holds |
+| ice | 2,166ms | 17 | 15 | 0 | holds |
+| lava | 1,779ms | 0 | 15 | 17 | holds |
+| temperate | 2,286ms | 16 | 19 | 3 | holds |
+
+- **F6 (OPEN, design, Mac's call): lava severance.** At seed 41 the lava rivers genuinely
+  partition the map -- no city pair routes at the finest lattice with a 900k expand
+  budget, verified directly. Every drop is honest physics (no lava bridges exist). The
+  options: lava bridges as a highway class capability, basin-clustered scatter, or
+  isolation as lava-world character.
+- **F7 (closed in the flip): capture determinism.** The parity page bakes settlements
+  SYNCHRONOUSLY (`window.__settleSync`); the field cache survived async landings because
+  it is byte-neutral, and the carve is not. Cost: ~2s per scenario boot in the standalone
+  harness.
+- **F8 (new proof): the coverage law holds headless.** `rasterTerrain` on plain typed
+  arrays moves >100 bytes under a landed carve and restores to exactly zero on clear --
+  the browser prover's truth, harness-independent, in `terrain-carve`.
+- The S2-era assertions that spoke the module switch were rewritten to the registry truth;
+  the `myGen` async-fallback guard died with the fallback and its tie died with it.
+
+**Rebaseline instruction (Mac's device, standalone):**
+`node test-harness/surface-parity.mjs --update all` -- the ground itself changed, so every
+group moves; the harness's own rule asks the commit to say why, and this addendum is the
+why.
+
+Totals after the flip: five suites touched, **72 assertions** for the family, **32
+red-proven break classes**.

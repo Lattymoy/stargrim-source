@@ -12,5 +12,6 @@ export const RENDER_FEATURES = {
   atmo: true,
   eventRings: true,
   extractor: true,
+  settlements: true, // Settlement Arc S5 (2026-07-23): the bake + render gate
 };
 if (typeof window !== 'undefined') window['__renderFeatures'] = RENDER_FEATURES;

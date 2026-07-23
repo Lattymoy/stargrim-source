@@ -16,6 +16,7 @@ import {
   SETTLE_MAT,
 } from '../../src/space/terrainKernel.js';
 import { bakeChunk } from '../../src/space/terrainCache.js';
+import { rasterTerrain } from '../../src/space/terrainKernel.js';
 import * as cacheMod from '../../src/space/terrainCache.js';
 
 const t = harness('terrain-carve');
@@ -239,6 +240,67 @@ t.ok('a carve landing MID-BAKE abandons the wip -- no half-era frankenstein chun
   const carved = c !== null && Math.abs(c.wz[0] - elevAt(c.x0, c.y0)) < 1e-4;
   setSurfaceCarve(null);
   return abandoned && carved;
+});
+
+t.ok('THE COVERAGE LAW, headless: a landed carve MOVES raster bytes; clearing restores them', () => {
+  // the standalone golden-coverage prover runs this same truth in a browser;
+  // this is the harness-independent version -- rasterTerrain on plain typed
+  // arrays, identical ctx, carve on vs off
+  configure(BARREN);
+  setSurfaceCarve(null);
+  const W = 96,
+    H = 128;
+  const mk = () => ({
+    cam: { x: 0, y: 0 },
+    camZ: 40,
+    camVert: 0,
+    camShX: 0,
+    nowT: 1000,
+    RS: 2,
+    ZV: 1,
+    HORIZON: 40,
+    T_CT: 0.5,
+    T_HS: 1,
+    BH: H,
+    pRamp: [
+      [70, 62, 58],
+      [92, 82, 74],
+      [112, 100, 90],
+      [132, 120, 108],
+      [152, 140, 126],
+      [172, 160, 144],
+    ],
+    W_SHALLOW: [40, 90, 110],
+    W_DEEP: [16, 40, 60],
+    W_FOAM: [220, 228, 232],
+    SAND: [180, 164, 130],
+    GRASS: [78, 110, 60],
+    DIRT: [110, 92, 70],
+    LAVA_BASE: [120, 30, 10],
+    LAVA_HOT: [255, 200, 90],
+    terBuf: { width: W, height: H },
+    terData32: new Uint32Array(W * H),
+    depthBuf: new Float32Array(W * H),
+    heightBuf: new Float32Array(W * H),
+  });
+  const a = mk();
+  rasterTerrain(a);
+  const clean = a.terData32.slice();
+  const gz = elevAt(0, 20);
+  setSurfaceCarve({
+    roads: new Float32Array([0, 20, gz + 2, 26, 40, 60, 0, 60, gz + 2, 26, 40, 60]),
+    cities: null,
+  });
+  const b = mk();
+  rasterTerrain(b);
+  let moved = 0;
+  for (let i = 0; i < clean.length; i++) if (b.terData32[i] !== clean[i]) moved++;
+  setSurfaceCarve(null);
+  const c = mk();
+  rasterTerrain(c);
+  let restored = 0;
+  for (let i = 0; i < clean.length; i++) if (c.terData32[i] !== clean[i]) restored++;
+  return moved > 100 && restored === 0;
 });
 
 t.done();

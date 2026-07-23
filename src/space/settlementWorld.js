@@ -4,11 +4,10 @@
 // only calls the two functions below. It owns the current surface's baked
 // settlement layout and the hand-off to the kernel's carve choke point.
 //
-// GATING: SETTLEMENTS_ENABLED is a module-local switch, deliberately NOT a
-// RENDER_FEATURES flag yet -- the registry's laws (default true, must move a
-// parity scenario) both belong to S5, when rendering exists and the golden
-// rebaselines on Mac's eye. While false: no bake runs, no carve is ever set,
-// the terrain reads byte-identical, parity is safe.
+// GATING (S5, 2026-07-23): RENDER_FEATURES.settlements -- the registry flag,
+// default true, consulted here (the bake) and in settlementRender (the draw).
+// The coverage prover toggles it per scenario boot; off means no bake, no
+// carve, byte-identical terrain.
 //
 // LIFECYCLE: createSurface calls clearSettlements() unconditionally (the
 // explicit clear the S1 kernel contract requires -- configure does not clear,
@@ -18,8 +17,9 @@
 // watchdog abandons a worker that never answers.
 
 import { setSurfaceCarve } from './terrainKernel.js';
-
-export const SETTLEMENTS_ENABLED = false; // -> RENDER_FEATURES at S5 with a golden rebaseline
+import { RENDER_FEATURES } from './renderFeatures.js';
+import { bakeSettlementLayout } from './settlementBake.js';
+import { bakeBuildingAtlas } from './settlementSprites.js';
 
 let layout = null;
 let sprites = null; // { bitmap, rects, pix } from the worker's S4 atlas, or null
@@ -82,19 +82,20 @@ export function settlementSeed(feature, variantKey) {
  */
 export function initSettlements(seed, amounts, opts) {
   clearSettlements();
-  if (!SETTLEMENTS_ENABLED) return;
+  if (!RENDER_FEATURES.settlements) return; // the S5 registry gate
   const dry =
     !amounts ||
     amounts.craterAmt + amounts.barrenAmt + amounts.iceAmt + amounts.lavaAmt + amounts.tempAmt <= 0;
   if (dry) return;
   const myGen = gen;
-  if (typeof Worker === 'undefined') {
-    // headless: same body, main thread, dynamically imported so the game
-    // bundle never carries the bake while the switch is off
-    import('./settlementBake.js').then((m) => {
-      if (myGen !== gen) return; // the surface changed under the bake
-      applyBake(m.bakeSettlementLayout(seed, amounts, opts), null); // headless: no sprites
-    });
+  // SYNCHRONOUS path: the parity harness sets window.__settleSync so a
+  // capture never races the async landing (the field cache survives async
+  // because it is byte-neutral; the carve is not). Headless runs -- no
+  // Worker -- take the same path, minus sprites where OffscreenCanvas is
+  // absent (bakeBuildingAtlas returns null there).
+  if (typeof Worker === 'undefined' || (typeof window !== 'undefined' && window['__settleSync'])) {
+    const layout = bakeSettlementLayout(seed, amounts, opts);
+    applyBake(layout, bakeBuildingAtlas(layout));
     return;
   }
   if (worker === null) {
