@@ -23,7 +23,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Apply actor scale and armed-run repair
-        run: python .github/scripts/cavern-actor-run-repair.py
+        run: |
+          python .github/scripts/cavern-actor-run-repair.py
+          python .github/scripts/cavern-gait-cadence-fix.py
       - name: Format changed sources
         run: npx prettier --write src/morph/drive.js src/ui/figure.js src/dungeon/cavernPlayer.js src/dungeon/cavernBodies.js src/dungeon/cavernSim.js src/dungeon/cavernScene.js test-harness/tests/cavern-actor-run.test.mjs test-harness/cavern-actor-run-smoke.mjs
       - name: Run targeted actor gates
@@ -74,7 +76,9 @@ jobs:
         run: |
           set -euo pipefail
           rm -f .github/scripts/cavern-actor-run-repair.py
+          rm -f .github/scripts/cavern-gait-cadence-fix.py
           rm -f .github/workflows/cavern-actor-run-repair.yml
+          rm -f .github/cavern-actor-rerun
           rm -f cavern-actor-targeted.log
           git config user.name 'Fable'
           git config user.email 'actions@users.noreply.github.com'
