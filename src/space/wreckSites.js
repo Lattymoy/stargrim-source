@@ -92,8 +92,9 @@ export function wreckForCell(ci, cj, cs, seed) {
 // other wreckages"). The procedural set is a pure function of the cell grid and cannot hold
 // a machine the PLAYER left behind, so these ride a session list that wrecksNear merges in --
 // one merge point, so every consumer (render, proximity, claims) sees them with zero
-// call-site changes. Session-scoped like claimedSites: cleared by resetMorphState, and gone
-// on the next landing, which is the same lifetime every other site verdict already has.
+// call-site changes. Cleared by resetMorphState on entry and reloaded from game.surfaces
+// right after (Persistence Arc S2), so a machine left behind now OUTLIVES the landing and
+// the session both -- the wipe-then-load ordering is the persistence.
 const dynamicWrecks = [];
 let dynN = 0;
 

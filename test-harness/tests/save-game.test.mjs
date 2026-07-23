@@ -186,4 +186,15 @@ t.ok('the travel clock rides the save and the boot restores it', () => {
   );
 });
 
+t.ok('the clock actually TICKS: Runtime advances it every frame', () => {
+  const rt = stripCode(readFileSync('src/game/Runtime.js', 'utf8'));
+  const i = rt.indexOf('gameClock.update(dt);');
+  const ok = i > -1 && rt.slice(i, i + 90).includes('this._tick(dt);');
+  gameClock.setElapsed(0);
+  gameClock.update(1000);
+  const moved = Math.abs(gameClock.getElapsed() - 1) < 1e-9;
+  gameClock.setElapsed(0);
+  return ok && moved;
+});
+
 t.done();

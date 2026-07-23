@@ -271,8 +271,9 @@ choice of which morph to extract carries both the machine AND its cargo.
 > full-roster CONFIRM leaves it standing as a **FUNCTIONAL dynamic wreck at the
 > park** (`forfeitMorphWreck`) -- Mac: *"it should stay put, like all the other
 > wreckages."* The forfeit is symmetric, claimable again at the price of the
-> machine now driven. Session-scoped: no save layer exists, so a forfeited hull
-> is gone after leaving the surface, same as every claimed/looted flag.
+> machine now driven. ~~Session-scoped~~ **PERSISTENT since Persistence Arc S2
+> (2026-07-23):** forfeited hulls, claims and loot flags ride `game.surfaces`
+> per body and survive both landings and refreshes.
 >
 > Everything below is kept as the record of the model it replaces.
 

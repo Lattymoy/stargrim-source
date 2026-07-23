@@ -27,6 +27,7 @@ import { setLocation } from './gameState.js';
 import { advanceTravel } from './travelClock.js';
 import { CockpitHud } from '../ui/cockpitHudController.js';
 import { saveToStorage } from './saveGame.js';
+import { gameClock } from '../space/gameClock.js';
 import {
   startWarp,
   tickWarp,
@@ -335,6 +336,10 @@ export class Runtime {
       let dt = this._last ? now - this._last : 0;
       this._last = now;
       if (dt > 50) dt = 50; // clamp long stalls / first frame
+      // the travel clock ticks HERE. Audit #4 found it had ZERO advance() callers -- a
+      // Phaser-era port whose driver never came across -- so S2's snapshot/restore was
+      // faithfully persisting a stopped clock. Wages and travel time now have real seconds.
+      gameClock.update(dt);
       this._tick(dt);
       this._raf = requestAnimationFrame(frame);
     };
