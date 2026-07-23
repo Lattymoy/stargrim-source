@@ -29,11 +29,30 @@ jobs:
       - name: Format changed sources
         run: npx prettier --write src/morph/drive.js src/ui/figure.js src/dungeon/cavernBodies.js src/dungeon/cavernPlayer.js src/dungeon/cavernScene.js src/dungeon/cavernSim.js test-harness/OWNERS.md test-harness/tests/cavern-presentation.test.mjs test-harness/tests/cavern-scale-sprint.test.mjs test-harness/cavern-scale-sprint-smoke.mjs
       - name: Run targeted gates
+        id: targeted
+        continue-on-error: true
+        shell: bash
         run: |
-          node test-harness/tests/cavern-presentation.test.mjs
-          node test-harness/tests/cavern-scale-sprint.test.mjs
-          node test-harness/tests/gate-hollowness.test.mjs
-          node test-harness/tests/parity-baseline.test.mjs
+          set -o pipefail
+          {
+            node test-harness/tests/cavern-presentation.test.mjs
+            node test-harness/tests/cavern-scale-sprint.test.mjs
+            node test-harness/tests/gate-hollowness.test.mjs
+            node test-harness/tests/parity-baseline.test.mjs
+          } > cavern-scale-sprint-targeted.log 2>&1
+      - name: Upload targeted diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cavern-scale-sprint-targeted-${{ github.event.pull_request.head.sha }}
+          path: cavern-scale-sprint-targeted.log
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce targeted gates
+        if: steps.targeted.outcome != 'success'
+        run: |
+          cat cavern-scale-sprint-targeted.log
+          exit 1
       - name: Run full suite
         id: full_suite
         continue-on-error: true
@@ -83,7 +102,7 @@ jobs:
           rm -f .github/scripts/cavern-scale-sprint-repair.py
           rm -f .github/scripts/cavern-scale-sprint-contracts.py
           rm -f .github/cavern-scale-sprint-rerun
-          rm -f cavern-scale-sprint-full.log
+          rm -f cavern-scale-sprint-targeted.log cavern-scale-sprint-full.log
           git config user.name 'Fable'
           git config user.email 'actions@users.noreply.github.com'
           git add -A
