@@ -30,6 +30,12 @@ export const cityFaces = [];
 export let cityPlots = [];
 /** Street corridors for routing roads: { x0, y0, x1, y1, w }. */
 export let cityStreets = [];
+/** Outskirts RING road path (closed loop of points) around the city edge. */
+export let cityRing = [];
+/** Wall gateways: { x, y, nx, ny, w } -- the city's entry/exit points. */
+export let cityGates = [];
+/** Approach roads leading from each gate out of the city: [ [x,y], ... ]. */
+export let cityApproaches = [];
 
 const clampStep = (s) => Math.max(1, Math.min(5, s));
 
@@ -100,6 +106,9 @@ export function buildCityBase(opts = {}) {
   cityFaces.length = 0;
   cityPlots = [];
   cityStreets = [];
+  cityRing = [];
+  cityGates = [];
+  cityApproaches = [];
 
   const bx = opts.blocksX ?? 3,
     by = opts.blocksY ?? 3;
@@ -108,7 +117,7 @@ export function buildCityBase(opts = {}) {
   const sw = opts.streetW ?? 110;
   const plinthH = opts.plinthH ?? 26;
   const padH = opts.padH ?? 14;
-  const margin = opts.margin ?? 44;
+  const margin = opts.margin ?? 210;
 
   const seed = (opts.seed ?? 1) >>> 0;
   const vary = opts.varyBlocks ?? 0.42; // block-size jitter (+/- fraction)
@@ -195,7 +204,222 @@ export function buildCityBase(opts = {}) {
     wall(b.x1, b.y0, b.x1, b.y1, [1, 0, 0]);
   }
 
-  // 3) perimeter retaining wall (STREET_Z -> ground) + graded earth skirt
+  // 3) OUTSKIRTS RING ROAD path -- a rounded loop just inside the wall, linking
+  //    every street corridor and carrying traffic around to the gates.
+  const WALL_H = opts.wallH ?? 36;
+  const WALL_T = 14;
+  const RING_OFF = 66; // ring centre-line inset from the wall's inner face
+  const rx = hx - WALL_T - RING_OFF,
+    ry = hy - WALL_T - RING_OFF;
+  const RR = Math.min(110, rx * 0.5, ry * 0.5); // corner radius
+  for (let k = 0; k < 4; k++) {
+    // corner arc, then run to the next corner (rounded rectangle)
+    const sx = k === 0 || k === 3 ? -1 : 1,
+      sy = k < 2 ? -1 : 1;
+    const ccx = sx * (rx - RR),
+      ccy = sy * (ry - RR);
+    const a0 = k === 0 ? Math.PI : k === 1 ? -Math.PI / 2 : k === 2 ? 0 : Math.PI / 2;
+    for (let s = 0; s <= 4; s++) {
+      const a = a0 + (Math.PI / 2) * (s / 4);
+      cityRing.push([ccx + Math.cos(a) * RR, ccy + Math.sin(a) * RR]);
+    }
+  }
+
+  // 4) GATES -- the entry and exit points, aligned to a main street corridor so
+  //    the grid feeds them, cut through the wall on opposite sides.
+  const gateW = opts.gateW ?? 130;
+  const vStreets = cityStreets.filter((s) => s.x0 === s.x1);
+  const gxPos = vStreets.length ? vStreets[Math.floor(vStreets.length / 2)].x0 : 0;
+  cityGates = [
+    { x: gxPos, y: -hy, nx: 0, ny: -1, w: gateW }, // entry
+    { x: gxPos, y: hy, nx: 0, ny: 1, w: gateW }, // exit
+  ];
+  // approach roads: from the ring, out through the gateway, away from the city
+  const OUT = SKIRT_W + 260;
+  for (const g of cityGates) {
+    cityApproaches.push([
+      [g.x - g.nx * (RING_OFF + WALL_T + 40), g.y - g.ny * (RING_OFF + WALL_T + 40)],
+      [g.x, g.y],
+      [g.x + g.nx * OUT, g.y + g.ny * OUT],
+    ]);
+  }
+
+  // 5) CITY WALL -- a slab around the platform edge, broken at each gateway.
+  const wallSlab = (x0, x1, y0, y1) => {
+    const z0 = STREET_Z,
+      z1 = STREET_Z + WALL_H;
+    top([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], ROAD_SLOT.EDGE, 3);
+    face(
+      [
+        [x0, y0, z0],
+        [x1, y0, z0],
+        [x1, y0, z1],
+        [x0, y0, z1],
+      ],
+      [0, -1, 0],
+      ROAD_SLOT.EDGE,
+      2,
+    );
+    face(
+      [
+        [x0, y1, z0],
+        [x0, y1, z1],
+        [x1, y1, z1],
+        [x1, y1, z0],
+      ],
+      [0, 1, 0],
+      ROAD_SLOT.EDGE,
+      1,
+    );
+    face(
+      [
+        [x0, y0, z0],
+        [x0, y0, z1],
+        [x0, y1, z1],
+        [x0, y1, z0],
+      ],
+      [-1, 0, 0],
+      ROAD_SLOT.EDGE,
+      2,
+    );
+    face(
+      [
+        [x1, y0, z0],
+        [x1, y1, z0],
+        [x1, y1, z1],
+        [x1, y0, z1],
+      ],
+      [1, 0, 0],
+      ROAD_SLOT.EDGE,
+      1,
+    );
+  };
+  // runs along -y and +y edges, split around the gate openings
+  for (const sgn of [-1, 1]) {
+    const yIn = sgn < 0 ? -hy : hy - WALL_T,
+      yOut = sgn < 0 ? -hy + WALL_T : hy;
+    const g = cityGates.find((q) => q.ny === sgn);
+    const cuts = g ? [g.x - g.w / 2, g.x + g.w / 2] : [];
+    const spans = g
+      ? [
+          [-hx, cuts[0]],
+          [cuts[1], hx],
+        ]
+      : [[-hx, hx]];
+    for (const [a, b] of spans) if (b > a) wallSlab(a, b, yIn, yOut);
+  }
+  // runs along -x and +x edges (full, no gates by default)
+  for (const sgn of [-1, 1]) {
+    const xIn = sgn < 0 ? -hx : hx - WALL_T,
+      xOut = sgn < 0 ? -hx + WALL_T : hx;
+    wallSlab(xIn, xOut, -hy + WALL_T, hy - WALL_T);
+  }
+
+  // 6) GATEWAY over each opening -- flanking towers + a lintel spanning the gap,
+  //    so a road passes UNDER the structure on the way in or out.
+  for (const g of cityGates) {
+    const TOWER_W = 34,
+      TOWER_H = WALL_H + 30,
+      LINTEL_H = 20;
+    const yIn = g.ny < 0 ? -hy : hy - WALL_T,
+      yOut = g.ny < 0 ? -hy + WALL_T : hy;
+    const towerBox = (x0, x1) => {
+      const z0 = STREET_Z,
+        z1 = STREET_Z + TOWER_H;
+      const ty0 = Math.min(yIn, yOut) - 6,
+        ty1 = Math.max(yIn, yOut) + 6;
+      top([x0, ty0, z1], [x1, ty0, z1], [x1, ty1, z1], [x0, ty1, z1], ROAD_SLOT.PAVED, 3);
+      face(
+        [
+          [x0, ty0, z0],
+          [x1, ty0, z0],
+          [x1, ty0, z1],
+          [x0, ty0, z1],
+        ],
+        [0, -1, 0],
+        ROAD_SLOT.PAVED,
+        2,
+      );
+      face(
+        [
+          [x0, ty1, z0],
+          [x0, ty1, z1],
+          [x1, ty1, z1],
+          [x1, ty1, z0],
+        ],
+        [0, 1, 0],
+        ROAD_SLOT.PAVED,
+        2,
+      );
+      face(
+        [
+          [x0, ty0, z0],
+          [x0, ty0, z1],
+          [x0, ty1, z1],
+          [x0, ty1, z0],
+        ],
+        [-1, 0, 0],
+        ROAD_SLOT.EDGE,
+        2,
+      );
+      face(
+        [
+          [x1, ty0, z0],
+          [x1, ty1, z0],
+          [x1, ty1, z1],
+          [x1, ty0, z1],
+        ],
+        [1, 0, 0],
+        ROAD_SLOT.EDGE,
+        2,
+      );
+    };
+    towerBox(g.x - g.w / 2 - TOWER_W, g.x - g.w / 2);
+    towerBox(g.x + g.w / 2, g.x + g.w / 2 + TOWER_W);
+    // lintel spanning the opening, its underside high enough to drive under
+    const lz0 = STREET_Z + WALL_H,
+      lz1 = lz0 + LINTEL_H;
+    const lx0 = g.x - g.w / 2,
+      lx1 = g.x + g.w / 2;
+    const ly0 = Math.min(yIn, yOut),
+      ly1 = Math.max(yIn, yOut);
+    top([lx0, ly0, lz1], [lx1, ly0, lz1], [lx1, ly1, lz1], [lx0, ly1, lz1], ROAD_SLOT.PAVED, 3);
+    face(
+      [
+        [lx0, ly0, lz0],
+        [lx1, ly0, lz0],
+        [lx1, ly0, lz1],
+        [lx0, ly0, lz1],
+      ],
+      [0, -1, 0],
+      ROAD_SLOT.PAVED,
+      2,
+    );
+    face(
+      [
+        [lx0, ly1, lz0],
+        [lx0, ly1, lz1],
+        [lx1, ly1, lz1],
+        [lx1, ly1, lz0],
+      ],
+      [0, 1, 0],
+      ROAD_SLOT.PAVED,
+      2,
+    );
+    face(
+      [
+        [lx0, ly0, lz0],
+        [lx0, ly1, lz0],
+        [lx1, ly1, lz0],
+        [lx1, ly0, lz0],
+      ],
+      [0, 0, -1],
+      ROAD_SLOT.EDGE,
+      0,
+    );
+  }
+
+  // 7) perimeter retaining wall (STREET_Z -> ground) + graded earth skirt
   const corners = [
     [-hx, -hy],
     [hx, -hy],

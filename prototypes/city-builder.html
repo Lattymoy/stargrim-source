@@ -110,6 +110,8 @@
         cityBBox,
         cityPlots,
         cityStreets,
+        cityRing,
+        cityApproaches,
       } from '../src/space/cityModels.js';
       import { roadPalette, ROAD_SCHEMES } from '../src/space/roadPalette.js';
       import { buildBuilding, structureBBox } from '../src/space/structureModels.js';
@@ -361,6 +363,19 @@
               endA: 'cap',
               endB: 'cap',
             });
+            roadFaces2.push(...resolveAt(roadFaces, STREET_Z, roadPal));
+          });
+          // outskirts RING road: a loop around the city edge, inside the wall
+          buildRoad({
+            points: [...cityRing, cityRing[0], cityRing[1]],
+            width: 84,
+            endA: 'cap',
+            endB: 'cap',
+          });
+          roadFaces2.push(...resolveAt(roadFaces, STREET_Z, roadPal));
+          // approach roads: out through each gateway, fading to a dirt track
+          cityApproaches.forEach((path) => {
+            buildRoad({ points: path, width: 84, endA: 'cap', endB: 'dirt' });
             roadFaces2.push(...resolveAt(roadFaces, STREET_Z, roadPal));
           });
         }
