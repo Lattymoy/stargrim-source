@@ -16,7 +16,7 @@ HANGAR VIEW -- six slots, five locked, crew-gated, `equip()`'s first caller
 (S6). The loop closes: claim priced or free, confirm, capacity, self-extraction,
 re-equip at the bay. **Horizon, Mac's calls:** economy behind `HANGAR_COST_STUB`;
 crew for built hangars; the unreachable deck-walk routine; wreck persistence if
-a save layer lands; the extraction device's remaining role.
+a save layer lands. The extraction device is RETIRED (Mac 2026-07-23).
 
 ---
 

@@ -261,11 +261,10 @@ choice of which morph to extract carries both the machine AND its cargo.
 > (summon a stored morph to you) is left asymmetric against a now-free extraction --
 > free out, consumable in. Mac's call, taken knowingly.
 >
-> **PROPOSED 2026-07-23: retire the device entirely.** Asked whether it keeps any
-> job, Mac's answer was *"Huh?"* -- the concept no longer has a place in his model
-> of the game, which is itself the answer. Unless he objects, the device and the
-> Q7 beacon question retire together; the swap loop as built (free-slot fly-off,
-> priced forfeit, hangar re-equip) covers every case the device existed for.
+> **RETIRED 2026-07-23 (Mac: "cleanup").** The extraction device and the Q7
+> summon-beacon are out of the design. The swap loop as built -- free-slot
+> fly-off, priced forfeit, hangar re-equip -- covers every case they existed
+> for. The Q6/Q7 blocks below stay as history only.
 >
 > **AS-BUILT 2026-07-23, both directions:** the free-slot swap launches the old
 > machine on the player's own exit-ascent curve (`launchMorphDeparture`), and the
@@ -277,7 +276,7 @@ choice of which morph to extract carries both the machine AND its cargo.
 >
 > Everything below is kept as the record of the model it replaces.
 
-**✅ RESOLVED (2026-06-16) — old-morph fate = the EXTRACTION DEVICE.** The
+**~~RESOLVED~~ RETIRED 2026-07-23 (history only) — old-morph fate = the EXTRACTION DEVICE.** The
 autonomy/follower idea is dropped (no companion AI, no blurring "you pilot one
 morph"). Instead:
 - **A consumable EXTRACTION DEVICE.** Deploy it on a **functional** morph — your
@@ -401,7 +400,7 @@ The destruction sequence (morph Integrity → critical):
      the stranded Starfarer mid-run.
 
 **Two NEW capabilities this introduces (noted, light-design later):**
-- **Vessel morph call-in (RESOLVED 2026-06-16) = a consumable BEACON.** The
+- **Vessel morph call-in (~~RESOLVED~~ RETIRED 2026-07-23, history only) = a consumable BEACON.** The
   inbound mirror of the Q6 extraction device: deploy a beacon to summon a chosen
   STORED morph from the hangar to your position mid-run. **Finite + carry-gated** —
   no cost, no cooldown; how many beacons you packed is the only limit. With none,

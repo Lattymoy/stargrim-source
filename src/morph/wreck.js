@@ -14,7 +14,7 @@
 //
 // So a found morph is not simply damaged or not. It sits in one of three states,
 // and the player has to read WHICH from across the field, because the states play
-// differently: a FUNCTIONAL find can be claimed with an extraction device, a
+// differently: a FUNCTIONAL find can be claimed outright (the swap loop), a
 // CRITICAL one cannot ("the chassis is gone"), and a HUSK is only a loot popup.
 // Legibility is the requirement here, not decoration.
 //
