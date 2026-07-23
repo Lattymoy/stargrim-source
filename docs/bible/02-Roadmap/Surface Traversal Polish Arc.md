@@ -21,7 +21,7 @@ See [[Surface Loop]], [[Rendering & Display]], [[Critical Rules]], [[Celestial B
 `prototypes/surface-view.html` is the **planet traversal** layer of the two-layer ground
 game: drive an omnidirectional faux-3D rover across a limitless world. It is a separate
 prototype from the on-foot surface/combat scene; this arc is only about the traversal feel
-and look. The rover model is shared via `prototypes/rover.js` (the buggy-modeler is the
+and look. The rover model is shared via `src/morph/rover.js` (moved out of `prototypes/` since; the buggy-modeler is the
 locked authoring tool for it; `rover.js` is an acknowledged duplicate of that module).
 
 Deploy: `https://lattymoy.github.io/stargrim-source/prototypes/surface-view.html`

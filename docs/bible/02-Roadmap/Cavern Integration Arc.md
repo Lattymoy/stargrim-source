@@ -548,7 +548,8 @@ mean the same MODULE four separate times:
   seal lifts, the bodies go, and the unswept loot and the on-person stash are
   lost. It had been a harness convenience that refilled you to 100 in place.
 - **Feedback** — damage floaters (`combatFloaters.js`), the attack-reach ring
-  (`combatRing.js`, tracking the LIVE step so nothing inside it is whiffed at),
+  (`combatRing.js`, tracking the LIVE step so nothing inside it is whiffed at;
+  see _Dungeon reach_ below for why the cavern scales it),
   camera shake on the same events, the weapon pose (the machine had been
   hardcoded to the greatsword), and the full combat-audio cue set with the music
   building as the wave thins.
@@ -578,3 +579,27 @@ side. Every seam is guarded by a test; the feel is a playtest.
 - Every extraction is checksum- or frame-verified against what it extracted from.
 - The prototype stays alive as the tuning surface after Phase 0, importing the
   same modules the game does.
+
+---
+
+## Dungeon reach (2026-07-23)
+
+The player's attack ring read over-long in the cavern, and the cause was not the
+ring: the combo definitions are SHARED with the surface, but the cavern renders at
+`ZV` 1.45 against the surface rover's 1.25, so the identical world reach drew ~16%
+bigger on screen (60.9px against 52.5px).
+
+`PLAYER_REACH_SCALE` (0.8, `cavernSim.js`) trims the blade in the dungeon only —
+reach 42.0 → 34.8 world units, 60.9 → 50.5px, which now reads close to the surface.
+The surface is untouched: `stepRing`'s new scale argument defaults to 1.
+
+**The ring is not shrunk on its own.** It exists to promise that an enemy inside it
+is not whiffed at, so the scale is applied from that ONE constant to every place
+that reads reach — the melee hit test, the ring, and the `inReach` test that holds
+the combo string (that last one would otherwise have kept the string alive for
+enemies the shortened blade could no longer touch). Verified the ring settles at
+exactly the hit-test reach.
+
+Two things deliberately NOT scaled: the enemy body radius, which is the foe's size
+rather than our reach, and the **heavybolt**, which draws a firing lane whose target
+marking still uses full range — shrinking that lane alone would misreport it.

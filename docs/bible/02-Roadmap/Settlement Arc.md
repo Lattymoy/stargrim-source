@@ -1,10 +1,10 @@
 # Settlement Arc
 
-**Status:** INTEGRATED, FLAG ON (2026-07-23; golden rebaseline pending Mac's standalone run). Four systems built, tuner-complete
-— surface buildings, the road ribbon, the city foundation, and the terrain-aware road
-network. **Nothing is wired into the game.** No runtime module imports any of it; the only
-consumers are the four tuner pages. Integration is the whole of the remaining work and is
-specified in _The integration contract_ below.
+**Status:** INTEGRATED, FLAG ON (2026-07-23; golden rebaseline pending Mac's standalone
+run). Four systems — surface buildings, the road ribbon, the city foundation, and the
+terrain-aware road network — built tuner-first, then wired into the live surface across
+S1-S5 (see _The integration contract_). `RENDER_FEATURES.settlements` is ON. The four tuner
+pages remain the authoring surface; they are no longer the only consumers.
 
 The built world: the things a planet surface has on it, and the roads that join them. Built
 bottom-up as four layers, each usable alone, each tuned by eye before the next was started.
@@ -29,7 +29,7 @@ should be held to.
 
 All four tuners are registered in `vite.config.js` `rollupOptions.input`; a prototype that
 is not registered 404s on gh-pages. All four render through the same oblique projection and
-the same slot/step palette indexing the prop sprite bake uses (`DEPTH_K` 0.6, `HEIGHT_K`
+the same slot/step palette indexing the voxel bakes use (`DEPTH_K` 0.6, `HEIGHT_K`
 0.86, light `[-0.42,-0.58,0.7]`), so what the tuner shows is what a bake would produce.
 
 ---
@@ -396,11 +396,12 @@ on the surface; that is what the massing proxy in the city tuner stands in for.
 
 ## Still open
 
-- **Nothing is integrated.** Explicitly deferred by Mac ("I don't want to integrate them
-  yet"), so this is a decision, not a gap.
-- **The end-to-end feel is unverified.** Everything here is verified by geometry smoke tests,
-  numeric assertions (grades, clearances, refusals) and eyeballed tuners. None of it has been
-  driven through in game.
+- ~~**Nothing is integrated.**~~ Closed 2026-07-23 by S1-S5; the deferral ("I don't want to
+  integrate them yet") was lifted.
+- **The end-to-end feel is unverified BY MAC.** The pieces are held by geometry smoke tests,
+  numeric assertions (grades, clearances, refusals), the two harnesses below and the golden;
+  the standalone run that would rebaseline the golden has not happened yet, so how a
+  settlement actually reads while driving it remains the open question.
 - **Faction colour** does not exist yet; the ACCENT band is reserved and waiting for it.
 - **Ruined vs lived-in state** was discussed as a future pass and not started.
 - **NPCs populating settlements** — not started. [[NPC Figures]] is the existing voxel

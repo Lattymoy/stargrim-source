@@ -1,11 +1,14 @@
 # NPC Figures (Stargrim)
 
-**Status:** PROTOTYPE, started 2026-06-13. An **omnidirectional voxel character
-figure** — a small soldier built from the morph's box/face geometry and rendered
-through the same `renderRoverSprite` path as the buggy/mech/ship. It is a
-**pose + animation + interaction** system (a library of poses, a transition
-controller, two-figure scenes) with a single consolidated editor. Not yet wired
-into the runtime; this doc is the spine for that.
+**Status:** IN-RUNTIME (model + poses), PROTOTYPE (scenes). Started 2026-06-13. An
+**omnidirectional voxel character figure** — a small soldier built from the morph's
+box/face geometry and rendered through the same `renderRoverSprite` path as the
+buggy/mech/ship. It is a **pose + animation + interaction** system (a library of
+poses, a transition controller, two-figure scenes) with a single consolidated
+editor. The MODEL is live: `buildFigure` is drawn by the surface
+(`surfaceWorld.js`), the cavern player and foes (`cavernPlayer.js`,
+`foeFigures.js`) and the ship's crew (`vesselCrew.js`). The two-figure SCENES and
+the CARRY assignment remain editor-only.
 
 This is **distinct from the crew rig** (the side-profile billboard in `src/sprite/`
 that the [[Starfarers]] data layer drives). The crew rig is strictly side-on — a
@@ -87,7 +90,7 @@ Stride and lift scale up for run/frantic: `stride = 1 + 0.6*run + 0.28*frantic`.
 | Move | `walk` (`mov`+`phase`), `run`, `frantic` |
 | Rest | `sit`, `lay` |
 | Work | `fixing`, `cooking`, `tinker` (console) |
-| Combat | `shoot` (rifle), `pistol` (handgun), `struggle` |
+| Combat | `shoot` (rifle), `pistol` (handgun), `slash` (melee blade), `struggle` |
 | React | `kneel`, `beg` |
 | Downed | `knockdown`, `dead`, `smoosh` |
 
@@ -97,6 +100,29 @@ Stride and lift scale up for run/frantic: `stride = 1 + 0.6*run + 0.28*frantic`.
 - **shoot** draws a two-handed **rifle** through the hands and recoils on each
   shot (the muzzle climbs, the arms jerk back). **pistol** is a two-handed
   **handgun** aim with a short gun silhouette drawn at the hands.
+- **slash** swings a two-handed **melee blade**. `figureSlashPhase(t)` is the
+  swing's single source of truth (mirroring `figureStrikePhase` for the unarmed
+  punch, so a defender's flinch can be synced to the exact impact). The cycle is
+  SHAPED, not sinusoidal, because a heavy weapon is not a jab: a slow WIND-UP up
+  and back over the shoulder, an accelerating STRIKE (quadratic — the shortest
+  beat), then RECOVERY to guard. The arms track the blade's pitch so the shoulders
+  carry the swing rather than the weapon sliding in static hands. The follow-through
+  stops just past horizontal: the first cut drove the tip to z = -3.4, straight
+  through the floor.
+- **WEAPONS ARE A MODIFIER, NOT A POSE.** A weapon is carried THROUGH whatever you
+  are doing, so `blade` / `pistol` / `rifle` ramp on their own channel in the
+  animator (`setWeapon`) and layer over any pose. Pose states are mutually
+  exclusive, so while weapons were states there was no way to see one carried at a
+  sprint — and `rifle` was not in the pose list at all. The editor has a
+  NONE/BLADE/PISTOL/RIFLE selector.
+- **SPRINTING ARMED drops the weapon to a low carry.** Nobody sprints with a weapon
+  levelled: at a run the rifle's barrel pitches to -0.62 rad (butt up, muzzle down),
+  the pistol's muzzle swings from level to pointed at the ground, and the blade's
+  point trails at the hip. Aiming overrides it — `shoot` keeps the rifle in the
+  shoulder at a dead run, and a `slash` cancels the blade's carry. This is live in
+  the cavern, where the player passes `run`, `rifle` and `shoot` together. The rifle
+  needed real geometry work for it: it had been drawn as a strictly HORIZONTAL line
+  through the hands and could not point anywhere.
 - **kneel** drops the hips and folds the shins flat back so the figure is down on
   both knees (the knee on the floor, thigh near-vertical). **beg** raises both
   hands forward, pleading, trembling slightly.
@@ -158,6 +184,26 @@ The **single consolidated home** for posing, scenes, and the carry interaction �
 it folded in three retired prototypes: `figure-tuner.html` → **SOLO**,
 `figure-duo.html` → **SCENE**, `station-drag.html` → **CARRY** (all three files +
 their vite entries removed; `npcEditor` is the only figure vite input).
+
+Two live-tuning panels sit alongside the modes:
+
+- **RUN GAIT sliders** — the sprint's feel was seven constants buried in the pose
+  code (cadence / stride / kneeLift / lean / bob / sway / chin). They now live in an
+  exported `RUN_GAIT` object the editor drives live, with RESET and COPY VALUES to
+  lift the numbers back into source. The extraction was proven behaviour-preserving
+  before it shipped: 149,040 vertex components compared against the pre-change
+  build across the run/phase/mov space, max deviation 0. Mac then retuned by eye to
+  stride 1.3 / kneeLift 2.55 / cadence 2.05 / lean 0.24 / bob 1.6 / sway 0.32 /
+  chin -0.5, and those are the defaults in source. Idle and walk cannot drift with
+  them: every term is multiplied by the `run` weight.
+- **WEAPON selector** — NONE / BLADE / PISTOL / RIFLE, the modifier channel
+  described above. Its first cut put all seven gait sliders in one `.sliderrow`,
+  which is `display:flex`, so they laid out side by side and ran off the screen;
+  the panel is a stacked two-column grid now.
+
+**Retired:** `walk-cycle-studio.html` (frame-by-frame authoring for the deprecated
+crew rig) was deleted 2026-07-23 as old — file, vite entry and README row. It
+imported nothing, so nothing was orphaned.
 
 Three modes via a segmented control:
 
