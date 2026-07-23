@@ -27,7 +27,7 @@ Mutable, exported from the rig; tuned live in the prototype's **Pack** view (pac
 const PACK_TUNE = { dx: 0.5, dy: 0.75, scale: 1.2 };
 ```
 
-Applies to the body only. To re-tune: Pack view, dial sliders, copy, paste over `PACK_TUNE` in `src/crew-rig.mjs` AND `PACK_DEFAULTS` in the prototype.
+Applies to the body only. To re-tune: Pack view, dial sliders, copy, paste over `PACK_TUNE` in `src/rig/draw.js` (re-exported through the `crew-rig.mjs` barrel since the [[Crew Rig Arc]]) AND `PACK_DEFAULTS` in the prototype.
 
 ---
 
