@@ -67,6 +67,7 @@ import {
   playUiClose,
 } from '../audio/uiAudio.js';
 import { createRoster, hangarCapacity, claimOutcome, claim } from '../game/morphRoster.js';
+import { hangarLevel } from '../vessel/moduleModel.js';
 import { generateMorphSpec } from '../morph/morphgen.js';
 import {
   distantTerrainLabel,
@@ -192,8 +193,6 @@ export class SurfaceScene extends Scene {
     this._wreckLost = null;
     this._wasExiting = false;
     this._wasDowned = false;
-    // A surface LANDING starts an excursion. A cavern return is the same excursion and keeps
-    // the on-person stash that was carried down plus the loot earned underground.
     if (game && !returningFromCavern) game.surfaceInv = [];
     this._hudClaimed.clear();
     this._arrFade = 0;
@@ -299,7 +298,7 @@ export class SurfaceScene extends Scene {
     if (site.state === 'FUNCTIONAL') {
       if (!canEnterFoundMorph(site)) return true;
       const roster = this._game.morphs || (this._game.morphs = createRoster());
-      const cap = hangarCapacity((this._game.ship && this._game.ship.hangarLevel) || 0);
+      const cap = hangarCapacity(hangarLevel(this._game.ship && this._game.ship.modules));
       const outcome = claimOutcome(roster, cap);
       if (outcome.needsConfirm) {
         this._openWreckConfirm(site, spec, outcome.forfeits, cap);
@@ -349,7 +348,6 @@ export class SurfaceScene extends Scene {
         };
         this._game.cavernEnds = ends;
         this._game.cavernReturn = { ...ends[cav.entryKind] };
-        // Compatibility for older transition/tests; canonical routing reads cavernEnds.
         this._game.cavernExit = { ...ends.exit };
         if (this._game.caverns) {
           const body = String((this._game.location && this._game.location.bodyId) || 'body');
@@ -364,7 +362,6 @@ export class SurfaceScene extends Scene {
       });
     }
 
-    // Existing surface-exit falling edge. Kept here unchanged by this cavern contract pass.
     const exiting = isExiting();
     if (this._wasExiting && !exiting) {
       const game = this._game;
