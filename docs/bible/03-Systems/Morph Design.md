@@ -259,8 +259,13 @@ choice of which morph to extract carries both the machine AND its cargo.
 >
 > What this costs: the extraction device loses its main job, and the Q7 **beacon**
 > (summon a stored morph to you) is left asymmetric against a now-free extraction --
-> free out, consumable in. Mac's call, taken knowingly. Whether the device survives
-> for claiming a SECOND found morph you are not driving is **OPEN**.
+> free out, consumable in. Mac's call, taken knowingly.
+>
+> **PROPOSED 2026-07-23: retire the device entirely.** Asked whether it keeps any
+> job, Mac's answer was *"Huh?"* -- the concept no longer has a place in his model
+> of the game, which is itself the answer. Unless he objects, the device and the
+> Q7 beacon question retire together; the swap loop as built (free-slot fly-off,
+> priced forfeit, hangar re-equip) covers every case the device existed for.
 >
 > **AS-BUILT 2026-07-23, both directions:** the free-slot swap launches the old
 > machine on the player's own exit-ascent curve (`launchMorphDeparture`), and the

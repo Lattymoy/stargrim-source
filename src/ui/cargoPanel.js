@@ -13,6 +13,7 @@
  */
 
 import { PALETTE } from './cockpitHud.js';
+import { morphIconCanvas } from './morphIcon.js';
 import { drawText, measureText, GLYPH_H } from './pixelText.js';
 import {
   clamp01,
@@ -360,6 +361,13 @@ export function renderCargoPanel(ctx, W, H, cfg, inv, opts = {}) {
     L.ls,
     L.aw,
   );
+  // the equipped machine itself, small, in the tapped form -- right-aligned so the name keeps
+  // its left edge. Cached per (spec, form); an equip swap repaints by identity.
+  if (morph.spec && typeof document !== 'undefined') {
+    const px = Math.min(G.eqH - 6, 72);
+    const icon = morphIconCanvas(morph.spec, morph.form || 'bot', px);
+    ctx.drawImage(icon, G.gx0 + G.eqW - px - 4, G.eqY + (G.eqH - px) / 2);
+  }
   drawEquipSlot(
     ctx,
     G.gx0 + G.eqW + G.eqGap,

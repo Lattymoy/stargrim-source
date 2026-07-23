@@ -182,16 +182,39 @@ export function assignCrew(k, ship, modIdx) {
 
 // instantly place a stored crew into a module: appears at the work cell, working
 export function placeCrew(k, ship, modIdx) {
-  const wc = workCell(ship[modIdx]);
+  const m = ship[modIdx];
+  const wc = workCell(m);
   k.cc = wc.col + 0.5;
   k.cr = wc.row;
   k.heading = -Math.PI / 2;
-  k.pose = MODULES[ship[modIdx].type].pose;
+  k.pose = MODULES[m.type].pose;
   k.state = k.pose ? 'work' : 'idle';
   k.home = modIdx;
   k.path = null;
   k.pi = 0;
   k.stored = false;
+  // THE HANGAR DECK-WALK COMES WITH THE POST (Mac 2026-07-23: keep it, wire it). The
+  // two-console patrol was set only by spawnCrew, and no reachable path spawns a hangar
+  // worker -- the starting strip has no hangar and BUILD spawns nobody -- so the routine was
+  // decoration for a path that could not occur. A PLACED worker now gets the same patrol.
+  // The ELSE clears it, because these fields ride the crew member, not the module: moving a
+  // worker from the hangar to the engine without the clear left them patrolling two consoles
+  // that belong to a room they no longer work.
+  if (m.type === 'hangar') {
+    const fr = m.row + m.h - 1;
+    k.stations = [
+      { col: m.col + 1.3, row: fr },
+      { col: m.col + 3.7, row: fr },
+    ];
+    k.si = 0;
+    k.dwell = 2 + Math.random() * 2;
+    k.cc = k.stations[0].col + 0.5;
+    k.cr = fr;
+  } else {
+    k.stations = null;
+    k.si = 0;
+    k.dwell = 0;
+  }
 }
 
 // recall a crew to the menu: removed from the ship until it's placed again
@@ -202,6 +225,7 @@ export function storeCrew(k) {
   k.path = null;
   k.pi = 0;
   k.home = -1;
+  k.stations = null; // the patrol belongs to the post, and the strip is not a post
 }
 
 // blit pre-built figure faces: a small sprite upscaled nearest (PIXELIZE), feet

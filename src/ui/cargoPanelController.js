@@ -11,7 +11,9 @@
 
 import { renderCargoPanel, cargoHitTest } from './cargoPanel.js';
 import { getItem } from '../inventory/items.js';
-import { playUiOpen, playUiClose, playUiConfirm } from '../audio/uiAudio.js';
+import { equippedSpec } from '../game/morphRoster.js';
+import { ICON_FORMS } from './morphIcon.js';
+import { playUiOpen, playUiClose, playUiConfirm, playUiTap } from '../audio/uiAudio.js';
 
 // a short stat line under the equipped weapon name (display only)
 function weaponSub(item) {
@@ -23,6 +25,7 @@ function weaponSub(item) {
 
 export class CargoPanelController {
   constructor(game) {
+    this._morphForm = 'bot'; // Mac's default: the icon reads in BOT form first
     this.game = game; // the live persistent gameState (ship.weapon + ship.cargo)
     this._open = false; // target state (toggled by the CARGO bay)
     this._progress = 0; // eased 0..1 open amount
@@ -67,7 +70,13 @@ export class CargoPanelController {
       .map((e) => ({ item: getItem(e.id), count: e.qty || 1 }))
       .filter((e) => e.item);
     return {
-      morph: { name: 'MORPH' }, // display-only stub for now (morph equip is out of scope)
+      // THE MORPH SLOT IS LIVE (Mac 2026-07-23): the equipped machine's own name, its
+      // procedural icon in the chosen form, and the form itself -- tapping the slot morphs
+      // the ICON through bot -> buggy -> ship. The DISPLAY morphs, deliberately: this panel
+      // rides scene.hud, which only the vessel scene sets, so there is no body here to
+      // re-form. A field morph-button would live on the surface HUD, which already morphs
+      // on swipe -- a separate call, recorded on the Dashboard.
+      morph: this._morphSlot(),
       weapon: equipped
         ? { name: equipped.name, sub: weaponSub(equipped), item: equipped }
         : { name: 'NONE' },
@@ -98,6 +107,25 @@ export class CargoPanelController {
     renderCargoPanel(ctx, W, H, cfg, this._inv(), this._opts);
   }
 
+  _morphSlot() {
+    const roster = this.game && this.game.morphs;
+    const spec = roster ? equippedSpec(roster) : null;
+    return {
+      name: spec && spec.name ? spec.name : 'MORPH',
+      sub: this._morphForm.toUpperCase() + ' FORM - TAP TO MORPH',
+      spec,
+      form: this._morphForm,
+    };
+  }
+
+  /** Cycle the icon's form: bot -> buggy -> ship. The tap's whole job, testable headlessly. */
+  cycleMorphForm() {
+    const i = ICON_FORMS.indexOf(this._morphForm);
+    this._morphForm = ICON_FORMS[(i + 1) % ICON_FORMS.length];
+    playUiTap();
+    return this._morphForm;
+  }
+
   pointerDown(bx, by) {
     this._press = { x: bx, y: by, sy: this.view.y, moved: 0 };
   }
@@ -114,6 +142,10 @@ export class CargoPanelController {
 
     const inv = this._inv();
     const hit = cargoHitTest(this._W, this._H, this._cfg, inv, this._opts, p.x, p.y);
+    if (hit && hit.key === 'morph') {
+      this.cycleMorphForm();
+      return;
+    }
     if (!hit || !hit.key || hit.key.indexOf('item:') !== 0) return;
     const idx = +hit.key.slice(5);
     const entry = inv.items[idx];

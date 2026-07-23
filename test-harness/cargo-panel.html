@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>Cargo panel playtest</title></head>
+  <body style="margin:0;background:#000">
+    <canvas id="c" width="390" height="700" style="width:390px;height:700px"></canvas>
+    <script type="module">
+      // Boots the REAL CargoPanelController against a REAL createGameState -- the
+      // hangar-panel.html pattern. Exists so the morph ICON can be LOOKED AT: the icon is
+      // the equipped machine's own procedural build, and no measurement proves a look.
+      import { CargoPanelController } from '../src/ui/cargoPanelController.js';
+      import { createGameState } from '../src/game/gameState.js';
+      import { claim } from '../src/game/morphRoster.js';
+      import { generateMorphSpec } from '../src/morph/morphgen.js';
+      import { DEFAULT_CFG } from '../src/ui/cockpitHud.js';
+      const c = document.getElementById('c');
+      const ctx = c.getContext('2d');
+      const game = createGameState(0x1234);
+      const cargo = new CargoPanelController(game);
+      cargo.open();
+      window.__cycle = () => cargo.cycleMorphForm();
+      window.__form = () => cargo._morphForm;
+      // swap the roster to a rolled machine, so the icon proves it tracks the SPEC
+      window.__equipRolled = () => claim(game.morphs, generateMorphSpec(0xbeef), 2, false).ok;
+      // the hangar-panel lesson, kept: a stub cfg feeds consoleLayout NaN and
+      // createLinearGradient throws -- the REAL DEFAULT_CFG shape is required.
+      const cfg = DEFAULT_CFG.mobile || Object.values(DEFAULT_CFG)[0];
+      let frames = 0;
+      function loop() {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, 390, 700);
+        cargo.render(ctx, 390, 700, cfg);
+        frames++;
+        if (frames === 60) window.__ready = true;
+        requestAnimationFrame(loop);
+      }
+      loop();
+    </script>
+  </body>
+</html>

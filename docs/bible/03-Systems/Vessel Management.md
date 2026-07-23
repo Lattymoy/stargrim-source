@@ -417,13 +417,18 @@ land in run state), and capacity derives from `hangarCapacity(hangarLevel(module
 clamped to `HANGAR_SLOT_MAX = 6` (S6). Cost stubbed: `HANGAR_COST_STUB = 0`,
 deferred at Mac's word -- no module anywhere has a price yet.
 
-**Crew and the built hangar, as-built:** placing a module in BUILD spawns NO
-worker (`initCrew` runs once, at construction), so manning a new hangar means
-stationing one of the starting four -- a trade-off, currently by design-accident.
-And the hangar's two-console deck-walk routine (`k.stations`) is set only by
-`spawnCrew`, which no reachable path runs for a hangar -- a PLACED worker stands
-at one console, safely (`stepCrew` gates every stations read). Both are open
-calls, on the Dashboard's question list.
+**Crew and the built hangar:** placing a module in BUILD spawns NO worker
+(`initCrew` runs once, at construction), so manning a new hangar means
+stationing one of the starting four. **Mac 2026-07-23: DEFERRED** -- *"we
+haven't gotten this far."* The trade-off stands as the behaviour until crew
+hiring exists.
+
+**The deck-walk, RESOLVED 2026-07-23 (Mac: keep it, wire it):** `placeCrew` now
+installs the two-console patrol when the post is a hangar -- same stations
+`spawnCrew` would set -- and CLEARS it on any other post, because the fields
+ride the crew member and a worker moved to the engine was otherwise left
+patrolling a room they no longer work. `storeCrew` clears it too. Behaviorally
+gated: placed worker patrols, dwell flips the console, moving off clears.
 
 ~~There is also no interface to swap morphs~~ **RESOLVED 2026-07-23 (S6): the
 HANGAR VIEW.** Tapping the hangar module in the SHIP panel's CREW view (on a
