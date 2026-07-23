@@ -137,3 +137,8 @@ bible's own convention — if it is not in `docs/bible/`, it does not exist.
 - Same trap took `wheelOffsets`, which guarded for a null spec and then read
   `.wheels.count` on faith. It held only while `playerSpec` was exclusively a ROLLED
   wreck spec.
+- **Third sighting (S5):** `wreckFaces` in wreckRender. A forfeited STARTER is a
+  dynamic wreck carrying a dims-less spec, standing where the renderer must draw
+  it every frame -- routed on `spec.body.buggy.family` to `buildRover(WRECK_PAL)`.
+  The pattern is now load-bearing in three organs; treat any new spec consumer as
+  a fourth until proven otherwise.

@@ -408,13 +408,22 @@ a free slot means the morph you leave flies itself off the surface, a full one m
 you are prompted that switching costs the machine you are driving. See
 [[Morph Design]] (the 2026-07-23 supersession).
 
-**AS-BUILT, and it is a phantom.** `hangarCapacity(level)` exists in
-`src/game/morphRoster.js` and `HANGAR_BASE_SLOTS` is now 1, but the level it reads --
-`game.ship.hangarLevel` -- is **read in exactly one place and written nowhere**, so
-capacity is permanently the base. The vessel's real `MODULES.hangar` (6x6, `base: 3`)
-has never been connected to it, and the ENG-aptitude consumer noted above still does
-not exist. Wiring that is **S3** of the active arc; the upgrade COST is stubbed for
-now per Mac.
+~~AS-BUILT, and it is a phantom~~ **RESOLVED 2026-07-23 (S3).** The phantom was
+two-deep: `ship.hangarLevel` was written nowhere, and beneath it the module
+layout itself was a private, session-only array inside `ShipPanelController` --
+`startingShip()` had zero callers. Now `game.ship.modules` is run state seeded
+with the starting strip, the controller binds it BY REFERENCE (BUILD-tab pushes
+land in run state), and capacity derives from `hangarCapacity(hangarLevel(modules))`,
+clamped to `HANGAR_SLOT_MAX = 6` (S6). Cost stubbed: `HANGAR_COST_STUB = 0`,
+deferred at Mac's word -- no module anywhere has a price yet.
+
+**Crew and the built hangar, as-built:** placing a module in BUILD spawns NO
+worker (`initCrew` runs once, at construction), so manning a new hangar means
+stationing one of the starting four -- a trade-off, currently by design-accident.
+And the hangar's two-console deck-walk routine (`k.stations`) is set only by
+`spawnCrew`, which no reachable path runs for a hangar -- a PLACED worker stands
+at one console, safely (`stepCrew` gates every stations read). Both are open
+calls, on the Dashboard's question list.
 
 ~~There is also no interface to swap morphs~~ **RESOLVED 2026-07-23 (S6): the
 HANGAR VIEW.** Tapping the hangar module in the SHIP panel's CREW view (on a

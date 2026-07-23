@@ -262,6 +262,14 @@ choice of which morph to extract carries both the machine AND its cargo.
 > free out, consumable in. Mac's call, taken knowingly. Whether the device survives
 > for claiming a SECOND found morph you are not driving is **OPEN**.
 >
+> **AS-BUILT 2026-07-23, both directions:** the free-slot swap launches the old
+> machine on the player's own exit-ascent curve (`launchMorphDeparture`), and the
+> full-roster CONFIRM leaves it standing as a **FUNCTIONAL dynamic wreck at the
+> park** (`forfeitMorphWreck`) -- Mac: *"it should stay put, like all the other
+> wreckages."* The forfeit is symmetric, claimable again at the price of the
+> machine now driven. Session-scoped: no save layer exists, so a forfeited hull
+> is gone after leaving the surface, same as every claimed/looted flag.
+>
 > Everything below is kept as the record of the model it replaces.
 
 **✅ RESOLVED (2026-06-16) — old-morph fate = the EXTRACTION DEVICE.** The

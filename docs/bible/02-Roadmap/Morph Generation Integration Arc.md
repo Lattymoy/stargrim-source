@@ -8,7 +8,15 @@ the generator, it was that `equippedSpec` had ZERO callers, so the roster could 
 reach the renderer at all. `hydratePlayerMorph(game)` closes it, and the starter is
 now a real `starterSpec()` entry in the roster rather than an absence, so it renders
 byte-identical while being storable and swappable. The morph bake was deleted in the
-same pass. Remaining: hangar capacity (S3) and the swap itself (S4).
+same pass. **S3-S6 SHIPPED 2026-07-23 and the arc is COMPLETE:** the hangar
+module buys capacity off run-state modules (S3); the full-roster claim
+confirmation (S4a); the free-slot fly-off on the player's own exit curve (S4b);
+the forfeited machine staying put as a FUNCTIONAL dynamic wreck (S5); and the
+HANGAR VIEW -- six slots, five locked, crew-gated, `equip()`'s first caller
+(S6). The loop closes: claim priced or free, confirm, capacity, self-extraction,
+re-equip at the bay. **Horizon, Mac's calls:** economy behind `HANGAR_COST_STUB`;
+crew for built hangars; the unreachable deck-walk routine; wreck persistence if
+a save layer lands; the extraction device's remaining role.
 
 ---
 
