@@ -55,17 +55,10 @@ import {
 } from '../audio/combatAudio.js';
 import { startCombatMusic, stopCombatMusic, setCombatIntensity } from '../audio/combatMusic.js';
 import { playLootGlint, playLootCore } from '../audio/lootAudio.js';
-let onFoot = false; // true while piloting the starfarer on foot (out of the morph)
-let parkX = 0, // where the morph is parked while on foot, so it stays put + visible
-  parkY = 0,
-  parkHeading = 0; // the morph's facing when parked, so re-entry does not snap-rotate it
 const MOUNT_RANGE = 18; // how close the figure must be to the parked morph to climb back in
 let figureBuf = null,
   FIG_PAL = null;
 const FIG_PX = 20; // on-foot figure blit height (locked with Mac)
-let figMov = 0, // eased gait intensity 0..1 (on foot)
-  figPhase = 0, // gait cycle phase
-  figRun = 0; // eased run blend 0..1
 // the on-foot pace comes from src/morph/drive.js now: the cavern moves at it too, and two
 // copies of a pace is a pace that drifts
 // (FIG_RUN_SPEED and FIG_GAIT_RATE went into src/morph/drive.js with the motion they
@@ -300,8 +293,6 @@ const cam = { x: 0, y: 0 };
 // Optional far-band interpolation. This is a PLAYER setting, not a hidden
 // quality response: crisp is the default, smooth softens only the distant band.
 const HORIZON_SOFT_FRAC = 0.34;
-let arrivalT = null; // ship-arrival descent timer (s); null when not arriving (spawn-from-orbit)
-let exitT = null; // surface-exit ascent timer (s); null when not taking off (inverse of arrivalT)
 // gas-giant atmosphere flight: no terrain. renderGasSky paints the gas-gradient backdrop + core glow,
 // and the existing arrival cloud deck (renderArrivalAtmo) is reused -- gas-tinted, all decks persistent,
 // fade-out off -- as the atmosphere you fly inside. The morph is locked to the ship; there is no surface
@@ -314,8 +305,6 @@ const ARRIVAL_ALT = 620; // starting altitude above the flight floor (orbit drop
 const ARRIVAL_SPEED = 240; // forward glide velocity (world u/s) at the start; decays to 0 by touchdown so it hands to flight without a stop
 const ARRIVAL_ENTRY_BANK = 0.72; // banked while sweeping in (matches the weave bank-into-motion sign), levels into the straight glide
 const EXIT_DUR = 2.6; // surface-exit ascent (s): power up from hover, climb + fly out to the right (reuses ARRIVAL_ALT + ARRIVAL_SPEED)
-let arrivalColX = 0,
-  arrivalColY = 0; // the spawn: the camera holds here until the ship glides in to it, then follows
 // (the arrival-atmosphere deck -- cloud planes, palettes, haze, renderArrivalAtmo,
 // GAS_CRUISE with it -- moved to surfaceAtmo.js: extraction slice 2.)
 let nowT = 0; // animation phase (lava crust / foam drift); set per frame
@@ -329,8 +318,6 @@ V.T_CT = Math.cos(V.camTilt); // terrain tilt (from camTilt; re-derived per fram
 let arena = null; // the live sealed arena { x, y, radius, key, sealT } while a fight is on
 let combatCamW = 0; // 0 traversal .. 1 combat: eases the steeper tilt + push-in + relief squeeze
 let hitstopT = 0; // impact freeze: world time crawls to ~8% while > 0 (a finisher/coup lands)
-let dtReal = 0; // real frame dt (never crawls) — decays the timer, the shake, and muzzle work
-let dtScene = 0; // world dt (crawls under hitstop) — for render-side FX that should HANG (blade smear)
 const SEED = 1; // zone-placement seed (surfaceWorld's terrain is deterministic; fixed for now)
 const ZONE_CELL = 480; // world units per zone cell (was 320; see ZONE_CHANCE in encounterZones.js)
 // biome -> celestial type, the inverse of CELESTIAL_TO_BIOME, so the surface can
@@ -1149,10 +1136,7 @@ function renderSurface(ctx, w, h, opts) {
     BW,
     BH,
     nowT,
-    dtReal,
     gasGiantMode,
-    onFoot,
-    arrivalT,
     arena,
     extractor,
     cdRing,
@@ -1753,9 +1737,9 @@ function driveFigure(dt, joy) {
     x: buggy.x,
     y: buggy.y,
     heading: buggy.heading,
-    mov: figMov,
-    run: figRun,
-    phase: figPhase,
+    mov: V.figMov,
+    run: V.figRun,
+    phase: V.figPhase,
   };
   driveFoot(
     st,
@@ -1767,9 +1751,9 @@ function driveFigure(dt, joy) {
   buggy.x = st.x;
   buggy.y = st.y;
   buggy.heading = st.heading;
-  figMov = st.mov;
-  figRun = st.run;
-  figPhase = st.phase;
+  V.figMov = st.mov;
+  V.figRun = st.run;
+  V.figPhase = st.phase;
   // camera tracks the figure (the morph's own follow is skipped on foot)
   cam.x += (buggy.x - cam.x) * Math.min(1, dt * 8);
   cam.y += (buggy.y - cam.y) * Math.min(1, dt * 8);
@@ -1791,7 +1775,7 @@ function renderFigure() {
   const N = figureBuf.width;
   const fc = figureBuf.getContext('2d');
   fc.clearRect(0, 0, N, N);
-  const faces = buildFigure(FIG_PAL, { mov: figMov, phase: figPhase, run: figRun });
+  const faces = buildFigure(FIG_PAL, { mov: V.figMov, phase: V.figPhase, run: V.figRun });
   renderRoverSprite(figureBuf, faces, FIG_PAL, {
     heading: buggy.heading - Math.PI / 2, // the figure model faces a quarter-turn off the rover's; align it to travel
     scale: FIG_PX / 16,
@@ -1834,12 +1818,12 @@ function renderFigure() {
 //    terrain as the figure walks off. A static pose is right for a parked machine.
 function renderParkedMorph() {
   if (!roverBuf || !shadowBuf) return;
-  if (Math.abs(parkY - cam.y) > BH * 1.5 || Math.abs(parkX - cam.x) > BW * 1.5) return;
-  let gzr = roverGroundH(parkX, parkY);
+  if (Math.abs(V.parkY - cam.y) > BH * 1.5 || Math.abs(V.parkX - cam.x) > BW * 1.5) return;
+  let gzr = roverGroundH(V.parkX, V.parkY);
   if (tempAmt > 0 && gzr < WATER_FLOOR) gzr = WATER_FLOOR;
-  const sgx = projX(parkX);
-  const groundSY = projY(parkY, gzr);
-  const relY = parkY - cam.y;
+  const sgx = projX(V.parkX);
+  const groundSY = projY(V.parkY, gzr);
+  const relY = V.parkY - cam.y;
   // cast shadow (shadowBuf already carries the ROVER_SCALE * ZV scale)
   const sbw = shadowBuf.width,
     sbh = shadowBuf.height;
@@ -1875,7 +1859,7 @@ function renderParkedMorph() {
   );
   // in-range cue: a soft amber ground ring pulses under the parked morph when the figure is
   // close enough to climb in, so the enter action is legible (tapping out of range is a no-op)
-  if (Math.hypot(buggy.x - parkX, buggy.y - parkY) <= MOUNT_RANGE) {
+  if (Math.hypot(buggy.x - V.parkX, buggy.y - V.parkY) <= MOUNT_RANGE) {
     const pulse = 0.5 + 0.5 * Math.sin(nowT * 0.005);
     const rx = baseW * V.ZV * 0.46 * (0.93 + 0.07 * pulse);
     gctx.save();
@@ -1893,14 +1877,14 @@ function renderParkedMorph() {
 //    change during a sealed fight.
 function exitMorph() {
   if (gasGiantMode) return false; // no surface to step out onto inside a gas giant
-  if (arena || onFoot) return false;
+  if (arena || V.onFoot) return false;
   // only step out of a grounded, settled morph: not mid-jump (#1), and not mid rover<->walker
   // transform or mid ground<->ship morph (#5), so the frozen parked sprite is a clean rest pose
   if (buggy.air || buggy.morphS > 0.05 || Math.abs(buggy.morph - buggy.form) > 0.02) return false;
-  onFoot = true;
-  parkX = buggy.x; // snapshot the morph's spot; it stays parked + visible while on foot
-  parkY = buggy.y;
-  parkHeading = buggy.heading;
+  V.onFoot = true;
+  V.parkX = buggy.x; // snapshot the morph's spot; it stays parked + visible while on foot
+  V.parkY = buggy.y;
+  V.parkHeading = buggy.heading;
   buggy.vx = buggy.vy = buggy.vz = 0; // park at rest so it does not lurch on re-entry
   // neutralize the morph-driven camera offsets: updateMorph (which recomputes them
   // each frame) is skipped on foot, so without this an exit while moving freezes a
@@ -1909,28 +1893,28 @@ function exitMorph() {
   return true;
 }
 function enterMorph() {
-  if (arena || !onFoot) return false;
+  if (arena || !V.onFoot) return false;
   // climb back into the parked morph: the figure has to be standing at it (it stays put;
   // no teleport-to-you). Out of range, the tap is a no-op and you walk back to it.
-  if (Math.hypot(buggy.x - parkX, buggy.y - parkY) > MOUNT_RANGE) return false;
-  onFoot = false;
+  if (Math.hypot(buggy.x - V.parkX, buggy.y - V.parkY) > MOUNT_RANGE) return false;
+  V.onFoot = false;
   // re-take the morph exactly where + how it was parked, matching the frozen parked sprite
-  buggy.x = parkX;
-  buggy.y = parkY;
-  buggy.heading = parkHeading;
+  buggy.x = V.parkX;
+  buggy.y = V.parkY;
+  buggy.heading = V.parkHeading;
   buggy.z = elevAt(buggy.x, buggy.y);
   buggy.vz = 0;
   buggy.air = false;
   return true;
 }
 function isOnFoot() {
-  return onFoot;
+  return V.onFoot;
 }
 // FLIGHT is the ship axis being past halfway (morphS > 0.5): a ground form (rover or walker,
 // morphS <= 0.5) or on foot is NOT flying. The extraction prompt and the begin action gate on
 // this -- you cannot arm a seam from the air, only over it.
 function isFlying() {
-  return !onFoot && buggy.morphS > 0.5;
+  return !V.onFoot && buggy.morphS > 0.5;
 }
 // Force the grounded WALKER (bot) form from wherever you are -- on foot, in the rover, or in
 // flight. The extraction seal only fires in the fully-morphed walker on the ground (the drive
@@ -1941,7 +1925,7 @@ function isFlying() {
 // than easing back toward whatever you were. If you were on foot, climb back into the machine
 // first (it is parked where you left it), because the walker is a form of the machine.
 function forceWalker() {
-  if (onFoot) onFoot = false; // re-take the parked machine; the walker is the machine's form
+  if (V.onFoot) V.onFoot = false; // re-take the parked machine; the walker is the machine's form
   buggy.form = 1; // walker target
   buggy.morph = 1; // transformation complete
   buggy.morphS = 0; // ground axis, not ship
@@ -1957,11 +1941,11 @@ function forceWalker() {
 // pilot on foot no matter the current morph state, so the surface you return to has the
 // machine waiting at the mouth and you standing beside it.
 function forceDismount() {
-  if (onFoot) return false;
-  onFoot = true;
-  parkX = buggy.x;
-  parkY = buggy.y;
-  parkHeading = buggy.heading;
+  if (V.onFoot) return false;
+  V.onFoot = true;
+  V.parkX = buggy.x;
+  V.parkY = buggy.y;
+  V.parkHeading = buggy.heading;
   buggy.vx = buggy.vy = buggy.vz = 0;
   buggy.air = false;
   V.camVert = V.camShX = V.camBob = V.camShakeAmp = V.camKickX = V.camKickY = 0;
@@ -2110,7 +2094,7 @@ export function placeAtMouth(x, y, back = 40) {
   buggy.heading = -Math.PI / 2; // facing the mouth, which is north of here
   cam.x = px;
   cam.y = py;
-  onFoot = true; // you climbed out on foot; the machine is where you left it
+  V.onFoot = true; // you climbed out on foot; the machine is where you left it
   return { x: px, y: py };
 }
 
@@ -2240,7 +2224,7 @@ initSurfaceCombat({
 // immediately before claim(), synchronously, so a successful roster claim cannot be
 // stranded on foot beside a machine the runtime never mounted.
 function canEnterFoundMorph(site) {
-  if (!site || site.state !== 'FUNCTIONAL' || arena || !onFoot) return false;
+  if (!site || site.state !== 'FUNCTIONAL' || arena || !V.onFoot) return false;
   if (claimedSites.has(site.key) || lootedSites.has(site.key)) return false;
   return Math.hypot(buggy.x - site.x, buggy.y - site.y) <= WRECK_REACH;
 }
@@ -2254,13 +2238,13 @@ function enterFoundMorph(site, spec) {
 
   setPlayerMorph(spec);
   claimedSites.add(site.key);
-  onFoot = false;
+  V.onFoot = false;
 
   const heading = Number.isFinite(site.heading) ? site.heading : 0;
   const z = elevAt(site.x, site.y);
-  parkX = site.x;
-  parkY = site.y;
-  parkHeading = heading;
+  V.parkX = site.x;
+  V.parkY = site.y;
+  V.parkHeading = heading;
   buggy.x = site.x;
   buggy.y = site.y;
   buggy.z = z;
@@ -2304,8 +2288,8 @@ function enterFoundMorph(site, spec) {
   buggy.susp = wheelOffsets().map(() => 0);
   buggy.wasAir = true;
 
-  arrivalT = null;
-  exitT = null;
+  V.arrivalT = null;
+  V.exitT = null;
   cam.x = site.x;
   cam.y = site.y;
   V.camZ = z;
@@ -2424,9 +2408,9 @@ function renderMorph() {
   // not exist OR setPlayerMorph invalidated the geometry; a null face list is not a
   // drawable fallback.
   if (!roverBuf || !roverFaces) sizeMorphBuffers();
-  if (onFoot) {
+  if (V.onFoot) {
     // the parked morph stays visible; draw it and the figure back-to-front by depth
-    if (parkY >= buggy.y) {
+    if (V.parkY >= buggy.y) {
       renderParkedMorph();
       renderFigure();
     } else {
@@ -2647,8 +2631,8 @@ function renderMorph() {
   //    taking off) so fights stay spottable from the air without cluttering the scripted descent/ascent.
   //    Neither shows on gas giants (no ground combat there). Sealed/cleared zones drop theirs (the live
   //    fight has the energy wall; a cleared site goes dark). (proto 3707-3768) ──
-  const lmGround = !gasGiantMode && (onFoot || buggy.morphS <= 0.5);
-  const lmFlight = !gasGiantMode && buggy.morphS > 0.5 && arrivalT == null && exitT == null;
+  const lmGround = !gasGiantMode && (V.onFoot || buggy.morphS <= 0.5);
+  const lmFlight = !gasGiantMode && buggy.morphS > 0.5 && V.arrivalT == null && V.exitT == null;
   if (lmGround || lmFlight) {
     const zNear = zonesNear(cam.x, cam.y, ZONE_CELL, SEED, null, 3);
     for (const z of zNear) {
@@ -3143,7 +3127,7 @@ function renderMorph() {
     // LIVE step's reach rather than the maximum, so an enemy "inside the ring" is never
     // whiffed at, and the bolt draws its firing LANE because a slug only hits what is ahead.
     const animI = comboActive ? comboAnim(PLAYER_COMBO, comboT) : null;
-    stepRing(ringState, PLAYER_COMBO, animI, ENEMY_R, dtReal);
+    stepRing(ringState, PLAYER_COMBO, animI, ENEMY_R, V.dtReal);
     drawRing(gctx, ringState, {
       cx: projX(buggy.x),
       cy: projY(buggy.y, elevAt(buggy.x, buggy.y)),
@@ -3250,7 +3234,7 @@ function renderMorph() {
     }
     const FADE = 0.2;
     for (let i = bladeTrail.length - 1; i >= 0; i--) {
-      bladeTrail[i].age += dtScene; // crawls under hitstop → the smear hangs
+      bladeTrail[i].age += V.dtScene; // crawls under hitstop → the smear hangs
       if (bladeTrail[i].age > FADE) bladeTrail.splice(i, 1);
     }
     if (bladeTrail.length > 1) {
@@ -3317,7 +3301,7 @@ function renderMorph() {
       gctx.beginPath();
       gctx.arc(mz[0], mz[1], rad, 0, 6.283);
       gctx.fill();
-      muzzleFlashT -= dtReal;
+      muzzleFlashT -= V.dtReal;
     }
     // the lob's charge: an orb swelling at the bore through the raise
     if (playerGun && playerGun.lob && pSnap.gunGlow > 0.5) {
@@ -3546,17 +3530,17 @@ function updateMorph(dt, joy) {
   // driveFigure walks the same object when on foot -- so there is no second case here.
   if (fieldGrid !== null && !bakeWorkerTick(buggy.x, buggy.y, buggy.vx, buggy.vy))
     gridEnsure(fieldGrid, buggy.x, buggy.y, buggy.vx, buggy.vy, ROWS_PER_FRAME);
-  if (onFoot) {
+  if (V.onFoot) {
     driveFigure(dt, joy);
     return;
   }
   // HITSTOP: while the timer runs, WORLD time crawls to ~8% — a landed finisher/coup hangs the
   // frame for weight. Real time still decays the timer, the shake, and the kicks (proto 2067-2069).
-  dtReal = dt;
-  if (hitstopT > 0) hitstopT -= dtReal;
-  dt = hitstopT > 0 ? dtReal * 0.08 : dtReal;
-  dtScene = dt;
-  if (arrivalT != null) joy = { x: 0, y: 0 }; // arrival descent is automated; ignore control
+  V.dtReal = dt;
+  if (hitstopT > 0) hitstopT -= V.dtReal;
+  dt = hitstopT > 0 ? V.dtReal * 0.08 : V.dtReal;
+  V.dtScene = dt;
+  if (V.arrivalT != null) joy = { x: 0, y: 0 }; // arrival descent is automated; ignore control
   const jx = (joy && joy.x) || 0,
     jy = (joy && joy.y) || 0;
   // ── transformation: ease the morph toward the target form; sparks at the seams, a burst at
@@ -3869,13 +3853,13 @@ function updateMorph(dt, joy) {
         (rawFloor - buggy.flightFloor) *
         Math.min(1, dt * (rawFloor > buggy.flightFloor ? 2.6 : 0.8));
       const floorZ = buggy.flightFloor;
-      if (arrivalT != null) {
+      if (V.arrivalT != null) {
         // ── ARRIVAL: one continuous descending glide. The ship enters from offscreen (camera held
         //    on the spawn), the camera picks it up as it reaches frame centre, then it KEEPS FLYING
         //    forward while it descends -- no stop, no vertical drop. camZ follows buggy.z down, so the
         //    ground rises into frame through the oblique projection. ──
-        arrivalT += dt;
-        const g = Math.min(1, arrivalT / ARRIVAL_GLIDE);
+        V.arrivalT += dt;
+        const g = Math.min(1, V.arrivalT / ARRIVAL_GLIDE);
         const ge = g * g * g * (g * (g * 6 - 15) + 10); // smootherstep
         // forward glide: fast on the run-in, decaying to 0 by touchdown so it hands to flight clean
         const spd = ARRIVAL_SPEED * (1 - ge);
@@ -3883,7 +3867,7 @@ function updateMorph(dt, joy) {
         buggy.vy = 0;
         buggy.heading = 0; // face the glide direction (+x, entering from the left)
         buggy.x += spd * dt;
-        buggy.y = arrivalColY;
+        buggy.y = V.arrivalColY;
         // descent: ease the altitude down over the glide, leveling into the hover at the end
         buggy.hoverZ = ARRIVAL_ALT + ((gasGiantMode ? GAS_CRUISE : 30) - ARRIVAL_ALT) * ge;
         const zTgt = floorZ + buggy.hoverZ;
@@ -3891,15 +3875,15 @@ function updateMorph(dt, joy) {
         buggy.climbS += (-14 * (1 - ge) - buggy.climbS) * Math.min(1, dt * 4); // nose-trim on the way down
         buggy.z = zTgt;
         buggy.gearS += ((g > 0.7 ? 1 : 0) - buggy.gearS) * Math.min(1, dt * 2.5); // gear drops late
-        if (arrivalT >= ARRIVAL_GLIDE) arrivalT = null;
-      } else if (exitT != null) {
+        if (V.arrivalT >= ARRIVAL_GLIDE) V.arrivalT = null;
+      } else if (V.exitT != null) {
         // ── EXIT: the inverse of the arrival. From hover the ship powers up, pitches up, climbs, and
         //    flies out to the upper-right. camZ follows the fast climb (it lags, so the ship rises up
         //    the frame, the ground falls away, and the deck reappears) while the camera holds X (gated
         //    below) so the ship exits the right edge. The scene watches isExiting() fall, then fires
         //    the transition back to orbit. ──
-        exitT += dt;
-        const g = Math.min(1, exitT / EXIT_DUR);
+        V.exitT += dt;
+        const g = Math.min(1, V.exitT / EXIT_DUR);
         const ge = g * g * g * (g * (g * 6 - 15) + 10); // smootherstep
         const spd = ARRIVAL_SPEED * ge; // 0 -> fast (mirror of the arrival's fast -> 0)
         buggy.vx = spd;
@@ -3917,7 +3901,8 @@ function updateMorph(dt, joy) {
         buggy.z = zTgt;
         // hand off the moment the ship clears the right edge (it has climbed + flown out of frame),
         // with the full duration as a fallback -- avoids a dead beat of empty surface after it leaves
-        if ((BW > 0 && (buggy.x - cam.x) * V.ZV > BW / 2 + 70) || exitT >= EXIT_DUR) exitT = null;
+        if ((BW > 0 && (buggy.x - cam.x) * V.ZV > BW / 2 + 70) || V.exitT >= EXIT_DUR)
+          V.exitT = null;
       } else {
         const hovTgt = gasGiantMode
           ? GAS_CRUISE + Math.min(30, speed * 0.18) // gas: cruise inside the cloud band
@@ -3952,11 +3937,11 @@ function updateMorph(dt, joy) {
   //    deliberate turn slams to full bank and holds, straight flight is dead level. ──
   buggy.gearS += ((shipLock && speed > 8 ? 0 : 1) - buggy.gearS) * Math.min(1, dt * 3);
   let bankTgt = 0;
-  if (arrivalT != null) {
+  if (V.arrivalT != null) {
     // banked while sweeping in, levels off into the straight glide over the first part of the arrival
-    const be = Math.min(1, arrivalT / (ARRIVAL_GLIDE * 0.4));
+    const be = Math.min(1, V.arrivalT / (ARRIVAL_GLIDE * 0.4));
     bankTgt = ARRIVAL_ENTRY_BANK * (1 - be * be * (3 - 2 * be));
-  } else if (exitT != null) {
+  } else if (V.exitT != null) {
     // level climb-out: the heading ease orients the ship; no joystick bank during the exit
   } else if (shipLock) {
     const jm = Math.hypot(jx, jy);
@@ -4102,8 +4087,8 @@ function updateMorph(dt, joy) {
     //    not a run-end. (proto 2791-2812; render() / rAF tail → an early return from updateMorph —
     //    renderSurface still draws the frozen, washed frame.) ──
     if (defeatT > 0) {
-      defeatT -= dtReal;
-      if (defeatFlash > 0) defeatFlash -= dtReal;
+      defeatT -= V.dtReal;
+      if (defeatFlash > 0) defeatFlash -= V.dtReal;
       if (defeatT <= 0) {
         zoneRt.clearActive();
         // a knockout ABANDONS the extractor where it stands, keeping whatever it
@@ -4920,8 +4905,8 @@ function updateMorph(dt, joy) {
   V.T_CT = Math.cos(V.camTilt);
   V.T_HS = 1.25 - 0.18 * combatCamW; // relief compresses a touch at the steeper combat angle
   V.camShakeAmp *= Math.exp(-dt * 9); // footstep/seal shake amplitude decays fast
-  V.camKickX *= Math.exp(-dtReal * 11); // directional strike punch springs back (through hitstop)
-  V.camKickY *= Math.exp(-dtReal * 11);
+  V.camKickX *= Math.exp(-V.dtReal * 11); // directional strike punch springs back (through hitstop)
+  V.camKickY *= Math.exp(-V.dtReal * 11);
   V.camShX = (Math.random() - 0.5) * 2 * V.camShakeAmp + V.camKickX;
   const rumble = Math.min(1, speed / MAX) * 0.45 * Math.sin(nowT * 0.05);
   V.camVert = V.camBob + rumble + V.camKickY;
@@ -5114,7 +5099,7 @@ function updateMorph(dt, joy) {
   // camera follows the buggy + a velocity look-ahead (proto 2716-2720)
   const lookX = buggy.vx * LOOK_K,
     lookY = buggy.vy * LOOK_K;
-  if (!(arrivalT != null && buggy.x < arrivalColX) && exitT == null) {
+  if (!(V.arrivalT != null && buggy.x < V.arrivalColX) && V.exitT == null) {
     // the camera holds on the spawn until the ship glides in to frame centre, then follows it through
     // the rest of the descending glide. During the exit it holds X (frozen here) so the ship flies out
     // the right edge while camZ keeps following the climb.
@@ -5126,11 +5111,11 @@ function updateMorph(dt, joy) {
 // seed the rover at the landing point (world origin), matching the prototype's boot:
 // buggy.z = elevAt(0,0); camZ = buggy.z; everything else at rest. Called from createSurface.
 function resetMorphState() {
-  onFoot = false; // always seed a fresh surface in the morph, never on foot
-  parkX = parkY = parkHeading = 0;
+  V.onFoot = false; // always seed a fresh surface in the morph, never on foot
+  V.parkX = V.parkY = V.parkHeading = 0;
   lootedSites.clear();
   claimedSites.clear();
-  figMov = figPhase = figRun = 0;
+  V.figMov = V.figPhase = V.figRun = 0;
   buggy.x = 0;
   buggy.y = 0;
   buggy.vx = 0;
@@ -5255,11 +5240,11 @@ function startArrival() {
   buggy.formS = 1;
   buggy.morphS = 1; // already in ship form on entry
   buggy.flightFloor = fl;
-  arrivalColX = buggy.x; // the spawn: the camera holds here, the ship glides in to it then it follows
-  arrivalColY = buggy.y;
+  V.arrivalColX = buggy.x; // the spawn: the camera holds here, the ship glides in to it then it follows
+  V.arrivalColY = buggy.y;
   buggy.hoverZ = ARRIVAL_ALT;
   buggy.z = fl + ARRIVAL_ALT;
-  buggy.x = arrivalColX - (BW > 0 ? (BW / V.ZV) * 1.1 : 700); // start offscreen-left; glides right into frame
+  buggy.x = V.arrivalColX - (BW > 0 ? (BW / V.ZV) * 1.1 : 700); // start offscreen-left; glides right into frame
   buggy.vz = 0;
   buggy.vx = ARRIVAL_SPEED; // already moving: the glide flies it in, it never stops
   buggy.vy = 0;
@@ -5269,14 +5254,14 @@ function startArrival() {
   buggy.bankS = ARRIVAL_ENTRY_BANK; // already banked as it sweeps in
   buggy.climbS = 0;
   V.camZ = buggy.z;
-  cam.x = arrivalColX; // hold the camera on the spawn so the ship enters from offscreen
-  cam.y = arrivalColY;
+  cam.x = V.arrivalColX; // hold the camera on the spawn so the ship enters from offscreen
+  cam.y = V.arrivalColY;
   V.camVert = 0;
-  arrivalT = 0;
+  V.arrivalT = 0;
   playSfx('descent'); // sustained glide roar across the ~5.5s descent, easing at touchdown (all bodies)
 }
 function isArriving() {
-  return arrivalT != null;
+  return V.arrivalT != null;
 }
 // read-only flight diagnostics for the surface-flight test harness (prototypes/surface-flight).
 // no behaviour change; just surfaces the state that drives the cloud deck so the harness can
@@ -5296,16 +5281,16 @@ function flightDebug() {
     alt: V.camZ - elevAt(cam.x, cam.y),
     floor: buggy.flightFloor,
     morphS: buggy.morphS,
-    arriving: arrivalT != null,
+    arriving: V.arrivalT != null,
   };
 }
 function isExiting() {
-  return exitT != null;
+  return V.exitT != null;
 }
 // can the player arm a TAKE OFF right now? -- stable ship flight, not on foot, not mid-combat, not
 // already arriving or exiting. The surface scene gates the up-swipe -> exit-confirm on this.
 function canTakeOff() {
-  return buggy.morphS > 0.5 && !onFoot && !arena && arrivalT == null && exitT == null;
+  return buggy.morphS > 0.5 && !V.onFoot && !arena && V.arrivalT == null && V.exitT == null;
 }
 // begin the surface exit (the exit-confirm CONFIRM calls this): the inverse-arrival ascent runs in
 // updateMorph; isExiting() gates input + holds the HUD until it completes, then the scene transitions.
@@ -5313,7 +5298,7 @@ function startSurfaceExit() {
   if (!canTakeOff()) return;
   buggy.heading = 0;
   buggy.vy = 0;
-  exitT = 0;
+  V.exitT = 0;
   playSfx('ascent'); // reversed glide roar -- the atmospheric exit (mirrors 'descent' on arrival), no pod pow
 }
 // morph trigger (the scene detects a swipe and calls this): swipe DOWN toggles the ground forms.
@@ -5369,7 +5354,7 @@ function walkerLaunchBlast() {
 }
 function morphInput(dir) {
   if (gasGiantMode) return; // gas-giant flight is ship-locked: no morph to the ground forms
-  if (onFoot) return; // no form change while on foot (you are out of the morph)
+  if (V.onFoot) return; // no form change while on foot (you are out of the morph)
   if (arena) {
     // COMBAT LOCK: no transformation inside a sealed arena — you fight in the form you brought.
     // A red blip + a nudge says locked. (proto 5264-5269)
@@ -5657,7 +5642,7 @@ function getCombatHud() {
 function shipFlightMotion() {
   const flying = buggy.morphS > 0.5;
   // the ground ROVER form (not the walker -- morph <= 0.5 -- and not on foot): its own drive
-  const rover = !onFoot && !flying && buggy.morph <= 0.5;
+  const rover = !V.onFoot && !flying && buggy.morph <= 0.5;
   // grounded gates the terrain-contact layer -- no wheel/gravel sound while airborne (a jump,
   // a crest launch, the auto-hop over a drop).
   return {
@@ -5694,9 +5679,9 @@ function __placeForCapture(x, y, opts = {}) {
   buggy.morph = flight ? 0 : 1;
   buggy.formS = flight ? 1 : 0;
   buggy.morphS = flight ? 1 : 0;
-  onFoot = !flight && !!opts.onFoot;
-  parkX = x;
-  parkY = y;
+  V.onFoot = !flight && !!opts.onFoot;
+  V.parkX = x;
+  V.parkY = y;
   // the camera SNAP -- the whole point. Without it the follow easing needs ~30 frames to
   // arrive and the probe has already shot the frame.
   cam.x = x;

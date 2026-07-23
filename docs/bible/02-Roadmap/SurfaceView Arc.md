@@ -48,6 +48,24 @@ first pass. Proof: parity 20/20 twice (post-rename and post-prettier),
 coverage all five, 88/88 bare-exit. Remaining stages: V3 (motion / figure /
 park cluster), V4 (the drive step moves as a function of V).
 
+## V3 — the motion / figure / park cluster: SHIPPED 2026-07-23
+
+Thirteen more names onto V: onFoot, parkX/Y/parkHeading, figMov/figPhase/
+figRun, arrivalT, exitT, arrivalColX/Y, dtReal, dtScene. Eight world decls
+deleted (all trivial inits — no boot-assigns needed this time), the head
+assign dropped its three migrated rows, and the census's `heading` proved a
+ghost: no module decl exists (its fourteen writes were locals and enemy
+fields), so it left the list. Two defaults TRUED on V itself: arrivalT and
+exitT initialise to null, not 0 — the V1 zero never bit only because the
+head push preceded every read, and V3 removes that safety net by making V
+the storage, so the nulls had to be right. Zero first-pass lint errors
+again; parity 20/20 twice; coverage all five; 87/87 bare-exit. **The census
+is now fully dissolved**: every name in the four-region writer mesh lives on
+one object, and residency has stopped mattering. What remains for V4 is the
+payoff move — updateMorph and the flight API relocate as functions of V,
+which is now a MOVE again (the class of change the extraction arc's
+byte doctrine already knows how to prove).
+
 ## Why the drive would not slice
 
 `updateMorph` (1,590 lines) fuses four subsystems: the drive proper, the

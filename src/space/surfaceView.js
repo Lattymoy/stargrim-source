@@ -38,8 +38,19 @@ export const V = {
   camTilt: 0, // boot-assigned to TILT_EXPLORE by surfaceWorld; eases toward TILT_COMBAT in a fight
   // world mode
   gasGiantMode: false,
-  onFoot: false,
-  arrivalT: 0,
+  // motion / figure / park (V3)
+  onFoot: false, // true while piloting the starfarer on foot (out of the morph)
+  arrivalT: null, // ship-arrival descent timer (s); null when not arriving (spawn-from-orbit)
+  exitT: null, // surface-exit ascent timer (s); null when not taking off (inverse of arrivalT)
+  arrivalColX: 0,
+  arrivalColY: 0, // the spawn: the camera holds here until the ship glides in, then follows
+  parkX: 0, // where the morph is parked while on foot, so it stays put + visible
+  parkY: 0,
+  parkHeading: 0, // the morph's facing when parked, so re-entry does not snap-rotate it
+  figMov: 0, // eased gait intensity 0..1 (on foot)
+  figPhase: 0, // gait cycle phase
+  figRun: 0, // eased run blend 0..1
+  dtScene: 0, // world dt (crawls under hitstop) -- for render-side FX that should HANG
   // combat / extraction presentation
   arena: null,
   extractor: null,
