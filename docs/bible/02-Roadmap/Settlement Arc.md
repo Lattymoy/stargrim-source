@@ -151,8 +151,12 @@ high enough to drive under).
   stays open ground). Returns placement data `{i, type, seed, scheme, x, y, z, sx, sy, sz}`;
   it draws nothing. This policy lived only in `prototypes/city-builder.html` before
   2026-07-23 — the tuner now imports it, so what ships is what the tuner shows.
-- **Gates are aligned to a main street corridor**, so the internal grid actually feeds them,
-  and the wall genuinely breaks at the opening rather than being decorated over.
+- **A gate on every side** (2026-07-23; before this only the +/-y walls opened, both onto
+  one vertical street, and an eastbound trunk routed around the city). Each side's gate is
+  aligned to the most central corridor of the matching kind -- vertical streets feed
+  north/south, horizontal feed east/west -- the wall genuinely breaks at every opening, and
+  the gateway (towers + lintel) is built axis-aware in gate-local ALONG/ACROSS coordinates.
+  `cityApproaches` leaves every gate along its own normal.
 - **Foundation materials come from `roadPalette`** (concrete pads, darker recessed streets,
   dark EDGE walls, earthy DIRT skirt) and the surface reuses the terrain texture primitives,
   same as the roads.
@@ -176,8 +180,10 @@ rule at world scale.
 
 1. **`probeTerrain(x,y,cls)`** reads the live height field (`elevAt`) and classifies the
    point `land` / `river` / `ocean` / `lava` with its slope. River versus ocean is
-   **measured, not guessed**: it marches outward looking for the far bank, so a narrow
-   channel is bridgeable and open water is refused. **The lava verdict is field-based, not
+   **measured, not guessed**: it marches outward looking for the far bank -- on **eight
+   axes** since 2026-07-23 (with four, a channel running diagonally between them could read
+   wide enough to refuse a bridgeable crossing) -- so a narrow channel is bridgeable and
+   open water is refused. **The lava verdict is field-based, not
    height-based** — the lava surface sits ABOVE `WATER_LVL`, so a height test alone routed
    highways straight across molten rivers (the cave-mouth bug class, caught by probe on
    2026-07-23). On a lava world (`lavaAmt > 0` gates it; `riverDist` is raw noise on every
@@ -190,7 +196,14 @@ rule at world scale.
 3. **`planRoute(...)`** — A\* over that cost lattice (cell size scales with journey length),
    simplified by Douglas-Peucker into control points for the ribbon's spline.
 4. **`profileRoute(points, cls)`** gives the road its **own elevation**: terrain smoothed
-   into a grade line, lifted clear of water, slope-limited to the class maximum. Each sample
+   into a grade line, lifted clear of water, slope-limited to the class maximum. **Endpoint
+   anchors** (`opts.anchorA` / `opts.anchorB`, 2026-07-23) pin the end elevations so a gate
+   meets its city platform exactly, not at a step: a high anchor seeds the floor envelope, a
+   LOW anchor builds the mirror **grade-legal ceiling** by the same two O(n) passes, and the
+   profile relaxes inside the band (half-step redistribution against a pinned boundary is a
+   standing wave -- measured stalled at pass 60 -- which is why the ceiling is an envelope,
+   not a clamp in the loop). Where floor and ceiling conflict the floor wins: the deck must
+   clear; the anchor is exact wherever legal. Each sample
    then reports **cut** (excavate) or **fill** (embankment), with `tunnel`/`viaduct` flagged
    past the class limits and `bridge` over water. Samples on lava ground take kind `lava`
    and are counted in `stats.lavaHits` — the profile's 26u step is the fine check the plan
@@ -201,7 +214,11 @@ rule at world scale.
 5. **`carveHeight(sample, dist, naturalZ)`** — the integration contract (below).
 6. **`buildNetwork(nodes, opts)`** — cities joined by highway trunks (minimum spanning tree
    plus redundant links so the map loops), settlements picked up by the trunks that pass
-   them or spurred to real junctions, lone buildings on dirt-track spurs. Routes the terrain
+   them or spurred to real junctions, lone buildings on dirt-track spurs. **The tree runs on
+   ROUTED cost, not the crow's** (2026-07-23): every city pair is estimated once by
+   `planRoute` at the coarse lattice ceiling (`cost` is now returned -- the A\* g-total), so
+   the crow-closest pair separated by a bay prices Infinity and the tree routes around it
+   instead of picking the doomed edge; the extras choose by the same estimates. Routes the terrain
    refuses are **dropped and reported**, not forced; an MST edge the terrain refuses tries
    up to two next-nearest already-linked cities before leaving a city stranded. Redundant
    links are the **geometrically closest un-trunked city pairs** (deduped), not index
@@ -291,9 +308,9 @@ on the surface; that is what the massing proxy in the city tuner stands in for.
   planned as the next road piece and was overtaken by the city work; the city's plot/street
   publication covers the city case, but a roadside building hook for open highway does not
   exist.
-- **No test-harness coverage.** These modules are exercised by tuners and ad-hoc smoke tests
-  only; there is no suite in `test-harness/tests/`. The orphans gate passes solely because
-  the prototypes import them.
+- ~~**No test-harness coverage.**~~ Closed 2026-07-23: `road-network.test.mjs` (25) and
+  `structure-models.test.mjs` (15) hold the family -- thirteen break classes proven red
+  across the two review passes.
 
 ---
 

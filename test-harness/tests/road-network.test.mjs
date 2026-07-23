@@ -250,4 +250,64 @@ t.ok(
   },
 );
 
+// ── the trunk tree runs on ROUTED cost, not the crow's ────────────────────
+configure(TEMP_CFG);
+t.ok('the tree avoids the doomed nearest pair -- a bay between the crow-closest cities', () => {
+  // MEASURED bay, pinned: A and B sit 2400u apart across water that cannot be
+  // routed at pad 500; C is farther from each than they are from each other,
+  // so straight-line Prim picks A-B first (a drop + a reconnect), while
+  // routed-cost Prim prices A-B Infinity and builds A-C, C-B with no drops.
+  const A = { x: 3350, y: -7600, kind: 'city' };
+  const B = { x: 5750, y: -7600, kind: 'city' };
+  const C = { x: 4550, y: -4400, kind: 'city' };
+  const net = buildNetwork([A, B, C], { pad: 500 });
+  if (net.dropped.length !== 0) return false;
+  const hw = net.links.filter((l) => l.cls === ROAD_CLASSES.highway);
+  const pair = (l) => [l.a, l.b];
+  const hasEdge = (u, v) => hw.some((l) => (l.a === u && l.b === v) || (l.a === v && l.b === u));
+  return hw.length === 2 && hasEdge(A, C) && hasEdge(C, B) && !hasEdge(A, B);
+});
+
+// ── endpoint anchors: a gate meets its platform, not a step ────────────────
+configure(BARREN_CFG);
+t.ok('an anchored endpoint is exact and the profile ramps from it legally', () => {
+  const r = planRoute(-900, 200, 900, -200, ROAD_CLASSES.road);
+  if (!r.ok) return false;
+  const g0 = probeTerrain(r.points[0][0], r.points[0][1], ROAD_CLASSES.road).z;
+  const anchorA = g0 + 30;
+  const prof = profileRoute(r.points, ROAD_CLASSES.road, { anchorA });
+  const s0 = prof.samples[0];
+  return (
+    Math.abs(s0.roadZ - anchorA) < 1e-6 &&
+    prof.stats.maxGrade <= ROAD_CLASSES.road.maxGrade * 1.02
+  );
+});
+configure(TEMP_CFG);
+t.ok('the water envelope still wins over a low anchor -- the approach ramps, the deck clears', () => {
+  const prof = profileRoute(
+    [
+      [wet[0] - 700, wet[1]],
+      [wet[0] + 700, wet[1]],
+    ],
+    ROAD_CLASSES.highway,
+    { anchorA: WATER_LVL - 25 },
+  );
+  const decks = prof.samples.filter((q) => q.kind === 'bridge');
+  return (
+    decks.length > 0 &&
+    allOf(decks, (q) => q.roadZ >= WATER_LVL + 12 - 0.01) &&
+    prof.stats.maxGrade <= ROAD_CLASSES.highway.maxGrade * 1.02
+  );
+});
+
+// ── the bank march covers eight axes ───────────────────────────────────────
+t.ok('the far-bank march runs eight axes, tied to the source', () => {
+  const code = stripCode(
+    readFileSync(new URL('../../src/space/roadNetwork.js', import.meta.url), 'utf8'),
+  );
+  const at = code.indexOf('export function probeTerrain');
+  const block = at < 0 ? '' : code.slice(at, at + 1600);
+  return (block.match(/\[0\.9239, 0\.3827\]|\[0\.3827, 0\.9239\]|\[-0\.3827, 0\.9239\]|\[-0\.9239, 0\.3827\]/g) || []).length === 4;
+});
+
 t.done();

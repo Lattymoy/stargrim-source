@@ -138,11 +138,18 @@ export function probeTerrain(wx, wy, cls = ROAD_CLASSES.road) {
   // under water: is there a far bank within a bridgeable span?
   const step = Math.max(24, cls.bridgeSpan / 12);
   let bridgeable = false;
+  // eight axes at 22.5 degrees: with four, a channel running diagonally
+  // between them read up to 1/cos(22.5) = 1.08x wider at best and refused
+  // bridgeable crossings at worst; eight halves the angular miss
   for (const [dx, dy] of [
     [1, 0],
     [0, 1],
     [0.7071, 0.7071],
     [0.7071, -0.7071],
+    [0.9239, 0.3827],
+    [0.3827, 0.9239],
+    [-0.3827, 0.9239],
+    [-0.9239, 0.3827],
   ]) {
     let a = 0,
       b = 0;
@@ -314,7 +321,7 @@ export function planRoute(ax, ay, bx, by, cls = ROAD_CLASSES.road, opts = {}) {
   raw.reverse();
   raw[0] = [ax, ay];
   raw[raw.length - 1] = [bx, by];
-  return { ok: true, points: simplify(raw, CS * 0.55), cells: raw.length };
+  return { ok: true, points: simplify(raw, CS * 0.55), cells: raw.length, cost: g[idx(ti, tj)] };
 }
 
 /** Douglas-Peucker: drop points that add no shape, so the spline gets clean
@@ -399,9 +406,17 @@ export function profileRoute(points, cls = ROAD_CLASSES.road, opts = {}) {
     if (p.kind === GROUND.LAVA) lava[i] = 1;
   }
 
-  // 1) start from ground, but never below a water surface + clearance
+  // 1) start from ground, but never below a water surface + clearance.
+  //    ANCHORS: opts.anchorA / opts.anchorB pin the endpoint elevations (a
+  //    gate meets its city platform at plinth height exactly, not at a step).
+  //    An anchor is exact wherever legal; the water envelope below still wins
+  //    where a deck must clear -- the approach then ramps from the anchor.
+  const anchorA = opts.anchorA ?? null;
+  const anchorB = opts.anchorB ?? null;
   const z = new Float64Array(n);
   for (let i = 0; i < n; i++) z[i] = water[i] ? WATER_LVL + CLEARANCE : pts[i].groundZ;
+  if (anchorA != null) z[0] = anchorA;
+  if (anchorB != null) z[n - 1] = anchorB;
 
   // 2) smooth into a grade line (a road is a curve, not a copy of the dirt)
   for (let pass = 0; pass < cls.smooth; pass++) {
@@ -416,9 +431,32 @@ export function profileRoute(points, cls = ROAD_CLASSES.road, opts = {}) {
   const maxStep = cls.maxGrade * step;
   const env = new Float64Array(n).fill(-Infinity);
   for (let i = 0; i < n; i++) if (water[i]) env[i] = WATER_LVL + CLEARANCE;
+  // a HIGH anchored end seeds the envelope too, so the profile RISES toward
+  // the gate at a legal grade instead of stepping up at the wall
+  if (anchorA != null) env[0] = Math.max(env[0], anchorA);
+  if (anchorB != null) env[n - 1] = Math.max(env[n - 1], anchorB);
   for (let i = 1; i < n; i++) env[i] = Math.max(env[i], env[i - 1] - maxStep);
   for (let i = n - 2; i >= 0; i--) env[i] = Math.max(env[i], env[i + 1] - maxStep);
-  for (let i = 0; i < n; i++) z[i] = Math.max(z[i], env[i]);
+  // a LOW anchored end is the mirror problem and gets the mirror solution: a
+  // grade-legal CEILING from the anchors, built by the same two passes in
+  // O(n). Half-step redistribution against a pinned boundary is a standing
+  // wave that needs O(n^2) passes to cut 20+ units of approach -- measured
+  // stalled at pass 60 with the grade still broken. Where floor and ceiling
+  // conflict (an anchor lower than a bridge ramp can legally reach) the FLOOR
+  // wins: the deck must clear; the anchor is exact wherever legal.
+  const ceil = new Float64Array(n).fill(Infinity);
+  if (anchorA != null) ceil[0] = anchorA;
+  if (anchorB != null) ceil[n - 1] = anchorB;
+  if (anchorA != null || anchorB != null) {
+    for (let i = 1; i < n; i++) ceil[i] = Math.min(ceil[i], ceil[i - 1] + maxStep);
+    for (let i = n - 2; i >= 0; i--) ceil[i] = Math.min(ceil[i], ceil[i + 1] + maxStep);
+  }
+  const clampBand = (i) => {
+    if (z[i] < env[i]) z[i] = env[i];
+    const c = Math.max(ceil[i], env[i]);
+    if (z[i] > c) z[i] = c;
+  };
+  for (let i = 0; i < n; i++) clampBand(i);
 
   // 4) slope-limit to the class maximum, redistributing between neighbours and
   //    never dropping below the envelope. The envelope is itself grade-legal, so
@@ -443,7 +481,7 @@ export function profileRoute(points, cls = ROAD_CLASSES.road, opts = {}) {
         moved++;
       }
     }
-    for (let i = 0; i < n; i++) if (z[i] < env[i]) z[i] = env[i];
+    for (let i = 0; i < n; i++) clampBand(i);
     if (!moved) break;
   }
 
@@ -611,6 +649,30 @@ export function buildNetwork(nodes, opts = {}) {
   const served = new Set();
   const mstPairs = [];
   if (cities.length > 1) {
+    // ROUTED cost, not straight-line: the crow's nearest pair can be the most
+    // expensive to build (a mountain or an ocean between), while a longer
+    // pair routes flat. Every pair is estimated ONCE at the coarse lattice
+    // ceiling -- cheap, deterministic, and the tree then reflects the ground
+    // it will actually be built on. An unreachable pair prices Infinity, so
+    // the tree routes around an ocean instead of picking the doomed edge and
+    // leaning on the reconnect fallback.
+    const est = new Map();
+    const pairKey = (a, b) => {
+      const i = cities.indexOf(a),
+        j = cities.indexOf(b);
+      return i < j ? i + ':' + j : j + ':' + i;
+    };
+    const routedCost = (a, b) => {
+      const k = pairKey(a, b);
+      if (!est.has(k)) {
+        const r = planRoute(a.x, a.y, b.x, b.y, ROAD_CLASSES.highway, {
+          ...opts,
+          cell: 220,
+        });
+        est.set(k, r.ok ? r.cost : Infinity);
+      }
+      return est.get(k);
+    };
     const inTree = [cities[0]];
     const rest = cities.slice(1);
     while (rest.length) {
@@ -619,13 +681,26 @@ export function buildNetwork(nodes, opts = {}) {
         bd = Infinity;
       for (let i = 0; i < inTree.length; i++)
         for (let j = 0; j < rest.length; j++) {
-          const d = Math.hypot(inTree[i].x - rest[j].x, inTree[i].y - rest[j].y);
+          const d = routedCost(inTree[i], rest[j]);
           if (d < bd) {
             bd = d;
             bi = i;
             bj = j;
           }
         }
+      if (!isFinite(bd)) {
+        // no remaining city is reachable from the tree at any price: fall back
+        // to nearest-by-distance so the drop is honest and reported per edge
+        for (let i = 0; i < inTree.length; i++)
+          for (let j = 0; j < rest.length; j++) {
+            const d = routedCost(inTree[i], rest[j]);
+            if (d < bd || !isFinite(bd)) {
+              bd = d;
+              bi = i;
+              bj = j;
+            }
+          }
+      }
       mstPairs.push([inTree[bi], rest[bj]]);
       inTree.push(rest[bj]);
       rest.splice(bj, 1);
@@ -683,12 +758,10 @@ export function buildNetwork(nodes, opts = {}) {
     const cand = [];
     for (let i = 0; i < cities.length; i++)
       for (let j = i + 1; j < cities.length; j++)
-        if (!has(cities[i], cities[j]))
-          cand.push([
-            cities[i],
-            cities[j],
-            Math.hypot(cities[i].x - cities[j].x, cities[i].y - cities[j].y),
-          ]);
+        if (!has(cities[i], cities[j])) {
+          const c = routedCost(cities[i], cities[j]);
+          if (isFinite(c)) cand.push([cities[i], cities[j], c]);
+        }
     cand.sort((p, q) => p[2] - q[2]);
     for (let e = 0; e < Math.min(extra, cand.length); e++)
       addVia(cand[e][0], cand[e][1], [], ROAD_CLASSES.highway);

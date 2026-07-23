@@ -14,6 +14,10 @@ import { SLOT } from '../../src/space/voxField.js';
 import {
   buildCityBase,
   cityPlots,
+  cityStreets,
+  cityGates,
+  cityApproaches,
+  cityFaces,
   placeBuildings,
   BUILDING_TIERS,
 } from '../../src/space/cityModels.js';
@@ -104,6 +108,56 @@ t.ok(
     return inner.length > 0 && outer.length > 0 && mean(inner) > mean(outer);
   },
 );
+t.ok('a city opens a gate on EVERY side, each fed by a matching corridor', () => {
+  buildCityBase({ seed: 1 });
+  if (cityGates.length !== 4) return false;
+  const sides = new Set(cityGates.map((g) => g.nx + ',' + g.ny));
+  if (sides.size !== 4 || !sides.has('0,-1') || !sides.has('0,1') || !sides.has('-1,0') || !sides.has('1,0'))
+    return false;
+  const v = cityStreets.filter((q) => q.x0 === q.x1).map((q) => q.x0);
+  const h = cityStreets.filter((q) => q.y0 === q.y1).map((q) => q.y0);
+  return allOf(cityGates, (g) =>
+    g.ny !== 0 ? v.some((x) => Math.abs(x - g.x) < 0.5) : h.some((y) => Math.abs(y - g.y) < 0.5),
+  );
+});
+t.ok('the wall genuinely breaks at every gate -- no wall face spans an opening', () => {
+  // wall faces live in a thin band inside each gate's wall plane; none may
+  // cross the open interval (the old +/-x walls were solid slabs)
+  return allOf(cityGates, (g) => {
+    const horiz = g.ny !== 0;
+    const plane = horiz ? g.y : g.x;
+    const across = (pt) => (horiz ? pt[1] : pt[0]);
+    const along = (pt) => (horiz ? pt[0] : pt[1]);
+    const zLo = 20; // above the plinth street level, below tower tops
+    const inBand = (f) =>
+      f.p.every((pt) => Math.abs(across(pt) - plane) <= 15 && pt[2] >= zLo) &&
+      f.p.some((pt) => pt[2] > zLo + 4);
+    const open0 = (horiz ? g.x : g.y) - g.w / 2 + 2;
+    const open1 = (horiz ? g.x : g.y) + g.w / 2 - 2;
+    return !cityFaces.some((f) => {
+      if (!inBand(f)) return false;
+      const a = f.p.map(along);
+      const lo = Math.min(...a),
+        hi = Math.max(...a);
+      // a face crossing INTO the opening interior blocks the gate; the
+      // gateway towers stand proud of the band and the lintel sits above it
+      return hi > open0 && lo < open1 && Math.min(...f.p.map((pt) => pt[2])) < 50;
+    });
+  });
+});
+t.ok('every gate sends an approach out along its own normal', () => {
+  if (cityApproaches.length !== cityGates.length) return false;
+  return allOf(cityGates, (g) =>
+    cityApproaches.some((ap) => {
+      const mid = ap[1],
+        out = ap[ap.length - 1];
+      return (
+        Math.hypot(mid[0] - g.x, mid[1] - g.y) < 0.5 &&
+        (out[0] - g.x) * g.nx + (out[1] - g.y) * g.ny > 100
+      );
+    }),
+  );
+});
 t.ok('tier tables are single-homed in the module and cover distinct types', () => {
   const all = [...BUILDING_TIERS.TALL, ...BUILDING_TIERS.MID, ...BUILDING_TIERS.LOW];
   return new Set(all).size === all.length && allOf(all, (ty) => BUILDING_TYPES.includes(ty));

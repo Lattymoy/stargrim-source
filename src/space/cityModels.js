@@ -225,15 +225,31 @@ export function buildCityBase(opts = {}) {
     }
   }
 
-  // 4) GATES -- the entry and exit points, aligned to a main street corridor so
-  //    the grid feeds them, cut through the wall on opposite sides.
+  // 4) GATES -- the entry and exit points, one per side, each aligned to a
+  //    street corridor of the matching kind so the grid genuinely feeds it:
+  //    vertical streets feed the north/south walls, horizontal streets feed
+  //    east/west. Before this only the +/-y walls opened (both onto ONE
+  //    vertical street) and a trunk arriving from the east routed around the
+  //    city to reach a north gate. The best corridor per side is the most
+  //    central one -- the widest reach into the grid.
   const gateW = opts.gateW ?? 130;
   const vStreets = cityStreets.filter((s) => s.x0 === s.x1);
-  const gxPos = vStreets.length ? vStreets[Math.floor(vStreets.length / 2)].x0 : 0;
-  cityGates = [
-    { x: gxPos, y: -hy, nx: 0, ny: -1, w: gateW }, // entry
-    { x: gxPos, y: hy, nx: 0, ny: 1, w: gateW }, // exit
-  ];
+  const hStreets = cityStreets.filter((s) => s.y0 === s.y1);
+  const gx = vStreets.length
+    ? vStreets.reduce((b, s) => (Math.abs(s.x0) < Math.abs(b.x0) ? s : b)).x0
+    : null;
+  const gy = hStreets.length
+    ? hStreets.reduce((b, s) => (Math.abs(s.y0) < Math.abs(b.y0) ? s : b)).y0
+    : null;
+  cityGates = [];
+  if (gx !== null) {
+    cityGates.push({ x: gx, y: -hy, nx: 0, ny: -1, w: gateW });
+    cityGates.push({ x: gx, y: hy, nx: 0, ny: 1, w: gateW });
+  }
+  if (gy !== null) {
+    cityGates.push({ x: -hx, y: gy, nx: -1, ny: 0, w: gateW });
+    cityGates.push({ x: hx, y: gy, nx: 1, ny: 0, w: gateW });
+  }
   // approach roads: from the ring, out through the gateway, away from the city
   const OUT = SKIRT_W + 260;
   for (const g of cityGates) {
@@ -308,110 +324,95 @@ export function buildCityBase(opts = {}) {
       : [[-hx, hx]];
     for (const [a, b] of spans) if (b > a) wallSlab(a, b, yIn, yOut);
   }
-  // runs along -x and +x edges (full, no gates by default)
+  // runs along -x and +x edges, likewise split around their gates
   for (const sgn of [-1, 1]) {
     const xIn = sgn < 0 ? -hx : hx - WALL_T,
       xOut = sgn < 0 ? -hx + WALL_T : hx;
-    wallSlab(xIn, xOut, -hy + WALL_T, hy - WALL_T);
+    const g = cityGates.find((q) => q.nx === sgn);
+    const cuts = g ? [g.y - g.w / 2, g.y + g.w / 2] : [];
+    const spans = g
+      ? [
+          [-hy + WALL_T, cuts[0]],
+          [cuts[1], hy - WALL_T],
+        ]
+      : [[-hy + WALL_T, hy - WALL_T]];
+    for (const [a, b] of spans) if (b > a) wallSlab(xIn, xOut, a, b);
   }
 
   // 6) GATEWAY over each opening -- flanking towers + a lintel spanning the gap,
-  //    so a road passes UNDER the structure on the way in or out.
+  //    so a road passes UNDER the structure on the way in or out. Built in
+  //    gate-local ALONG/ACROSS coordinates and mapped per gate axis, so the
+  //    same structure stands over an east gate as over a north one.
   for (const g of cityGates) {
     const TOWER_W = 34,
       TOWER_H = WALL_H + 30,
       LINTEL_H = 20;
-    const yIn = g.ny < 0 ? -hy : hy - WALL_T,
-      yOut = g.ny < 0 ? -hy + WALL_T : hy;
-    const towerBox = (x0, x1) => {
-      const z0 = STREET_Z,
-        z1 = STREET_Z + TOWER_H;
-      const ty0 = Math.min(yIn, yOut) - 6,
-        ty1 = Math.max(yIn, yOut) + 6;
-      top([x0, ty0, z1], [x1, ty0, z1], [x1, ty1, z1], [x0, ty1, z1], ROAD_SLOT.PAVED, 3);
+    const horiz = g.ny !== 0; // wall runs along x; ALONG is x, ACROSS is y
+    const alongC = horiz ? g.x : g.y;
+    const wallPos = horiz ? g.y : g.x; // outer wall plane on the across axis
+    const inPos = wallPos - (horiz ? g.ny : g.nx) * WALL_T;
+    const c0 = Math.min(wallPos, inPos),
+      c1 = Math.max(wallPos, inPos);
+    // map an along/across rect to world x/y
+    const pt = (a, c, z) => (horiz ? [a, c, z] : [c, a, z]);
+    const nAcross = (sgn) => (horiz ? [0, sgn, 0] : [sgn, 0, 0]);
+    const nAlong = (sgn) => (horiz ? [sgn, 0, 0] : [0, sgn, 0]);
+    const gwBox = (a0, a1, ca, cb, z0, z1, sideSlotAlong) => {
+      top(pt(a0, ca, z1), pt(a1, ca, z1), pt(a1, cb, z1), pt(a0, cb, z1), ROAD_SLOT.PAVED, 3);
       face(
-        [
-          [x0, ty0, z0],
-          [x1, ty0, z0],
-          [x1, ty0, z1],
-          [x0, ty0, z1],
-        ],
-        [0, -1, 0],
+        [pt(a0, ca, z0), pt(a1, ca, z0), pt(a1, ca, z1), pt(a0, ca, z1)],
+        nAcross(-1),
         ROAD_SLOT.PAVED,
         2,
       );
       face(
-        [
-          [x0, ty1, z0],
-          [x0, ty1, z1],
-          [x1, ty1, z1],
-          [x1, ty1, z0],
-        ],
-        [0, 1, 0],
+        [pt(a0, cb, z0), pt(a0, cb, z1), pt(a1, cb, z1), pt(a1, cb, z0)],
+        nAcross(1),
         ROAD_SLOT.PAVED,
         2,
       );
       face(
-        [
-          [x0, ty0, z0],
-          [x0, ty0, z1],
-          [x0, ty1, z1],
-          [x0, ty1, z0],
-        ],
-        [-1, 0, 0],
-        ROAD_SLOT.EDGE,
+        [pt(a0, ca, z0), pt(a0, ca, z1), pt(a0, cb, z1), pt(a0, cb, z0)],
+        nAlong(-1),
+        sideSlotAlong,
         2,
       );
       face(
-        [
-          [x1, ty0, z0],
-          [x1, ty1, z0],
-          [x1, ty1, z1],
-          [x1, ty0, z1],
-        ],
-        [1, 0, 0],
-        ROAD_SLOT.EDGE,
+        [pt(a1, ca, z0), pt(a1, cb, z0), pt(a1, cb, z1), pt(a1, ca, z1)],
+        nAlong(1),
+        sideSlotAlong,
         2,
       );
     };
-    towerBox(g.x - g.w / 2 - TOWER_W, g.x - g.w / 2);
-    towerBox(g.x + g.w / 2, g.x + g.w / 2 + TOWER_W);
+    // towers flank the opening, standing 6u proud of both wall faces
+    gwBox(
+      alongC - g.w / 2 - TOWER_W,
+      alongC - g.w / 2,
+      c0 - 6,
+      c1 + 6,
+      STREET_Z,
+      STREET_Z + TOWER_H,
+      ROAD_SLOT.EDGE,
+    );
+    gwBox(
+      alongC + g.w / 2,
+      alongC + g.w / 2 + TOWER_W,
+      c0 - 6,
+      c1 + 6,
+      STREET_Z,
+      STREET_Z + TOWER_H,
+      ROAD_SLOT.EDGE,
+    );
     // lintel spanning the opening, its underside high enough to drive under
     const lz0 = STREET_Z + WALL_H,
       lz1 = lz0 + LINTEL_H;
-    const lx0 = g.x - g.w / 2,
-      lx1 = g.x + g.w / 2;
-    const ly0 = Math.min(yIn, yOut),
-      ly1 = Math.max(yIn, yOut);
-    top([lx0, ly0, lz1], [lx1, ly0, lz1], [lx1, ly1, lz1], [lx0, ly1, lz1], ROAD_SLOT.PAVED, 3);
+    gwBox(alongC - g.w / 2, alongC + g.w / 2, c0, c1, lz0, lz1, ROAD_SLOT.PAVED);
     face(
       [
-        [lx0, ly0, lz0],
-        [lx1, ly0, lz0],
-        [lx1, ly0, lz1],
-        [lx0, ly0, lz1],
-      ],
-      [0, -1, 0],
-      ROAD_SLOT.PAVED,
-      2,
-    );
-    face(
-      [
-        [lx0, ly1, lz0],
-        [lx0, ly1, lz1],
-        [lx1, ly1, lz1],
-        [lx1, ly1, lz0],
-      ],
-      [0, 1, 0],
-      ROAD_SLOT.PAVED,
-      2,
-    );
-    face(
-      [
-        [lx0, ly0, lz0],
-        [lx0, ly1, lz0],
-        [lx1, ly1, lz0],
-        [lx1, ly0, lz0],
+        pt(alongC - g.w / 2, c0, lz0),
+        pt(alongC - g.w / 2, c1, lz0),
+        pt(alongC + g.w / 2, c1, lz0),
+        pt(alongC + g.w / 2, c0, lz0),
       ],
       [0, 0, -1],
       ROAD_SLOT.EDGE,
