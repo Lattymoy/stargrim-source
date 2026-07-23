@@ -135,13 +135,13 @@ function ikYZ(H, F, l1, l2, bend) {
  *   chin      how far the head leads
  */
 export const RUN_GAIT = {
-  stride: 1.1,
-  kneeLift: 1.7,
-  cadence: 1.5,
-  lean: 0.48,
-  bob: 0.72,
+  stride: 1.3,
+  kneeLift: 2.55,
+  cadence: 2.05,
+  lean: 0.24,
+  bob: 1.6,
   sway: 0.32,
-  chin: 0.22,
+  chin: -0.5,
 };
 
 export function buildFigure(P, opt = {}) {
