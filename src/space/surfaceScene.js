@@ -47,11 +47,7 @@ import {
   launchMorphDeparture,
   forfeitMorphWreck,
   isOnFoot,
-  isFlying,
-  forceWalker,
   forceDismount,
-  inDepositZone,
-  placeExtractor,
   enteredMouth,
   mouthScreenPos,
   placeAtMouth,
@@ -871,13 +867,10 @@ export class SurfaceScene extends Scene {
                 ? 'SEAM SPENT — DRAG TO RECALL'
                 : `WAVE ${exs.wave}/${exs.waves} — DRAG TO RECALL`
               : null
-            : // extraction arms over the seam from the rover or the walker (Mac: no
-              // isOnFoot() gate), but NOT from the air -- you cannot drop the machine on a
-              // seam you are flying over, so the prompt is withheld in flight and shows only
-              // on the ground, matching the handler's own flight guard.
-              inDepositZone() && !isFlying()
-              ? 'ACTIVATE EXTRACTION'
-              : null,
+            : // extraction arms by WALKING IN, in the walker only (Mac, 2026-07-23:
+              // like attack zones) -- there is no button prompt to show; the seam's
+              // drawn ring is the invitation, the walk-in is the act.
+              null,
     });
 
     if (this._menuProg > 0.001) {
@@ -928,19 +921,11 @@ export class SurfaceScene extends Scene {
       this._enterCaveMouth();
       return;
     }
-    // Standing in a deposit ring the button ACTIVATES EXTRACTION, overriding the suit
-    // toggle for the same reason (Mac, 2026-07-21: "#3 also applies to extraction
-    // activation"). Armed from the rover or the walker, but NOT from the air (Mac,
-    // 2026-07-22): you cannot drop the machine on a seam you are flying over, so a flight
-    // press falls through rather than arming. And beginning the encounter TRANSITIONS YOU
-    // TO THE BOT (Mac): the extraction seal only fires in the grounded walker form, so
-    // forceWalker puts you there whether you began on foot, in the rover, or in flight --
-    // the encounter starting is itself the morph into the bot.
-    if (inDepositZone() && !isFlying()) {
-      forceWalker();
-      placeExtractor();
-      return;
-    }
+    // Extraction no longer arms from the button (Mac, 2026-07-23: deposit rings
+    // activate by WALKING IN, in the walker form only, exactly like encounter
+    // zones -- the trigger lives beside the encounter seal in surfaceDrive).
+    // This supersedes the 2026-07-21/22 button design (arm from any ground form,
+    // forceWalker into the bot); the between-wave controls below are unchanged.
     // Between waves the button pushes on, or recalls once the seam is spent. It is
     // NOT offered during a wave -- there the button is the weapon, so leaving is
     // not refused with a message, it simply is not there.

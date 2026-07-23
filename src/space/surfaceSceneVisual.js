@@ -9,7 +9,6 @@ import {
   extractorState,
   flightDebug,
   getCombatHud,
-  inDepositZone,
   isOnFoot,
 } from './surfaceWorld.js';
 import { bindCavernRoute } from '../dungeon/cavernProgress.js';
@@ -103,9 +102,11 @@ export class SurfaceScene extends BaseSurfaceScene {
     let mode = onFoot ? 'mount' : 'dismount';
     if (takeoff) mode = 'takeoff';
     else if (combat.inCombat) mode = 'combat';
-    else if (onFoot && inDepositZone()) mode = 'extract';
-    else if (extractor && extractor.state === 'between')
+    // 'extract' mode retired (Mac, 2026-07-23): arming is the walker's walk-in now,
+    // so the on-foot button never offers it
+    else if (extractor && extractor.state === 'between') {
       mode = extractor.wave >= extractor.waves ? 'recall' : 'next';
+    }
 
     const action = this._actionGesture;
     const dpr = this._dpr || 1;

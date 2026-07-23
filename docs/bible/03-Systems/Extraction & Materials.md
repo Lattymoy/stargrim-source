@@ -344,3 +344,30 @@ has **no live consumer** (one prototype and two gates). The inventory gate's
 `RETIRED_FIELDS` list forbids `gridW` / `gridH` but not `w` / `h`, so new items keep
 inheriting them. Recorded rather than changed, since the existing four salvage materials
 carry them too and it is a catalog-wide decision.
+
+
+## Walk-in activation (2026-07-23)
+
+Mac: "I want extraction zones to function like attack zones. Only you can
+activate if in walker form."
+
+This supersedes the 2026-07-21/22 button design (arm from any ground form,
+forceWalker into the bot). Deposit rings now activate exactly as encounter
+zones do: walking in, in the grounded fully-morphed walker, arms the seam and
+drops the machine. The trigger lives beside the encounter seal in
+surfaceDrive and reuses `canFight` -- the encounter's own predicate (form 1,
+morph past 0.9, not the ship, grounded) -- so the two walk-ins share one
+truth and cannot drift. The rover and the ship pass over a seam without
+arming. The ACTIVATE EXTRACTION prompt, the button branch, the on-foot
+'extract' action mode, and its icon face are gone; the between-wave button
+controls (push on / recall) and the walk-out auto-recall are untouched.
+forceWalker survives on its debug consumer (__forceWave).
+
+Open dial: no hint is shown to a rover/foot player standing in a ring that
+the walker is the key. If seams read as inert, a "MORPH TO ACTIVATE" whisper
+is a one-line add.
+
+Gated in extraction-loop.test.mjs: the walk-in under canFight, the shared
+predicate pinned verbatim, button + prompt absence, between-wave survival.
+Three break classes red-proven (gate dropped, trigger removed, button
+reintroduced).

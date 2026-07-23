@@ -2211,6 +2211,8 @@ const claimedSites = new Set();
 initSurfaceDrive({
   GRAV,
   JUMP_V,
+  inDepositZone,
+  placeExtractor,
   DROOP,
   LOOK_K,
   PITCHG,

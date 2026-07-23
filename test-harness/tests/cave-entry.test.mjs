@@ -222,27 +222,20 @@ const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got :
   assert(mouthAt >= 0 && enterAt > mouthAt, '#3: the button descends at a mouth');
   assert(toggleAt > enterAt, '#3: and it does so BEFORE the suit toggle (overrides dismount)');
   const label = sc.indexOf('ENTER CAVERN');
+  // (ACTIVATE EXTRACTION left this comparison 2026-07-23: extraction arms by the
+  //  walker's walk-in now, so the label no longer exists to be ordered against)
   assert(
-    label >= 0 &&
-      label < sc.indexOf('FUNCTIONAL MORPH') &&
-      label < sc.indexOf('ACTIVATE EXTRACTION'),
+    label >= 0 && label < sc.indexOf('FUNCTIONAL MORPH'),
     '#3: ENTER CAVERN is the first label, matching the handler precedence',
   );
 
-  // #4 extraction arms from any GROUND form (rover or walker), no isOnFoot gate on the
-  // branch or the label -- but it is now withheld in FLIGHT (Mac 2026-07-22): you cannot arm
-  // a seam you are flying over. So the branch guards on inDepositZone() && !isFlying(), never
-  // on isOnFoot().
+  // #4 (rewritten 2026-07-23, superseding the 2026-07-22 button design): extraction
+  // arms by the WALKER'S WALK-IN in surfaceDrive, so the button has NO extraction
+  // begin branch at all -- extraction-loop.test.mjs owns the walk-in laws; this one
+  // owns only the button's silence.
   assert(
-    /if \(inDepositZone\(\) && !isFlying\(\)\) \{[\s\S]*?placeExtractor\(\);/.test(btn) &&
-      !/isOnFoot\(\) && inDepositZone\(\)/.test(btn),
-    '#4: the extraction branch is guarded by inDepositZone and the flight check, not isOnFoot',
-  );
-  assert(
-    !/isOnFoot\(\) && inDepositZone\(\)[\s\S]*?'ACTIVATE EXTRACTION'/.test(
-      read('src/space/surfaceScene.js'),
-    ),
-    '#4: and the ACTIVATE EXTRACTION label is not gated on isOnFoot either',
+    !/placeExtractor/.test(btn) && !/ACTIVATE EXTRACTION/.test(sc),
+    '#4: the button holds no extraction begin branch and no activation label',
   );
 }
 

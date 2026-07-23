@@ -177,13 +177,28 @@ ok('surfaceWorld exposes an isFlying predicate (ship axis)', () => {
   const b = bodyOf(world, 'function isFlying()');
   return !!b && /morphS\s*>\s*0\.5/.test(b);
 });
-ok('the ACTIVATE EXTRACTION prompt is withheld in flight', () => {
-  // the prompt string is only reachable when inDepositZone() && !isFlying()
-  return /inDepositZone\(\)\s*&&\s*!isFlying\(\)[\s\S]{0,60}ACTIVATE EXTRACTION/.test(scene);
+// ── Walk-in activation (Mac, 2026-07-23: "extraction zones function like attack
+//    zones -- only you can activate if in walker form"). This SUPERSEDES the
+//    2026-07-21/22 button design those earlier laws pinned: no prompt, no button
+//    branch, no forceWalker into the bot. The trigger lives beside the encounter
+//    seal in surfaceDrive under the encounter's own gate, so the two walk-ins
+//    share one truth of what "the grounded walker" means. ──
+ok('walking into a deposit ring arms the seam, under the encounter\u2019s own walker gate', () => {
+  // the trigger reuses canFight (form 1, fully morphed, not the ship, grounded)
+  // and refuses while a fight is sealing; inDepositZone() is false once a
+  // machine exists, so this is also the re-arm guard
+  return /if \(canFight && !V\.arena && inDepositZone\(\)\) placeExtractor\(\);/.test(drive);
 });
-ok('the begin ACTION is withheld in flight', () => {
-  // the placeExtractor branch guards on !isFlying()
-  return /if\s*\(\s*inDepositZone\(\)\s*&&\s*!isFlying\(\)\s*\)\s*\{[\s\S]{0,120}placeExtractor\(\)/.test(
+ok('canFight IS the walker predicate the encounter uses (one truth, shared)', () => {
+  return /const canFight = buggy\.form === 1 && buggy\.morph > 0\.9 && buggy\.morphS < 0\.1 && !buggy\.air;/.test(
+    drive,
+  );
+});
+ok('the button no longer places the machine, and no activation prompt remains', () => {
+  return !/placeExtractor/.test(scene) && !/ACTIVATE EXTRACTION/.test(scene);
+});
+ok('the between-wave button controls survive the removal (push on / recall)', () => {
+  return /state === 'between'[\s\S]{0,160}recallExtractor\(\)[\s\S]{0,80}nextExtractionWave\(\)/.test(
     scene,
   );
 });
@@ -200,10 +215,6 @@ ok('surfaceWorld exposes forceWalker that pins the walker form', () => {
     /morphS\s*=\s*0/.test(b) &&
     /formS\s*=\s*0/.test(b)
   );
-});
-ok('begin forces the walker before placing the extractor', () => {
-  // forceWalker() appears in the same begin branch, before placeExtractor()
-  return /!isFlying\(\)\s*\)\s*\{\s*forceWalker\(\)\s*;\s*placeExtractor\(\)/.test(scene);
 });
 ok('the force-walker recipe lives in ONE place (the debug hook reuses it)', () => {
   // __forceWave must call forceWalker rather than re-inline form=1;morph=1;morphS=0

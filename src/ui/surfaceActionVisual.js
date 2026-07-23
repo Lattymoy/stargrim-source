@@ -205,9 +205,8 @@ export function renderSurfaceActionVisual(ctx, cfg, cx, cy, opts = {}) {
   if (mode === 'takeoff') {
     coverCore(ctx, cx, cy, R, P);
     drawTakeoff(ctx, cx, cy, R, P);
-  } else if (mode === 'extract') {
-    coverCore(ctx, cx, cy, R, P);
-    drawExtractor(ctx, cx, cy, R, P, false);
+    // ('extract' retired, Mac 2026-07-23: arming is the walker's walk-in now;
+    //  drawExtractor survives on the recall face)
   } else if (mode === 'recall') {
     coverCore(ctx, cx, cy, R, P);
     drawExtractor(ctx, cx, cy, R, P, true);
