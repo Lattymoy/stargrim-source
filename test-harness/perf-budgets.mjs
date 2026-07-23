@@ -107,27 +107,46 @@ try {
   await server.close();
 }
 
+// DERIVE ORDER LAW ([[Codebase Audit 2026-07-23d]]): the guard must run
+// BEFORE any writer. The first S1 build had the whole-file writer above the
+// add-only guard, so `--derive --group MOUTH` zero-filled every unmeasured
+// group on its way out -- the exact shear the guard existed to stop, shipped
+// by ordering. Now: the group path MERGE-writes existing + the new group;
+// the whole path refuses to write any group it did not measure.
+if (DERIVE && ONLY_GROUP) {
+  const existing = JSON.parse(readFileSync(BUDGET_FILE, 'utf8')).budgets;
+  if (existing[ONLY_GROUP]) {
+    console.error(
+      '--derive --group refuses an EXISTING group (a partial re-derive shears the file); delete the group first if you mean it, and say why in the commit',
+    );
+    process.exit(1);
+  }
+  const add = {};
+  for (const b of BUCKETS) add[b] = +((groupWorst[ONLY_GROUP]?.[b] || 0) * HEADROOM).toFixed(2);
+  const merged = { ...existing, [ONLY_GROUP]: add };
+  writeFileSync(
+    BUDGET_FILE,
+    JSON.stringify({ headroom: HEADROOM, budgets: merged }, null, 2) + '\n',
+  );
+  console.log(`\nbudget ADDED for ${ONLY_GROUP} at ${HEADROOM}x measured worst -> ${BUDGET_FILE}`);
+  process.exit(0);
+}
+
 if (DERIVE) {
   const budgets = {};
   for (const g of Object.keys(GROUPS)) {
+    // a whole-partition derive must MEASURE every group it writes; a zero
+    // budget is a shear, never a truth
+    if (!groupWorst[g]) {
+      console.error(`derive refused: group ${g} was not measured this run (a written zero shears the file)`);
+      process.exit(1);
+    }
     budgets[g] = {};
-    for (const b of BUCKETS) budgets[g][b] = +((groupWorst[g]?.[b] || 0) * HEADROOM).toFixed(2);
+    for (const b of BUCKETS) budgets[g][b] = +((groupWorst[g][b] || 0) * HEADROOM).toFixed(2);
   }
   writeFileSync(BUDGET_FILE, JSON.stringify({ headroom: HEADROOM, budgets }, null, 2) + '\n');
   console.log(`\nbudgets derived at ${HEADROOM}x measured worst -> ${BUDGET_FILE}`);
   process.exit(0);
-}
-
-if (DERIVE && ONLY_GROUP) {
-  // A partial RE-derive silently shears the other groups' truth -- still
-  // refused. But deriving a group the file has never met only ADDS, and that
-  // is exactly how a new parity group (MOUTH, [[Cavern Prop Arc]] S1) gets
-  // its first budget without a whole-partition run.
-  const existing = JSON.parse(readFileSync(BUDGET_FILE, 'utf8')).budgets;
-  if (existing[ONLY_GROUP]) {
-    console.error('--derive --group refuses an EXISTING group (a partial re-derive shears the file); delete the group first if you mean it, and say why in the commit');
-    process.exit(1);
-  }
 }
 const { budgets } = JSON.parse(readFileSync(BUDGET_FILE, 'utf8'));
 let over = 0;

@@ -789,7 +789,19 @@ parked machine sit on the ground the same way.
 
 ---
 
-## The sinkhole is made of local rock (2026-07-21 — Mac)
+## The sinkhole is now the baked mouth formation (2026-07-23 — Mac)
+
+Mac's verdict on the [[Cavern Prop Arc]] S0 gallery: *"perfect... a
+replacement for the sinkhole"*, with proper shadows. The surface cave mouth
+is drawn from the baked, palette-indexed `mouth` formation
+(`public/foes/cavern.png`, resolved per surface variant via
+`formationPalette.js`), with a sun-away multiply ground shadow seating the
+rim and a day/night resolve crossfade. The procedural sinkhole below
+survives VERBATIM as the cold-load fallback only. The local-rock law it
+established carries forward: the formation is palette-indexed, so drift
+from the world's stone is structurally impossible.
+
+## The sinkhole is made of local rock (2026-07-21 — Mac; now the fallback's law)
 
 > *"With the sinkhole design I want it to blend into each planet's terrain."*
 
