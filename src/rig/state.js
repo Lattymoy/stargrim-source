@@ -30,21 +30,9 @@ export function setState(s) {
   if (s.af !== undefined) af = s.af;
 }
 
-export function getOrigin() {
-  return { x: ORIGIN_X, y: ORIGIN_Y };
-}
-export function getCanvas() {
-  return canvas;
-}
-export function getCtx() {
-  return ctx;
-}
 export function getMode() {
   return mode;
 }
 export function getFacing() {
   return facing;
-}
-export function getAf() {
-  return af;
 }

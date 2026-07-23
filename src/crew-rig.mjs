@@ -1,110 +1,35 @@
 // ═══════════════════════════════════════════════════════════════
-// crew-rig.mjs
+// crew-rig.mjs — THE BARREL over src/rig/
 //
-// The Project Pace crew-rig — character renderer, walk cycle,
-// pose solver, head sprite system, palette/customization.
-// Extracted from crew-rig-prototype.html so both that prototype
-// and movement-prototype.html (and any future prototype) share
-// a single source of truth for the rig.
+// [[Crew Rig Arc]] (2026-07-23): the 7,261-line monolith became a
+// package and this file became its front door. Nothing is defined
+// here except createDefaultPose; every other name re-exports from
+// its sovereign home:
 //
-// PUBLIC API:
-//   init({canvas, originX?, originY?})  — wire the canvas. Must be
-//                                          called once before any draw
-//                                          fn. originX/Y default to
-//                                          canvas.width/2 and
-//                                          canvas.height - 40.
-//   setState({facing?, mode?, af?})     — update the rig's three
-//                                          live driver variables.
-//                                          Called per-frame by the
-//                                          consumer's tick loop.
-//   createDefaultPose()                 — fresh deep-cloned pose for
-//                                          the consumer to mutate.
-//                                          Per-prototype, never shared.
+//   rig/state.js      the live driver state (canvas/ctx/origin/
+//                     facing/mode/af as LIVE ESM bindings) + init,
+//                     setState, getMode, getFacing
+//   rig/frames.js     the data catalogues — frames, keyframes,
+//                     joints, REST, limb lengths
+//   rig/customize.js  piece 9 — palettes, the per-pixel HSL
+//                     engine, classifier, hair, recolor
+//   rig/draw.js       solvers, primitives, the head sprite
+//                     system, pack, walk renderers, frame anims,
+//                     and the canonical default `pose`
 //
-//   drawRiggedIdle(pose)                — render the character (idle
-//                                          mode pose).
-//   drawRiggedWalk(pose)                — render walk (uses af +
-//                                          walkSpeed for cycle phase).
-//   drawWeaponHold(pose), drawMeleeSwing(pose)  — extracted frame anims.
-//   drawHead(j, pose), drawHeadAssembled(x, y, pose) — head only.
-//   drawReferenceFrame(frame, pose)     — flat reference frame.
-//   drawGround(), drawGridOverlay(pose) — overlays.
-//   drawJointLabels(j, pose)            — debug joint labels.
-//   drawRiggedPart(part, x, y, pose), drawWalkFramePart(...) — primitives.
-//   resolveJoints(pose), interpWalkKeyframes(...)  — pose solvers.
-//   getCurrentFrame()                   — frame selector for flat mode.
-//   recolor(run), dot(...), bone(...)   — utility renderers.
-//
-//   Data exports:  IDLE_PARTS, ALL_FRAMES, WALK_KEYFRAMES,
-//                  WEAPON_HOLD_FRAMES, MELEE_SWING_FRAMES, REST,
-//                  JOINTS, JOINT_BY_NAME, DEFAULT_PALETTE,
-//                  userPalette, savePalette.
-//
-// MODULE STATE (mutable via setState; readable via accessors):
-//   facing: -1 | +1
-//   mode:   'static' | 'walk' | 'idle' | 'weapon-hold' | 'melee' | 'aim' | 'shoot'
-//   af:     animation accumulator (seconds, scaled by pose.walkSpeed in walk mode)
-//
-// IMPLEMENTATION NOTE: the rig was originally inlined in
-// crew-rig-prototype.html with these as bare let/const at module
-// scope. This file is a near-verbatim extraction; the const
-// canvas/ctx/ORIGIN_X/ORIGIN_Y declarations were removed (now
-// populated by init), and let facing/mode/af were lifted to the
-// top of this file. Per-pixel rendering is byte-identical.
+// CONSUMERS: the game imports five names (stargazeScene: init,
+// setState, createDefaultPose, drawRiggedIdle, setPalette); the
+// three prototype HTMLs (crew-rig, movement, weapon-stance)
+// consume the wide surface below. The public API is this barrel's
+// export set — importing the sub-modules directly is fine inside
+// src/rig, and everyone else comes through the door.
 // ═══════════════════════════════════════════════════════════════
 
-// (getOrigin/getCanvas/getCtx/getAf stay OFF the barrel: the dead-code
-// ledger ruled them unused through it, and their deferral now lives with
-// their new home in rig/state.js -- S5 adjudicates on prototype evidence.)
 export { init, setState, getMode, getFacing } from './rig/state.js';
-import { canvas, ctx, ORIGIN_X, ORIGIN_Y, facing, mode, af } from './rig/state.js';
-export { setPalette } from './rig/customize.js';
-import {
-  pose,
-  solveElbow,
-  solveArm,
-  interpWalkKeyframes,
-  drawWalkFramePart,
-  drawJointLabels,
-  resolveJoints,
-  worldToScreen,
-  dot,
-  bone,
-  drawGround,
-  drawHeadAssembled,
-  drawHead,
-  drawReferenceFrame,
-  drawRiggedPart,
-  packAnchor,
-  drawPack,
-  packMounts,
-  PACK_TUNE,
-  drawRiggedIdle,
-  drawWalkArm,
-  drawWalkLegsHalf,
-  drawRiggedWalk,
-  drawHybridFrame,
-  drawWeaponHold,
-  drawMeleeSwing,
-  getCurrentFrame,
-  drawGridOverlay,
-  ARM_STRETCH,
-  FRAME_RATES,
-} from './rig/draw.js';
-import {
-  PALETTE,
-  DEFAULT_PALETTE,
-  userPalette,
-  savePalette,
-  recolor,
-  HAIR_STYLES,
-  HEAD_BASE_FACE,
-  HEAD_BASE_SCALP,
-  classifyAllRuns,
-  classifyAuthored,
-  drawHairExtras,
-} from './rig/customize.js';
-import {
+
+export { setPalette, DEFAULT_PALETTE, userPalette, savePalette, recolor } from './rig/customize.js';
+
+export {
   L1_ARM,
   L2_ARM,
   L1_LEG,
@@ -119,20 +44,7 @@ import {
   IDLE_PARTS,
 } from './rig/frames.js';
 
-// (the live driver state -- canvas/ctx/origin/facing/mode/af + init /
-// setState / accessors -- moved to src/rig/state.js: [[Crew Rig Arc]] S2,
-// pulled forward because piece 9 draws.)
-
-// (the RIG BODY whole -- solvers, primitives, the head system, pack, walk
-// row-renderers, frame anims, and the canonical default pose -- moved to
-// src/rig/draw.js: [[Crew Rig Arc]] S3, the staged S3+S4 collapsed.)
-// canonical default; this function clones it.
-export function createDefaultPose() {
-  return JSON.parse(JSON.stringify(pose));
-}
-
 export {
-  // Drawing entry points
   drawRiggedIdle,
   drawRiggedWalk,
   drawWeaponHold,
@@ -152,36 +64,23 @@ export {
   drawWalkLegsHalf,
   drawWalkArm,
   drawHybridFrame,
-
-  // Solvers / utilities
   resolveJoints,
   interpWalkKeyframes,
   solveElbow,
   solveArm,
   worldToScreen,
-  recolor,
   dot,
   bone,
   getCurrentFrame,
-
-  // Data
-  IDLE_PARTS,
-  ALL_FRAMES,
-  WALK_KEYFRAMES,
-  WEAPON_HOLD_FRAMES,
-  MELEE_SWING_FRAMES,
-  REST,
-  JOINTS,
-  JOINT_BY_NAME,
   FRAME_RATES,
-  DEFAULT_PALETTE,
-  userPalette,
-  savePalette,
-
-  // IK constants
-  L1_ARM,
-  L2_ARM,
-  L1_LEG,
-  L2_LEG,
   ARM_STRETCH,
-};
+} from './rig/draw.js';
+
+import { pose } from './rig/draw.js';
+
+// ─── Pose factory — each consumer gets its own deep-cloned pose so
+// mutations never bleed across prototypes. The `pose` const in
+// rig/draw.js is the canonical default; this clones it.
+export function createDefaultPose() {
+  return JSON.parse(JSON.stringify(pose));
+}

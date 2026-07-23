@@ -1,6 +1,7 @@
 # Crew Rig Arc
 
-**Status:** EXECUTING (locked by Mac 2026-07-23 — "Go" on the survey's #2
+**Status:** COMPLETE (S5 shipped 2026-07-23 — opened, gated, sliced and
+closed in one day). (locked by Mac 2026-07-23 — "Go" on the survey's #2
 target; opened the same day). Related: [[Codebase Audit 2026-07-23b]] ·
 [[Monolith Survey 2026-07-22]] · [[Dead Code Ledger 2026-07-22]] ·
 [[SurfaceWorld Extraction Arc]] (the doctrine this arc inherits).
@@ -103,7 +104,33 @@ move and the verdict followed its subject to draw.js. **crew-rig.mjs: 1,763 →
 187 — a pure barrel plus the pose factory.** Rig parity 6/6 twice; 86/86
 bare-exit.
 
-- **S3 — heads.js.** The head sprite system + assembled draw.
+### S5 — the adjudication and the finalized barrel: SHIPPED 2026-07-23 (ARC COMPLETE)
+
+**The parked five met their evidence and none survived.** Every prototype was
+grepped: getOrigin, getCanvas, getCtx, getAf and drawProceduralLeg are used
+NOWHERE — deleted (155 lines), and the ledger's five verdicts left with their
+subjects. The prototype's `defaultPose` hit proved to be its own local clone
+of createDefaultPose(), so the rig's parked `_defaultPose` died too. A third
+prototype consumer surfaced (crew-rig-prototype.html imports the barrel — the
+survey's "two HTMLs" was an undercount).
+
+**The lint glob takes `.mjs`** — crew-rig.mjs was src's only one — and the
+barrel's first lint found fourteen orphaned imports from the pre-S3 era,
+which forced the right ending: **crew-rig.mjs regenerated as a pure 86-line
+barrel** (glue, not moved bodies — parity and the consumers adjudicate), a
+package-truth header, four re-export blocks, and the pose factory over
+draw.js's canonical `pose`.
+
+**The arc's ledger:** crew-rig.mjs 7,261 → 86. Four sovereign modules
+(frames 4,820 / draw 1,485 / customize 705 / state 38 = 7,048 — the 213-line
+difference is the deleted dead code plus the retired duplicate header). The
+rig came under lint for the first time in its life, its latent debts fixed
+as two exact-listed conformance classes, all of it adjudicated by the pixel
+gate the arc built first: **rig parity 6/6 at every landing, the baseline
+never re-cut.** Every consumer — the game's five names and three prototype
+HTMLs — never changed a character.
+
+- **S3 — heads.js.** (superseded — collapsed into S3's draw.js, above) The head sprite system + assembled draw.
 - **S4 — draw.js.** Body draw, row-renderers, solvers, compositor.
 - **S5 — state.js + the barrel finalized;** resolve the parked knownDead
   class with the survey's authority (prototype usage is the evidence: used →

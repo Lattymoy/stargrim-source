@@ -3,7 +3,7 @@
 
 export default [
   {
-    files: ['src/**/*.js'],
+    files: ['src/**/*.js', 'src/**/*.mjs'], // [[Crew Rig Arc]] S5: the barrel comes under lint too
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
