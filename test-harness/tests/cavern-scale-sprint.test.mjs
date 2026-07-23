@@ -74,7 +74,10 @@ const figureSrc = stripCode(readFileSync('src/ui/figure.js', 'utf8'));
 // that preserves them stays green.
 t.ok(
   'run animation has longer stride, higher lift, and stronger body commitment',
-  () => RUN_GAIT.stride === 1.1 && RUN_GAIT.kneeLift === 1.7 && RUN_GAIT.lean === 0.48,
+  // f3450613 retuned these to Mac's slider values the same day the pin landed;
+  // the pin follows the tune (code is truth for a look call) and still does its
+  // job: a silent default drift away from the CHOSEN numbers goes red.
+  () => RUN_GAIT.stride === 1.3 && RUN_GAIT.kneeLift === 2.55 && RUN_GAIT.lean === 0.24,
 );
 t.ok(
   'the run gait the figure draws is the exported one, not a shadow copy',
