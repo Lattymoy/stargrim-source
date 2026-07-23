@@ -20,6 +20,8 @@ import { PIX } from './cavernTerrain.js';
 // the figure sprite's buffer + anchor. On foot the player is the FIGURE (buildFigure), the
 // same character the surface draws when dismounted, blitted at PIX so it lands on the
 // ground's pixel grid at the surface's size. FIG_SCALE mirrors the surface's FIG_PX/16.
+export const PLAYER_HEIGHT_U = 33;
+
 const BUF_W = 64,
   BUF_H = 64,
   FIG_SCALE = 20 / 16,
@@ -38,11 +40,13 @@ export function createPlayerRender({ field, view, combo }) {
     player: { x: 0, y: 0 },
     figPhase: 0,
     figMov: 0,
+    figRun: 0,
     figHeading: 0,
     comboActive: false,
     comboT: 0,
     weapon: 'rifle', // on foot the player carries the rifle (pistol deferred)
-    shoot: 0, // the rifle-ready pose, 0..1: lowered out of a fight, raised and firing in one
+    rifleCarry: 1, // two-handed low-ready hold, including while sprinting
+    shoot: 0, // combat aim, 0..1: low-ready out of a fight, raised and firing in one
     t: 0,
     draw(vctx) {
       if (!figBuf) {
@@ -66,7 +70,8 @@ export function createPlayerRender({ field, view, combo }) {
         phase: P.figPhase,
         mov: P.figMov,
         t: P.t,
-        run: Math.max(0, Math.min(1, (P.figMov - 0.55) / 0.45)),
+        run: P.figRun,
+        rifle: P.rifleCarry,
         shoot: P.shoot,
       });
       const bc = figBuf.getContext('2d');

@@ -63,8 +63,9 @@ import { findDungeonPath, dungeonNavWalkable, WALK_T } from './dungeonNav.js';
 
 export const CAM_BACK = 0; // the player is the camera target, not a point 120u behind them
 // Cavern modules are physically larger than surface traversal features. Preserve driveFoot's
-// instant human response and gait, but give the underground route an explicit readable pace.
-export const CAVERN_FOOT_SPEED = 48;
+// instant response, but make full-stick movement a committed sprint rather than a slow walk.
+export const CAVERN_FOOT_SPEED = 84;
+export const CAVERN_GAIT_SCALE = 1.65;
 const DEFEAT_S = 1.4; // the surface's freeze before release
 const DEFEAT_FLASH_S = 0.6; // and its red wash
 
@@ -209,6 +210,7 @@ export function createCavernSim({
       dt,
       (x, y) => field.walkable(x, y),
       CAVERN_FOOT_SPEED,
+      CAVERN_GAIT_SCALE,
     );
     // THE ARENA CONFINES, exactly as it does on the surface: a hard clamp to the seal's
     // radius, applied after the move. No gates, no doors, nothing to leak through.

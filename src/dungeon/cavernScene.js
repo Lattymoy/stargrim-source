@@ -316,11 +316,13 @@ export class CavernScene extends Scene {
     morph.player = sim.player;
     morph.figPhase = sim.figPhase;
     morph.figMov = sim.figMov;
+    morph.figRun = sim.figRun;
     morph.figHeading = sim.figHeading;
     morph.comboActive = sim.comboActive;
     morph.comboT = sim.comboT;
     morph.weapon = sim.weapon;
-    morph.shoot = sim.shoot; // the rifle-ready pose the on-foot figure holds in a fight
+    morph.rifleCarry = sim.weapon === 'rifle' ? 1 : 0;
+    morph.shoot = sim.shoot; // combat raises the carried rifle from low-ready to the sights
     morph.t = this._t;
 
     // the shake rides the CAMERA, not the drawing: the whole frame moves together, which is
