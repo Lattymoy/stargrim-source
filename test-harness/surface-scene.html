@@ -1,0 +1,66 @@
+<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>SurfaceScene playtest</title></head>
+  <body style="margin:0;background:#000">
+    <canvas id="c"></canvas>
+    <script type="module">
+      // Boots the REAL SurfaceScene against a REAL createGameState, the same way
+      // cavern-scene.html boots the cavern. Exists so the starter morph and the claim
+      // confirmation can be LOOKED AT rather than reasoned about.
+      import { SurfaceScene } from '../src/space/surfaceScene.js';
+      import { createGameState } from '../src/game/gameState.js';
+      import { equippedSpec } from '../src/game/morphRoster.js';
+      import { generateMorphSpec } from '../src/morph/morphgen.js';
+      const c = document.getElementById('c');
+      // SIZED FROM THE VIEWPORT. It was hardcoded 390x844, so a "desktop" playwright viewport
+      // still handed the scene W<H and it picked the MOBILE hud config -- the desktop shot
+      // tested nothing. The cfg branch is `W < H`, so the canvas has to be the real window.
+      const W = window.innerWidth,
+        H = window.innerHeight;
+      c.width = W;
+      c.height = H;
+      c.style.width = W + 'px';
+      c.style.height = H + 'px';
+      const ctx = c.getContext('2d');
+      const game = createGameState(0x1234);
+      game.location = { systemSeed: 1, bodyId: 'planet_0' };
+      const sc = new SurfaceScene();
+      window.__scene = sc;
+      window.__game = game;
+      window.__equipped = () => {
+        const s = equippedSpec(game.morphs);
+        return s ? { name: s.name, archetype: s.archetype } : null;
+      };
+      // arm the claim confirmation exactly as _actOnWreck does, so the modal can be shot
+      // arm with an arbitrary forfeited spec, so the LONGEST generated name can be shot at a
+      // desktop viewport -- that is the only case where the subtitle fit loop does anything
+      window.__armClaimSeed = (seed) => {
+        sc._openWreckConfirm(
+          { key: 2, state: 'FUNCTIONAL', form: 'buggy', x: 0, y: 0, heading: 0 },
+          generateMorphSpec(0xbeef),
+          generateMorphSpec(seed),
+          1,
+        );
+        return generateMorphSpec(seed).name;
+      };
+      window.__armClaim = () => {
+        sc._openWreckConfirm(
+          { key: 1, state: 'FUNCTIONAL', form: 'buggy', x: 0, y: 0, heading: 0 },
+          generateMorphSpec(0xbeef),
+          equippedSpec(game.morphs),
+          1,
+        );
+      };
+      sc.enter(game, ctx, W, H);
+      let frames = 0;
+      function loop() {
+        sc.update(16.7, game);
+        sc.render(ctx, W, H, game);
+        frames++;
+        if (frames === 200) window.__sceneReady = true;
+        requestAnimationFrame(loop);
+      }
+      loop();
+    </script>
+  </body>
+</html>

@@ -57,9 +57,14 @@ export default defineConfig({
         blockBuilder: resolve(__dirname, 'prototypes/block-builder.html'),
         layoutBuilder: resolve(__dirname, 'prototypes/layout-builder.html'),
         buildingBuilder: resolve(__dirname, 'prototypes/building-builder.html'),
-        roadBuilder: resolve(__dirname, 'prototypes/road-builder.html'),
-        networkBuilder: resolve(__dirname, 'prototypes/network-builder.html'),
-        cityBuilder: resolve(__dirname, 'prototypes/city-builder.html'),
+        // roadBuilder + cityBuilder UNREGISTERED 2026-07-23. e809e96e shelved settlements at
+        // Mac's word and deleted src/space/roadModels.js, but left these two importing it, so
+        // `vite build` failed outright: MAIN COULD NOT DEPLOY. The HTML is untouched and
+        // re-registering is one line each if settlements come back off the shelf.
+        // roadBuilder: resolve(__dirname, 'prototypes/road-builder.html'),
+        // networkBuilder UNREGISTERED with the two above: same shelving, roadNetwork.js deleted.
+        // networkBuilder: resolve(__dirname, 'prototypes/network-builder.html'),
+        // cityBuilder: resolve(__dirname, 'prototypes/city-builder.html'),
         caveMouthTuner: resolve(__dirname, 'prototypes/cave-mouth-tuner.html'),
         nebulaField: resolve(__dirname, 'prototypes/nebula-field.html'),
         nebulaFlow: resolve(__dirname, 'prototypes/nebula-flow.html'),
