@@ -99,6 +99,40 @@ export function figureStrikePhase(t, rate = PUNCH_RATE) {
   return { pp, ext };
 }
 
+// Swing timing for the two-handed MELEE BLADE -- the same "one source of truth"
+// idea as figureStrikePhase, so a defender's flinch can be synced to the exact
+// impact. A heavy weapon is not a jab: the cycle is WIND-UP (blade goes up and
+// back over the shoulder, slow), STRIKE (accelerating chop down and through --
+// the fastest part, and the shortest), then RECOVERY back to guard. `ang` is the
+// blade's pitch in radians (+ = raised, - = chopped down past horizontal) and
+// `ext` is how far the swing has committed (drives arm reach and body weight).
+export const SLASH_RATE = 0.78; // swings per second
+export const SLASH_WINDUP = 0.34; // cycle phase where the wind-up ends
+export const SLASH_IMPACT_PH = 0.48; // cycle phase at impact
+export function figureSlashPhase(t, rate = SLASH_RATE) {
+  const pp = (((t * rate) % 1) + 1) % 1;
+  const sm = (x) => x * x * (3 - 2 * x);
+  const READY = 0.34, // guard: blade up at an angle, ready
+    RAISED = 2.15, // wound up over the shoulder
+    LOW = -0.4; // followed through, just past horizontal (a chop stops on the target, it does not bury itself in the ground)
+  let ang, ext;
+  if (pp < SLASH_WINDUP) {
+    const u = sm(pp / SLASH_WINDUP);
+    ang = READY + (RAISED - READY) * u;
+    ext = 0.22 * u;
+  } else if (pp < SLASH_IMPACT_PH) {
+    const u = (pp - SLASH_WINDUP) / (SLASH_IMPACT_PH - SLASH_WINDUP);
+    const uu = u * u; // accelerates INTO the cut -- the weight of the thing
+    ang = RAISED + (LOW - RAISED) * uu;
+    ext = 0.22 + 0.78 * uu;
+  } else {
+    const u = sm((pp - SLASH_IMPACT_PH) / (1 - SLASH_IMPACT_PH));
+    ang = LOW + (READY - LOW) * u;
+    ext = 1 - 0.88 * u;
+  }
+  return { pp, ang, ext };
+}
+
 // two-bone IK in the SAGITTAL (y,z) plane (the figure strides in y). H -> F,
 // bones l1/l2, bend = +1 knee-forward (+y) / -1 elbow-back (-y). Returns the
 // mid joint; x is the midpoint of H,F (limbs stay in their own vertical slab).
@@ -381,6 +415,14 @@ export function buildFigure(P, opt = {}) {
   const beg = Math.max(0, Math.min(1, opt.beg || 0));
   const pistol = Math.max(0, Math.min(1, opt.pistol || 0));
   const recoil = Math.max(0, Math.min(1, opt.recoil || 0));
+  // BLADE (0..1): a carried two-handed melee weapon, held at guard. SLASH
+  // (0..1): swinging it -- wind-up, chop, recover, on its own clock. The weapon
+  // is drawn whenever either is up, so a slash implies a drawn blade.
+  const blade = Math.max(0, Math.min(1, opt.blade || 0));
+  const slash = Math.max(0, Math.min(1, opt.slash || 0));
+  const bladeHold = Math.max(blade, slash);
+  const sw = slash > 0 ? figureSlashPhase(opt.t || 0) : { pp: 0, ang: 0.34, ext: 0 };
+  const swExt = sw.ext * slash; // committed swing weight this frame
   const pnExt = punch > 0 ? figureStrikePhase(opt.t || 0).ext : 0; // strike extension this frame
   const life = 1 - Math.max(kd, dd, dragged, smoosh);
   // WAIST LEAN (radians, signed: + folds the upper body forward at the waist,
@@ -394,7 +436,9 @@ export function buildFigure(P, opt = {}) {
     cook * 0.32 + // leans over the pot
     shoot * 0.16 + // weight forward into the aim
     guard * 0.14 + // ready, weight forward
-    punch * pnExt * 0.18 - // commits into the cross
+    punch * pnExt * 0.18 + // commits into the cross
+    blade * 0.12 + // guard: weight forward behind the blade
+    swExt * 0.34 - // drives the whole body through the cut
     hit * 0.32 + // snaps back from the blow (recoil)
     sit * 0.12 + // settles forward toward the knees
     mov * 0.06 + // slight lean into the stride
@@ -429,7 +473,9 @@ export function buildFigure(P, opt = {}) {
     -3.6 * sit + // sit: drop the hips/torso to the ground
     -2.7 * kneel + // kneel: hips drop so the thigh stands the body up on its knees
     -0.18 * kick + // recoil jolt
-    -0.45 * guard -
+    -0.4 * blade - // settles into a fighting crouch
+    0.8 * swExt - // drops into the chop
+    0.45 * guard -
     0.32 * hit -
     0.15 * punch * pnExt - // melee crouch / wince / drop into the strike
     0.3 * dragging - // slight knee bend while bent over
@@ -697,6 +743,13 @@ export function buildFigure(P, opt = {}) {
       const tremor = Math.sin(idT * 13 + s) * 0.06;
       theta = theta + (1.98 + tremor - theta) * beg;
     }
+    if (bladeHold > 0) {
+      // both arms track the blade's pitch, so the shoulders carry the swing
+      // rather than the weapon sliding around in static hands. The lead (right)
+      // hand sits slightly ahead of the support hand on the hilt.
+      const armT = 0.72 + sw.ang * 0.46 + (toolArm ? 0.1 : -0.08);
+      theta = theta + (armT - theta) * bladeHold;
+    }
     if (pistol > 0) theta = theta + (1.4 + 0.32 * recoil - theta) * pistol; // level aim; muzzle climbs on the shot
     // FIXING: right arm (s>0) works the tool, left arm braces. Both reach in
     // front; the tool arm pumps with the work cadence.
@@ -765,6 +818,11 @@ export function buildFigure(P, opt = {}) {
     if (guard > 0) meleeReach = 1 - 0.55 * guard; // fists pulled in to the face
     if (punch > 0 && toolArm) meleeReach = meleeReach + (1 - meleeReach) * punch * pnExt; // strike to full reach
     if (hit > 0) meleeReach = meleeReach * (1 - 0.16 * hit); // cover, hands closer
+    let bladeReach = 1;
+    if (bladeHold > 0) {
+      const base = toolArm ? 0.82 : 0.7; // elbows bent at guard, hands together
+      bladeReach = 1 - (1 - base) * bladeHold + 0.2 * swExt; // punches out through the strike
+    }
     let talkReach = 1;
     if (talk > 0) {
       const base = 0.6 + Math.sin(idT * 4.0 + (toolArm ? 0 : 2.1)) * 0.1; // bent, hands move in/out
@@ -786,11 +844,16 @@ export function buildFigure(P, opt = {}) {
       rifleReach *
       shootReach *
       meleeReach *
+      bladeReach *
       talkReach;
     let hx = shoulderD[0];
     if (rifleCarry > 0) {
       const xT = toolArm ? 0.46 : -0.12;
       hx = hx + (xT - hx) * rifleCarry;
+    }
+    if (bladeHold > 0) {
+      const xT = toolArm ? 0.34 : 0.12; // both hands on the same grip
+      hx = hx + (xT - hx) * bladeHold;
     }
     if (shoot > 0) {
       // SHOULDERED aim: rear (right/trigger) hand pulls in near the shoulder,
@@ -901,6 +964,43 @@ export function buildFigure(P, opt = {}) {
     // foresight near the muzzle
     const fs = at(handL, 4.0, kick * 1.1 * 0.7);
     seg(fs, [fs[0], fs[1], fs[2] + 0.8], 0.18, 0.22, P.boot, P.boot);
+  }
+
+  // ── MELEE BLADE (two-handed) -- a long straight blade running out of the
+  // stacked hands, with a crossguard across the grip and a pommel behind it.
+  // The blade's PITCH comes from the swing clock, so the weapon traces the arc
+  // (raised over the shoulder -> chopped down past horizontal) while the arms
+  // carry it; its heading is the body's facing, so it swings where the figure
+  // looks. Drawn through both hands so the two-handed grip reads.
+  if (bladeHold > 0.02 && handL && handR) {
+    const grip = [(handL[0] + handR[0]) / 2, (handL[1] + handR[1]) / 2, (handL[2] + handR[2]) / 2];
+    // local +y (forward) in world, matching the shoulder basis
+    const fX = -syS,
+      fY = cyS;
+    const ang = bladeHold > 0 ? sw.ang : 0.34;
+    const ca = Math.cos(ang),
+      sa = Math.sin(ang);
+    const dir = [fX * ca, fY * ca, sa]; // blade axis
+    const BL = 11.4 * bladeHold, // blade length
+      GL = 1.5; // grip behind the hands
+    const tip = [grip[0] + dir[0] * BL, grip[1] + dir[1] * BL, grip[2] + dir[2] * BL];
+    const ric = [grip[0] + dir[0] * 1.1, grip[1] + dir[1] * 1.1, grip[2] + dir[2] * 1.1];
+    const pommel = [grip[0] - dir[0] * GL, grip[1] - dir[1] * GL, grip[2] - dir[2] * GL];
+    // blade: wide at the ricasso, tapering to the point
+    seg(ric, tip, 0.62, 0.16, P.gear, P.helm);
+    // crossguard: across the blade, perpendicular in the horizontal plane
+    const gx = fY * 1.5,
+      gy = -fX * 1.5; // right-hand perpendicular to facing
+    seg(
+      [ric[0] - gx, ric[1] - gy, ric[2]],
+      [ric[0] + gx, ric[1] + gy, ric[2]],
+      0.26,
+      0.26,
+      P.boot,
+      P.boot,
+    );
+    // grip + pommel behind the hands
+    seg(grip, pommel, 0.3, 0.4, P.boot, P.boot);
   }
 
   // ── HANDGUN (silhouette) -- a short slide forward from the trigger hand and
