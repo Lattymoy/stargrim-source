@@ -260,3 +260,14 @@ rollout/bugfix commits do not need one.
   the figure carries the starfarer appearance/equipment) is **unresolved** and
   ties into the Starfarers "appearance is not persisted" gap. The CARRY
   station-assignment is an interaction sketch, not a game system yet.
+
+## Foe gait + pose dials (2026-07-23, UNLOCKED)
+
+- **Stride is mechanical, not a dial.** `FOE_U_PER_RAD` in `cavernBodies` is the
+  player's own world-units-per-gait-radian, and the foe phase advances on distance
+  covered, so a foot plants instead of skating at any speed. Gated. Changing it
+  desyncs foes from the player and should not be a look decision.
+- **`run: 0.55` while walking IS a dial** (`foeFigures.foePose`). It blends the run
+  pose -- longer reach, higher knee, more forward lean -- into a chasing foe, so the
+  roster reads as advancing rather than strolling. Mac's eye owns it; it has never
+  been seen rendered.

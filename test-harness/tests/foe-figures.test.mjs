@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { harness, stripCode, allOf } from '../lib/harness.mjs';
 import { FOE_BUILD, FOE_HUE, foePalette, foePose } from '../../src/dungeon/foeFigures.js';
+import { FOOT_GAIT_RATE } from '../../src/morph/drive.js';
+import { CAVERN_FOOT_SPEED, CAVERN_GAIT_SCALE } from '../../src/dungeon/cavernSim.js';
 
 const t = harness('foe-figures');
 
@@ -141,6 +143,28 @@ t.ok(
   'gait phase is render-owned and never written back onto the sim foe',
   () => bodiesSrc.includes('new WeakMap()') && !/\bf\.gaitPhase\s*=/.test(bodiesSrc),
 );
+// ── THE STRIDE LAW, applied to the bodies standing next to the player ────────────────────
+// The foe gait first shipped on a flat 5.4 rad/s: the surface's FOOT_GAIT_RATE copied without
+// the gaitScale and (1 + 1.5 * run) terms that make the player's cadence track its speed. That
+// put a foe at 7.78 world units per gait radian against the cavern player's 3.77 -- twice the
+// ground per stride, which reads as a glide. The same law the cavern speed raise was careful
+// to hold on the player, broken on the foes hours later, and no assertion could see it.
+t.ok('a foe covers the same ground per stride as the player does', () => {
+  const playerUPerRad = CAVERN_FOOT_SPEED / (FOOT_GAIT_RATE * CAVERN_GAIT_SCALE * 2.5);
+  const declared = Number((bodiesSrc.match(/FOE_U_PER_RAD = ([0-9.]+)/) || [])[1]);
+  return Math.abs(declared - playerUPerRad) < 0.02;
+});
+
+t.ok(
+  'the foe gait advances on DISTANCE COVERED, never on a clock',
+  () =>
+    bodiesSrc.includes('g.phase += stepped / FOE_U_PER_RAD') && !/g\.phase \+= dtG/.test(bodiesSrc),
+);
+
+t.ok('a teleporting body does not spin its legs across the gap', () =>
+  bodiesSrc.includes('dist < 40 * dtG + 1 ? dist : 0'),
+);
+
 t.ok('a phased flicker is still drawn by nobody', () =>
   bodiesSrc.includes('if (f.phased) continue;'),
 );

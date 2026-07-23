@@ -29,7 +29,19 @@ const BUF_W = 64,
   BUF_H = 64,
   FIG_SCALE = 20 / 16,
   FIG_ANCHOR = Math.round(64 * 0.92);
-const FOE_GAIT_RATE = 5.4; // rad/s, the surface's FOOT_GAIT_RATE: foes walk at the walk
+// THE STRIDE IS TIED TO THE GROUND, not to a clock.
+//
+// This was a flat 5.4 rad/s -- the surface's FOOT_GAIT_RATE copied WITHOUT the gaitScale and
+// (1 + 1.5 * run) terms that make the player's cadence track its own speed. Measured against
+// the bodies it stands next to, that put a foe at 7.78 world units per gait radian where the
+// cavern player is 3.77 and the surface player 2.37: two to three times the ground per stride,
+// which is a glide, not a walk. Exactly the failure the cavern speed raise was careful to
+// avoid on the player the same day.
+//
+// So the phase advances on DISTANCE COVERED rather than on time, which is what stops a foot
+// skating at any speed -- 42 u/s husk, 36 u/s slammer, or whatever a later archetype moves at.
+// U_PER_RAD is the player's own figure, so the two bodies answer to one law.
+const FOE_U_PER_RAD = 3.77;
 
 // The atlas + manifest come from project-final tools/stargrim-spritebake.mjs, committed
 // under public/foes/. Loaded once; slabs remain the fallback until it lands (and for
@@ -181,8 +193,17 @@ export function createFoeRender({ field, view }) {
         if (!g) gait.set(f, (g = { phase: 0, last: R.t }));
         const dtG = Math.max(0, R.t - g.last);
         g.last = R.t;
-        const moving = !!(f.path && f.path.length > 1);
-        if (moving) g.phase += dtG * FOE_GAIT_RATE;
+        // distance actually covered since the last frame, from the body's own position: the
+        // sim owns movement and this only measures it, so a foe rooted by its attack state
+        // stops its feet for free, without the render needing to know which states root.
+        const dx = f.x - (g.px ?? f.x),
+          dy = f.y - (g.py ?? f.y);
+        g.px = f.x;
+        g.py = f.y;
+        const dist = Math.hypot(dx, dy);
+        // a teleporting body (the flicker's materialize) must not spin its legs across the gap
+        const stepped = dtG > 0 && dist < 40 * dtG + 1 ? dist : 0;
+        g.phase += stepped / FOE_U_PER_RAD;
 
         let buf = bufs.get(f.kind);
         if (!buf) {

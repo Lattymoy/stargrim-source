@@ -152,6 +152,7 @@ export class SurfaceScene extends Scene {
     // { site, spec, forfeits, cap }; _wreckProg is its fade; _wreckRect the last-frame hit rects.
     this._wreckProg = 0;
     this._wreckRect = null;
+    this._wreckLost = null;
   }
 
   // the runtime pushes buffer-px-per-client-px before each pointer event; the HUD
@@ -226,6 +227,7 @@ export class SurfaceScene extends Scene {
     this._exitProg = 0;
     this._wreckConfirm = null;
     this._wreckProg = 0;
+    this._wreckLost = null;
     this._wasExiting = false;
     this._wasDowned = false;
     if (game) game.surfaceInv = []; // each excursion starts with an empty on-person stash
@@ -713,6 +715,11 @@ export class SurfaceScene extends Scene {
    */
   _openWreckConfirm(site, spec, forfeits, cap) {
     this._wreckConfirm = { site, spec, forfeits, cap };
+    // The subtitle is captured HERE and held for the whole fade. It used to be read off
+    // _wreckConfirm at draw time, and _confirmWreckClaim nulls that the instant CONFIRM is
+    // pressed -- so for the ~330ms the panel spends easing out, every dismissal swapped the
+    // forfeited machine's NAME for the generic fallback, in front of the player, every time.
+    this._wreckLost = forfeits && forfeits.name ? 'LOSE ' + forfeits.name : 'LOSE YOUR MORPH';
     playUiOpen();
     this._exitConfirm = false;
     this._menuOpen = false;
@@ -756,11 +763,10 @@ export class SurfaceScene extends Scene {
       // answer when the roster holds several and you are standing on foot beside a wreck.
       if (this._wreckProg > 0.001) {
         const cfg = W < H ? SURFACE_HUD_CFG.mobile : SURFACE_HUD_CFG.desktop;
-        const lost = this._wreckConfirm && this._wreckConfirm.forfeits;
         this._wreckRect = renderExitConfirm(ctx, W, H, cfg, {
           progress: this._wreckProg,
           title: 'CLAIM MORPH',
-          subtitle: lost && lost.name ? 'LOSE ' + lost.name : 'LOSE YOUR MORPH',
+          subtitle: this._wreckLost || 'LOSE YOUR MORPH',
         });
       } else {
         this._wreckRect = null;

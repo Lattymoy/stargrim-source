@@ -145,4 +145,25 @@ t.ok(
   },
 );
 
+// ── THE SUBTITLE SURVIVES THE FADE ───────────────────────────────────────────────────────
+// It was read off _wreckConfirm at DRAW time, and _confirmWreckClaim nulls that the instant
+// CONFIRM is pressed -- so for the ~330ms the panel eases out, every dismissal swapped the
+// forfeited machine's name for the generic fallback, in front of the player, every time.
+t.ok('the forfeited name is captured at arm time and held through the fade-out', () => {
+  const sc = new SurfaceScene();
+  const g = createGameState(0x1234);
+  const lost = equippedSpec(g.morphs);
+  sc._openWreckConfirm(freshSite(910004), generateMorphSpec(0xbeef), lost, 1);
+  const armed = sc._wreckLost;
+  sc._wreckConfirm = null; // what CONFIRM does, while _wreckProg is still easing down
+  return armed === 'LOSE ' + lost.name && sc._wreckLost === armed;
+});
+
+t.ok(
+  'the render reads the held name, not the modal state it outlives',
+  () =>
+    sceneSrc.includes('subtitle: this._wreckLost') &&
+    !sceneSrc.includes('this._wreckConfirm.forfeits;'),
+);
+
 t.done();
