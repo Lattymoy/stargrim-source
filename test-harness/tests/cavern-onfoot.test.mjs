@@ -7,12 +7,13 @@
 // gate holds all three: the rifle weapon exists and is ranged, the cavern player renders
 // the figure, and the descent dismounts.
 import { readFileSync } from 'node:fs';
+import { stripCode } from '../lib/harness.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RIFLE_COMBO, spawnBolt, BOLT_SPEED } from '../../src/space/combatCore.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const read = (p) => readFileSync(join(root, p), 'utf8');
+const read = (p) => stripCode(readFileSync(join(root, p), 'utf8'));
 
 let pass = 0;
 let fail = 0;

@@ -1,11 +1,12 @@
 // The surface quality contract is ownership, not a particular benchmark:
 // frame timing may be observed, but it may never change what the player sees.
 import { readFileSync } from 'node:fs';
+import { stripCode } from '../lib/harness.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const read = (path) => readFileSync(join(root, path), 'utf8');
+const read = (path) => stripCode(readFileSync(join(root, path), 'utf8'));
 
 let pass = 0;
 let fail = 0;

@@ -10,6 +10,7 @@
 // has never had, so the branch fell through and the swap was an instant cut. Nothing failed.
 // A test that asserts the Runtime knows this effect is the guard against that repeating.
 import { readFileSync } from 'node:fs';
+import { stripCode } from '../lib/harness.mjs';
 import { startCave, tickCave, caveDone, caveProgress, CAVE_TIMING } from '../../src/space/caveTransition.js';
 
 let pass = 0,
@@ -63,12 +64,12 @@ function assert(ok, what, got) {
 // ── THE RUNTIME KNOWS THE EFFECT. This is the one that would have caught the week the
 //    transition did not exist: entry asked for an effect whose branch it never matched.
 {
-  const rt = readFileSync(new URL('../../src/game/Runtime.js', import.meta.url), 'utf8');
+  const rt = stripCode(readFileSync(new URL('../../src/game/Runtime.js', import.meta.url), 'utf8'));
   assert(/opts\.effect === 'cave'/.test(rt), "runtime: it handles effect 'cave'");
   assert(/startCave\(/.test(rt) && /renderCave\(/.test(rt) && /caveDone\(/.test(rt),
     'runtime: it starts, renders and ends the beat');
 
-  const sc = readFileSync(new URL('../../src/space/surfaceScene.js', import.meta.url), 'utf8');
+  const sc = stripCode(readFileSync(new URL('../../src/space/surfaceScene.js', import.meta.url), 'utf8'));
   const asked = sc.match(/effect: '(\w+)'/g) || [];
   assert(asked.includes("effect: 'cave'"), 'surface: entry asks for the cave effect', asked.join(' '));
   // and every effect the surface asks for must be one the Runtime actually branches on

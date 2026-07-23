@@ -5,6 +5,7 @@
 // nothing while extracting -- so the prototype's silence came across intact and nobody
 // noticed, because no test asked what a kill was worth.
 import { readFileSync } from 'node:fs';
+import { stripCode } from '../lib/harness.mjs';
 import {
   makeDrop,
   dropsForKill,
@@ -78,8 +79,8 @@ function assert(ok, what, got) {
 
 // ── the two scenes share the model, not a copy of it ──
 {
-  const surf = readFileSync(new URL('../../src/space/surfaceWorld.js', import.meta.url), 'utf8');
-  const cav = readFileSync(new URL('../../src/dungeon/cavernSim.js', import.meta.url), 'utf8');
+  const surf = stripCode(readFileSync(new URL('../../src/space/surfaceWorld.js', import.meta.url), 'utf8'));
+  const cav = stripCode(readFileSync(new URL('../../src/dungeon/cavernSim.js', import.meta.url), 'utf8'));
   assert(/from '\.\/combatDrops\.js'/.test(surf), 'drops: the surface imports the model');
   assert(/from '\.\.\/space\/combatDrops\.js'/.test(cav), 'drops: and so does the cavern');
   assert(!/const GLINT_PER_KILL/.test(surf), 'drops: the surface keeps no copy of the value');

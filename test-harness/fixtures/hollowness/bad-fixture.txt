@@ -1,0 +1,5 @@
+// a PLANTED VIOLATION for gate-hollowness.test.mjs: reads source and
+// pattern-matches it with no strip and no waiver. Never executed.
+import { readFileSync } from 'fs';
+const src = readFileSync('src/space/surfaceWorld.js', 'utf8');
+if (!/renderSurface/.test(src)) process.exit(1);

@@ -1,0 +1,5 @@
+// PLANTED INNOCENCE: same read, same match, through the canonical strip.
+import { readFileSync } from 'fs';
+import { stripCode } from '../lib/harness.mjs';
+const src = stripCode(readFileSync('src/space/surfaceWorld.js', 'utf8'));
+if (!/renderSurface/.test(src)) process.exit(1);

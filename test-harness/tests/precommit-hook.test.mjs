@@ -8,6 +8,7 @@
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
+import { stripSh } from '../lib/harness.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 let pass = 0,
@@ -24,10 +25,7 @@ const ok = (name, fn) => {
 };
 
 const raw = readFileSync(join(root, '.husky', 'pre-commit'), 'utf8');
-const hook = raw
-  .split('\n')
-  .filter((l) => !/^\s*#/.test(l))
-  .join('\n');
+const hook = stripSh(raw);
 
 ok('the hook scans the whole tree for conflict markers and blocks on a hit', () => {
   return (

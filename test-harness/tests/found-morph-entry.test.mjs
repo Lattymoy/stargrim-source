@@ -1,5 +1,6 @@
 // Functional wreck claims are an atomic mount transaction.
 import { readFileSync } from 'node:fs';
+import { stripCode } from '../lib/harness.mjs';
 import { harness } from '../lib/harness.mjs';
 import { generateMorphSpec } from '../../src/morph/morphgen.js';
 import {
@@ -71,11 +72,11 @@ t.ok('a found ship is mounted in its discovered form', () => {
   return motion.flying && !motion.rover;
 });
 
-const worldSrc = readFileSync('src/space/surfaceWorld.js', 'utf8');
+const worldSrc = stripCode(readFileSync('src/space/surfaceWorld.js', 'utf8'));
 t.ok('render rebuilds invalidated morph geometry before drawing', () =>
   worldSrc.includes('if (!roverBuf || !roverFaces) sizeMorphBuffers();'),
 );
-const sceneSrc = readFileSync('src/space/surfaceScene.js', 'utf8');
+const sceneSrc = stripCode(readFileSync('src/space/surfaceScene.js', 'utf8'));
 t.ok('both scene claim paths mount through the atomic world transaction', () => {
   const mounts = sceneSrc.split('enterFoundMorph(').length - 1;
   return mounts >= 2 && !sceneSrc.includes('setPlayerMorph,');

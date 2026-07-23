@@ -24,6 +24,7 @@ import {
   buildWalker,
   walkerPose,
 } from '../../src/morph/rover.js';
+import { stripCode } from '../lib/harness.mjs';
 
 let passed = 0;
 let failed = 0;
@@ -134,7 +135,7 @@ const STRIKE_AT = [0.48, 0.45, 0.55, 0.7]; // MIRROR morpher-editor.html
 // the OLD per-segment smoothstep sampler, kept here only to prove the defect
 // it had: velocity zeroing at every interior key (the robotic stop-motion).
 import { readFileSync } from 'node:fs';
-const SRC = readFileSync(new URL('../../src/morph/rover.js', import.meta.url), 'utf8');
+const SRC = stripCode(readFileSync(new URL('../../src/morph/rover.js', import.meta.url), 'utf8'));
 const TRACKS = (() => {
   // pull ATK_TRACKS straight out of the shipped source so the harness can
   // never drift from the real keys

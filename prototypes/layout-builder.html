@@ -308,8 +308,8 @@
       // (THE APERTURE RETIRED, Mac 2026-07-19: "just place the entrance visual on solid
       // wall". It answered "is this ray outside the map and inside a mouth's span", which only
       // meant anything while the mouth was a hole. The wall is solid again and the opening is
-      // painted on it, so the march has nothing to special-case and `skyGround` -- the colour
-      // of the outside -- is read by the painting instead.)
+      // painted on it, so the march has nothing to special-case; the outside colour comes
+      // from cavernSurface's own skyGroundAt.)
       // THE DOOR'S PROPORTIONS (Mac 2026-07-19: "take the time and playtest what you're
       // building"). The first cut painted the PORT's full width -- 96 world units, a whole
       // corridor -- at 0.62 of a floor-to-rock span that is only 20 units to begin with. That
@@ -326,7 +326,6 @@
       const todNow = () => todFor(tNow, TOD_PIN != null ? +TOD_PIN : null);
       const sunEl = () => sunElFor(todNow());
       const dayAmt = () => dayAmtFor(sunEl());
-      const skyGround = (wx, wy) => skyGroundAt(wx, wy, dayAmt(), sunEl());
 
       // ---------------- walk renderer (the locked voxel look, lifted) ----------------
       const view = document.getElementById('view');
@@ -351,13 +350,7 @@
       // on top (they carry their own pixel identity). PIX is the chunkiness knob.
       // (the view's geometry -- RW/RH/ZV/T_CT/T_HS/camZ/HORIZON/PIX/ZVL/RWL/RHL/HL/BW/BH --
       // and the march's own constants moved with the terrain: src/dungeon/cavernTerrain.js.
-      // BAYER4 stays here, still unread, for the reason on its own comment.)
-      const BAYER4 = [
-        [0, 8, 2, 10],
-        [12, 4, 14, 6],
-        [3, 11, 1, 9],
-        [15, 7, 13, 5],
-      ]; // ordered dither at band transitions (indexed by WORLD coords, so it never swims)
+      // BAYER4 went with the dither itself, which is OUT at both sites -- see the pixel pass.)
       // (INK went with the audit: it described an older ledge-ink design and nothing read it.
       // The live ink's constants are named in cavernTerrain.js, where the ink is.)
       // the backdrop table, built once and handed to the terrain (which owns the buffer it
@@ -426,9 +419,6 @@
         },
       });
       const player = sim.player;
-      // the greatsword string, run exactly as the surface runs it: it advances ONLY while the
-      // machine is stopped with a mark in reach, and resets the instant you move
-      const PLAYER_COMBO = GREATSWORD_COMBO;
       let frozen = false; // __lb.freeze(): stop the sim, keep drawing (the oracle's need)
       const SPEED = 1.0; // legacy: the PATH probe's pace, still expressed per frame at 60fps
       // the player's gait, driven by movement and read by the morph below. The NPC figure
@@ -902,12 +892,10 @@
       }
 
       // ---------------- recipe-driven auto-layout (phase 4) ----------------
-      // (GAP, JINK, JINK_PATTERN, portIdx and overlapInst went with the generator into
-      // cavernLayout.js. halfW stays: the editor's own hit-testing still measures rooms.)
+      // (GAP, JINK, JINK_PATTERN, portIdx, overlapInst -- and in the end halfW too -- went
+      // with the generator into cavernLayout.js; the editor's hit-testing reads the layout's
+      // own footprints now.)
       let genRooms = 6;
-      function halfW(b, axis) {
-        return ((axis === 'x' ? b.gw : b.gh) * CELL) / 2;
-      }
       // THE LAYOUT COMES FROM src/dungeon/cavernLayout.js (Phase A). The generator moved
       // there so the GAME can build a cavern from a seed alone; this wrapper is what the
       // EDITOR still needs on top of it -- the footprint thumbnails it draws rooms with, the

@@ -15,6 +15,7 @@
 // ─────────────────────────────────────────────────────────────
 
 import { readFileSync, writeFileSync, unlinkSync } from 'fs';
+import { stripCode } from '../lib/harness.mjs';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { dirname, join } from 'path';
 
@@ -103,8 +104,11 @@ globalThis.performance = { now: () => Date.now() };
 globalThis.requestAnimationFrame = () => {};
 
 // ── Extract the inline module, absolutize its imports, expose tables ──
-const html = readFileSync(join(root, 'editors', 'class-editor.html'), 'utf8');
-const m = html.match(/<script type="module">([\s\S]*?)<\/script>/);
+const rawHtml = readFileSync(join(root, 'editors', 'class-editor.html'), 'utf8');
+// the law splits here: the EXECUTED copy stays raw (stripping live code can
+// corrupt regex literals and strings), the MATCHED copy is stripped
+const html = stripCode(rawHtml);
+const m = rawHtml.match(/<script type="module">([\s\S]*?)<\/script>/);
 if (!m) {
   console.log('class-editor-audit: FAILED to find inline module script');
   process.exit(1);

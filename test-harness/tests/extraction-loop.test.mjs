@@ -2,6 +2,7 @@
 // headlessly, so this gates the parts that silently produce NaN or an unreachable
 // state -- which is exactly what shipped and what the audit caught.
 import { DEPOSIT_BAND } from '../../src/inventory/materials.js';
+import { stripCode } from '../lib/harness.mjs';
 
 let pass = 0,
   fail = 0;
@@ -89,7 +90,7 @@ const rawWorld = readFileSync(join(root, 'src', 'space', 'surfaceWorld.js'), 'ut
 const rawScene = readFileSync(join(root, 'src', 'space', 'surfaceScene.js'), 'utf8');
 // strip comments: this file's own prose quotes the broken forms, and a gate that matches
 // its own documentation is worthless
-const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+const strip = stripCode;
 const world = strip(rawWorld);
 const scene = strip(rawScene);
 

@@ -7,12 +7,13 @@
 // segmented amber survey mark with a grade field, a green downward chevron with a
 // threshold arc). This is browser-only render code, so the contract is checked at source.
 import { readFileSync } from 'fs';
+import { stripCode } from '../lib/harness.mjs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const world = readFileSync(join(root, 'src', 'space', 'surfaceWorld.js'), 'utf8');
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+const strip = stripCode;
 const w = strip(world);
 
 const CYAN = '125,232,243';

@@ -1,3 +1,4 @@
+// hollowness-exempt: reads markdown docs, not source; code-comment stripping does not apply
 // BIBLE HYGIENE. Run: node test-harness/tests/bible.test.mjs
 //
 // The 2026-07-21 cleanup found the bible declaring doc status in THREE different shapes

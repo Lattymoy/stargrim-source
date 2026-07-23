@@ -14,6 +14,7 @@ import { readFileSync, readdirSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { GROUPS } from '../lib/parityGroups.mjs';
+import { stripCode } from '../lib/harness.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const th = join(here, '..');
@@ -31,9 +32,7 @@ const ok = (name, fn) => {
 };
 
 const harnessRaw = readFileSync(join(th, 'surface-parity.mjs'), 'utf8');
-const harness = harnessRaw
-  .replace(/\/\*[\s\S]*?\*\//g, ' ')
-  .replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+const harness = stripCode(harnessRaw);
 // scenario names are data: every `name: 'X'` in the SCENARIOS block
 const scenarioNames = [...harness.matchAll(/name:\s*'([^']+)'/g)].map((m) => m[1]);
 

@@ -1,3 +1,4 @@
+// hollowness-exempt: reads the audio-rng-exempt marker, which lives in comments by design
 // Audio RNG isolation gate. Run: node test-harness/tests/audio-rng.test.mjs
 //
 // The audio layer must not draw from Math.random. It shares that stream with the

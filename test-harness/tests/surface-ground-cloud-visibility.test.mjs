@@ -4,6 +4,7 @@ import {
   isSurfaceGroundCloudOccluded,
   setSurfaceGroundCloudOccluded,
 } from '../../src/space/surfaceGroundVisibility.js';
+import { stripCode } from '../lib/harness.mjs';
 import { MOUTH_CELL, mouthForCell, mouthsNear } from '../../src/space/caveMouths.js';
 import { WRECK_CELL, wreckForCell, wrecksNear } from '../../src/space/wreckSites.js';
 import { readFileSync } from 'fs';
@@ -56,8 +57,8 @@ ok('visibility state reports the active cloud gate', () => isSurfaceGroundCloudO
 setSurfaceGroundCloudOccluded(false);
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const scene = readFileSync(join(root, 'src', 'space', 'surfaceSceneVisual.js'), 'utf8');
-const zones = readFileSync(join(root, 'src', 'space', 'encounterZones.js'), 'utf8');
+const scene = stripCode(readFileSync(join(root, 'src', 'space', 'surfaceSceneVisual.js'), 'utf8'));
+const zones = stripCode(readFileSync(join(root, 'src', 'space', 'encounterZones.js'), 'utf8'));
 ok('the scene scopes cloud culling to render and restores it afterward', () =>
   /setSurfaceGroundCloudOccluded\(cloudCoverActive\(this\._resolved\)\)/.test(scene) &&
   /finally\s*{\s*setSurfaceGroundCloudOccluded\(previous\)/.test(scene),

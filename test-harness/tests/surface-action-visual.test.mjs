@@ -2,13 +2,14 @@
 // tap will perform, then switch to a live morph rail while it is held and dragged.
 
 import { readFileSync } from 'fs';
+import { stripCode } from '../lib/harness.mjs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const scene = readFileSync(join(root, 'src', 'space', 'surfaceSceneVisual.js'), 'utf8');
-const visual = readFileSync(join(root, 'src', 'ui', 'surfaceActionVisual.js'), 'utf8');
-const boot = readFileSync(join(root, 'src', 'game', 'startRuntime.js'), 'utf8');
+const scene = stripCode(readFileSync(join(root, 'src', 'space', 'surfaceSceneVisual.js'), 'utf8'));
+const visual = stripCode(readFileSync(join(root, 'src', 'ui', 'surfaceActionVisual.js'), 'utf8'));
+const boot = stripCode(readFileSync(join(root, 'src', 'game', 'startRuntime.js'), 'utf8'));
 
 let pass = 0;
 let fail = 0;

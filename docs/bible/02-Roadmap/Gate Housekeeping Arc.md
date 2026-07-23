@@ -10,6 +10,25 @@ S6 ships the ledger for Mac's one-pass ruling (6); `test:fast` stays manual (7).
 **S8 SHIPPED 2026-07-22**: tree-wide marker scan + the bible gate in the
 pre-commit hook, gated by `precommit-hook.test.mjs`, proven red both ways (a
 planted marker blocked a real commit; gutting the bible line failed the gate).
+**S2 SHIPPED 2026-07-22**: the gate laws are codified ([[Gate Laws]]) and the
+enforceable ones enforce themselves. ALL 25 source-reading suites now strip
+through ONE canonical helper (`stripCode`/`stripSh` in the harness lib — 15 had
+no strip at all, 7 carried private inline copies that could drift, orphans and
+shell read import graphs raw so a COMMENTED-OUT import counted as reachable);
+`gate-hollowness.test.mjs` replaces the retired instrument and enforces the law
+mechanically, with two visible line-start waivers (audio-rng, bible) counted in
+its own output and the detector proven both ways on planted fixtures.
+`model-floor.test.mjs` closes the bake-convention question: nonempty/finite/
+bounded across every builder, seed and kind, through each builder's REAL
+contract. THE STRIP'S FIRST SCALP, live during migration: prototype-hygiene went
+honest and exposed four extraction corpses in layout-builder whose keep-notes
+were stale (skyGround, BAYER4, PLAYER_COMBO, halfW — all zero code readers) —
+excised with the notes corrected, including one of MY OWN mid-excision (BAYER4
+was retired with the dither, not moved). The executed-copy exception was found
+the hard way too: class-editor-audit EXECUTES the script it extracts, and
+stripping live code corrupted it — raw for the run, stripped for the match. Both
+new gates proven red on planted breaks; the uncommitted-restore trap struck a
+THIRD time during the proofs and is now written law.
 **S1 SHIPPED 2026-07-22**: the golden is PARTITIONED — five per-group baseline
 files (BIOMES / ATMO / QUALITY / DRIVE / COMBAT) split from the combined json
 with hashes untouched and re-verified 20/20; the partition lives in ONE shared

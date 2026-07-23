@@ -8,6 +8,7 @@
 import { readFileSync, existsSync, readdirSync, statSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join, relative } from 'path';
+import { stripCode } from '../lib/harness.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(dirname(here));
@@ -39,7 +40,7 @@ const walk = (d, out = []) => {
 };
 const srcFiles = walk(join(root, 'src'));
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const indexHtml = readFileSync(join(root, 'index.html'), 'utf8');
+const indexHtml = stripCode(readFileSync(join(root, 'index.html'), 'utf8'));
 
 // ── Phaser stays gone ──
 ok('phaser is not a dependency', () => {
@@ -79,7 +80,7 @@ ok('index.html boots startRuntime from a file that exists', () => {
   const m = indexHtml.match(/import\s*\{\s*startRuntime\s*\}\s*from\s*['"]([^'"]+)['"]/);
   if (!m) return false;
   const p = join(root, m[1].replace(/^\.\//, ''));
-  return existsSync(p) && /export function startRuntime/.test(readFileSync(p, 'utf8'));
+  return existsSync(p) && /export function startRuntime/.test(stripCode(readFileSync(p, 'utf8')));
 });
 
 // ── no module is orphaned inside src/game (the runtime spine) ──
@@ -88,7 +89,7 @@ ok('every src/game module is reachable from startRuntime', () => {
   const visit = (file) => {
     if (seen.has(file) || !existsSync(file)) return;
     seen.add(file);
-    for (const m of readFileSync(file, 'utf8').matchAll(/from\s+['"](\.[^'"]+)['"]/g)) {
+    for (const m of stripCode(readFileSync(file, 'utf8')).matchAll(/from\s+['"](\.[^'"]+)['"]/g)) {
       let p = join(dirname(file), m[1]);
       if (!/\.(js|mjs)$/.test(p)) p += '.js';
       visit(p);

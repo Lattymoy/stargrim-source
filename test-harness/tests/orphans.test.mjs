@@ -16,6 +16,7 @@
 // date. If a module is allowed to sit unreachable, that decision should be
 // visible here rather than invisible in the tree.
 import { readdirSync, readFileSync, statSync, existsSync } from 'fs';
+import { stripCode } from '../lib/harness.mjs';
 import { fileURLToPath } from 'url';
 import { join, dirname, relative, resolve } from 'path';
 
@@ -78,7 +79,7 @@ const seen = new Set();
 const visit = (file) => {
   if (seen.has(file) || !existsSync(file)) return;
   seen.add(file);
-  const t = readFileSync(file, 'utf8');
+  const t = stripCode(readFileSync(file, 'utf8'));
   const specs = [
     ...[...t.matchAll(/from\s*['"]([^'"]+)['"]/g)].map((m) => m[1]),
     // side-effect import with no from-clause: import './x.js';
@@ -98,7 +99,7 @@ const htmlRoots = [
   ...walk(join(root, 'prototypes')).filter((f) => f.endsWith('.html')),
 ];
 for (const h of htmlRoots) {
-  const t = readFileSync(h, 'utf8');
+  const t = stripCode(readFileSync(h, 'utf8'));
   for (const m of t.matchAll(/from\s*['"]([^'"]+)['"]|src\s*=\s*['"]([^'"]+)['"]/g)) {
     const spec = m[1] || m[2];
     if (!spec) continue;

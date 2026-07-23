@@ -19,6 +19,7 @@
 // shape will not announce themselves. So this asserts the SHAPE both sides rely on,
 // rather than that some function ran.
 import { readFileSync } from 'fs';
+import { stripCode } from '../lib/harness.mjs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -28,7 +29,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // bug -- satisfied the very assertion meant to catch that bug. Both break-proofs passed
 // green against deliberately broken code. A gate that matches its own documentation is
 // worse than no gate: it reports confidence it has not earned.
-const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+const strip = stripCode;
 const world = strip(readFileSync(join(root, 'src', 'space', 'surfaceWorld.js'), 'utf8'));
 const scene = strip(readFileSync(join(root, 'src', 'space', 'surfaceScene.js'), 'utf8'));
 

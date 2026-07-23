@@ -38,12 +38,14 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | extraction-loop.test.mjs | COMBAT |
 | figure.test.mjs | UI |
 | found-morph-entry.test.mjs | MORPH |
+| gate-hollowness.test.mjs | META |
 | galaxy-field.test.mjs | SPACE |
 | game-state.test.mjs | SPINE |
 | graphics-settings.test.mjs | SURFACE |
 | inventory-grid.test.mjs | ECONOMY |
 | inventory-items.test.mjs | ECONOMY |
 | loot-payout.test.mjs | ECONOMY |
+| model-floor.test.mjs | META |
 | materials.test.mjs | ECONOMY |
 | morph-attack.test.mjs | MORPH |
 | morph-bake.test.mjs | MORPH |

@@ -11,6 +11,7 @@
 // out of the rover through the UI and then finding a mouth that is minutes apart by design.
 // That is a playtest, not a test, and it is honest to say so rather than fake it.
 import { readFileSync } from 'node:fs';
+import { stripCode } from '../lib/harness.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -176,7 +177,7 @@ function assert(ok, what, got) {
 // extraction. All in browser-only code, so checked at source. Comments stripped so the
 // gate does not match its own prose.
 {
-  const strip = (x) => x.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+  const strip = stripCode;
   const w = strip(read('src/space/surfaceWorld.js'));
   const sc = strip(read('src/space/surfaceScene.js'));
   const bodyOf = (text, decl) => {

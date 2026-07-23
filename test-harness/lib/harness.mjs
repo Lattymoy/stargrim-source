@@ -80,3 +80,23 @@ export function harness(label) {
 export function allOf(list, pred) {
   return Array.isArray(list) && list.length > 0 && list.every(pred);
 }
+
+// ── stripCode / stripSh: THE canonical comment strips (Gate Housekeeping S2) ──
+//
+// A source-scanning gate that does not strip comments can be satisfied by its
+// own prose -- it has happened twice on the record, both caught only by
+// break-proofs. Every gate that reads source and pattern-matches it runs the
+// text through one of these first; gate-hollowness.test.mjs enforces the law
+// mechanically by looking for these calls.
+export function stripCode(raw) {
+  return raw
+    .replace(/\/\*[\s\S]*?\*\//g, ' ') // block comments
+    .replace(/(^|[^:])\/\/[^\n]*/g, '$1 ') // line comments ("://"-safe)
+    .replace(/<!--[\s\S]*?-->/g, ' '); // html comments (editor/prototype pages)
+}
+export function stripSh(raw) {
+  return raw
+    .split('\n')
+    .filter((l) => !/^\s*#/.test(l))
+    .join('\n');
+}

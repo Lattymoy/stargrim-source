@@ -20,6 +20,7 @@ import {
   MOUTH_CHANCE,
   setMouthDryTest,
 } from '../../src/space/caveMouths.js';
+import { stripCode } from '../lib/harness.mjs';
 import * as K from '../../src/space/terrainKernel.js';
 import {
   zoneForCell,
@@ -140,7 +141,7 @@ ok('separation holds at any cell size, not just the shipped one', () => {
   const { fileURLToPath } = await import('url');
   const { dirname, join } = await import('path');
   const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-  const src = readFileSync(join(root, 'src', 'space', 'surfaceWorld.js'), 'utf8');
+  const src = stripCode(readFileSync(join(root, 'src', 'space', 'surfaceWorld.js'), 'utf8'));
   ok('ZONE_CELL here IS the one surfaceWorld passes', () => {
     const m = /const ZONE_CELL = (\d+)/.exec(src);
     if (!m) return false;
@@ -149,7 +150,7 @@ ok('separation holds at any cell size, not just the shipped one', () => {
     return Number(m[1]) === ZONE_CELL;
   });
   ok('CELL_JITTER no longer claims an invariant it does not hold', () => {
-    const zs = readFileSync(join(root, 'src', 'space', 'encounterZones.js'), 'utf8');
+    const zs = stripCode(readFileSync(join(root, 'src', 'space', 'encounterZones.js'), 'utf8'));
     return !/CELL_JITTER[^\n]*dist >= ZONE_R_MAX/.test(zs);
   });
 }

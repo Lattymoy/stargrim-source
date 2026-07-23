@@ -17,6 +17,7 @@
 // same audit found the Phaser gate was not -- so every assertion here is proven against
 // the exact prior defect it is meant to stop.
 import { readFileSync } from 'fs';
+import { stripCode } from '../lib/harness.mjs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
@@ -25,7 +26,7 @@ const SRC = join(root, 'src', 'space', 'surfaceWorld.js');
 const src = readFileSync(SRC, 'utf8');
 // strip comments: this file's own prose quotes the old broken forms, and a gate that
 // matches its own documentation is worthless
-const code = src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+const code = stripCode(src);
 
 let pass = 0;
 let fail = 0;

@@ -7,6 +7,7 @@
 // bitten by that four times (a flinch constant, a room size, an entry radius, a hub test), so
 // the test asserts the absence as firmly as the presence.
 import { readFileSync } from 'node:fs';
+import { stripCode } from '../lib/harness.mjs';
 import {
   createCavernState,
   sanitizeCavernState,
@@ -96,14 +97,14 @@ const M = (ci, cj) => ({ ci, cj, x: ci * 900, y: cj * 900, w: 100, cavernSeed: 7
 
 // ── AND THE CONTENTS ARE NOT STORED ──
 {
-  const src = readFileSync(new URL('../../src/dungeon/cavernProgress.js', import.meta.url), 'utf8');
+  const src = stripCode(readFileSync(new URL('../../src/dungeon/cavernProgress.js', import.meta.url), 'utf8'));
   for (const forbidden of ['instances', 'connectors', 'rooms', 'biome', 'partner', 'openings']) {
     assert(
       !new RegExp(`\\b${forbidden}\\s*[:=]`).test(src),
       `progress: a cavern's ${forbidden} are DERIVED, never saved`,
     );
   }
-  const boot = readFileSync(new URL('../../src/game/startRuntime.js', import.meta.url), 'utf8');
+  const boot = stripCode(readFileSync(new URL('../../src/game/startRuntime.js', import.meta.url), 'utf8'));
   assert(/caverns && game\.caverns\.inside/.test(boot), 'progress: a boot checks whether you are underground');
   assert(/layoutFromSeed\(inside\.seed\)/.test(boot), 'progress: and rebuilds the cavern from its seed alone');
 }

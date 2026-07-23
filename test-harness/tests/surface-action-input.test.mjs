@@ -4,12 +4,13 @@
 // The action button now owns both without conflating them: tap performs the current
 // interaction (TAKE OFF confirmation in ship flight), while hold + vertical drag morphs.
 import { readFileSync } from 'fs';
+import { stripCode } from '../lib/harness.mjs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const src = readFileSync(join(root, 'src', 'space', 'surfaceScene.js'), 'utf8');
-const code = src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+const code = stripCode(src);
 
 let pass = 0;
 let fail = 0;

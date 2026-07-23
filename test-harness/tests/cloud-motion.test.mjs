@@ -16,6 +16,7 @@
 // reimplementation stays green when the real code breaks).
 // ─────────────────────────────────────────────────────────────────────────
 import { readFileSync } from 'fs';
+import { stripCode } from '../lib/harness.mjs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { cloudFieldPlacement } from '../../src/space/surfaceWorld.js';
@@ -114,7 +115,7 @@ ok('the tiled buffer always covers the whole view, both axes', () => {
 // first -- this file's own prose names the forbidden pattern.
 {
   const raw = readFileSync(join(root, 'src', 'space', 'surfaceWorld.js'), 'utf8');
-  const code = raw.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+  const code = stripCode(raw);
   const fi = code.indexOf('function renderArrivalAtmo');
   const body = code.slice(fi, code.indexOf('\nfunction ', fi + 10));
   ok('renderArrivalAtmo places the cruise field through cloudFieldPlacement', () => {

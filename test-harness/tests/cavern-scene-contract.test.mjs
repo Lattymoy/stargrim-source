@@ -11,11 +11,12 @@
 // not a behaviour test, and that is the point -- it costs nothing and it catches the exact
 // class of break that a renaming or a removal causes on the other side of a seam.
 import { readFileSync } from 'node:fs';
+import { stripCode } from '../lib/harness.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const read = (p) => readFileSync(join(root, p), 'utf8');
+const read = (p) => stripCode(readFileSync(join(root, p), 'utf8'));
 
 let pass = 0,
   fail = 0;

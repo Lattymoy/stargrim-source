@@ -2,6 +2,7 @@
 // The distribution is the whole contract -- placement is pure, so it can be measured exactly
 // rather than eyeballed on a planet.
 import { readFileSync } from 'node:fs';
+import { stripCode } from '../lib/harness.mjs';
 import {
   mouthForCell,
   mouthsNear,
@@ -322,7 +323,7 @@ function assert(ok, what, got) {
 // forbids -- without the strip it would pass on the broken code by quoting it.
 {
   const raw = readFileSync(new URL('../../src/space/surfaceWorld.js', import.meta.url), 'utf8');
-  const code = raw.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+  const code = stripCode(raw);
   const at = code.indexOf('function renderCaveMouths');
   const block = at < 0 ? '' : code.slice(at, at + 3000);
 
@@ -340,7 +341,7 @@ function assert(ok, what, got) {
 // 20.1% of rolled mouths fell inside the corridor and 9.2% opened on the glowing surface.
 {
   const raw = readFileSync(new URL('../../src/space/surfaceWorld.js', import.meta.url), 'utf8');
-  const code = raw.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+  const code = stripCode(raw);
   const at = code.indexOf('function mouthSpotOk');
   const block = at < 0 ? '' : code.slice(at, at + 900);
   assert(block.length > 200, 'mouths: the spot check was found');
