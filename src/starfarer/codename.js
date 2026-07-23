@@ -290,14 +290,3 @@ export function codename(seed, opts = {}) {
   const r = makeRng(mixSeed(base || 1));
   return CODENAMES[(r() * CODENAMES.length) | 0];
 }
-
-/**
- * Generate `count` unique codenames from a base seed (convenience for rosters /
- * previews). Returns a fresh array; does not mutate any external set.
- */
-export function codenameList(count, seed = 1) {
-  const used = new Set();
-  const out = [];
-  for (let i = 0; i < count; i++) out.push(codename((seed + i * 0x9e37 + 1) | 0, { used }));
-  return out;
-}

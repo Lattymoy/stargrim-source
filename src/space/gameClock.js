@@ -56,9 +56,6 @@ class GameClock {
   resume() {
     this._paused = false;
   }
-  isPaused() {
-    return this._paused;
-  }
 }
 
 // Module singleton - one instance shared across all imports.

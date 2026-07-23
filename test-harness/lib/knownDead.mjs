@@ -1,0 +1,33 @@
+// THE KNOWN-DEAD LEDGER (Gate Housekeeping Arc S6). Every name here is an
+// uncalled function the scan reports that stays IN THE TREE by verdict, with
+// the verdict's reason. dead-code.test.mjs fails on any scan hit NOT listed
+// here, so new dead code goes red the day it lands. Full reasoning:
+// docs/bible/04-Tech/Dead Code Ledger 2026-07-22.md.
+export const KNOWN_DEAD = {
+  'src/crew-rig.mjs': {
+    getOrigin: 'rig API surface; ruled as a class -- deferred to the crew-rig survey stage, no piecemeal churn on the #2 monolith',
+    getCanvas: 'rig API surface (see getOrigin)',
+    getCtx: 'rig API surface (see getOrigin)',
+    getAf: 'rig API surface (see getOrigin)',
+    drawProceduralLeg: 'a leg-draw variant kept with the rig; same deferral',
+  },
+  'src/dungeon/navmesh.js': {
+    syncNavObstacles: 'staged donor API (the obstacle trio ports together); revisit when obstacles land',
+  },
+  'src/sprite/ship/index.js': {
+    generateShip: 'the module public entry, kept as the documented API: current consumers import the sub-exports directly, and the frames sibling retired around it',
+  },
+  'src/dungeon/openCave.js': {
+    carveOpenCave: 'documented parked (orphans KNOWN list): adopt or delete when the room-graph work lands',
+    caveStats: 'parked with carveOpenCave',
+  },
+  'src/space/gameClock.js': {
+    setElapsed: 'save-staging: the elapsed-restore hook for the greenfield persistence (ported clock API; the loader is what will call it)',
+  },
+  'src/space/surfaceScene.js': {
+    _confirmWreckClaim: 'designed-pending: the full-roster claim confirmation, recorded NOT YET WIRED (S3 wreck work)',
+  },
+  'src/ui/stationPanelController.js': {
+    setStationPortraits: 'host-wiring API, documented in place: portraits are supplied by the app bundle, null degrades to frames',
+  },
+};

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { stripCode } from '../lib/harness.mjs';
 import { harness } from '../lib/harness.mjs';
 import { driveFoot } from '../../src/morph/drive.js';
 import { CAM_BACK, CAVERN_FOOT_SPEED, createCavernSim } from '../../src/dungeon/cavernSim.js';
@@ -37,11 +38,12 @@ t.ok('live camera remains exactly on the player during movement', () => {
   return near(sim.camX, sim.player.x) && near(sim.camY, sim.player.y);
 });
 
-const terrainSrc = readFileSync('src/dungeon/cavernTerrain.js', 'utf8');
+const terrainSrc = stripCode(readFileSync('src/dungeon/cavernTerrain.js', 'utf8'));
 t.ok(
   'lower frame shades real foreground samples instead of stretched columns',
   () =>
-    terrainSrc.includes('THE MISSING FOREGROUND') &&
+    // the comment-banner locator went with the strip law (Gate Laws #1); the
+    // code tokens below identify the block on their own
     terrainSrc.includes('let sil = HL;') &&
     terrainSrc.includes('for (let refine = 0; refine < 2; refine++)'),
 );
@@ -59,12 +61,12 @@ t.ok(
     !terrainSrc.includes('runRise'),
 );
 
-const playerSrc = readFileSync('src/dungeon/cavernPlayer.js', 'utf8');
+const playerSrc = stripCode(readFileSync('src/dungeon/cavernPlayer.js', 'utf8'));
 t.ok('figure render corrects the authored quarter-turn', () =>
   playerSrc.includes('heading: P.figHeading - Math.PI / 2'),
 );
 
-const sceneSrc = readFileSync('src/dungeon/cavernScene.js', 'utf8');
+const sceneSrc = stripCode(readFileSync('src/dungeon/cavernScene.js', 'utf8'));
 t.ok(
   'cavern joystick uses the surface throw and deadzone curve',
   () =>

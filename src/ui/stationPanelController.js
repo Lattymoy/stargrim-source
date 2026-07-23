@@ -23,14 +23,7 @@ import { recruit } from '../starfarer/roster.js';
 import { glintPerSystem } from '../starfarer/wages.js';
 import { STAT_KEYS } from '../starfarer/data.js';
 import { countStack, spendStack } from '../inventory/stacks.js';
-import {
-  faces,
-  DESIGNS,
-  selectDesign,
-  applyPaint,
-  paintInfo,
-  renderVesselInto,
-} from '../vessel/vessel.js';
+import { faces, DESIGNS, selectDesign, applyPaint, renderVesselInto } from '../vessel/vessel.js';
 
 const amber = (a) => `rgba(247,179,77,${a})`;
 
@@ -352,80 +345,6 @@ export class StationPanelController {
         baseline: 'top',
         tracking: 1,
       });
-    }
-  }
-
-  // ── mechanic ─────────────────────────────────────────────────────────────
-  // Two controls because the generator treats them as two things: DESIGNS is the
-  // silhouette (a build fn that repopulates `faces`), applyPaint is the colour
-  // language. Every option is shown rather than cycled behind arrows.
-  _mechanic(ctx, L, P, x, y, w, h) {
-    L.picks = [];
-    const bh = GLYPH_H + 10;
-
-    const row = (items, activeIdx, kind, ry, labelFor) => {
-      const iw = Math.floor((w - (items.length - 1) * 4) / items.length);
-      for (let i = 0; i < items.length; i++) {
-        const bx = x + i * (iw + 4);
-        const on = i === activeIdx;
-        ctx.fillStyle = on ? 'rgba(60,42,12,0.5)' : 'rgba(20,14,5,0.85)';
-        ctx.fillRect(bx, ry, iw, bh);
-        ctx.strokeStyle = on ? P.edge : P.edgeDim;
-        ctx.lineWidth = on ? 1.5 : 1;
-        ctx.strokeRect(bx + 0.5, ry + 0.5, iw - 1, bh - 1);
-        drawText(ctx, labelFor(i), bx + iw / 2, ry + 5, {
-          scale: 1,
-          color: on ? P.labelActive : P.label,
-          align: 'center',
-          baseline: 'top',
-          tracking: 1,
-        });
-        L.picks.push({ kind, i, x: bx, y: ry, w: iw, h: bh });
-      }
-    };
-
-    row(DESIGNS, this.design, 'design', y, (i) => DESIGNS[i].toUpperCase().slice(0, 9));
-
-    // the vessel, in its own colours: this bay's whole subject is colour, so the
-    // amber-monochrome rule that governs the console does not govern the subject
-    const pvY = y + bh + 8;
-    const pvH = Math.round(h * 0.44);
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.fillRect(x, pvY, w, pvH);
-    this._drawVessel(ctx, x, pvY, w, pvH);
-    ctx.strokeStyle = P.edgeDim;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + 0.5, pvY + 0.5, w - 1, pvH - 1);
-
-    const py = pvY + pvH + 10;
-    row(PAINT_SEEDS, this.paint, 'paint', py, (i) => (i === 0 ? 'B' : String(i)));
-    drawText(ctx, 'PAINT', x, py + bh + 4, {
-      scale: 1,
-      color: P.label,
-      baseline: 'top',
-      tracking: 1,
-    });
-
-    const iy = py + bh + GLYPH_H + 8;
-    let ix = x;
-    for (const [k, v] of [
-      ['HULL', paintInfo.cls],
-      ['LAYOUT', paintInfo.layout],
-      ['FLAME', paintInfo.flame],
-    ]) {
-      drawText(ctx, k, ix, iy, {
-        scale: 1,
-        color: 'rgba(150,108,58,0.8)',
-        baseline: 'top',
-        tracking: 1,
-      });
-      drawText(ctx, String(v), ix, iy + GLYPH_H + 3, {
-        scale: 1,
-        color: P.accentBright,
-        baseline: 'top',
-        tracking: 1,
-      });
-      ix += Math.floor(w / 3);
     }
   }
 

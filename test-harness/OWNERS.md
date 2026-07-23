@@ -20,6 +20,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | cavern-field.test.mjs | CAVERN |
 | cavern-layout.test.mjs | CAVERN |
 | cavern-onfoot.test.mjs | CAVERN |
+| cavern-presentation.test.mjs | CAVERN |
 | cavern-progress.test.mjs | CAVERN |
 | cavern-scene-contract.test.mjs | CAVERN |
 | cavern-view.test.mjs | CAVERN |
@@ -28,6 +29,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | collapse-audio.test.mjs | AUDIO |
 | combat-core.test.mjs | COMBAT |
 | combat-drops.test.mjs | COMBAT |
+| dead-code.test.mjs | META |
 | cosmos-spine.test.mjs | SPACE |
 | crew-wages.test.mjs | ECONOMY |
 | danger.test.mjs | SPACE |

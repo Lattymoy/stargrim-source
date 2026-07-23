@@ -78,7 +78,7 @@ function triFill(grid, p0, p1, p2, color) {
 // ═════════════════════════════════════════════════════════════════
 // ANIMATION (engine boosters + RCS thrusters)
 // ═════════════════════════════════════════════════════════════════
-// A canonical loop is FRAMES samples; generateShipFrames steps phase
+// A canonical loop is FRAMES samples; the retired generateShipFrames stepped phase
 // by 1/FRAMES. A smooth sine pulse drives core brightness + plume
 // length; a per-frame hashed flicker roughens the tail so flames never
 // look like a static cone.

@@ -96,9 +96,6 @@ export function buildRover(C) {
   function face(pts, base, n) {
     faces.push({ p: pts, b: base, n, w: _wheelTag });
   }
-  function _lerp3(a, b, t) {
-    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-  }
   // arbitrary quad with auto-computed outward normal (ref = interior point)
   function quadN(p0, p1, p2, p3, base, ref) {
     const ux = p1[0] - p0[0],
@@ -164,39 +161,6 @@ export function buildRover(C) {
     face([c[3], c[7], c[6], c[2]], side, [0, 1, 0]);
     face([c[0], c[1], c[5], c[4]], side, [0, -1, 0]);
   }
-  // cylinder with axle along Y (wheels): tread + caps
-  function _cyl(cx, cy0, cy1, cz, r, tread, cap, N) {
-    N = N || 12;
-    for (let i = 0; i < N; i++) {
-      const a0 = (i / N) * Math.PI * 2,
-        a1 = ((i + 1) / N) * Math.PI * 2;
-      const x0 = cx + Math.cos(a0) * r,
-        z0 = cz + Math.sin(a0) * r;
-      const x1 = cx + Math.cos(a1) * r,
-        z1 = cz + Math.sin(a1) * r;
-      const am = (a0 + a1) / 2;
-      face(
-        [
-          [x0, cy0, z0],
-          [x1, cy0, z1],
-          [x1, cy1, z1],
-          [x0, cy1, z0],
-        ],
-        tread,
-        [Math.cos(am), 0, Math.sin(am)],
-      );
-    }
-    // caps (filled polys)
-    const ring0 = [],
-      ring1 = [];
-    for (let i = 0; i < N; i++) {
-      const a = (i / N) * Math.PI * 2;
-      ring0.push([cx + Math.cos(a) * r, cy0, cz + Math.sin(a) * r]);
-      ring1.push([cx + Math.cos(a) * r, cy1, cz + Math.sin(a) * r]);
-    }
-    face(ring1, cap, [0, 1, 0]);
-    face(ring0.slice().reverse(), cap, [0, -1, 0]);
-  }
   function diskY(cx, cy, cz, r, col, ny, N) {
     const ring = [];
     for (let i = 0; i < N; i++) {
@@ -240,32 +204,6 @@ export function buildRover(C) {
     diskY(cx, y0 - 0.1, cz, r * 0.26, C.hub, -1, N);
     diskY(cx, y1 + 0.1, cz, r * 0.26, C.hub, 1, N);
   }
-  // rounded fender arch over a wheel (curved top strip + outer skirt)
-  // thin top fender lip over a wheel (hull-coloured strip + dark underside)
-  function _arch(cx, cyc, cz, r, halfW) {
-    const Ra = r + 0.3,
-      y0 = cyc - halfW - 0.12,
-      y1 = cyc + halfW + 0.12,
-      N = 7,
-      a0 = 0.34,
-      a1 = Math.PI - 0.34,
-      REF = [cx, cyc, cz],
-      yo = cyc > 0 ? y1 : y0;
-    for (let k = 0; k < N; k++) {
-      const aA = a0 + ((a1 - a0) * k) / N,
-        aB = a0 + ((a1 - a0) * (k + 1)) / N;
-      const xA = cx + Math.cos(aA) * Ra,
-        zA = cz + Math.sin(aA) * Ra,
-        xB = cx + Math.cos(aB) * Ra,
-        zB = cz + Math.sin(aB) * Ra;
-      quadN([xA, y0, zA], [xA, y1, zA], [xB, y1, zB], [xB, y0, zB], C.hullT, REF);
-      const xAi = cx + Math.cos(aA) * (r + 0.02),
-        zAi = cz + Math.sin(aA) * (r + 0.02),
-        xBi = cx + Math.cos(aB) * (r + 0.02),
-        zBi = cz + Math.sin(aB) * (r + 0.02);
-      quadN([xA, yo, zA], [xB, yo, zB], [xBi, yo, zBi], [xAi, yo, zAi], C.hullD, REF);
-    }
-  }
   function ribPoints(x, cz, hw, hh, N) {
     const p = [],
       e = 0.82; // <1 -> rounded with a gently flattened top (armored hull)
@@ -302,49 +240,6 @@ export function buildRover(C) {
       b = stations[stations.length - 1];
     capRing(ribPoints(a[0], a[3], a[1], a[2], N), capCol, 1);
     capRing(ribPoints(b[0], b[3], b[1], b[2], N), capCol, -1);
-  }
-  // ════════════════════════════════════════════════════════════════════
-  // MAKO-INSPIRED: rounded lofted hull, 6 wheels, bubble canopy, top cannon
-  // ════════════════════════════════════════════════════════════════════
-  // ── faceted armored hull: hard-edged 8-gon cross-section lofted along x ──
-  function hullProfile(x, hw, z0, z1) {
-    const zm = z0 + (z1 - z0) * 0.42,
-      zt = z0 + (z1 - z0) * 0.78;
-    const Wb = hw * 0.6,
-      Wt = hw * 0.5,
-      Ws = hw * 0.86;
-    return [
-      [x, -Wb, z0],
-      [x, Wb, z0],
-      [x, hw, zm],
-      [x, Ws, zt],
-      [x, Wt, z1],
-      [x, -Wt, z1],
-      [x, -Ws, zt],
-      [x, -hw, zm],
-    ];
-  }
-  function _hullLoft(stations, top, belt, bot, cap) {
-    const M = 8;
-    const rings = stations.map((st) => hullProfile(st[0], st[1], st[2], st[3]));
-    for (let s = 0; s < rings.length - 1; s++) {
-      const A = rings[s],
-        B = rings[s + 1],
-        za = stations[s],
-        zb = stations[s + 1];
-      const ref = [(za[0] + zb[0]) / 2, 0, (za[2] + za[3] + zb[2] + zb[3]) / 4];
-      const lo = Math.min(za[2], zb[2]),
-        hi = Math.max(za[3], zb[3]);
-      for (let i = 0; i < M; i++) {
-        const j = (i + 1) % M;
-        const fz = (A[i][2] + A[j][2] + B[i][2] + B[j][2]) / 4;
-        const tn = (fz - lo) / (hi - lo);
-        const col = tn > 0.3 ? top : tn > 0.12 ? belt : bot;
-        quadN(A[i], A[j], B[j], B[i], col, ref);
-      }
-    }
-    face(rings[0], cap, [1, 0, 0]);
-    face(rings[rings.length - 1].slice().reverse(), cap, [-1, 0, 0]);
   }
   // dark wheel-well arch hugging the wheel top (reads as a fendered arch)
   function wheelWell(cx, cyc, cz, r, halfW) {

@@ -204,14 +204,6 @@ export function storeCrew(k) {
   k.home = -1;
 }
 
-// the buildFigure pose params for a crew this frame
-export function crewFaces(k, pal = CREW_PAL) {
-  if (k.state === 'walk') return buildFigure(pal, { mov: 1, phase: k.phase });
-  if (k.state === 'interact') return buildFigure(pal, { talk: 1, t: k.phase });
-  if (k.state === 'work' && k.pose) return buildFigure(pal, { [k.pose]: 1, t: k.phase });
-  return buildFigure(pal, { t: k.phase });
-}
-
 // blit pre-built figure faces: a small sprite upscaled nearest (PIXELIZE), feet
 // anchored at (fx, fy). z is the on-screen figure scale; pix the pixelize factor.
 export function blitFigure(ctx, faces, heading, fx, fy, z, pix = 2, pal = CREW_PAL, sun = 55) {

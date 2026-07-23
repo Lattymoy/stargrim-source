@@ -123,10 +123,6 @@ export function tick(req) {
   return result;
 }
 
-export function isActive() {
-  return worker !== null;
-}
-
 // tear down (e.g. when toggling the feature off) so a stale worker doesn't linger
 export function dispose() {
   if (worker) {

@@ -10,6 +10,26 @@ S6 ships the ledger for Mac's one-pass ruling (6); `test:fast` stays manual (7).
 **S8 SHIPPED 2026-07-22**: tree-wide marker scan + the bible gate in the
 pre-commit hook, gated by `precommit-hook.test.mjs`, proven red both ways (a
 planted marker blocked a real commit; gutting the bible line failed the gate).
+**S6 SHIPPED + DECISIONS 5 AND 6 TAKEN 2026-07-22** (Mac's delegation: "make
+the best decisions for our future"). [[Dead Code Ledger 2026-07-22]]: thirteen
+functions + cascades DELETED (~330 lines, every one verified single-reference,
+followed to lint-clean); TWO VERDICTS REVERTED MID-EXECUTION and recorded — my
+own grep exclusion ate universeRender's one live consumer (the class-editor
+audit went red and told the truth; now KNOWN, leaves with its panel), and
+setStationPortraits is a DOCUMENTED host-wiring staging API the scan cannot
+read (restored, KNOWN). Eleven surviving hits all carry verdicts in
+`lib/knownDead.mjs`; the 95-export scan classified into staged-design KNOWN
+classes (blood-mark spine, palette staging, the synth shelf) and a ~60-symbol
+INTERNAL-ONLY class deferred to each module's extraction slice. `dead-code.
+test.mjs` holds the line both directions (unruled hit fails; outlived verdict
+fails), proven red both ways; the scan is single-homed (`lib/deadScan.mjs`) after
+the gate and the old instrument briefly DISAGREED — the instrument is a
+formatter over the same scan now, and two scan traps closed en route (the
+ledger alibi-ing its own subjects; method shorthand invisible). The S2 strip
+law took its first wild offender during this stage (cavern-presentation's
+comment-banner assert). **DECISION 5 LOCKED**: surfaceWorld first, five slices
+off its own banners, then rover (dead prep done), then crew-rig;
+modules/vesselScene get DIRECT gates before any saw.
 **S2 SHIPPED 2026-07-22**: the gate laws are codified ([[Gate Laws]]) and the
 enforceable ones enforce themselves. ALL 25 source-reading suites now strip
 through ONE canonical helper (`stripCode`/`stripSh` in the harness lib — 15 had

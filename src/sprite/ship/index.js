@@ -27,13 +27,6 @@ import { shipStats } from './stats.js';
 import { computeLayout, clamp, clamp01, FRONT_TUNING, REAR_TUNING, TOP_TUNING } from './anatomy.js';
 import { composeShipSide, composeShipRear, composeShipFront, composeShipTop } from './compose.js';
 import { bakeView } from './bake.js';
-import { FRAMES } from './modules.js';
-
-const VIEW_COMPOSERS = {
-  side: composeShipSide,
-  rear: composeShipRear,
-  front: composeShipFront,
-};
 
 /** Build the runtime palette from a sanitized spec (glass tint comes
  *  from the cockpit, glow from the engines). */
@@ -221,25 +214,6 @@ export function generateShip(rawSpec = defaultShipSpec()) {
     rear: bakeView(composeShipRear(spec, palette, layout, opts), 'rear'),
     front: bakeView(composeShipFront(spec, palette, layout, opts), 'front'),
   };
-}
-
-/**
- * Animation frames for one view (engine boosters loop over phase).
- * @param {object} rawSpec ShipSpec
- * @param {'side'|'rear'|'front'} view
- * @param {number} [n] frame count (default FRAMES)
- * @returns {{ frames: object[], view: string, spec: object }} baked frames
- */
-export function generateShipFrames(rawSpec = defaultShipSpec(), view = 'rear', n = FRAMES) {
-  const spec = sanitizeSpec(rawSpec);
-  const palette = paletteFor(spec);
-  const layout = computeLayout(spec);
-  const composer = VIEW_COMPOSERS[view] || composeShipRear;
-  const frames = [];
-  for (let i = 0; i < n; i++) {
-    frames.push(bakeView(composer(spec, palette, layout, { phase: i / n }), view));
-  }
-  return { frames, view, spec };
 }
 
 /** Lower-level: composed Grids for every view (for PNG inspection). */
