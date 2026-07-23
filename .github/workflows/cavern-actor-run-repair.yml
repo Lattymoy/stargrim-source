@@ -27,7 +27,22 @@ jobs:
       - name: Format changed sources
         run: npx prettier --write src/morph/drive.js src/ui/figure.js src/dungeon/cavernPlayer.js src/dungeon/cavernBodies.js src/dungeon/cavernSim.js src/dungeon/cavernScene.js test-harness/tests/cavern-actor-run.test.mjs test-harness/cavern-actor-run-smoke.mjs
       - name: Run targeted actor gates
-        run: node test-harness/tests/cavern-actor-run.test.mjs
+        id: targeted
+        continue-on-error: true
+        run: node test-harness/tests/cavern-actor-run.test.mjs > cavern-actor-targeted.log 2>&1
+      - name: Upload targeted diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cavern-actor-targeted-${{ github.event.pull_request.head.sha }}
+          path: cavern-actor-targeted.log
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce targeted actor gates
+        if: steps.targeted.outcome != 'success'
+        run: |
+          cat cavern-actor-targeted.log
+          exit 1
       - name: Run full suite
         run: npm test
       - name: Run repository verification
@@ -60,6 +75,7 @@ jobs:
           set -euo pipefail
           rm -f .github/scripts/cavern-actor-run-repair.py
           rm -f .github/workflows/cavern-actor-run-repair.yml
+          rm -f cavern-actor-targeted.log
           git config user.name 'Fable'
           git config user.email 'actions@users.noreply.github.com'
           git add -A
