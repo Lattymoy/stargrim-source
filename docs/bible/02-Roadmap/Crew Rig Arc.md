@@ -85,6 +85,24 @@ both files; **crew-rig.mjs 2,466 → 1,763**; 86/86 bare-exit.
 
 - **S2 — customize.js.** Piece 9 whole: color math, classifier seeds, init
   pass, texture engine, hair, recolor, palettes.
+### S3 — draw.js (the staged S3+S4, collapsed on evidence): SHIPPED 2026-07-23
+
+The remainder's map ruled the order: the head block is **125 lines sandwiched
+mid-draw** and calls drawRiggedPart defined below it — splitting heads out
+bought nothing but a barrel back-import. So the RIG BODY moved whole:
+`src/rig/draw.js` (1,638 lines) — IK solvers, the joint resolver,
+world→screen, the primitives, the head sprite system, the pack, the walk
+row-renderers, the frame anims, and the canonical default `pose` the factory
+clones (surfaced by the dep-scan: the remainder's one hidden read). 1,605
+moved lines; 33 export-keyword deltas; **12 exact-listed lint-conformance
+deltas** (class 2 again — --fix's prefer-consts plus underscore-parks on the
+never-linted era's latent unused, including drawProceduralLeg's own
+internals), every one enumerated by the byte proof itself (0 unexplained) and
+adjudicated by the pixel gate. The hygiene law fired on drawProceduralLeg's
+move and the verdict followed its subject to draw.js. **crew-rig.mjs: 1,763 →
+187 — a pure barrel plus the pose factory.** Rig parity 6/6 twice; 86/86
+bare-exit.
+
 - **S3 — heads.js.** The head sprite system + assembled draw.
 - **S4 — draw.js.** Body draw, row-renderers, solvers, compositor.
 - **S5 — state.js + the barrel finalized;** resolve the parked knownDead

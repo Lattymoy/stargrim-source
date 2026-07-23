@@ -4,8 +4,9 @@
 // here, so new dead code goes red the day it lands. Full reasoning:
 // docs/bible/04-Tech/Dead Code Ledger 2026-07-22.md.
 export const KNOWN_DEAD = {
-  'src/crew-rig.mjs': {
-    drawProceduralLeg: 'a leg-draw variant kept with the rig; [[Crew Rig Arc]] S5 adjudicates',
+  'src/rig/draw.js': {
+    drawProceduralLeg:
+      'a leg-draw variant kept with the rig, carried to its S3 home; [[Crew Rig Arc]] S5 adjudicates on prototype-usage evidence',
   },
   'src/rig/state.js': {
     getOrigin:
