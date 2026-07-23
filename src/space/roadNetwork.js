@@ -50,7 +50,7 @@
 // Everything is deterministic from a seed.
 // -------------------------------------------------------------
 
-import { elevAt, WATER_LVL, ihash } from './terrainKernel.js';
+import { elevAt, WATER_LVL, ihash, riverDist, lavaHeat, lavaAmt, RV_OUT } from './terrainKernel.js';
 
 /** Road classes. The tolerances are the personality: what a road will pay to
  *  avoid a hill, and how far it will bridge, decide the shape it takes. */
@@ -123,6 +123,17 @@ export function slopeAt(wx, wy, e = 12) {
 export function probeTerrain(wx, wy, cls = ROAD_CLASSES.road) {
   const z = elevAt(wx, wy);
   const slope = slopeAt(wx, wy);
+  // LAVA first, and only on a lava world (lavaAmt gates it: riverDist is raw
+  // noise everywhere, so consulting it on other biomes would refuse phantom
+  // corridors of perfectly good ground). The verdict matches the cave-mouth
+  // ruling: the whole levee out to RV_OUT is lava ground -- a road graded
+  // through the wall holding a river back is the same mistake as a mouth in
+  // it -- and a crater lake's glowing floor (lavaHeat > 0) is no roadbed.
+  // The lava surface sits ABOVE WATER_LVL, which is exactly why the water
+  // test below never saw it.
+  if (lavaAmt > 0 && (riverDist(wx, wy) < RV_OUT || lavaHeat(wx, wy) > 0)) {
+    return { z, slope, kind: GROUND.LAVA, depth: 0 };
+  }
   if (z >= WATER_LVL) return { z, slope, kind: GROUND.LAND, depth: 0 };
   // under water: is there a far bank within a bridgeable span?
   const step = Math.max(24, cls.bridgeSpan / 12);
@@ -374,13 +385,18 @@ export function profileRoute(points, cls = ROAD_CLASSES.road, opts = {}) {
   const n = pts.length;
   if (!n) return { samples: [], spans: [], stats: {} };
 
-  // ground + water beneath
+  // ground + water + lava beneath. The plan's lattice can be coarser than a
+  // lava corridor (2*RV_OUT = 104u against cells up to 220u), so a legally
+  // planned route can still cut a corner across the channel between probed
+  // cells -- this 26u pass is where that is caught, not forgiven.
   const water = new Uint8Array(n);
+  const lava = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const p = probeTerrain(pts[i].x, pts[i].y, cls);
     pts[i].groundZ = p.z;
     pts[i].kindGround = p.kind;
     if (p.kind === GROUND.RIVER || p.kind === GROUND.OCEAN) water[i] = 1;
+    if (p.kind === GROUND.LAVA) lava[i] = 1;
   }
 
   // 1) start from ground, but never below a water surface + clearance
@@ -437,7 +453,9 @@ export function profileRoute(points, cls = ROAD_CLASSES.road, opts = {}) {
     const cut = Math.max(0, p.groundZ - z[i]);
     const fill = Math.max(0, z[i] - p.groundZ);
     let kind = 'grade';
-    if (water[i]) kind = 'bridge';
+    if (lava[i])
+      kind = 'lava'; // never a roadbed -- the caller must reject
+    else if (water[i]) kind = 'bridge';
     else if (cut > 2.5) kind = cut > cls.maxCut ? 'tunnel' : 'cut';
     else if (fill > 2.5) kind = fill > cls.maxFill ? 'viaduct' : 'embankment';
     return {
@@ -471,6 +489,7 @@ export function profileRoute(points, cls = ROAD_CLASSES.road, opts = {}) {
     ),
     bridges: spans.filter((s) => s.kind === 'bridge').length,
     tunnels: spans.filter((s) => s.kind === 'tunnel').length,
+    lavaHits: samples.reduce((m, s) => m + (s.kind === 'lava' ? 1 : 0), 0),
   };
   return { samples, spans, stats };
 }
@@ -506,19 +525,91 @@ export function buildNetwork(nodes, opts = {}) {
   const links = [];
   const dropped = [];
   const cities = nodes.filter((n) => n.kind === 'city');
-  const add = (a, b, cls) => {
-    const r = planRoute(a.x, a.y, b.x, b.y, cls, opts);
-    if (!r.ok) {
-      dropped.push({ a, b, cls: cls.name });
+  // GATE PORTS. A city node may carry ports: [{x,y,nx,ny}] (world space, its
+  // wall gates). A link then terminates AT the facing gate rather than the
+  // city's centre point, and the last control point before the gate is set OUT
+  // along the gate normal so the spline enters PERPENDICULAR through the
+  // opening -- a road that crosses its own wall at a slant reads as a mistake.
+  const PORT_APPROACH = 150;
+  const portFor = (node, tx, ty) => {
+    if (!node.ports || !node.ports.length) return null;
+    let best = null,
+      bd = Infinity;
+    for (const p of node.ports) {
+      const d = Math.hypot(p.x - tx, p.y - ty);
+      if (d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    return {
+      end: [best.x, best.y],
+      pre: [best.x + best.nx * PORT_APPROACH, best.y + best.ny * PORT_APPROACH],
+    };
+  };
+  const endpointsFor = (a, b) => {
+    const pa = portFor(a, b.x, b.y);
+    const pb = portFor(b, a.x, a.y);
+    return {
+      ax: pa ? pa.pre[0] : a.x,
+      ay: pa ? pa.pre[1] : a.y,
+      bx: pb ? pb.pre[0] : b.x,
+      by: pb ? pb.pre[1] : b.y,
+      head: pa ? [pa.end] : [],
+      tail: pb ? [pb.end] : [],
+    };
+  };
+
+  // route one leg between two nodes (honouring ports), returning control
+  // points or null -- shared by every link builder below
+  const legPoints = (a, b, cls, fineCell) => {
+    const e = endpointsFor(a, b);
+    const o = fineCell ? { ...opts, cell: 45 } : opts;
+    const r = planRoute(e.ax, e.ay, e.bx, e.by, cls, o);
+    if (!r.ok) return null;
+    return [...e.head, ...r.points, ...e.tail];
+  };
+
+  // add a link whose route passes THROUGH `via` nodes in order (trunks pick up
+  // the settlements they pass; each leg is planned against the terrain, so the
+  // detour is honest, not a straight-line kink)
+  const addVia = (a, b, via, cls) => {
+    const chain = [a, ...via, b];
+    const build = (fine) => {
+      const pts = [];
+      for (let i = 0; i < chain.length - 1; i++) {
+        const leg = legPoints(chain[i], chain[i + 1], cls, fine);
+        if (!leg) return null;
+        for (const p of leg) {
+          const t = pts[pts.length - 1];
+          if (!t || Math.hypot(t[0] - p[0], t[1] - p[1]) > 1) pts.push(p);
+        }
+      }
+      return pts;
+    };
+    let pts = build(false);
+    let profile = pts ? profileRoute(pts, cls, opts) : null;
+    if (profile && profile.stats.lavaHits > 0) {
+      pts = build(true); // one finest-cell retry, as in add()
+      profile = pts ? profileRoute(pts, cls, opts) : null;
+    }
+    if (!pts || !profile || profile.stats.lavaHits > 0) {
+      dropped.push({ a, b, cls: cls.name, why: !pts ? 'no-route' : 'lava' });
       return null;
     }
-    const profile = profileRoute(r.points, cls, opts);
-    const link = { a, b, cls, points: r.points, profile };
+    const link = { a, b, cls, points: pts, profile, via };
     links.push(link);
     return link;
   };
+  const add = (a, b, cls) => addVia(a, b, [], cls);
 
-  // trunk: minimum spanning tree over the cities (Prim, on straight-line cost)
+  // TRUNKS: minimum spanning tree over the cities (Prim, straight-line cost),
+  // each edge routed THROUGH the settlements it passes -- that is what makes a
+  // drive pass through small places on the way to a city.
+  const CAPTURE = opts.captureDist ?? 900;
+  const settlements = nodes.filter((n) => n.kind === 'settlement');
+  const served = new Set();
+  const mstPairs = [];
   if (cities.length > 1) {
     const inTree = [cities[0]];
     const rest = cities.slice(1);
@@ -535,20 +626,87 @@ export function buildNetwork(nodes, opts = {}) {
             bj = j;
           }
         }
-      add(inTree[bi], rest[bj], ROAD_CLASSES.highway);
+      mstPairs.push([inTree[bi], rest[bj]]);
       inTree.push(rest[bj]);
       rest.splice(bj, 1);
     }
-    // a couple of redundant links so the network loops
-    const extra = opts.extraLinks ?? 1;
-    for (let e = 0; e < extra && cities.length > 2; e++) {
-      const a = cities[e % cities.length],
-        b = cities[(e + 2) % cities.length];
-      if (a !== b) add(a, b, ROAD_CLASSES.highway);
+    // distance + normalized chainage of a point against a polyline
+    const alongPoly = (pts, x, y) => {
+      let m = { d: Infinity, u: 0 };
+      let acc = 0,
+        total = 0;
+      for (let i = 0; i < pts.length - 1; i++)
+        total += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [x0, y0] = pts[i],
+          [x1, y1] = pts[i + 1];
+        const dx = x1 - x0,
+          dy = y1 - y0;
+        const L = Math.hypot(dx, dy) || 1;
+        const u = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (L * L)));
+        const d = Math.hypot(x - (x0 + dx * u), y - (y0 + dy * u));
+        if (d < m.d) m = { d, u: (acc + u * L) / (total || 1) };
+        acc += L;
+      }
+      return m;
+    };
+    for (const [a, b] of mstPairs) {
+      // capture against the ROUTED path: plan the edge once, then pick up the
+      // settlements the road actually passes -- a chord misses everything the
+      // terrain detours toward
+      const probePts = legPoints(a, b, ROAD_CLASSES.highway, false);
+      const via = probePts
+        ? settlements
+            .map((s) => ({ s, ...alongPoly(probePts, s.x, s.y) }))
+            .filter((q) => q.d < CAPTURE && q.u > 0.02 && q.u < 0.98 && !served.has(q.s))
+            .sort((p, q) => p.u - q.u)
+            .map((q) => q.s)
+        : [];
+      let l = addVia(a, b, via, ROAD_CLASSES.highway);
+      if (!l && via.length) l = addVia(a, b, [], ROAD_CLASSES.highway); // via leg failed: still join the cities
+      if (!l) {
+        // RECONNECT: the direct edge is refused (an ocean between) -- try the
+        // next-nearest already-linked cities before leaving b stranded
+        const linked = new Set(links.flatMap((k) => [k.a, k.b]));
+        const alts = cities
+          .filter((c) => c !== b && linked.has(c))
+          .sort((c, d) => Math.hypot(c.x - b.x, c.y - b.y) - Math.hypot(d.x - b.x, d.y - b.y));
+        for (const alt of alts.slice(0, 2))
+          if ((l = addVia(alt, b, [], ROAD_CLASSES.highway))) break;
+      }
+      if (l) for (const s of l.via) served.add(s);
     }
+    // redundant links so the map loops: the closest city pairs NOT already
+    // trunked, by geometry rather than index arithmetic
+    const extra = opts.extraLinks ?? 1;
+    const has = (a, b) => links.some((k) => (k.a === a && k.b === b) || (k.a === b && k.b === a));
+    const cand = [];
+    for (let i = 0; i < cities.length; i++)
+      for (let j = i + 1; j < cities.length; j++)
+        if (!has(cities[i], cities[j]))
+          cand.push([
+            cities[i],
+            cities[j],
+            Math.hypot(cities[i].x - cities[j].x, cities[i].y - cities[j].y),
+          ]);
+    cand.sort((p, q) => p[2] - q[2]);
+    for (let e = 0; e < Math.min(extra, cand.length); e++)
+      addVia(cand[e][0], cand[e][1], [], ROAD_CLASSES.highway);
   }
 
-  // settlements join the nearest city; lone buildings hang off the nearest node
+  // JUNCTIONS: every settlement a trunk did not pick up spurs to the NEAREST
+  // POINT ON A TRUNK, not to a distant city centre -- the trunk is right there.
+  const junctions = [];
+  const trunks = links.filter((l) => l.cls === ROAD_CLASSES.highway);
+  const nearestOnTrunks = (x, y) => {
+    let best = null;
+    for (const l of trunks)
+      for (const s of l.profile.samples) {
+        const d = Math.hypot(s.x - x, s.y - y);
+        if (!best || d < best.d) best = { d, x: s.x, y: s.y, s: s.s, link: l };
+      }
+    return best;
+  };
   const nearest = (n, pool) =>
     pool.reduce(
       (best, c) => {
@@ -557,16 +715,24 @@ export function buildNetwork(nodes, opts = {}) {
       },
       { c: null, d: Infinity },
     ).c;
-  for (const s of nodes.filter((n) => n.kind === 'settlement')) {
-    const c = nearest(s, cities.length ? cities : nodes.filter((n) => n !== s));
-    if (c) add(s, c, ROAD_CLASSES.road);
+  for (const s of settlements) {
+    if (served.has(s)) continue;
+    const j = trunks.length ? nearestOnTrunks(s.x, s.y) : null;
+    if (j) {
+      const l = add(s, { x: j.x, y: j.y, kind: 'junction' }, ROAD_CLASSES.road);
+      if (l) junctions.push({ x: j.x, y: j.y, s: j.s, link: j.link, spur: l });
+    } else {
+      const c = nearest(s, cities.length ? cities : nodes.filter((n) => n !== s));
+      if (c) add(s, c, ROAD_CLASSES.road);
+    }
   }
+  // lone buildings hang off the nearest settlement or city as a dirt track
   for (const b of nodes.filter((n) => n.kind === 'building')) {
     const pool = nodes.filter((n) => n !== b && n.kind !== 'building');
     const c = nearest(b, pool);
     if (c) add(b, c, ROAD_CLASSES.track);
   }
-  return { links, dropped };
+  return { links, dropped, junctions };
 }
 
 /**

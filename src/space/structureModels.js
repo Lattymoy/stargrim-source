@@ -51,6 +51,13 @@ export const structureFaces = [];
  *  of a tower -- the small habs read as buildings, the megastructures dominate. */
 export const STRUCT_SCALE = 3.0;
 
+/** Nominal world-unit footprint of a type (its GRID envelope at STRUCT_SCALE) --
+ *  the question placement asks BEFORE building: does this fit the lot? */
+export function buildingFootprint(type) {
+  const g = GRID[type] || GRID.tower;
+  return { w: g.w * STRUCT_SCALE, d: g.d * STRUCT_SCALE, h: g.h * STRUCT_SCALE };
+}
+
 /** The building-type family, in the order the tuner cycles them. */
 export const BUILDING_TYPES = [
   'tower',
@@ -104,6 +111,14 @@ const GRID = {
 };
 
 // -- shared shape + detail helpers -----------------------------
+
+/** Bounded seed jitter for a sculpt dimension: +/- frac around the LOCKED base,
+ *  so the tuner-approved proportions stay the centre of the distribution and a
+ *  street of one type never reads as clones. Callers pick frac against their
+ *  GRID margin (an extent jittered past the field edge goes flat-sided). */
+function vary(rnd, base, frac = 0.1) {
+  return Math.max(1, Math.round(base * (1 + (rnd() * 2 - 1) * frac)));
+}
 
 /** Rectangular footprint with 45 degree chamfered corners (the hard-surface read). */
 function inPlate(x, y, cx, cy, hxx, hyy, chamfer) {
@@ -234,9 +249,9 @@ function sculptDome(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 4,
-    DRUM_TOP = 24,
-    R = 24,
-    DOME_R = 26;
+    DRUM_TOP = vary(rnd, 24, 0.14),
+    R = vary(rnd, 24, 0.07),
+    DOME_R = Math.min(R + 4, vary(rnd, 26, 0.1));
 
   f.sculpt((x, y, z) => (z < PL && inDisc(x, y, cx, cy, R + 2) ? [SLOT.DARK, 1] : null));
   f.sculpt((x, y, z) =>
@@ -268,15 +283,15 @@ function sculptDome(f, rnd) {
 }
 
 // -- TYPE: HANGAR -- wide barrel-vaulted depot -----------------
-function sculptHangar(f) {
+function sculptHangar(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 4,
-    WALL_TOP = 22,
-    HX = 44,
-    HY = 22,
+    WALL_TOP = vary(rnd, 22, 0.14),
+    HX = vary(rnd, 44, 0.06),
+    HY = vary(rnd, 22, 0.08),
     CH = 5,
-    ARCH_R = 22;
+    ARCH_R = Math.min(HY, vary(rnd, 22, 0.1));
 
   f.sculpt((x, y, z) =>
     z < PL && inPlate(x, y, cx, cy, HX + 2, HY + 2, CH) ? [SLOT.DARK, 1] : null,
@@ -313,13 +328,13 @@ function sculptHangar(f) {
 }
 
 // -- TYPE: SILO -- banded storage cylinder with a capped top ---
-function sculptSilo(f) {
+function sculptSilo(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 4,
-    BODY_TOP = 78,
-    R = 16,
-    CAP_R = 16;
+    BODY_TOP = vary(rnd, 78, 0.14),
+    R = vary(rnd, 16, 0.1),
+    CAP_R = Math.min(R + 2, vary(rnd, 16, 0.12));
 
   f.sculpt((x, y, z) => (z < PL && inDisc(x, y, cx, cy, R + 2) ? [SLOT.DARK, 1] : null));
   f.sculpt((x, y, z) =>
@@ -332,7 +347,8 @@ function sculptSilo(f) {
     const rr = Math.sqrt(Math.max(0, CAP_R * CAP_R - dz * dz));
     return inDisc(x, y, cx, cy, rr) ? [SLOT.LIGHT, 3] : null;
   });
-  for (let z = PL + 12; z < BODY_TOP; z += 13) paintSkinBand(f, z, z, SLOT.DARK, 0);
+  const BAND = 11 + Math.floor(rnd() * 5);
+  for (let z = PL + 12; z < BODY_TOP; z += BAND) paintSkinBand(f, z, z, SLOT.DARK, 0);
   f.sculpt((x, y, z) =>
     z >= PL && z < BODY_TOP - 4 && x >= cx + R - 1 && x <= cx + R && Math.abs(y - cy) <= 1
       ? [SLOT.DARK, 2]
@@ -396,12 +412,12 @@ function sculptPod(f, rnd) {
 }
 
 // -- TYPE: SPIRE -- tall faceted tapering monument ------------
-function sculptSpire(f) {
+function sculptSpire(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 4,
-    TOP = 104,
-    BASE_HX = 15,
+    TOP = vary(rnd, 104, 0.06),
+    BASE_HX = vary(rnd, 15, 0.12),
     TIP_HX = 2,
     CH = 4;
 
@@ -426,15 +442,15 @@ function sculptSpire(f) {
 }
 
 // -- TYPE: BUNKER -- low wide hardened fort with battered walls
-function sculptBunker(f) {
+function sculptBunker(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 3,
-    TOP = 32,
-    BASE_HX = 42,
-    BASE_HY = 32,
+    TOP = vary(rnd, 32, 0.14),
+    BASE_HX = vary(rnd, 42, 0.06),
+    BASE_HY = vary(rnd, 32, 0.08),
     CH = 10,
-    BATTER = 6;
+    BATTER = vary(rnd, 6, 0.3);
 
   // battered walls: the footprint slopes inward as it rises
   f.sculpt((x, y, z) => {
@@ -452,13 +468,13 @@ function sculptBunker(f) {
 }
 
 // -- TYPE: REACTOR -- containment sphere on a cylindrical base -
-function sculptReactor(f) {
+function sculptReactor(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 4,
-    BASE_TOP = 28,
-    R_BASE = 22,
-    R_SPH = 22;
+    BASE_TOP = vary(rnd, 28, 0.14),
+    R_BASE = vary(rnd, 22, 0.08),
+    R_SPH = Math.min(R_BASE + 4, vary(rnd, 22, 0.1));
   const sphZ = BASE_TOP + R_SPH - 4;
 
   f.sculpt((x, y, z) => (z < PL && inDisc(x, y, cx, cy, R_BASE + 2) ? [SLOT.DARK, 1] : null));
@@ -483,15 +499,15 @@ function sculptReactor(f) {
 }
 
 // -- TYPE: RING -- habitat torus raised on a central hub ------
-function sculptRing(f) {
+function sculptRing(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 3,
-    HUB_TOP = 44,
-    HUB_R = 8,
-    R_MAJ = 34,
-    R_TUBE = 7,
-    ringZ = 34;
+    HUB_TOP = vary(rnd, 44, 0.1),
+    HUB_R = vary(rnd, 8, 0.15),
+    R_MAJ = vary(rnd, 34, 0.07),
+    R_TUBE = vary(rnd, 7, 0.15),
+    ringZ = Math.min(HUB_TOP - R_TUBE - 1, vary(rnd, 34, 0.1));
 
   f.sculpt((x, y, z) => (z < PL && inDisc(x, y, cx, cy, HUB_R + 2) ? [SLOT.DARK, 1] : null));
   f.sculpt((x, y, z) =>
@@ -520,13 +536,13 @@ function sculptRing(f) {
 }
 
 // -- TYPE: ZIGGURAT -- broad stepped pyramid / arcology -------
-function sculptZiggurat(f) {
+function sculptZiggurat(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 3,
-    TIERS = 5,
-    TH = 11,
-    BASE_HX = 42,
+    TIERS = 4 + Math.floor(rnd() * 2),
+    TH = vary(rnd, Math.round(55 / TIERS), 0.06),
+    BASE_HX = vary(rnd, 42, 0.06),
     CH = 6;
 
   f.sculpt((x, y, z) =>
@@ -547,15 +563,15 @@ function sculptZiggurat(f) {
 }
 
 // -- TYPE: COOLING -- pinch-waisted cooling tower -------------
-function sculptCooling(f) {
+function sculptCooling(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 3,
-    TOP = 94,
-    R_BASE = 26,
-    R_WAIST = 15,
-    R_TOP = 20,
-    Z_WAIST = 64;
+    TOP = vary(rnd, 94, 0.04),
+    R_BASE = vary(rnd, 26, 0.07),
+    R_WAIST = vary(rnd, 15, 0.12),
+    R_TOP = Math.min(R_BASE - 2, vary(rnd, 20, 0.1)),
+    Z_WAIST = vary(rnd, 64, 0.08);
 
   f.sculpt((x, y, z) => (z < PL && inDisc(x, y, cx, cy, R_BASE + 2) ? [SLOT.DARK, 1] : null));
   f.sculpt((x, y, z) => {
@@ -572,16 +588,16 @@ function sculptCooling(f) {
 }
 
 // -- TYPE: SAWTOOTH -- long factory with a north-light roof ---
-function sculptSawtooth(f) {
+function sculptSawtooth(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 3,
-    WALL = 20,
-    HX = 48,
-    HY = 26,
+    WALL = vary(rnd, 20, 0.12),
+    HX = vary(rnd, 48, 0.06),
+    HY = vary(rnd, 26, 0.08),
     CH = 4,
-    P = 14,
-    TOOTH = 12;
+    P = vary(rnd, 14, 0.15),
+    TOOTH = vary(rnd, 12, 0.18);
 
   f.sculpt((x, y, z) =>
     z < PL && inPlate(x, y, cx, cy, HX + 2, HY + 2, CH) ? [SLOT.DARK, 1] : null,
@@ -600,13 +616,13 @@ function sculptSawtooth(f) {
 }
 
 // -- TYPE: PAD -- circular landing pad on legs ----------------
-function sculptPad(f) {
+function sculptPad(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
-  const DECK_Z0 = 8,
-    DECK_Z1 = 15,
-    R = 38,
-    HUB_R = 10;
+  const DECK_Z0 = vary(rnd, 8, 0.2),
+    DECK_Z1 = DECK_Z0 + vary(rnd, 7, 0.2),
+    R = vary(rnd, 38, 0.07),
+    HUB_R = vary(rnd, 10, 0.2);
 
   // four legs from ground up to the deck
   for (let i = 0; i < 4; i++) {
@@ -635,16 +651,16 @@ function sculptPad(f) {
 }
 
 // -- TYPE: GATE -- freestanding archway you drive under -------
-function sculptGate(f) {
+function sculptGate(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 3,
-    PYL_HX = 8,
-    PYL_HY = 14,
-    PYL_TOP = 52,
-    GAP = 26,
-    LINTEL_Z0 = 52,
-    LINTEL_Z1 = 66,
+    PYL_HX = vary(rnd, 8, 0.15),
+    PYL_HY = vary(rnd, 14, 0.12),
+    PYL_TOP = vary(rnd, 52, 0.1),
+    GAP = vary(rnd, 26, 0.1),
+    LINTEL_Z0 = PYL_TOP,
+    LINTEL_Z1 = PYL_TOP + vary(rnd, 14, 0.2),
     CH = 4;
   const px1 = cx - (GAP + PYL_HX),
     px2 = cx + (GAP + PYL_HX);
@@ -672,16 +688,29 @@ function sculptGate(f) {
 }
 
 // -- TYPE: STACK -- offset stacked container modules ----------
-function sculptStack(f) {
+function sculptStack(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 2,
     CH = 3;
+  const j = (v, fr = 0.15) => vary(rnd, v, fr);
+  const z1a = j(22),
+    z1b = z1a + j(18),
+    z1c = z1b + j(16),
+    z1d = z1c + j(14);
   const boxes = [
-    { ox: 0, oy: 0, hx: 18, hy: 15, z0: PL, z1: 22, acc: false },
-    { ox: 6, oy: -3, hx: 15, hy: 13, z0: 22, z1: 40, acc: true },
-    { ox: -4, oy: 4, hx: 13, hy: 11, z0: 40, z1: 56, acc: false },
-    { ox: 3, oy: 0, hx: 10, hy: 9, z0: 56, z1: 70, acc: false },
+    { ox: 0, oy: 0, hx: j(18, 0.1), hy: j(15, 0.1), z0: PL, z1: z1a, acc: false },
+    {
+      ox: j(6, 0.4) - 0,
+      oy: -j(3, 0.5),
+      hx: j(15, 0.1),
+      hy: j(13, 0.1),
+      z0: z1a,
+      z1: z1b,
+      acc: true,
+    },
+    { ox: -j(4, 0.5), oy: j(4, 0.5), hx: j(13, 0.1), hy: j(11, 0.1), z0: z1b, z1: z1c, acc: false },
+    { ox: j(3, 0.5), oy: 0, hx: j(10, 0.1), hy: j(9, 0.1), z0: z1c, z1: z1d, acc: false },
   ];
   f.sculpt((x, y, z) => (z < PL && inPlate(x, y, cx, cy, 20, 17, CH) ? [SLOT.DARK, 1] : null));
   for (const b of boxes) {
@@ -696,16 +725,17 @@ function sculptStack(f) {
 }
 
 // -- TYPE: CRYSTAL -- angular faceted shard cluster -----------
-function sculptCrystal(f) {
+function sculptCrystal(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 2;
+  const j = (v, fr = 0.14) => vary(rnd, v, fr);
   const shards = [
-    { ox: 0, oy: 0, base: 12, z0: PL, z1: 90 },
-    { ox: 11, oy: 4, base: 7, z0: PL, z1: 58 },
-    { ox: -9, oy: -5, base: 6, z0: PL, z1: 70 },
-    { ox: 5, oy: -10, base: 5, z0: PL, z1: 44 },
-    { ox: -6, oy: 9, base: 5, z0: PL, z1: 50 },
+    { ox: 0, oy: 0, base: j(12, 0.1), z0: PL, z1: j(90, 0.06) },
+    { ox: j(11, 0.25), oy: j(4, 0.4), base: j(7), z0: PL, z1: j(58) },
+    { ox: -j(9, 0.25), oy: -j(5, 0.4), base: j(6), z0: PL, z1: j(70) },
+    { ox: j(5, 0.4), oy: -j(10, 0.25), base: j(5), z0: PL, z1: j(44) },
+    { ox: -j(6, 0.4), oy: j(9, 0.25), base: j(5), z0: PL, z1: j(50) },
   ];
   f.sculpt((x, y, z) => (z < PL && inPlate(x, y, cx, cy, 16, 16, 8) ? [SLOT.DARK, 1] : null));
   for (const s of shards) {
@@ -735,18 +765,18 @@ function sculptCrystal(f) {
 // are hull trim (SLOT.LIGHT), never emissive.
 
 // -- TYPE: HOUSE -- a small dwelling with an annex ------------
-function sculptHouse(f) {
+function sculptHouse(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 2,
-    MAIN_TOP = 13,
-    HX = 9,
-    HY = 8,
+    MAIN_TOP = vary(rnd, 13, 0.16),
+    HX = vary(rnd, 9, 0.12),
+    HY = vary(rnd, 8, 0.12),
     CH = 3;
-  const AX = cx + 9,
-    A_TOP = 9,
-    A_HX = 5,
-    A_HY = 5;
+  const AX = cx + HX,
+    A_TOP = Math.min(MAIN_TOP - 2, vary(rnd, 9, 0.2)),
+    A_HX = vary(rnd, 5, 0.2),
+    A_HY = vary(rnd, 5, 0.2);
 
   f.sculpt((x, y, z) =>
     z < PL &&
@@ -775,15 +805,15 @@ function sculptHouse(f) {
 }
 
 // -- TYPE: CABIN -- a tiny single-room hab with a shed roof ---
-function sculptCabin(f) {
+function sculptCabin(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 2,
-    WALL = 10,
-    HX = 6,
-    HY = 6,
+    WALL = vary(rnd, 10, 0.15),
+    HX = 5 + Math.floor(rnd() * 2),
+    HY = 5 + Math.floor(rnd() * 2),
     CH = 2,
-    ROOF = 5;
+    ROOF = vary(rnd, 5, 0.25);
 
   f.sculpt((x, y, z) =>
     z < PL && inPlate(x, y, cx, cy, HX + 1, HY + 1, CH) ? [SLOT.DARK, 1] : null,
@@ -806,17 +836,18 @@ function sculptCabin(f) {
 }
 
 // -- TYPE: ROWHOUSE -- a terrace of joined units -------------
-function sculptRowhouse(f) {
+function sculptRowhouse(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 2,
     HY = 8,
     CH = 2;
+  const uh = () => 10 + Math.floor(rnd() * 6);
   const units = [
-    { ux: 9, h: 12 },
-    { ux: 24, h: 15 },
-    { ux: 39, h: 11 },
-    { ux: 54, h: 13 },
+    { ux: 9, h: uh() },
+    { ux: 24, h: uh() },
+    { ux: 39, h: uh() },
+    { ux: 54, h: uh() },
   ];
   f.sculpt((x, y, z) => (z < PL && inPlate(x, y, cx, cy, 30, HY + 1, CH) ? [SLOT.DARK, 1] : null));
   for (const u of units) {
@@ -832,13 +863,13 @@ function sculptRowhouse(f) {
 }
 
 // -- TYPE: STOREFRONT -- low shop unit with a sign + canopy --
-function sculptStorefront(f) {
+function sculptStorefront(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 2,
-    WALL = 12,
-    HX = 13,
-    HY = 9,
+    WALL = vary(rnd, 12, 0.15),
+    HX = vary(rnd, 13, 0.1),
+    HY = vary(rnd, 9, 0.12),
     CH = 3;
 
   f.sculpt((x, y, z) =>
@@ -868,13 +899,13 @@ function sculptStorefront(f) {
 }
 
 // -- TYPE: KIOSK -- a tiny octagonal booth -------------------
-function sculptKiosk(f) {
+function sculptKiosk(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 2,
-    BODY = 11,
-    HX = 6,
-    HY = 6;
+    BODY = vary(rnd, 11, 0.18),
+    HX = 5 + Math.floor(rnd() * 2),
+    HY = 5 + Math.floor(rnd() * 2);
 
   f.sculpt((x, y, z) =>
     z < PL && inPlate(x, y, cx, cy, HX + 1, HY + 1, 4) ? [SLOT.DARK, 1] : null,
@@ -896,15 +927,15 @@ function sculptKiosk(f) {
 }
 
 // -- TYPE: WORKSHOP -- a small shed with a monopitch roof ----
-function sculptWorkshop(f) {
+function sculptWorkshop(f, rnd) {
   const cx = f.w / 2,
     cy = f.d / 2;
   const PL = 2,
-    WALL_LO = 10,
-    HX = 11,
-    HY = 10,
+    WALL_LO = vary(rnd, 10, 0.15),
+    HX = vary(rnd, 11, 0.1),
+    HY = vary(rnd, 10, 0.1),
     CH = 3,
-    RISE = 6;
+    RISE = vary(rnd, 6, 0.25);
 
   f.sculpt((x, y, z) =>
     z < PL && inPlate(x, y, cx, cy, HX + 1, HY + 1, CH) ? [SLOT.DARK, 1] : null,

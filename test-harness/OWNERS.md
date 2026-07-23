@@ -70,6 +70,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | precommit-hook.test.mjs | META |
 | render-features.test.mjs | META |
 | prototype-hygiene.test.mjs | META |
+| road-network.test.mjs | SETTLEMENT |
 | schematic-layout.test.mjs | SPACE |
 | shell.test.mjs | META |
 | ship-stats.test.mjs | VESSEL |
@@ -79,6 +80,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | starfarer.test.mjs | VESSEL |
 | station-panel-controller.test.mjs | VESSEL |
 | station-panel.test.mjs | VESSEL |
+| structure-models.test.mjs | SETTLEMENT |
 | surface-action-input.test.mjs | SURFACE |
 | surface-action-visual.test.mjs | SURFACE |
 | surface-ground-cloud-visibility.test.mjs | SURFACE |

@@ -46,6 +46,16 @@ The first sixteen are the large tier (4–20× a person); the last six are the s
 (~3× a person) — houses, shops, sheds. The spread is deliberate: boxes, rounds, a sphere, a
 torus, a stepped pyramid, an arch you drive under, so a cluster never reads as clones.
 
+**Every type varies with its seed — bounded.** Probe-measured on 2026-07-23: 20 of the 22
+types were byte-identical across seeds (the `seed` parameter was API theater; only tower and
+pod actually varied, dome in slot colour alone). Every sculptor now draws through a shared
+`vary(rnd, base, frac)` jitter on its secondary dimensions — heights, radii, annex sizes,
+band spacing, tier counts — with the **locked, tuner-approved proportions as the centre of
+the distribution**. Variation is bounded: any jittered body stays within 25% of the seed-1
+silhouette per axis (gated), the plinths are never varied (the `pruneFloating` law), and
+horizontal extents respect their GRID margins so nothing goes flat-sided against the field
+edge. Same seed rebuilds byte-identical; SEALED holds at every seed.
+
 **Decisions that are locked:**
 
 - **`STRUCT_SCALE = 3.0`** world-units per voxel. Walked 0.62 → 1.0 → 2.0 → 3.0 by eye
@@ -77,6 +87,15 @@ cooling tower did this. Every sculpt needs a plinth.
 ---
 
 ## Layer 2 — The road ribbon
+
+**`buildRoadFromProfile(profile, cls, opts)` is the join to layer 4.** It builds the ribbon
+from a route profile: control points are the profile's samples decimated (~every 5th) with
+**every span boundary kept** so a bridge's start is pinned rather than smoothed away by the
+spline; deck height is the profile's fill above ground, so bridges and viaducts become real
+decks on pillars exactly where the profile says; cuts ride at grade (the terrain carve digs
+them at integration — a ribbon cannot excavate); ends come from the route (a cut end
+burrows, a track fades to dirt, everything else caps). One authoritative geometry path from
+the network's cut/fill samples to road geometry.
 
 `buildRoad(opts)` fills `roadFaces`; `roadBBox()` measures. Options: `points` (control
 points), `width` (default **96**), `endA`/`endB`, `perSeg`.
@@ -122,10 +141,16 @@ road**; **gates**; and a **gateway** structure over each gate (flanking towers +
 high enough to drive under).
 
 - **The grid is irregular on purpose.** A perfect lattice read as a spreadsheet. Column
-  widths, row depths, street gaps and pad heights all vary from the seed; building placement
-  follows a **downtown gradient** (tall tier in the core, lower tiers at the edges) rather
-  than a fixed cycle; ~15% of lots are left as open **plazas**; and buildings sit off-centre
-  within their lots.
+  widths, row depths, street gaps and pad heights all vary from the seed.
+- **Building placement is single-homed in the module.** `placeBuildings(seed, opts)` — with
+  the tier tables in `BUILDING_TIERS` — decides what stands on every lot of the last-built
+  base: a **downtown gradient** (tall tier in the core, lower at the edges), ~15% of lots
+  left as open **plazas**, buildings sitting off-centre within their lots, and the tier
+  **filtered to what fits the lot** (`buildingFootprint(type)` against the jittered block —
+  before this a hangar could overhang a small lot; a lot too small for even the LOW tier
+  stays open ground). Returns placement data `{i, type, seed, scheme, x, y, z, sx, sy, sz}`;
+  it draws nothing. This policy lived only in `prototypes/city-builder.html` before
+  2026-07-23 — the tuner now imports it, so what ships is what the tuner shows.
 - **Gates are aligned to a main street corridor**, so the internal grid actually feeds them,
   and the wall genuinely breaks at the opening rather than being decorated over.
 - **Foundation materials come from `roadPalette`** (concrete pads, darker recessed streets,
@@ -152,7 +177,13 @@ rule at world scale.
 1. **`probeTerrain(x,y,cls)`** reads the live height field (`elevAt`) and classifies the
    point `land` / `river` / `ocean` / `lava` with its slope. River versus ocean is
    **measured, not guessed**: it marches outward looking for the far bank, so a narrow
-   channel is bridgeable and open water is refused.
+   channel is bridgeable and open water is refused. **The lava verdict is field-based, not
+   height-based** — the lava surface sits ABOVE `WATER_LVL`, so a height test alone routed
+   highways straight across molten rivers (the cave-mouth bug class, caught by probe on
+   2026-07-23). On a lava world (`lavaAmt > 0` gates it; `riverDist` is raw noise on every
+   other biome) the whole corridor out to `RV_OUT` takes `GROUND.LAVA` — channel, banks and
+   levee, the same ruling the mouths and wrecks follow — and so does a crater lake's glowing
+   floor (`lavaHeat > 0`).
 2. **Cost.** Grade is punished quadratically, side-slope penalised (benching into a
    hillside is expensive even on the level), bridges priced by span, and cliffs/ocean/lava
    refused outright.
@@ -161,20 +192,44 @@ rule at world scale.
 4. **`profileRoute(points, cls)`** gives the road its **own elevation**: terrain smoothed
    into a grade line, lifted clear of water, slope-limited to the class maximum. Each sample
    then reports **cut** (excavate) or **fill** (embankment), with `tunnel`/`viaduct` flagged
-   past the class limits and `bridge` over water.
+   past the class limits and `bridge` over water. Samples on lava ground take kind `lava`
+   and are counted in `stats.lavaHits` — the profile's 26u step is the fine check the plan
+   lattice cannot promise, because at its 220u ceiling the lattice can step clean-cell to
+   clean-cell **across** the 104u lava corridor. `buildNetwork` treats any `lavaHits > 0` as
+   a failed route: one re-plan at the finest cell (45u, where the corridor cannot be
+   jumped), then an honest drop with `why: 'lava'`.
 5. **`carveHeight(sample, dist, naturalZ)`** — the integration contract (below).
 6. **`buildNetwork(nodes, opts)`** — cities joined by highway trunks (minimum spanning tree
-   plus redundant links so the map loops), settlements attached by road, lone buildings on
-   dirt-track spurs. Routes the terrain refuses are **dropped and reported**, not forced.
+   plus redundant links so the map loops), settlements picked up by the trunks that pass
+   them or spurred to real junctions, lone buildings on dirt-track spurs. Routes the terrain
+   refuses are **dropped and reported**, not forced; an MST edge the terrain refuses tries
+   up to two next-nearest already-linked cities before leaving a city stranded. Redundant
+   links are the **geometrically closest un-trunked city pairs** (deduped), not index
+   arithmetic. Returns `{ links, dropped, junctions }`.
 
 **`ROAD_CLASSES` is where the character lives.** `highway` / `road` / `track` differ in grade
 limit (6% / 10% / 17%), bridge span, how hard grade is priced, and cut/fill limits — so a
 highway insists on gentle grades and long bridges while a track scrambles over a ridge. The
 classes look different on the map without anyone drawing them differently.
 
-**Settlements attach to the nearest trunk, which makes the trunk run THROUGH them** — that
-is what produces the intended feel of a drive passing through small places on the way to a
-city.
+**Trunks run THROUGH the settlements they pass.** Each MST edge is planned once as a probe,
+then every settlement within `captureDist` (default **900u**) of the **routed** polyline —
+not the straight chord, which misses everything the terrain detours toward — is inserted as
+a via point in chainage order and the edge is re-planned leg by leg through them
+(`link.via`, each leg terrain-planned so the detour is honest). That is what produces the
+intended feel of a drive passing through small places on the way to a city. A settlement no
+trunk passes **spurs to the nearest point ON a trunk** — a real junction, recorded in
+`junctions: [{x, y, s, link, spur}]` — never to a distant city centre. Before this the code
+attached every settlement to the nearest city **centre point**: probe-measured spur ratios
+ran 1.5–7.5x longer than the trunk sitting right there, and the doc's old claim that
+settlements "attach to the nearest trunk" was simply false.
+
+**Cities connect at their GATES.** A city node may carry `ports: [{x, y, nx, ny}]` (world
+space; layer 3's `cityGates` transformed by the caller). A link then terminates **at** the
+facing gate, and the final approach control point is set out along the gate normal
+(`PORT_APPROACH = 150`) so the spline enters **perpendicular through the opening** — a road
+crossing its own wall at a slant reads as a mistake. Without ports, links meet the node
+centre as before.
 
 **The bug worth remembering:** water clearance was first applied as a post-step after
 slope-limiting, which let bridge approaches step vertically — highways measured **32% grade

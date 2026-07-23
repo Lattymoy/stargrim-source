@@ -470,6 +470,86 @@ export function buildCityBase(opts = {}) {
   return cityFaces;
 }
 
+// ── BUILDING PLACEMENT -- the policy that decides what stands on each lot.
+// Extracted from the city tuner so the game can consume it; the tuner now
+// imports THIS. Nothing here draws: it returns placement data.
+
+import { buildBuilding, structureBBox, buildingFootprint } from './structureModels.js';
+import { STRUCTURE_SCHEMES } from './structurePalette.js';
+
+/** Downtown tier tables (tall core -> lower edges). One home, so faction or
+ *  biome variants later edit a table, not a tuner. */
+export const BUILDING_TIERS = {
+  TALL: ['spire', 'cooling', 'crystal', 'tower', 'stack', 'silo', 'reactor'],
+  MID: ['ziggurat', 'gate', 'dome', 'ring', 'pod'],
+  LOW: ['hangar', 'bunker', 'sawtooth', 'pad'],
+};
+
+/**
+ * Decide a building for every lot of the LAST-BUILT city base (cityPlots).
+ * Deterministic in the seed. ~15% of lots stay open plazas; central lots draw
+ * from the tall tier (downtown gradient); each building sits off-centre in its
+ * lot. Returns [{ i, type, seed, scheme, x, y, z, sx, sy, sz }] -- position,
+ * measured footprint and height included so a consumer (massing proxy, sprite
+ * placement) need not rebuild to know the size.
+ */
+export function placeBuildings(seed = 1, opts = {}) {
+  const plazaChance = opts.plazaChance ?? 0.15;
+  const tallCut = opts.tallCut ?? 0.6;
+  const midCut = opts.midCut ?? 0.3;
+  const offCentre = opts.offCentre ?? 0.7;
+  const out = [];
+  let maxR = 1;
+  for (const p of cityPlots) maxR = Math.max(maxR, Math.hypot(p.cx, p.cy));
+  cityPlots.forEach((plot, i) => {
+    const h1 = ihash(i, 3, seed),
+      h2 = ihash(i, 17, seed),
+      h3 = ihash(i, 29, seed),
+      h4 = ihash(i, 41, seed);
+    if (h2 < plazaChance) return; // open plaza -- leave the lot empty
+    const central = 1 - Math.hypot(plot.cx, plot.cy) / maxR + (h1 - 0.5) * 0.5;
+    const order =
+      central > tallCut
+        ? [BUILDING_TIERS.TALL, BUILDING_TIERS.MID, BUILDING_TIERS.LOW]
+        : central > midCut
+          ? [BUILDING_TIERS.MID, BUILDING_TIERS.LOW]
+          : [BUILDING_TIERS.LOW];
+    // a tier choice that ignores the lot puts a hangar overhanging a small
+    // jittered block -- filter to what FITS, stepping down a tier if needed;
+    // a lot too small for even the LOW tier stays open ground
+    let fit = [];
+    for (const tierList of order) {
+      fit = tierList.filter((ty) => {
+        const fp = buildingFootprint(ty);
+        return fp.w <= plot.w && fp.d <= plot.d;
+      });
+      if (fit.length) break;
+    }
+    if (!fit.length) return;
+    const type = fit[Math.floor(h3 * fit.length) % fit.length];
+    const bSeed = (seed + i * 13) >>> 0;
+    buildBuilding(type, bSeed);
+    const bb = structureBBox();
+    if (!bb) return; // pruneFloating ate a bad sculpt -- never place a ghost
+    const slackX = Math.max(0, plot.w - bb.sx) / 2,
+      slackY = Math.max(0, plot.d - bb.sy) / 2;
+    out.push({
+      i,
+      type,
+      seed: bSeed,
+      scheme:
+        STRUCTURE_SCHEMES[Math.floor(h3 * STRUCTURE_SCHEMES.length) % STRUCTURE_SCHEMES.length],
+      x: plot.cx + slackX * (h1 * 2 - 1) * offCentre,
+      y: plot.cy + slackY * (h4 * 2 - 1) * offCentre,
+      z: plot.z,
+      sx: bb.sx,
+      sy: bb.sy,
+      sz: bb.sz,
+    });
+  });
+  return out;
+}
+
 /** World-space bounding box of the current cityFaces. */
 export function cityBBox() {
   if (!cityFaces.length) return null;

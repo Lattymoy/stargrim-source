@@ -318,6 +318,42 @@ export function buildRoad(opts = {}) {
   return roadFaces;
 }
 
+/**
+ * Build the ribbon FROM a route profile (roadNetwork.profileRoute output) --
+ * the join between layer 4 (where a road goes, what it does to the ground) and
+ * layer 2 (the shape of a road). Deck height is the profile's fill above
+ * ground, so bridges and viaducts become real decks on pillars exactly where
+ * the profile says they are; cuts ride at grade (the terrain carve digs them
+ * at integration -- a ribbon cannot excavate). Ends come from the route: a cut
+ * end burrows, a track fades to dirt, everything else caps.
+ *
+ * Control points are the profile's samples decimated to ~every `every`th, with
+ * every span BOUNDARY kept so a bridge's start and end are pinned rather than
+ * smoothed away by the spline.
+ */
+export function buildRoadFromProfile(profile, cls, opts = {}) {
+  const S = profile && profile.samples ? profile.samples : [];
+  if (S.length < 2) {
+    roadFaces.length = 0;
+    return roadFaces;
+  }
+  const every = opts.every ?? 5;
+  const keep = new Set([0, S.length - 1]);
+  for (let i = every; i < S.length - 1; i += every) keep.add(i);
+  for (let i = 1; i < S.length; i++) if (S[i].kind !== S[i - 1].kind) keep.add(i);
+  const relH = (s) => Math.max(0, s.roadZ - s.groundZ);
+  const points = [...keep].sort((a, b) => a - b).map((i) => [S[i].x, S[i].y, relH(S[i])]);
+  const endOf = (s) =>
+    s.kind === 'cut' || s.kind === 'tunnel' ? 'burrow' : cls.name === 'track' ? 'dirt' : 'cap';
+  return buildRoad({
+    points,
+    width: cls.width,
+    perSeg: opts.perSeg ?? 6,
+    endA: opts.endA ?? endOf(S[0]),
+    endB: opts.endB ?? endOf(S[S.length - 1]),
+  });
+}
+
 /** World-space bounding box of the current roadFaces. */
 export function roadBBox() {
   if (!roadFaces.length) return null;
