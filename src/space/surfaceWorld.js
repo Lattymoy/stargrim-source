@@ -1949,6 +1949,13 @@ function isOnFoot() {
 function isFlying() {
   return !V.onFoot && buggy.morphS > 0.5;
 }
+/** The grounded, fully-morphed WALKER -- the one form that engages zones. The
+ *  encounter seal, the extraction prompt, and the extraction begin all read
+ *  THIS predicate (Mac, 2026-07-23: begin-extraction prompts in walker form
+ *  only), so what "the walker" means cannot drift between the three. */
+function isGroundedWalker() {
+  return !V.onFoot && buggy.form === 1 && buggy.morph > 0.9 && buggy.morphS < 0.1 && !buggy.air;
+}
 // Force the grounded WALKER (bot) form from wherever you are -- on foot, in the rover, or in
 // flight. The extraction seal only fires in the fully-morphed walker on the ground (the drive
 // spells this out where it forces a wave), so beginning an extraction has to put you there or
@@ -2211,8 +2218,7 @@ const claimedSites = new Set();
 initSurfaceDrive({
   GRAV,
   JUMP_V,
-  inDepositZone,
-  placeExtractor,
+  isGroundedWalker,
   DROOP,
   LOOK_K,
   PITCHG,
@@ -2286,6 +2292,7 @@ initWreckRender({
   SEED,
   ROVER_SCALE,
   isFlying,
+  isGroundedWalker,
   depthClipDraw,
   projX,
   projY,
@@ -3956,6 +3963,7 @@ export {
   takePendingLoot,
   isOnFoot,
   isFlying,
+  isGroundedWalker,
   forceWalker,
   forceDismount,
   isArriving,

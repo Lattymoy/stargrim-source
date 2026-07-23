@@ -57,6 +57,9 @@ import {
   extractorState,
   isArriving,
   canTakeOff,
+  inDepositZone,
+  isGroundedWalker,
+  placeExtractor,
   isExiting,
   startSurfaceExit,
   exitMorph,
@@ -867,10 +870,14 @@ export class SurfaceScene extends Scene {
                 ? 'SEAM SPENT — DRAG TO RECALL'
                 : `WAVE ${exs.wave}/${exs.waves} — DRAG TO RECALL`
               : null
-            : // extraction arms by WALKING IN, in the walker only (Mac, 2026-07-23:
-              // like attack zones) -- there is no button prompt to show; the seam's
-              // drawn ring is the invitation, the walk-in is the act.
-              null,
+            : // the extraction prompt shows in the WALKER only (Mac, 2026-07-23:
+              // "still wanted the begin extraction, just only prompt during walker
+              // form") -- the same isGroundedWalker the encounter seal reads, so
+              // the prompt can never offer what the seal would refuse. Rover,
+              // ship, and foot see no prompt over a seam.
+              inDepositZone() && isGroundedWalker()
+              ? 'ACTIVATE EXTRACTION'
+              : null,
     });
 
     if (this._menuProg > 0.001) {
@@ -921,11 +928,15 @@ export class SurfaceScene extends Scene {
       this._enterCaveMouth();
       return;
     }
-    // Extraction no longer arms from the button (Mac, 2026-07-23: deposit rings
-    // activate by WALKING IN, in the walker form only, exactly like encounter
-    // zones -- the trigger lives beside the encounter seal in surfaceDrive).
-    // This supersedes the 2026-07-21/22 button design (arm from any ground form,
-    // forceWalker into the bot); the between-wave controls below are unchanged.
+    // Standing in a deposit ring the button ACTIVATES EXTRACTION -- in the
+    // WALKER form only (Mac, 2026-07-23), gated on the same isGroundedWalker
+    // the encounter seal and the prompt read. This supersedes the 2026-07-21/22
+    // any-ground-form + forceWalker design: you morph first, then begin; the
+    // button never transitions the form for you.
+    if (inDepositZone() && isGroundedWalker()) {
+      placeExtractor();
+      return;
+    }
     // Between waves the button pushes on, or recalls once the seam is spent. It is
     // NOT offered during a wave -- there the button is the weapon, so leaving is
     // not refused with a message, it simply is not there.

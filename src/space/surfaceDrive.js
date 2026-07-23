@@ -141,8 +141,7 @@ let GRAV,
   driveFigure,
   inCaveHole,
   inDeepWater,
-  inDepositZone,
-  placeExtractor,
+  isGroundedWalker,
   wheelOffsets,
   bakeWorkerTick;
 
@@ -238,8 +237,7 @@ export function initSurfaceDrive(deps) {
     driveFigure,
     inCaveHole,
     inDeepWater,
-    inDepositZone,
-    placeExtractor,
+    isGroundedWalker,
     wheelOffsets,
     bakeWorkerTick,
   } = deps);
@@ -776,7 +774,10 @@ export function updateMorph(dt, joy) {
   //    the walker into an idle zone seals it into an arena (one fight at a time); walkable rejects
   //    water + cliff faces so a zone never centers off-map. The wave spawn + HP land with the next
   //    slice — here the arena seals, the camera reframes, and the wall contains you. (proto 2722-2742) ──
-  const canFight = buggy.form === 1 && buggy.morph > 0.9 && buggy.morphS < 0.1 && !buggy.air;
+  // ONE truth of "the walker" (surfaceWorld's isGroundedWalker): the encounter
+  // seal and the extraction prompt/begin read the same predicate, so the forms
+  // that engage zones cannot drift apart (Mac, 2026-07-23).
+  const canFight = isGroundedWalker();
   // the AIM RAISE: the heavy-bolt cannon levels from the low ready as a fight seals, drops back
   // after — the bench's aim dial, driven live (proto 2727)
   V.gunAim +=
@@ -820,16 +821,6 @@ export function updateMorph(dt, joy) {
       }
     }
   }
-  // ── walking into a DEPOSIT ring in the walker ARMS THE SEAM, exactly as walking
-  //    into an idle encounter zone seals it (Mac, 2026-07-23: "extraction zones
-  //    function like attack zones -- only you can activate if in walker form").
-  //    canFight is the encounter's own gate -- form 1, fully morphed, not the
-  //    ship, grounded -- so the two walk-ins can never drift apart. The rover
-  //    and the ship pass over without arming; the button no longer places the
-  //    machine (this supersedes the 2026-07-22 arm-from-any-ground-form +
-  //    forceWalker design). inDepositZone() is false while a machine exists,
-  //    and !V.arena keeps a sealing fight from also dropping the extractor. ──
-  if (canFight && !V.arena && inDepositZone()) placeExtractor();
   if (V.arena) {
     V.arena.sealT += dt; // advance the seal-ring snap-in
     // ── DEFEAT: HP hit 0. The whole DOWNED beat freezes the fight (a slow, red-washed pause), then

@@ -23,12 +23,12 @@ ok('the visual scene preserves the base HUD before adding state', () =>
 ok('takeoff has its own visual mode', () =>
   /if \(takeoff\) mode = ['"]takeoff['"]/.test(scene) && /mode === ['"]takeoff['"]/.test(visual),
 );
-ok('extraction actions keep next and recall; deploy is gone with the walk-in', () =>
-  // 'extract' retired 2026-07-23 (Mac: deposit rings arm by the walker's walk-in,
-  // like attack zones) -- the mode must not come back as a producer OR an icon face
-  !/mode = ['"]extract['"]/.test(scene) &&
-  !/mode === ['"]extract['"]/.test(visual) &&
+ok('extraction actions have distinct deploy, next, and recall modes -- deploy walker-gated', () =>
+  // 'extract' returned 2026-07-23 with Mac's clarification (the begin button
+  // stays, walker-only): the producer must gate on the shared walker predicate
+  /isGroundedWalker\(\) && inDepositZone\(\)\) mode = ['"]extract['"]/.test(scene) &&
   /mode = extractor\.wave >= extractor\.waves \? ['"]recall['"] : ['"]next['"]/.test(scene) &&
+  /mode === ['"]extract['"]/.test(visual) &&
   /mode === ['"]recall['"]/.test(visual) &&
   /mode === ['"]next['"]/.test(visual),
 );

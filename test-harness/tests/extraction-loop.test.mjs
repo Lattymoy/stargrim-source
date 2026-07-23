@@ -177,27 +177,38 @@ ok('surfaceWorld exposes an isFlying predicate (ship axis)', () => {
   const b = bodyOf(world, 'function isFlying()');
   return !!b && /morphS\s*>\s*0\.5/.test(b);
 });
-// ── Walk-in activation (Mac, 2026-07-23: "extraction zones function like attack
-//    zones -- only you can activate if in walker form"). This SUPERSEDES the
-//    2026-07-21/22 button design those earlier laws pinned: no prompt, no button
-//    branch, no forceWalker into the bot. The trigger lives beside the encounter
-//    seal in surfaceDrive under the encounter's own gate, so the two walk-ins
-//    share one truth of what "the grounded walker" means. ──
-ok('walking into a deposit ring arms the seam, under the encounter\u2019s own walker gate', () => {
-  // the trigger reuses canFight (form 1, fully morphed, not the ship, grounded)
-  // and refuses while a fight is sealing; inDepositZone() is false once a
-  // machine exists, so this is also the re-arm guard
-  return /if \(canFight && !V\.arena && inDepositZone\(\)\) placeExtractor\(\);/.test(drive);
-});
-ok('canFight IS the walker predicate the encounter uses (one truth, shared)', () => {
-  return /const canFight = buggy\.form === 1 && buggy\.morph > 0\.9 && buggy\.morphS < 0\.1 && !buggy\.air;/.test(
-    drive,
+// ── Walker-gated button activation (Mac, 2026-07-23: "I still wanted the begin
+//    extraction. Just only prompt during walker form"). Supersedes both the
+//    2026-07-22 any-ground-form + forceWalker design AND the brief walk-in
+//    variant. ONE predicate -- surfaceWorld's isGroundedWalker -- feeds the
+//    encounter seal (canFight), the prompt, the begin branch, and the icon
+//    mode, so no surface can offer what another would refuse. ──
+ok('isGroundedWalker is the one walker truth, and canFight IS it', () => {
+  const b = bodyOf(world, 'function isGroundedWalker()');
+  return (
+    !!b &&
+    /buggy\.form === 1/.test(b) &&
+    /buggy\.morph > 0\.9/.test(b) &&
+    /buggy\.morphS < 0\.1/.test(b) &&
+    /!buggy\.air/.test(b) &&
+    /const canFight = isGroundedWalker\(\);/.test(drive)
   );
 });
-ok('the button no longer places the machine, and no activation prompt remains', () => {
-  return !/placeExtractor/.test(scene) && !/ACTIVATE EXTRACTION/.test(scene);
+ok('the ACTIVATE EXTRACTION prompt shows in the walker only', () => {
+  return /inDepositZone\(\)\s*&&\s*isGroundedWalker\(\)[\s\S]{0,80}'ACTIVATE EXTRACTION'/.test(
+    scene,
+  );
 });
-ok('the between-wave button controls survive the removal (push on / recall)', () => {
+ok('the begin branch is gated on the same predicate, and never morphs you', () => {
+  return (
+    /if \(inDepositZone\(\) && isGroundedWalker\(\)\) \{\s*placeExtractor\(\);/.test(scene) &&
+    !/forceWalker\(\)\s*;\s*placeExtractor/.test(scene)
+  );
+});
+ok('no walk-in trigger arms the seam from the drive step', () => {
+  return !/inDepositZone/.test(drive) && !/placeExtractor/.test(drive);
+});
+ok('the between-wave button controls survive (push on / recall)', () => {
   return /state === 'between'[\s\S]{0,160}recallExtractor\(\)[\s\S]{0,80}nextExtractionWave\(\)/.test(
     scene,
   );

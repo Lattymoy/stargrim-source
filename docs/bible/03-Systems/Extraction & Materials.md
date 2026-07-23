@@ -346,28 +346,30 @@ inheriting them. Recorded rather than changed, since the existing four salvage m
 carry them too and it is a catalog-wide decision.
 
 
-## Walk-in activation (2026-07-23)
+## Walker-gated activation (2026-07-23)
 
-Mac: "I want extraction zones to function like attack zones. Only you can
-activate if in walker form."
+Mac, two briefs the same day. First: "extraction zones function like attack
+zones. Only you can activate if in walker form" -- built as walk-in
+auto-arming. Then the clarification: "I still wanted the begin extraction.
+Just only prompt during walker form." The button stays; the WALKER is the
+key.
 
-This supersedes the 2026-07-21/22 button design (arm from any ground form,
-forceWalker into the bot). Deposit rings now activate exactly as encounter
-zones do: walking in, in the grounded fully-morphed walker, arms the seam and
-drops the machine. The trigger lives beside the encounter seal in
-surfaceDrive and reuses `canFight` -- the encounter's own predicate (form 1,
-morph past 0.9, not the ship, grounded) -- so the two walk-ins share one
-truth and cannot drift. The rover and the ship pass over a seam without
-arming. The ACTIVATE EXTRACTION prompt, the button branch, the on-foot
-'extract' action mode, and its icon face are gone; the between-wave button
-controls (push on / recall) and the walk-out auto-recall are untouched.
-forceWalker survives on its debug consumer (__forceWave).
+The landing design: the ACTIVATE EXTRACTION prompt, the begin branch, and
+the action-button 'extract' icon all show and fire in the grounded,
+fully-morphed walker ONLY -- gated on `isGroundedWalker()`, a new
+surfaceWorld predicate that the encounter seal's `canFight` now also reads,
+so what "the walker" means is one truth across all four surfaces and none
+can offer what another would refuse. The rover, the ship, and the on-foot
+figure see no prompt and cannot begin; you morph first, then begin -- the
+button never transitions the form for you (forceWalker is off the begin
+path; it survives on the __forceWave debug hook). The 2026-07-22
+any-ground-form + forceWalker design and the brief walk-in variant are both
+superseded. Between-wave controls and the walk-out auto-recall are
+untouched throughout.
 
-Open dial: no hint is shown to a rover/foot player standing in a ring that
-the walker is the key. If seams read as inert, a "MORPH TO ACTIVATE" whisper
-is a one-line add.
-
-Gated in extraction-loop.test.mjs: the walk-in under canFight, the shared
-predicate pinned verbatim, button + prompt absence, between-wave survival.
-Three break classes red-proven (gate dropped, trigger removed, button
-reintroduced).
+Gated in extraction-loop.test.mjs (the one-truth predicate law, the
+walker-gated prompt and begin, no-morph-on-begin, no walk-in trigger,
+between-wave survival), plus cave-entry #3/#4 and the action-visual mode
+law. Five break classes red-proven: prompt gate widened, begin gate
+dropped, forceWalker reintroduced, canFight decoupled, walk-in
+reintroduced.

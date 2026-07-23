@@ -5,6 +5,8 @@
 import { SurfaceScene as BaseSurfaceScene } from './surfaceScene.js';
 import {
   canTakeOff,
+  inDepositZone,
+  isGroundedWalker,
   cavernForMouth,
   extractorState,
   flightDebug,
@@ -102,8 +104,9 @@ export class SurfaceScene extends BaseSurfaceScene {
     let mode = onFoot ? 'mount' : 'dismount';
     if (takeoff) mode = 'takeoff';
     else if (combat.inCombat) mode = 'combat';
-    // 'extract' mode retired (Mac, 2026-07-23): arming is the walker's walk-in now,
-    // so the on-foot button never offers it
+    // 'extract' shows in the WALKER only (Mac, 2026-07-23): the same predicate
+    // as the prompt and the seal, so the icon never offers what the begin refuses
+    else if (isGroundedWalker() && inDepositZone()) mode = 'extract';
     else if (extractor && extractor.state === 'between') {
       mode = extractor.wave >= extractor.waves ? 'recall' : 'next';
     }
