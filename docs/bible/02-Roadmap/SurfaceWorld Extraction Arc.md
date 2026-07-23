@@ -28,6 +28,28 @@ crew-rig. The survey instrument re-ranks after every landing.
 
 ---
 
+## Slice 4a — surfaceCombat (the clean half): SHIPPED 2026-07-22
+
+The combat render is BRAIDED through the morph render — player and enemies
+share one buildWalker pipeline, and the projectile/FX draws interleave with
+the player's own — so slice 4 split on judgment: 4a lifts the clean pieces
+and proves the seam before the braid is touched. `src/space/surfaceCombat.js`:
+`drawEventRing` (its flag consult moving with it), `drawEnemyActor`,
+`drawCombatEnemies` — 264 moved lines byte-identical. The SIM stays whole:
+wave state machine, slam timings, projectiles, damage — the 1:1 law with the
+dungeon untouched, and the slam/charge constants both halves read BIND across
+the seam rather than fork (SLAM_ROCKET/STRIKE/REC, LANCER_CHARGE, ENEMY_HP).
+The enemy render buffers and palette (created beside roverBuf, whose geometry
+they share) stay at their creation site and ride the head push as refs.
+First parity run: 20/20 — the ticked COMBAT sims, the golden's most
+sensitive group, held through the seam with zero incidents. node-markers'
+shared-primitive law now reads both sides. surfaceWorld: 6,489 → 6,263.
+83/83 suites, all five flags proven. **Remaining for 4b:** the projectile/FX
+draw braid (bolts, enemy bolts, shells, sparks, floaters, slam telegraph,
+defeat wash) — interleaved with the player morph render at ~3557–3700 and
+beyond; cut when the drive slice's survey clarifies which side of that seam
+the morph render itself lands on.
+
 ## Slice 3 — extractorRig: SHIPPED 2026-07-22
 
 `src/space/extractorRig.js` (357 lines): the baked machine and everything

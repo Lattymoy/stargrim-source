@@ -13,6 +13,9 @@ import { dirname, join } from 'path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const world = readFileSync(join(root, 'src', 'space', 'surfaceWorld.js'), 'utf8');
+// slice 4a moved drawEventRing to surfaceCombat.js; the ring's CALL SITES and
+// drawNodeBeacon stay over there, so the gate reads both sides
+const combat = readFileSync(join(root, 'src', 'space', 'surfaceCombat.js'), 'utf8');
 const strip = stripCode;
 const w = strip(world);
 
@@ -39,7 +42,7 @@ function beaconCallsWith(rgb) {
 }
 
 ok('the two shared primitives both exist', () => {
-  return /function drawEventRing\(/.test(w) && /function drawNodeBeacon\(/.test(w);
+  return /function drawEventRing\(/.test(strip(combat)) && /function drawNodeBeacon\(/.test(w);
 });
 
 // Each node draws the ground ring in its own colour.
