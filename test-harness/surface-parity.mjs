@@ -352,7 +352,7 @@ async function sweep(browser) {
   return out;
 }
 
-const server = await createServer({ root, server: { port: PORT }, logLevel: 'silent' });
+const server = await createServer({ root, server: { port: PORT, watch: null }, logLevel: 'silent' });
 await server.listen();
 const browser = await chromium.launch();
 

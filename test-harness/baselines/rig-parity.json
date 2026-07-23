@@ -1,0 +1,30 @@
+{
+  "w": 200,
+  "h": 240,
+  "scenarios": {
+    "idle": {
+      "hash": "d5d51407",
+      "ink": 99
+    },
+    "walk": {
+      "hash": "18e0d16c",
+      "ink": 98
+    },
+    "weaponHold": {
+      "hash": "47245d45",
+      "ink": 124
+    },
+    "melee": {
+      "hash": "aaa89fc5",
+      "ink": 117
+    },
+    "headAssembled": {
+      "hash": "b5bf2c45",
+      "ink": 23
+    },
+    "recolored": {
+      "hash": "fd32645b",
+      "ink": 99
+    }
+  }
+}
