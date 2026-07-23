@@ -47,6 +47,8 @@ import { startingShip } from '../vessel/moduleModel.js';
  * @property {{id: string, qty: number}[]} surfaceInv on-person surface loot (stacking items), stored to cargo at the vessel + lost on death
  * @property {object} ship    persistent ship: { spec, hull, fuel, cargo, weapon }
  * @property {object} crew    persistent crew roster (from starfarer/roster)
+ * @property {Object<string,{claimed:(string|number)[],looted:(string|number)[],wrecks:object[]}>} surfaces
+ *   per-body verdicts (Persistence Arc S2): claimed/looted site keys + dynamic wrecks, keyed galaxy/system/body
  * @property {{slots: object[], equipped: number}} morphs
  *   what the player owns, bounded by the hangar (src/game/morphRoster.js). Seeded with
  *   starterSpec() in slot 0, equipped, since 2026-07-23: the starter IS a morph. An
@@ -116,6 +118,12 @@ export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
     // exactly as it always has while now being a real spec that can be stored, swapped and
     // flown off like any other.
     morphs: createRoster(starterSpec()),
+    // PER-BODY SURFACE VERDICTS (Persistence Arc S2): what the player DID on each surface --
+    // claimed sites, looted sites, and the machines they left behind -- keyed by
+    // galaxy/system/body. Loaded into the live module Sets on surface entry, stored back on
+    // exit; before this, every landing wiped them (resetMorphState cleared on entry), so a
+    // wreck claimed on planet A was claimable again after one trip to orbit.
+    surfaces: {},
     progress: {
       systemsVisited: 0, // the TRAVEL CLOCK: crew wages are denominated in this
       discovered: {}, // keyed by galaxySeed/systemSeed -> true

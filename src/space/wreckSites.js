@@ -118,6 +118,23 @@ export function addDynamicWreck(w) {
   return site;
 }
 
+// S2 persistence: the dynamic set as plain data, and back. Specs are pure JSON (probed in
+// S1), so the snapshot IS the array.
+export function snapshotDynamicWrecks() {
+  return dynamicWrecks.map((w) => ({ ...w }));
+}
+export function loadDynamicWrecks(arr) {
+  dynamicWrecks.length = 0;
+  let maxN = 0;
+  for (const w of Array.isArray(arr) ? arr : []) {
+    dynamicWrecks.push({ ...w });
+    // the key counter must clear every restored key, or the next forfeit collides
+    const n = typeof w.key === 'string' && w.key.startsWith('dyn') ? +w.key.slice(3) : 0;
+    if (n > maxN) maxN = n;
+  }
+  dynN = Math.max(dynN, maxN);
+}
+
 export function clearDynamicWrecks() {
   dynamicWrecks.length = 0;
 }

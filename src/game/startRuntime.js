@@ -14,6 +14,7 @@
 import { Runtime } from './Runtime.js';
 import { createGameState, setLocation } from './gameState.js';
 import { loadFromStorage, saveToStorage } from './saveGame.js';
+import { gameClock } from '../space/gameClock.js';
 import { cavernDebugSeed, createCavernDebugGame } from './cavernDebug.js';
 import { selectDesign, DESIGNS } from '../vessel/vessel.js';
 import { StargazeScene } from './stargazeScene.js';
@@ -60,6 +61,7 @@ export function startRuntime(canvas, opts = {}) {
     (debugCavernSeed !== null
       ? createCavernDebugGame(debugCavernSeed)
       : loadFromStorage() || createGameState());
+  gameClock.setElapsed((game && game.clock) || 0); // the ledgered restore hook, finally wired (S2)
 
   // Player hull: one of the three designs, picked from the save's root seed --
   // random per new game, stable for a given save. Sets the shared vessel

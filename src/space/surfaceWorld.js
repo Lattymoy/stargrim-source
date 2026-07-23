@@ -52,7 +52,13 @@ const FIG_PX = 20; // on-foot figure blit height (locked with Mac)
 // (FIG_RUN_SPEED and FIG_GAIT_RATE went into src/morph/drive.js with the motion they
 // described -- FOOT_SPEED and FOOT_GAIT_RATE -- so the cavern moves on the same numbers.)
 import { zonesNear, ZoneRuntime } from './encounterZones.js';
-import { wrecksNear, addDynamicWreck, WRECK_CELL } from './wreckSites.js';
+import {
+  wrecksNear,
+  addDynamicWreck,
+  snapshotDynamicWrecks,
+  loadDynamicWrecks,
+  WRECK_CELL,
+} from './wreckSites.js';
 
 import { RENDER_FEATURES } from './renderFeatures.js';
 
@@ -2568,6 +2574,37 @@ export function launchMorphDeparture(spec) {
  * @param {object} spec the machine being forfeited (null = nothing to leave; false)
  * @returns {object|false} the dynamic wreck site, or false
  */
+/** The body's verdict key, or null when the location has no body (debug boots). */
+export function surfaceKey(loc) {
+  if (!loc || loc.bodyId == null) return null;
+  return (loc.galaxySeed ?? 'g') + '/' + (loc.systemSeed ?? 's') + '/' + loc.bodyId;
+}
+
+/**
+ * S2: fill the live verdict state from the game's per-body store. Runs AFTER createSurface,
+ * because createSurface -> resetMorphState clears exactly these -- load-before-reset was the
+ * obvious wrong order and is a gated break class.
+ */
+export function loadSurfaceVerdicts(game, key) {
+  if (!game || !key) return;
+  const v = game.surfaces && game.surfaces[key];
+  if (!v) return;
+  for (const k of v.claimed || []) claimedSites.add(k);
+  for (const k of v.looted || []) lootedSites.add(k);
+  loadDynamicWrecks(v.wrecks || []);
+}
+
+/** S2: write the live verdict state back to the game, keyed by body. */
+export function storeSurfaceVerdicts(game, key) {
+  if (!game || !key) return;
+  if (!game.surfaces) game.surfaces = {};
+  game.surfaces[key] = {
+    claimed: [...claimedSites],
+    looted: [...lootedSites],
+    wrecks: snapshotDynamicWrecks(),
+  };
+}
+
 export function forfeitMorphWreck(spec) {
   if (!spec) return false;
   const x = V.onFoot ? V.parkX : buggy.x;

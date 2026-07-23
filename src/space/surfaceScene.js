@@ -46,6 +46,9 @@ import {
   hydratePlayerMorph,
   launchMorphDeparture,
   forfeitMorphWreck,
+  surfaceKey,
+  loadSurfaceVerdicts,
+  storeSurfaceVerdicts,
   isOnFoot,
   forceDismount,
   enteredMouth,
@@ -248,6 +251,8 @@ export class SurfaceScene extends Scene {
       // hero and being invalidated a frame later
       hydratePlayerMorph(this._game);
       createSurface(this._resolved.biome, this._resolved.variant);
+      // AFTER createSurface: its resetMorphState clears exactly what this loads (S2)
+      loadSurfaceVerdicts(this._game, surfaceKey(this._game && this._game.location));
       // Build the arrival cloud textures HERE, in the scene's enter(), rather than letting
       // them build lazily on the descent's first frame. Six-octave fbm at 220x220, three
       // textures on a normal world and ten on a gas giant, is a synchronous stall -- and the
@@ -274,7 +279,10 @@ export class SurfaceScene extends Scene {
     void H;
   }
 
-  exit() {
+  exit(game) {
+    // the verdicts ride the game tree home before Runtime's scene-switch autosave fires,
+    // which runs right after this returns -- the ordering is the whole persistence (S2)
+    storeSurfaceVerdicts(game || this._game, surfaceKey((game || this._game || {}).location));
     this._touchId = null;
     this._pointers.clear();
     this._actionGesture = null;

@@ -9,6 +9,15 @@ import { createGameState } from '../../src/game/gameState.js';
 import { claim, equippedSpec } from '../../src/game/morphRoster.js';
 import { generateMorphSpec, starterSpec } from '../../src/morph/morphgen.js';
 import { hangarLevel } from '../../src/vessel/moduleModel.js';
+import {
+  surfaceKey,
+  loadSurfaceVerdicts,
+  storeSurfaceVerdicts,
+  forfeitMorphWreck,
+  resetMorphState,
+} from '../../src/space/surfaceWorld.js';
+import { wrecksNear } from '../../src/space/wreckSites.js';
+import { gameClock } from '../../src/space/gameClock.js';
 
 const t = harness('save-game');
 
@@ -99,6 +108,81 @@ t.ok('the autosave rides scene switches and the tab hiding', () => {
     rt.slice(i, i + 80).includes('this.active = next;') &&
     sr.includes('visibilitychange') &&
     sr.includes('saveToStorage(game)')
+  );
+});
+
+// ── S2: per-body surface verdicts ────────────────────────────────────────────────────────
+t.ok('verdicts store per body, survive the landing wipe, and reload whole', () => {
+  const g = createGameState(0x1234);
+  g.location = { galaxySeed: 5, systemSeed: 9, bodyId: 'planet_0' };
+  const key = surfaceKey(g.location);
+  resetMorphState();
+  const site = forfeitMorphWreck(starterSpec());
+  storeSurfaceVerdicts(g, key);
+  resetMorphState(); // the entry wipe that used to eat everything
+  const gone = wrecksNear(site.x, site.y, 360, 1, null, 3).filter((w) => w.dynamic).length === 0;
+  loadSurfaceVerdicts(g, key);
+  const back = wrecksNear(site.x, site.y, 360, 1, null, 3).filter((w) => w.dynamic);
+  const ok = gone && back.length === 1 && !!back[0].spec && key === '5/9/planet_0';
+  resetMorphState();
+  return ok;
+});
+
+t.ok('a restored save carries the verdicts, and two bodies stay isolated', () => {
+  const g = createGameState(0x1234);
+  g.surfaces = {
+    '5/9/a': { claimed: [11], looted: [], wrecks: [] },
+    '5/9/b': { claimed: [22], looted: [], wrecks: [] },
+  };
+  const r = restoreGame(serializeGame(g));
+  return r.surfaces['5/9/a'].claimed[0] === 11 && r.surfaces['5/9/b'].claimed[0] === 22;
+});
+
+t.ok('restored dynamic-wreck keys cannot collide with the next forfeit', () => {
+  const g = createGameState(0x1234);
+  const key = '5/9/c';
+  g.surfaces = {
+    [key]: {
+      claimed: [],
+      looted: [],
+      wrecks: [{ key: 'dyn7', x: 0, y: 0, state: 'FUNCTIONAL', spec: starterSpec() }],
+    },
+  };
+  resetMorphState();
+  loadSurfaceVerdicts(g, key);
+  const next = forfeitMorphWreck(starterSpec());
+  const ok = next.key !== 'dyn7' && +next.key.slice(3) > 7;
+  resetMorphState();
+  return ok;
+});
+
+t.ok('a bodiless location is a null key, and both IO calls no-op on it', () => {
+  const g = createGameState(0x1234);
+  resetMorphState();
+  loadSurfaceVerdicts(g, surfaceKey({ universeSeed: 1 }));
+  storeSurfaceVerdicts(g, null);
+  return surfaceKey(null) === null && Object.keys(g.surfaces).length === 0;
+});
+
+t.ok('the scene loads AFTER createSurface and stores in exit, ahead of the switch autosave', () => {
+  const sc = stripCode(readFileSync('src/space/surfaceScene.js', 'utf8'));
+  const cs = sc.indexOf('createSurface(this._resolved.biome');
+  const ld = sc.indexOf('loadSurfaceVerdicts(this._game');
+  const ex = sc.indexOf('exit(game) {');
+  return cs > -1 && ld > cs && ex > -1 && sc.slice(ex, ex + 300).includes('storeSurfaceVerdicts(');
+});
+
+t.ok('the travel clock rides the save and the boot restores it', () => {
+  gameClock.setElapsed(123);
+  const g = createGameState(0x1234);
+  // saveToStorage snapshots the clock, but storage is absent headlessly -- assert the seam
+  const sv = stripCode(readFileSync('src/game/saveGame.js', 'utf8'));
+  const sr = stripCode(readFileSync('src/game/startRuntime.js', 'utf8'));
+  gameClock.setElapsed(0);
+  return (
+    sv.includes('game.clock = gameClock.getElapsed();') &&
+    sr.includes('gameClock.setElapsed((game && game.clock) || 0);') &&
+    !!g
   );
 });
 

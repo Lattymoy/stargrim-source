@@ -14,6 +14,7 @@
 // A version MISMATCH refuses loudly (returns null) rather than guessing: the envelope
 // version only moves when the merge rule itself can no longer bridge the shapes.
 import { createGameState } from './gameState.js';
+import { gameClock } from '../space/gameClock.js';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'stargrim-save-v1';
@@ -53,6 +54,8 @@ export function saveToStorage(game) {
   const st = storage();
   if (!st) return false;
   try {
+    // the travel clock is module state, not tree state: snapshot it at the save moment (S2)
+    game.clock = gameClock.getElapsed();
     st.setItem(SAVE_KEY, serializeGame(game));
     return true;
   } catch {
