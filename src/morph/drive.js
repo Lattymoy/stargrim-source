@@ -2,7 +2,7 @@
 // Mac 2026-07-19: "combat, movement, etc should be 1 to 1 from the surface."
 //
 // The surface has driven the walker on these four numbers since the form existed, as locals
-// inside surfaceWorld's updateMorph. The dungeon drove on its own -- instant velocity, no
+// inside surfaceDrive's updateMorph (surfaceWorld's until [[SurfaceView Arc]] V4). The dungeon drove on its own -- instant velocity, no
 // acceleration, no friction, no turn rate -- so the same machine handled like a different
 // machine depending on which scene it stood in. They are one module now, imported by both,
 // because two copies of a feel is a feel that drifts.

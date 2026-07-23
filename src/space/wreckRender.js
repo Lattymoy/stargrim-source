@@ -11,9 +11,8 @@
 //   - initWreckRender(deps): bind-once references into surfaceWorld's live
 //     world (the camera object, projection fns, terrain queries, the claimed
 //     set) -- stable for the life of the module
-//   - syncWreckView(v): the three names that REASSIGN over there (the frame
-//     ctx, the buffer width, gas-giant mode), pushed at their five mutation
-//     sites, so the verbatim bodies keep reading plain identifiers
+//   - V (surfaceView.js): every per-frame view name reads the shared object
+//     directly since [[SurfaceView Arc]] V1 retired the sync mirrors
 import { wrecksNear, isBurning, WRECK_CELL } from './wreckSites.js';
 import { prepareWreck } from '../morph/wreck.js';
 import { generateMorphSpec } from '../morph/morphgen.js';

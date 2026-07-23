@@ -11,8 +11,9 @@
 //   - direct imports: drawText, the feature flag
 //   - initExtractorRig(deps): bind-once -- w2sG, cdDigit + CD_LABEL (shared
 //     display math that the logic ticks also read, so it stays over there)
-//   - syncExtractorView(v): the per-frame view + logic state this reads
-//     (extractor, cdRing, depositNode ride the ONE head push with the view)
+//   - V (surfaceView.js): the per-frame view + logic state (extractor,
+//     cdRing, depositNode) reads the shared object directly since
+//     [[SurfaceView Arc]] V1 retired the sync mirrors
 import { drawText } from '../ui/pixelText.js';
 import { RENDER_FEATURES } from './renderFeatures.js';
 import { V } from './surfaceView.js';

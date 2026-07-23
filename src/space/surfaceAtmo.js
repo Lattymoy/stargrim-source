@@ -9,8 +9,8 @@
 //   - direct imports: terrainKernel amounts/sun/noise, the feature flag
 //   - initAtmo(deps): bind-once -- the buggy object, tod, and surfaceWorld's
 //     hoisted pure helpers (clamp01, fade, fbmC, fbmT, gasRamp)
-//   - syncAtmoView(v): gasGiantMode, onFoot, arrivalT -- the reassigned
-//     names, pushed at every mutation site over there
+//   - V (surfaceView.js): the reassigned names read the shared object
+//     directly since [[SurfaceView Arc]] V1 retired the sync mirrors
 // GAS_CRUISE moved WITH the deck (it is the cloud band's cruise altitude);
 // the flight code imports it back from here.
 import {

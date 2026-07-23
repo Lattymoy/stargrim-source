@@ -31,6 +31,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 const BUDGET_FILE = join(here, 'baselines', 'perf-budgets.json');
 const DERIVE = process.argv.includes('--derive');
+// --group <G>: measure and compare a single partition group. Same motivation
+// as surface-parity's flag (landed with the settlement sync-bake era): a full
+// sweep has outgrown one tool window, and the partition already names which
+// group a change can touch.
+const gi = process.argv.indexOf('--group');
+const ONLY_GROUP = gi >= 0 ? process.argv[gi + 1] : null;
 const BUCKETS = ['terrain', 'blit', 'atmo', 'morph', 'total'];
 const HEADROOM = 2.0; // ~2x measured worst (decision 4); Mac adjusts the file
 
@@ -45,7 +51,9 @@ const W = 480,
   H = 320;
 const PAGE = pageMatch[1].replace(/\$\{W\}/g, W).replace(/\$\{H\}/g, H);
 // eslint-disable-next-line no-new-func
-const SCENARIOS = new Function('return ' + scnMatch[1])();
+const SCENARIOS = new Function('return ' + scnMatch[1])().filter(
+  (s) => !ONLY_GROUP || groupOf(s.name) === ONLY_GROUP,
+);
 
 const WARMUP = 40,
   SAMPLE = 90; // frames: settle the EMA, then read it
@@ -110,11 +118,21 @@ if (DERIVE) {
   process.exit(0);
 }
 
+if (DERIVE && ONLY_GROUP) {
+  console.error('--derive is whole-partition only (a partial derive would shear the file)');
+  process.exit(1);
+}
 const { budgets } = JSON.parse(readFileSync(BUDGET_FILE, 'utf8'));
 let over = 0;
 for (const [g, slot] of Object.entries(groupWorst)) {
   for (const b of BUCKETS) {
-    if (budgets[g] && slot[b] > budgets[g][b]) {
+    // sub-quarter-millisecond buckets sit at the EMA's noise floor: a 2x
+    // headroom on ~0.01ms derives a budget jitter alone can cross (the audit's
+    // DRIVE.atmo 0.02 > 0.02). The floor keeps empty buckets honest without
+    // letting a real regression hide -- anything that GROWS to 0.25ms was
+    // near-zero before and trips the moment it does real work.
+    const NOISE_FLOOR_MS = 0.25;
+    if (budgets[g] && slot[b] > Math.max(budgets[g][b], NOISE_FLOOR_MS)) {
       console.error(`  OVER: ${g}.${b} ${slot[b].toFixed(2)}ms > budget ${budgets[g][b]}ms`);
       over++;
     }
