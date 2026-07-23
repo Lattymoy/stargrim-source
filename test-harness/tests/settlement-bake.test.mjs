@@ -8,6 +8,9 @@ import {
   bakeSettlementLayout,
   CITY_PLINTH_H,
 } from '../../src/space/settlementBake.js';
+import { project, spriteBounds, shelfPack, paintFaces, shadeStep as shadeStepRef, DEPTH_K, HEIGHT_K } from '../../src/space/obliquePaint.js';
+import { buildBuilding } from '../../src/space/structureModels.js';
+import { structurePalette } from '../../src/space/structurePalette.js';
 import { configure, elevAt, setSurfaceCarve } from '../../src/space/terrainKernel.js';
 import {
   SETTLEMENTS_ENABLED,
@@ -68,15 +71,27 @@ t.ok('THE ANCHOR LAW: every anchored link end sits AT its platform height, exact
     return okA && okB;
   });
 });
-t.ok('the carve round-trips through the kernel: city centres read platformZ, road samples read roadZ', () => {
+t.ok('the carve round-trips through the kernel: pads, streets, and roads all read true', () => {
   configure(BARREN);
   setSurfaceCarve(bake.carve);
-  const cityOk = allOf(bake.cities, (c) => elevAt(c.x, c.y) === Math.fround(c.platformZ));
+  const c = bake.cities[0];
+  // a pad point reads the PAD height (pads carve before their platform --
+  // first hit wins), and a street point between pads reads the platform
+  const pad = c.pads[0];
+  const padOk = elevAt(pad.x, pad.y) === Math.fround(pad.z);
+  let streetOk = false;
+  for (let dx = -c.hx + 10; dx < c.hx && !streetOk; dx += 7) {
+    const px = c.x + dx,
+      py = c.y;
+    if (c.pads.some((q) => Math.abs(px - q.x) <= q.hx + 4 && Math.abs(py - q.y) <= q.hy + 4))
+      continue; // inside or on a pad skirt
+    streetOk = elevAt(px, py) === Math.fround(c.platformZ);
+  }
   const l = bake.links[0];
   const mid = l.samples[(l.samples.length / 2) | 0];
   const roadOk = elevAt(mid.x, mid.y) === Math.fround(mid.roadZ);
   setSurfaceCarve(null);
-  return cityOk && roadOk;
+  return padOk && streetOk && roadOk;
 });
 t.ok('carve arrays are well-formed: strides exact, every value finite', () => {
   return (
@@ -144,6 +159,122 @@ t.ok('the host contracts hold in source: stale-generation drop, watchdog, dynami
     /WATCHDOG_MS/.test(host) &&
     /import\('\.\/settlementBake\.js'\)/.test(host) &&
     /initSettlements\(settlementSeed\(feature/.test(surf)
+  );
+});
+
+// ── S4: placement, pads, painter, packer, and the render seam ──────────────
+t.ok('every placed building stands INSIDE its city platform on a real pad height', () => {
+  if (!bake.buildings.length) return false;
+  return allOf(bake.buildings, (b) => {
+    const c = bake.cities[b.city];
+    const inPlat = Math.abs(b.x - c.x) <= c.hx && Math.abs(b.y - c.y) <= c.hy;
+    const onPad = c.pads.some(
+      (pd) =>
+        Math.abs(b.x - pd.x) <= pd.hx + 0.5 &&
+        Math.abs(b.y - pd.y) <= pd.hy + 0.5 &&
+        Math.abs(b.z - pd.z) < 1e-6,
+    );
+    return inPlat && onPad;
+  });
+});
+t.ok('the oblique constants are single-homed and match the sprite pipeline', () => {
+  if (DEPTH_K !== 0.6 || HEIGHT_K !== 0.86) return false;
+  const tuner = stripCode(
+    readFileSync(new URL('../../prototypes/building-builder.html', import.meta.url), 'utf8'),
+  );
+  // the tuner still shows the same math -- either by import or by the exact constants
+  return /DEPTH_K = 0\.6/.test(tuner) || /from '\.\.\/src\/space\/obliquePaint\.js'/.test(tuner);
+});
+t.ok('the painter draws back-to-front -- the RECORDED fill sequence matches depth order', () => {
+  // the first cut asserted a trivially-true property of a recomputed sort and
+  // sat green over a gutted painter -- this one records what actually painted
+  const faces = buildBuilding('house', 3);
+  const pal = structurePalette('graphite');
+  const rec = [];
+  const stub = {
+    imageSmoothingEnabled: false,
+    _fs: '',
+    set fillStyle(v) {
+      this._fs = v;
+    },
+    get fillStyle() {
+      return this._fs;
+    },
+    strokeStyle: '',
+    lineWidth: 1,
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    closePath() {},
+    fill() {
+      rec.push(this._fs);
+    },
+    stroke() {},
+  };
+  const painted = paintFaces(stub, faces, pal, {});
+  const meanDepth = (f) => f.p.reduce((m, v) => m + project(v).depth, 0) / f.p.length;
+  const colOf = (f) => {
+    const c = pal[f.slot][shadeStepRef(f)];
+    return `rgb(${c[0]},${c[1]},${c[2]})`;
+  };
+  const expected = faces
+    .slice()
+    .sort((a, b) => meanDepth(a) - meanDepth(b))
+    .map(colOf);
+  return (
+    painted === faces.length &&
+    rec.length === faces.length &&
+    rec.every((v, i) => v === expected[i])
+  );
+});
+t.ok('the shelf packer overlaps nothing and loses nothing', () => {
+  const sizes = [];
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < 40; i++) {
+    h = (h * 16777619) >>> 0;
+    sizes.push({ w: 8 + (h % 90), h: 8 + ((h >> 8) % 120) });
+  }
+  const pk = shelfPack(sizes, 256, 1);
+  if (pk.at.length !== sizes.length) return false;
+  for (let i = 0; i < sizes.length; i++)
+    for (let j = i + 1; j < sizes.length; j++) {
+      const a = { ...pk.at[i], ...sizes[i] },
+        b = { ...pk.at[j], ...sizes[j] };
+      if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) return false;
+    }
+  return allOf(pk.at, (q, i) => q.x + sizes[i].w <= pk.w && q.y + sizes[i].h <= pk.h);
+});
+t.ok('spriteBounds anchors the base point inside the sprite', () => {
+  const faces = buildBuilding('tower', 1);
+  const bb = spriteBounds(faces);
+  return (
+    bb.anchorX >= 0 &&
+    bb.anchorX <= bb.maxX - bb.minX &&
+    bb.anchorY >= 0 &&
+    bb.anchorY <= bb.maxY - bb.minY
+  );
+});
+t.ok('the render seam holds in source: worker sprites, host atlas, slice gates, surfaceWorld lines', () => {
+  const wk = stripCode(
+    readFileSync(new URL('../../src/space/settlementBakeWorker.js', import.meta.url), 'utf8'),
+  );
+  const host = stripCode(
+    readFileSync(new URL('../../src/space/settlementWorld.js', import.meta.url), 'utf8'),
+  );
+  const rend = stripCode(
+    readFileSync(new URL('../../src/space/settlementRender.js', import.meta.url), 'utf8'),
+  );
+  const surf = stripCode(
+    readFileSync(new URL('../../src/space/surfaceWorld.js', import.meta.url), 'utf8'),
+  );
+  return (
+    /typeof OffscreenCanvas === 'undefined'/.test(wk) &&
+    /transferToImageBitmap\(\)/.test(wk) &&
+    /settlementSprites/.test(host) &&
+    /if \(!SETTLEMENTS_ENABLED\) return;/.test(rend) &&
+    /order\.sort\(\(a, q\) => a\.b\.y - q\.b\.y\);/.test(rend) &&
+    /renderSettlements\(\);/.test(surf) &&
+    /initSettlementRender\(\{ projX, projY \}\);/.test(surf)
   );
 });
 

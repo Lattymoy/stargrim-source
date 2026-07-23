@@ -100,6 +100,7 @@ import {
   setMouthDryTest,
 } from './caveMouths.js';
 import { renderWreckSites, wreckSpotOk, initWreckRender } from './wreckRender.js';
+import { renderSettlements, initSettlementRender } from './settlementRender.js';
 import { wreckYield } from './wreckYield.js';
 import { buildProcBuggy } from '../morph/morphbody.js';
 import {
@@ -1272,6 +1273,7 @@ function renderSurface(ctx, w, h, opts) {
   // second: every burning wreck repainting every frame, with the flame cycling 350 times
   // a second. Seconds is the unit this renderer wants.
   renderCaveMouths(); // the ground opens before anything standing on it is drawn
+  renderSettlements(); // baked buildings under the wrecks' painter order
   renderWreckSites(nowT / 1000); // world props before the player's machine
   renderMorph();
   const _ptMorph = _pp ? _now() : 0;
@@ -2172,6 +2174,8 @@ initWreckRender({
   inRiverCorridor,
   claimedSites,
 });
+// the settlement render slice's bind-once seam (S4), beside the wreck init
+initSettlementRender({ projX, projY });
 // the atmo slice's bind-once seam (extraction slice 2) -- placed with the
 // wreck init, below every bound declaration: the TDZ taught this on day one
 // and repeated the lesson today

@@ -22,6 +22,7 @@ import { setSurfaceCarve } from './terrainKernel.js';
 export const SETTLEMENTS_ENABLED = false; // -> RENDER_FEATURES at S5 with a golden rebaseline
 
 let layout = null;
+let sprites = null; // { bitmap, rects, pix } from the worker's S4 atlas, or null
 let worker = null;
 let gen = 0;
 let bakeStartedAt = 0;
@@ -34,10 +35,18 @@ export function settlementLayout() {
   return layout;
 }
 
+/** The S4 building atlas ({ bitmap, rects, pix }) or null (no worker path,
+ *  no buildings, or the layout has not landed). The render slice reads this. */
+export function settlementSprites() {
+  return sprites;
+}
+
 /** Drop the current layout and clear the kernel carve. Surface teardown. */
 export function clearSettlements() {
   gen++;
   layout = null;
+  if (sprites && sprites.bitmap && sprites.bitmap.close) sprites.bitmap.close();
+  sprites = null;
   setSurfaceCarve(null);
   if (watchdog !== null) {
     clearTimeout(watchdog);
@@ -45,8 +54,9 @@ export function clearSettlements() {
   }
 }
 
-function applyBake(l) {
+function applyBake(l, sp) {
   layout = l;
+  sprites = sp || null;
   setSurfaceCarve(l.carve);
   // S3 WIRING TASK, flagged loudly: chunks the field cache baked BEFORE this
   // landed are pre-carve -- the ring must be invalidated here when the render
@@ -83,7 +93,7 @@ export function initSettlements(seed, amounts, opts) {
     // bundle never carries the bake while the switch is off
     import('./settlementBake.js').then((m) => {
       if (myGen !== gen) return; // the surface changed under the bake
-      applyBake(m.bakeSettlementLayout(seed, amounts, opts));
+      applyBake(m.bakeSettlementLayout(seed, amounts, opts), null); // headless: no sprites
     });
     return;
   }
@@ -98,7 +108,7 @@ export function initSettlements(seed, amounts, opts) {
           watchdog = null;
         }
         if (e.data.id !== gen) return; // stale bake: the surface moved on
-        applyBake(e.data.layout);
+        applyBake(e.data.layout, e.data.sprites);
       };
       worker.onerror = () => {
         worker = null; // this session gets no settlements rather than a stall

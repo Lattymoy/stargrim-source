@@ -324,8 +324,24 @@ wreck/foe atlas doctrine) and ships with the layout. **Comprehensive audit RECOR
 date**: [[Settlement Audit 2026-07-23]] -- one defect found and fixed (the mid-bake
 frankenstein chunk; era now stamped at chunk BIRTH and mid-bake wips abandoned), the
 measured numbers, the contracts table S4/S5 build against, 67 assertions / 29 red-proven
-break classes. Next: S4 on the locked path, S5 the registry flag + golden rebaseline on
-Mac's eye.
+break classes. **S4 SHIPPED 2026-07-23 -- buildings end to end on the locked path.** `obliquePaint.js`
+single-homes the sprite pipeline's projection, light, shade-step, a pure ctx-agnostic
+`paintFaces` (back-to-front, gated on the RECORDED fill sequence after the first ordering
+assertion sat green over a gutted sort), `spriteBounds` with a base-point anchor, and a
+deterministic `shelfPack`. The bake places buildings per city (`placeBuildings` on the
+city's own seed-varied base, translated to world space, z anchored to the pad the lot
+stands on) and adds PAD RELIEF: every block pad is a carve rect BEFORE its parent platform
+row (first-hit-wins), so pads read raised, streets read platform, and the round-trip law
+grew to three levels. The worker paints every placed building ONCE to an OffscreenCanvas
+atlas (per-instance, Mac's locked call) and transfers the ImageBitmap; headless ships no
+sprites and the render slice draws nothing. `settlementRender.js` is born-extracted on the
+wreckRender doctrine -- injected deps beside `initWreckRender`, per-frame state from
+`surfaceView.V`, back-to-front by world y, bounds-culled anchored blits scaled by ZV --
+and surfaceWorld's whole S4 diff is one import block, one render line, one init line.
+**Split to S4b for Mac's eye: city walls + gateways** (they need a world-px scale
+decision; the platform, pads and streets already read from the carve + material).
+settlement-bake grows to 17; six more break classes red. Next: S4b walls/gateways, S5 the
+registry flag + golden rebaseline on Mac's eye.
 
 
 

@@ -30,10 +30,11 @@ export default [
         Worker: 'readonly',
         URL: 'readonly',
         URLSearchParams: 'readonly',
-        // Web Worker context (terrainWorker.js)
+        // Web Worker context (terrainWorker.js, settlementBakeWorker.js)
         self: 'readonly',
         postMessage: 'readonly',
         onmessage: 'writable',
+        OffscreenCanvas: 'readonly',
       },
     },
     rules: {

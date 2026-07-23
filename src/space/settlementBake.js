@@ -13,7 +13,7 @@
 
 import { configure, setSurfaceCarve, elevAt } from './terrainKernel.js';
 import { scatterNodes, buildNetwork } from './roadNetwork.js';
-import { buildCityBase, cityGates, CITY_SKIRT_W } from './cityModels.js';
+import { buildCityBase, cityGates, cityPlots, placeBuildings, CITY_SKIRT_W } from './cityModels.js';
 
 /** Per-city plinth height above local ground (buildCityBase's default). */
 export const CITY_PLINTH_H = 26;
@@ -44,6 +44,7 @@ export function bakeSettlementLayout(seed, amounts, opts = {}) {
   // translate the gates into world-space ports, and anchor the platform to
   // the local uncarved ground + plinth
   const cities = [];
+  const buildings = [];
   for (const n of nodes) {
     if (n.kind !== 'city') continue;
     const citySeed = (seed ^ ((n.x | 0) * 73856093) ^ ((n.y | 0) * 19349663)) >>> 0;
@@ -54,10 +55,39 @@ export function bakeSettlementLayout(seed, amounts, opts = {}) {
       if (g.nx !== 0) hx = Math.max(hx, Math.abs(g.x));
       else hy = Math.max(hy, Math.abs(g.y));
     }
-    const platformZ = elevAt(n.x, n.y) + CITY_PLINTH_H;
+    const groundZ = elevAt(n.x, n.y);
+    const platformZ = groundZ + CITY_PLINTH_H;
     n.ports = cityGates.map((g) => ({ x: n.x + g.x, y: n.y + g.y, nx: g.nx, ny: g.ny }));
     n.platformZ = platformZ;
-    cities.push({ x: n.x, y: n.y, seed: citySeed, hx, hy, platformZ });
+    // PAD RELIEF: each block pad is a small raised rect above street level.
+    // Pads carve rows go BEFORE their parent platform row -- carveAt's city
+    // loop is first-hit-wins, so a pad wins inside its own rect and the
+    // platform covers the streets between.
+    const pads = cityPlots.map((pl) => ({
+      x: n.x + pl.cx,
+      y: n.y + pl.cy,
+      hx: pl.w / 2,
+      hy: pl.d / 2,
+      z: groundZ + pl.z,
+    }));
+    // BUILDINGS (S4, per-instance sprite path): the placement policy runs on
+    // the city's own seed-varied base; entries translate to world space, and
+    // z anchors to the pad the lot stands on.
+    for (const e of placeBuildings(citySeed)) {
+      buildings.push({
+        x: n.x + e.x,
+        y: n.y + e.y,
+        z: groundZ + e.z,
+        type: e.type,
+        seed: e.seed,
+        scheme: e.scheme,
+        sx: e.sx,
+        sy: e.sy,
+        sz: e.sz,
+        city: cities.length,
+      });
+    }
+    cities.push({ x: n.x, y: n.y, seed: citySeed, hx, hy, platformZ, pads });
   }
 
   const net = buildNetwork(nodes, opts.net ?? {});
@@ -77,16 +107,27 @@ export function bakeSettlementLayout(seed, amounts, opts = {}) {
       roads[w++] = sm.corridor;
       roads[w++] = sm.skirt;
     }
-  const cityRows = new Float32Array(cities.length * 6);
-  cities.forEach((c, i) => {
-    const o = i * 6;
-    cityRows[o] = c.x;
-    cityRows[o + 1] = c.y;
-    cityRows[o + 2] = c.hx;
-    cityRows[o + 3] = c.hy;
-    cityRows[o + 4] = c.platformZ;
-    cityRows[o + 5] = CITY_SKIRT_W;
-  });
+  const PAD_SKIRT = 4; // a pad's short edge wall, blended tight
+  let rowCount = 0;
+  for (const c of cities) rowCount += c.pads.length + 1;
+  const cityRows = new Float32Array(rowCount * 6);
+  let cw = 0;
+  for (const c of cities) {
+    for (const pd of c.pads) {
+      cityRows[cw++] = pd.x;
+      cityRows[cw++] = pd.y;
+      cityRows[cw++] = pd.hx;
+      cityRows[cw++] = pd.hy;
+      cityRows[cw++] = pd.z;
+      cityRows[cw++] = PAD_SKIRT;
+    }
+    cityRows[cw++] = c.x;
+    cityRows[cw++] = c.y;
+    cityRows[cw++] = c.hx;
+    cityRows[cw++] = c.hy;
+    cityRows[cw++] = c.platformZ;
+    cityRows[cw++] = CITY_SKIRT_W;
+  }
 
   return {
     seed: seed >>> 0,
@@ -108,6 +149,7 @@ export function bakeSettlementLayout(seed, amounts, opts = {}) {
         kind: sm.kind,
       })),
     })),
+    buildings,
     junctions: net.junctions.map((j) => ({ x: j.x, y: j.y })),
     droppedCount: net.dropped.length,
     carve: { roads, cities: cityRows },
