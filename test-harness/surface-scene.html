@@ -10,7 +10,8 @@
       import { SurfaceScene } from '../src/space/surfaceScene.js';
       import { createGameState } from '../src/game/gameState.js';
       import { equippedSpec } from '../src/game/morphRoster.js';
-      import { generateMorphSpec } from '../src/morph/morphgen.js';
+      import { generateMorphSpec, starterSpec } from '../src/morph/morphgen.js';
+      import { setPlayerMorph, flightDebug, isOnFoot, forceDismount, enterMorph, enterFoundMorph } from '../src/space/surfaceWorld.js';
       const c = document.getElementById('c');
       // SIZED FROM THE VIEWPORT. It was hardcoded 390x844, so a "desktop" playwright viewport
       // still handed the scene W<H and it picked the MOBILE hud config -- the desktop shot
@@ -51,6 +52,33 @@
           1,
         );
       };
+      // swap the RENDERED machine directly, so the authored starter and a rolled morph can be
+      // shot from the same camera on the same ground -- the only honest way to compare them
+      window.__setSpec = (seed) => {
+        setPlayerMorph(seed == null ? starterSpec() : generateMorphSpec(seed));
+        return seed == null ? 'STARTER' : generateMorphSpec(seed).name;
+      };
+      window.__motion = () => {
+        const d = flightDebug();
+        return { onFoot: isOnFoot(), x: d.x, y: d.y, z: d.z, vx: d.vx, vy: d.vy };
+      };
+      // mount a chosen spec in a chosen FORM through the real production path, so the buggy
+      // can be seen on the ground rather than the ship shape the arrival descent leaves you in
+      let __k = 900;
+      window.__mountAs = (seed, form) => {
+        const spec = seed == null ? starterSpec() : generateMorphSpec(seed);
+        forceDismount();
+        // the site has to sit where the player IS, and carry a FRESH key: a reused key is a
+        // site already claimed, and enterFoundMorph then returns false silently
+        const d = flightDebug();
+        const ok = enterFoundMorph(
+          { key: ++__k, state: 'FUNCTIONAL', form, x: d.x, y: d.y, heading: 0.6 },
+          spec,
+        );
+        return { ok, name: spec.name || 'STARTER' };
+      };
+      window.__dismount = () => forceDismount();
+      window.__mount = () => enterMorph();
       sc.enter(game, ctx, W, H);
       let frames = 0;
       function loop() {
