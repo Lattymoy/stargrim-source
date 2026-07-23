@@ -1,0 +1,181 @@
+name: Cockpit Icon Pass
+
+on:
+  push:
+    branches: [feature/cockpit-amber-icons]
+
+permissions:
+  contents: write
+
+jobs:
+  apply-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/cockpit-amber-icons
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Reconcile all cockpit icon consumers
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          def replace(path, old, new):
+              p = Path(path)
+              text = p.read_text()
+              if old not in text:
+                  raise SystemExit(f'missing expected block in {path}: {old[:80]!r}')
+              p.write_text(text.replace(old, new, 1))
+
+          replace(
+              'src/ui/cockpitHud.js',
+              "export const LAYOUT = { left: ['MAP', 'CARGO'], center: 'MENU', right: ['SHIP', 'LOG'] };",
+              "export { LAYOUT, renderCockpitHud } from './cockpitHudBar.js';",
+          )
+          replace(
+              'src/ui/cockpitHud.js',
+              'export function renderCockpitHud(ctx, W, H, cfg, state) {',
+              '// Retained only as a byte-history reference. The public export above is cockpitHudBar.js.\nfunction renderLegacyCockpitHud(ctx, W, H, cfg, state) {',
+          )
+
+          replace(
+              'prototypes/cockpit-hud.html',
+              "const state = { active: 'MAP', context: 'other', t: 0 };",
+              "const state = { active: 'FACTIONS', context: 'other', t: 0 };",
+          )
+          replace(
+              'prototypes/cockpit-hud.html',
+              """        const all = [...LAYOUT.left, LAYOUT.center, ...LAYOUT.right];
+          all.forEach((lbl) => {
+            const b = document.createElement('button');
+            b.textContent = lbl;
+            if (lbl === state.active) b.className = 'on';
+            b.onclick = () => {
+              state.active = lbl;
+              buildTabs();
+              render();
+            };
+            host.appendChild(b);
+          });""",
+              """        const all = [...LAYOUT.left, { id: LAYOUT.center }, ...LAYOUT.right];
+          all.forEach((bay) => {
+            const id = bay.id;
+            const b = document.createElement('button');
+            b.textContent = id;
+            if (id === state.active) b.className = 'on';
+            b.onclick = () => {
+              state.active = id;
+              buildTabs();
+              render();
+            };
+            host.appendChild(b);
+          });""",
+          )
+
+          replace(
+              'prototypes/hud.html',
+              "import { renderCockpitHud, renderVisorHud, DEFAULT_CFG } from './cockpit-hud.js';",
+              "import { renderCockpitHud, renderVisorHud, DEFAULT_CFG } from './cockpit-hud.js';\n      import { COCKPIT_LAYOUT, isDeferredCockpitBay } from '../src/ui/cockpitBayIcons.js';",
+          )
+          replace(
+              'prototypes/hud.html',
+              "let openPanel = 'NONE'; // target panel: NONE | CARGO | SHIP | LOG",
+              "let openPanel = 'NONE'; // target panel: NONE | CARGO | SHIP",
+          )
+          replace(
+              'prototypes/hud.html',
+              "return px < padX + w ? 'MAP' : 'CARGO';",
+              "return px < padX + w ? COCKPIT_LAYOUT.left[0].id : COCKPIT_LAYOUT.left[1].id;",
+          )
+          replace(
+              'prototypes/hud.html',
+              "return px < rWingStart + w ? 'SHIP' : 'LOG';",
+              "return px < rWingStart + w\n            ? COCKPIT_LAYOUT.right[0].id\n            : COCKPIT_LAYOUT.right[1].id;",
+          )
+          replace(
+              'prototypes/hud.html',
+              """        if (bay === 'CARGO' || bay === 'SHIP' || bay === 'LOG') {
+          const next = openPanel === bay ? 'NONE' : bay;
+          // crossfade when swapping one fully-open panel for another
+          if (next !== 'NONE' && shown !== 'NONE' && shown !== next && progress > 0.9) {
+            fadeFrom = shown;
+            fade = 0;
+          }
+          openPanel = next;
+        } else if (bay === 'MAP' || bay === 'MENU') {
+          openPanel = 'NONE'; // not built yet — return to the cockpit view
+        }
+        detail.open = false;""",
+              """        if (bay === 'CARGO' || bay === 'SHIP') {
+          const next = openPanel === bay ? 'NONE' : bay;
+          // crossfade when swapping one fully-open panel for another
+          if (next !== 'NONE' && shown !== 'NONE' && shown !== next && progress > 0.9) {
+            fadeFrom = shown;
+            fade = 0;
+          }
+          openPanel = next;
+        } else if (isDeferredCockpitBay(bay)) {
+          return; // FACTIONS / DISCOVERIES are design-only until their systems land
+        } else if (bay === 'MENU') {
+          openPanel = 'NONE';
+        }
+        detail.open = false;""",
+          )
+
+          replace(
+              'prototypes/log-panel.html',
+              "active: 'LOG'",
+              "active: 'DISCOVERIES'",
+          )
+
+          doc = Path('docs/bible/03-Systems/Cockpit HUD.md')
+          text = doc.read_text()
+          marker = '## Amber bay icons (LOCKED — 2026-07-23)'
+          if marker in text:
+              raise SystemExit('Cockpit HUD icon section already exists')
+          text += """
+
+---
+
+## Amber bay icons (LOCKED — 2026-07-23)
+
+The four side-bay text tags are replaced by authored **14×10 pixel glyphs** drawn
+at runtime by `src/ui/cockpitBayIcons.js`. They are not image assets and do not
+use font characters. Integer `fillRect` cells render at 14×10 on mobile and
+28×20 on desktop, using only the existing amber palette's bright and dim values.
+
+Order is **FACTIONS · CARGO | MENU | SHIP · DISCOVERIES**. `COCKPIT_LAYOUT`
+contains stable interaction IDs plus icon metadata; the renderer never derives
+behavior from visible text. CARGO and SHIP keep their live panels. FACTIONS and
+DISCOVERIES are deliberately deferred: the HUD claims their taps so input cannot
+fall through to the world, but dispatches no hidden MAP or LOG action.
+
+`src/ui/cockpitHudBar.js` owns the bar renderer. `src/ui/cockpitHud.js` re-exports
+that public bar while retaining the visor, popup, palette, configuration, and
+context medallion. `src/ui/cockpitHudChrome.js` is the complete chrome entrypoint,
+and `prototypes/cockpit-hud.js` is now a re-export shim, so runtime, warp, and
+prototype views cannot drift onto different bay visuals.
+"""
+          doc.write_text(text)
+          PY
+
+      - run: npm ci
+      - run: npm run verify
+      - run: npm run test:fast
+
+      - name: Commit verified pass and remove this one-time workflow
+        shell: bash
+        run: |
+          rm .github/workflows/cockpit-icon-pass.yml
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -A
+          git commit -m "HUD icons: complete amber icon integration"
+          git push origin HEAD:feature/cockpit-amber-icons
