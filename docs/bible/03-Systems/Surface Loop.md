@@ -321,10 +321,10 @@ band test as planets, a contained first world to learn on.
   scene), **DELETED 2026-06-13**. The current surface is the morph traversal
   (`prototypes/surface-view.html` + `rover.js`): procedural planetary terrain the
   buggy / mech drives. Surface-loop building blocks re-home onto it.
-- **A pickup system** — `pickups[]` with `dropPickup`, collect-on-walkover at
-  `PICKUP_RADIUS` (currently `hp`/`ammo` dropped by killed enemies). This is the
-  seed of loot/material collection — extend it from combat-drops to placed
-  surface salvage + mined materials.
+- **A pickup system** — the prototype's `pickups[]` walkover-radius collect.
+  The SHIPPED form went further: kill drops vacuum to the player on a bezier at
+  arena clear (`vacuumDrops` in surfaceWorld), no fixed radius constant. Extend
+  it from combat-drops to placed surface salvage + mined materials.
 - **Combat** — enemies, weapons, the full ground-combat layer (the threat cost).
   Design direction (drag-to-aim ranged + fodder/boss enemies) in [[Ground Combat]].
 - **Exposure model** — specced in [[Surface Survival]] (hostility → temp/O₂
@@ -620,8 +620,9 @@ upscale, uniformly, near and far.
 ### Turning the pixelation OFF — what it actually costs (`?rs=N`, 2026-07-19)
 
 Mac: *"I think we can turn it off. You keep avoiding that."* Fair, so here is the
-number rather than another workaround. `?rs=N` overrides `RS_BASE` so the cost is
-measurable on a real device instead of argued.
+number rather than another workaround. `?rs=N` overrides the resolution preset
+(the prototype's `RS_BASE` became `SURFACE_RESOLUTION_PRESETS` in
+graphicsSettings) so the cost is measurable on a real device instead of argued.
 
 | | median frame | colours in the near band |
 | --- | --- | --- |
@@ -646,7 +647,7 @@ That is the real trade, and it is a three-way one:
 2. **RS 1 inline** — crisp, no lag, ~10× cost.
 3. **RS 1 + worker** — crisp, fast, land lag (already rejected).
 
-**A fourth worth considering: `RS_BASE = 1` with the governor left live.** The
+**A fourth worth considering (prototype terms: `RS_BASE` at 1, governor live).** The
 governor already coarsens under sustained load and refines when there is
 headroom, so a fast device would run full resolution and a slow one would fall
 back on its own. That turns "is it affordable" from a global guess into a

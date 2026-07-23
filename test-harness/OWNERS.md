@@ -12,6 +12,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 |---|---|
 | ambience.test.mjs | AUDIO |
 | audio-rng.test.mjs | AUDIO |
+| bible-drift.test.mjs | META |
 | bible.test.mjs | META |
 | cave-entry.test.mjs | CAVERN |
 | cave-mouths.test.mjs | CAVERN |

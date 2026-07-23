@@ -10,6 +10,25 @@ S6 ships the ledger for Mac's one-pass ruling (6); `test:fast` stays manual (7).
 **S8 SHIPPED 2026-07-22**: tree-wide marker scan + the bible gate in the
 pre-commit hook, gated by `precommit-hook.test.mjs`, proven red both ways (a
 planted marker blocked a real commit; gutting the bible line failed the gate).
+**S7 SHIPPED 2026-07-22**: the bible <-> code drift gate is live
+(`bible-drift.test.mjs`). The law, calibrated on a full same-day report of all
+three live sections: EXISTENCE is enforced only for docs whose FIRST Status
+line says built (SHIPPED / INTEGRATED / LIVE / wired) — DESIGN, PROTOTYPE and
+RECORD docs legitimately quote unbuilt or retired symbols and stay report-only
+(the retired combat prototype's 15 constants are the proof case); VALUE CLAIMS
+(`NAME = n`) are enforced EVERYWHERE the name exists, since a design doc
+misquoting a real constant is drift too; and the COLLISION WATCH puts every
+doc-referenced constant exported at conflicting values on a ledger that
+EXPIRES (CELL_H is the sole entry; the gate fails if it stops being a
+collision and the row lingers). Corpus = src + prototypes + editors + tools,
+comment-stripped. The calibration run found and fixed real rot the day the
+gate landed: Surface Loop still described the retired prototype's
+PICKUP_RADIUS and RS_BASE (recast to the shipped vacuumDrops and
+SURFACE_RESOLUTION_PRESETS), and the gate then caught MY OWN patch quoting a
+hypothetical as a value claim — the law held, the doc's phrasing gave way.
+Proven red three ways (fake symbol in a built doc, stale value claim, ghost
+ledger entry); the first two plants initially LANDED AS ESCAPED BACKTICKS and
+proved nothing — replanted properly before trusting the green.
 **S5 SHIPPED 2026-07-22**: the golden-coverage law is live. surfaceWorld
 carries a RENDER_FEATURES registry (wrecks / caveMouths / atmo / eventRings /
 extractor), one flag per world-feature render path, consulted at each path's
