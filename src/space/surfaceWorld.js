@@ -795,6 +795,7 @@ const eventMarkers = []; // glowing-tip telegraph beacons (world-space): { x, y,
  *           dashOffset?: number, seal?: number, strikeAng?: number, strike?: number }} o
  */
 function drawEventRing(g, wx, wy, radius, o) {
+  if (!RENDER_FEATURES.eventRings) return;
   const cx = projX(wx);
   const cy = projY(wy, elevAt(wx, wy));
   const rx = radius * ZV;
@@ -1465,6 +1466,7 @@ export function cloudFieldPlacement(e, f, sa, sd, w, h) {
 
 // the arrival atmosphere: cloud planes warped through the projection + altitude haze
 function renderArrivalAtmo(ctx, w, h) {
+  if (!RENDER_FEATURES.atmo) return;
   // cloud deck on cloud-bearing biomes whenever the ship is airborne: the lowest layer is the
   // persistent surface-flight deck, the high layer + whiteout only show during the arrival drop.
   if (!arrivalAtmo || onFoot || buggy.morphS <= 0.5) return;
@@ -1930,6 +1932,22 @@ const buggy = {
   climbS: 0, // ship flight: eased climb rate (feeds the nose-trim pitch)
   gearS: 1, // landing gear 0 up .. 1 down (eases by taxi speed)
 };
+// ── RENDER FEATURE REGISTRY (Gate Housekeeping Arc S5) ──────────────────────
+// One flag per world-feature render path, consulted at each path's single choke
+// point. Two jobs: (1) the golden-coverage law -- every flag here must MOVE at
+// least one parity scenario when turned off, proven by
+// test-harness/golden-coverage.mjs -- and (2) the extraction seam map: each
+// surfaceWorld slice takes its flag with it when it moves out. Gameplay never
+// touches these; they exist for the harness (window.__renderFeatures).
+export const RENDER_FEATURES = {
+  wrecks: true,
+  caveMouths: true,
+  atmo: true,
+  eventRings: true,
+  extractor: true,
+};
+if (typeof window !== 'undefined') window['__renderFeatures'] = RENDER_FEATURES;
+
 // dev/test: teleport the player onto the nearest encounter zone so the normal seal path fires
 // next update (forces a combat wave for in-combat perf/parity measurement). no-op if no walkable
 // zone is in range. side-effect only -- the real seal + spawn run through the live update path.
@@ -2792,6 +2810,7 @@ export function lootWreck(site, spec, bodyType) {
 }
 
 function renderCaveMouths() {
+  if (!RENDER_FEATURES.caveMouths) return;
   const near = mouthsNear(cam.x, cam.y, MOUTH_CELL, SEED, null, 2);
   if (!near.length) return;
   near.sort((a, b) => a.y - b.y); // back to front, like every other world prop
@@ -2939,6 +2958,7 @@ function drawWreckPlume(w, sx, sy, t) {
 }
 
 function renderWreckSites(t) {
+  if (!RENDER_FEATURES.wrecks) return;
   // dev/test: what this call actually drew, so a probe can count sightings during real
   // driving instead of inferring them from density arithmetic
   const _sight =
@@ -3473,7 +3493,7 @@ function renderMorph() {
   //    belongs to the machine instead of to the frame -- and each ring reaches
   //    further than the last, so the THIRD arrives at the boundary as the wall
   //    goes up. The countdown physically builds the thing that traps you.
-  if (extractor && extractor.state === 'countdown' && !gasGiantMode) {
+  if (RENDER_FEATURES.extractor && extractor && extractor.state === 'countdown' && !gasGiantMode) {
     const E = extractor;
     const [cx0, cy0] = w2sG(E.x, E.y);
     const cy0h = cy0 - 46 * T_HS * ZV;
@@ -3519,7 +3539,7 @@ function renderMorph() {
     gctx.restore();
   }
   // each tick's ring reaches further; the third lands on the boundary
-  if (extractor && cdRing >= 0 && cdRing < 0.9 && !gasGiantMode) {
+  if (RENDER_FEATURES.extractor && extractor && cdRing >= 0 && cdRing < 0.9 && !gasGiantMode) {
     const E = extractor;
     const [rx0, ry0] = w2sG(E.x, E.y);
     const k = cdRing / 0.9;
@@ -3542,7 +3562,7 @@ function renderMorph() {
   //    industry as the mothership: the chassis is grey steel and amber is a
   //    LIGHTING colour on it, never paint. Three legs, not four -- three reads as
   //    landed, four reads as furniture. See [[Extraction Visual Design]].
-  if (extractor && !gasGiantMode && EXA.ready) {
+  if (RENDER_FEATURES.extractor && extractor && !gasGiantMode && EXA.ready) {
     // ── BAKED SPRITE PATH ──
     // 8 yaws; the heading is the machine's facing relative to the camera, which
     // for a fixed-yaw surface camera is just its head angle.
@@ -3571,7 +3591,7 @@ function renderMorph() {
       gctx.fill();
       gctx.globalCompositeOperation = 'source-over';
     }
-  } else if (extractor && !gasGiantMode) {
+  } else if (RENDER_FEATURES.extractor && extractor && !gasGiantMode) {
     // ── FALLBACK: the canvas-primitive machine, drawn when the atlas has not
     //    loaded. Absent is worse than plain, and a cold load must still show it.
     const E = extractor;

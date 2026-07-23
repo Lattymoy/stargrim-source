@@ -10,6 +10,22 @@ S6 ships the ledger for Mac's one-pass ruling (6); `test:fast` stays manual (7).
 **S8 SHIPPED 2026-07-22**: tree-wide marker scan + the bible gate in the
 pre-commit hook, gated by `precommit-hook.test.mjs`, proven red both ways (a
 planted marker blocked a real commit; gutting the bible line failed the gate).
+**S5 SHIPPED 2026-07-22**: the golden-coverage law is live. surfaceWorld
+carries a RENDER_FEATURES registry (wrecks / caveMouths / atmo / eventRings /
+extractor), one flag per world-feature render path, consulted at each path's
+choke point — 0-byte against the golden with all flags true (parity 20/20
+re-verified), and each extraction slice takes its flag with it when it moves
+out. `test-harness/golden-coverage.mjs` proves the law: one parity-page boot
+per scenario, toggle-and-recapture in page, early-stop per feature — and the
+first run proved ALL FIVE features move goldens, cave mouths and the extractor
+included (the record's two holes, both now covered by the driven COMBAT
+capture). The fast half is `render-features.test.mjs` (registry contract:
+exact flags, real consult sites, window reach, prover-lifts-never-copies),
+proven red by a stripped guard; its no-copy assert SELF-MATCHED through its
+own lifting regex on the first cut and was sharpened to the define-vs-call
+distinction. The survey's worker false-darks are FIXED (worker-URL spawns are
+edges now): the honest dark set is 9 modules / 1,918 lines, every one under a
+standing verdict — recorded in the survey addendum.
 **S6 SHIPPED + DECISIONS 5 AND 6 TAKEN 2026-07-22** (Mac's delegation: "make
 the best decisions for our future"). [[Dead Code Ledger 2026-07-22]]: thirteen
 functions + cascades DELETED (~330 lines, every one verified single-reference,

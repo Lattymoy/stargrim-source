@@ -67,8 +67,10 @@ const imports = {}; // rel -> Set(rel)
 for (const f of files) {
   const t = stripCode(readFileSync(f, 'utf8'));
   const out = new Set();
-  for (const m of t.matchAll(/from\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]/g)) {
-    const spec = m[1] || m[2];
+  for (const m of t.matchAll(
+    /from\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]|new Worker\(\s*new URL\(\s*['"]([^'"]+)['"]/g,
+  )) {
+    const spec = m[1] || m[2] || m[3]; // a worker spawned by URL is reached, not dark
     if (!spec || !spec.startsWith('.')) continue;
     let p = resolve(dirname(f), spec);
     if (!/\.(js|mjs)$/.test(p)) p += '.js';

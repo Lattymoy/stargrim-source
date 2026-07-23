@@ -81,6 +81,25 @@ openCave (documented parked), terrainWorker/terrainBakeWorker (worker entry
 points — imported by string URL, invisible to an import graph; likely
 false-dark, verify in S5), gameClock.
 
+## Addendum (S5, same day): the dark set resolved
+
+The two worker suspicions were REAL false-darks: `terrainWorker` and
+`terrainBakeWorker` are spawned by `new Worker(new URL(...))` — a string edge no
+import graph sees. The survey instrument now counts worker-URL spawns as edges,
+and the honest dark set is **9 modules / 1,918 lines**, every one carrying a
+standing verdict rather than silence: `universeRender` (KNOWN editor-tethered,
+leaves with its panel — [[Dead Code Ledger 2026-07-22]]); the staged-buildings
+family (`roadModels`, `cityModels`, `roadPalette`, `structurePalette` — gated
+when the runtime wiring lands, per the standing buildings item); `starMap`
+(superseded map view; one look owed when universeRender's panel goes, likely the
+same exit); `synth` (the abandoned-explorations shelf); `openCave` (documented
+parked); `gameClock` (save-staging, sibling of the KNOWN `setElapsed`).
+
+The golden-coverage law (S5) closes the other half of the reach question:
+every RENDER_FEATURES flag in surfaceWorld now provably moves at least one
+parity scenario — including cave mouths and the extractor, the record's two
+holes, both proven by the driven COMBAT capture.
+
 ## Seam proposal — surfaceWorld
 
 The file's own banners mark the cut lines: THE BAKED EXTRACTOR (406), MELEE SLAM
