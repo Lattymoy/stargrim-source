@@ -52,7 +52,7 @@ const FIG_PX = 20; // on-foot figure blit height (locked with Mac)
 // (FIG_RUN_SPEED and FIG_GAIT_RATE went into src/morph/drive.js with the motion they
 // described -- FOOT_SPEED and FOOT_GAIT_RATE -- so the cavern moves on the same numbers.)
 import { zonesNear, ZoneRuntime } from './encounterZones.js';
-import { wrecksNear, WRECK_CELL } from './wreckSites.js';
+import { wrecksNear, addDynamicWreck, WRECK_CELL } from './wreckSites.js';
 
 import { RENDER_FEATURES } from './renderFeatures.js';
 
@@ -2427,6 +2427,25 @@ export function launchMorphDeparture(spec) {
   const heading = V.onFoot ? V.parkHeading : buggy.heading;
   departures.push({ spec, x, y, z: elevAt(x, y), heading, t: 0 });
   return true;
+}
+
+/**
+ * The machine forfeited on a full-roster claim STAYS PUT, like all the other wreckages
+ * (Mac 2026-07-23). Symmetric with launchMorphDeparture: same pose capture, opposite fate --
+ * a stored machine extracts itself, a lost one becomes a FUNCTIONAL wreck where it stands,
+ * claimable again at the same price as any other find. Must run BEFORE enterFoundMorph
+ * repoints the park to the claimed site.
+ *
+ * @param {object} spec the machine being forfeited (null = nothing to leave; false)
+ * @returns {object|false} the dynamic wreck site, or false
+ */
+export function forfeitMorphWreck(spec) {
+  if (!spec) return false;
+  const x = V.onFoot ? V.parkX : buggy.x;
+  const y = V.onFoot ? V.parkY : buggy.y;
+  const heading = V.onFoot ? V.parkHeading : buggy.heading;
+  const form = buggy.morphS > 0.5 ? 'ship' : buggy.morph > 0.5 ? 'bot' : 'buggy';
+  return addDynamicWreck({ x, y, heading, form, state: 'FUNCTIONAL', spec });
 }
 
 export function wreckFloater(site, txt, colour) {

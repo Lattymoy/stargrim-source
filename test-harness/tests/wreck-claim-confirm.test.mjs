@@ -19,9 +19,12 @@ import { SurfaceScene } from '../../src/space/surfaceScene.js';
 import { createGameState } from '../../src/game/gameState.js';
 import { claimOutcome, hangarCapacity, equippedSpec } from '../../src/game/morphRoster.js';
 import { hangarLevel, startingShip } from '../../src/vessel/moduleModel.js';
+import { wrecksNear, WRECK_CELL } from '../../src/space/wreckSites.js';
+import { starterSpec } from '../../src/morph/morphgen.js';
 import { ShipPanelController } from '../../src/ui/shipPanelController.js';
 import { generateMorphSpec } from '../../src/morph/morphgen.js';
 import {
+  forfeitMorphWreck,
   launchMorphDeparture,
   resetMorphState,
   setPlayerMorph,
@@ -259,6 +262,64 @@ t.ok('the departure steps in the render pass, never in updateMorph', () => {
     worldSrc2.slice(inRender, step + 200).includes('V.dtReal') &&
     !driveSrc.includes('departures.length - 1')
   );
+});
+
+// ── THE FORFEITED MACHINE STAYS PUT (Mac: "like all the other wreckages") ────────────────
+t.ok('a forfeit leaves a FUNCTIONAL wreck carrying the machine itself', () => {
+  resetMorphState();
+  const site = forfeitMorphWreck(starterSpec());
+  const seen = wrecksNear(site.x, site.y, WRECK_CELL, 42, null, 2).filter((w) => w.dynamic);
+  const ok =
+    site.state === 'FUNCTIONAL' && !!site.spec && seen.length === 1 && seen[0].key === site.key;
+  resetMorphState();
+  return ok && forfeitMorphWreck(null) === false;
+});
+
+t.ok('a dynamic key is a string and cannot collide with the cell-hash key space', () => {
+  resetMorphState();
+  const site = forfeitMorphWreck(starterSpec());
+  const ok = typeof site.key === 'string';
+  resetMorphState();
+  return ok;
+});
+
+t.ok('the CONFIRM path leaves the wreck before entering; the FREE path never does', () => {
+  const confirm = sceneSrc.slice(
+    sceneSrc.indexOf('_confirmWreckClaim() {'),
+    sceneSrc.indexOf("wreckFloater(c.site, 'CLAIMED'"),
+  );
+  // code anchors only: the first cut ended the slice at a COMMENT, which stripCode removes,
+  // so the slice ran to -1 and swallowed the confirm path -- the assertion failed on its own
+  // anchor, not on the code. The free branch precedes _confirmWreckClaim in the file.
+  const free = sceneSrc.slice(
+    sceneSrc.indexOf('const leaving = equippedSpec(roster);'),
+    sceneSrc.indexOf('_confirmWreckClaim() {'),
+  );
+  return (
+    confirm.indexOf('forfeitMorphWreck(c.forfeits)') > -1 &&
+    confirm.indexOf('forfeitMorphWreck') < confirm.indexOf('enterFoundMorph(c.site') &&
+    !free.includes('forfeitMorphWreck')
+  );
+});
+
+t.ok('a wreck that carries a spec renders and claims AS that spec, never a reroll', () => {
+  const wr = stripCode(readFileSync('src/space/wreckRender.js', 'utf8'));
+  return (
+    wr.includes('w.spec || generateMorphSpec(w.morphSeed)') &&
+    sceneSrc.includes('site.spec || generateMorphSpec(site.morphSeed)')
+  );
+});
+
+t.ok('a dims-less forfeited buggy routes to the authored builder, not the throwing one', () => {
+  const wr = stripCode(readFileSync('src/space/wreckRender.js', 'utf8'));
+  const i = wr.indexOf('spec.body.buggy.family');
+  return i > -1 && wr.slice(i, i + 220).includes('buildRover(WRECK_PAL)');
+});
+
+t.ok('a surface reset clears the machines left behind', () => {
+  const driveSrc = stripCode(readFileSync('src/space/surfaceDrive.js', 'utf8'));
+  const i = driveSrc.indexOf('departures.length = 0;');
+  return i > -1 && driveSrc.slice(i, i + 260).includes('clearDynamicWrecks();');
 });
 
 t.done();

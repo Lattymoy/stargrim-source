@@ -72,6 +72,7 @@ import {
   tempAmt,
 } from './terrainKernel.js';
 import { V } from './surfaceView.js';
+import { clearDynamicWrecks } from './wreckSites.js';
 
 // bind-once seam (set by surfaceWorld at boot, below every bound declaration)
 let GRAV,
@@ -1817,6 +1818,7 @@ export function resetMorphState() {
   lootedSites.clear();
   claimedSites.clear();
   departures.length = 0; // a machine mid-climb does not follow you to the next surface
+  clearDynamicWrecks(); // and a machine left behind stays on the surface it was left on
   V.figMov = V.figPhase = V.figRun = 0;
   buggy.x = 0;
   buggy.y = 0;

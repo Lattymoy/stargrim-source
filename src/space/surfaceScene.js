@@ -45,6 +45,7 @@ import {
   enterFoundMorph,
   hydratePlayerMorph,
   launchMorphDeparture,
+  forfeitMorphWreck,
   isOnFoot,
   isFlying,
   forceWalker,
@@ -386,7 +387,7 @@ export class SurfaceScene extends Scene {
   _actOnWreck() {
     const site = this._wreckInReach;
     if (!site || !this._game) return false;
-    const spec = generateMorphSpec(site.morphSeed);
+    const spec = site.spec || generateMorphSpec(site.morphSeed);
 
     // ── FUNCTIONAL: you take the MACHINE ────────────────────────────────────
     if (site.state === 'FUNCTIONAL') {
@@ -446,8 +447,14 @@ export class SurfaceScene extends Scene {
     this._wreckConfirm = null;
     if (!c || !this._game || !canEnterFoundMorph(c.site)) return;
     const res = claim(this._game.morphs, c.spec, c.cap, true);
-    if (res.ok && enterFoundMorph(c.site, c.spec)) {
-      wreckFloater(c.site, 'CLAIMED', '150,220,255');
+    if (res.ok) {
+      // THE FORFEITED MACHINE STAYS PUT, like all the other wreckages (Mac). Before
+      // enterFoundMorph repoints the park: the wreck stands where the machine stood.
+      // FUNCTIONAL and claimable again -- at the same price as any other find, which is
+      // the machine you are now driving. The free path launches a departure instead;
+      // a lost machine has no self to extract, so this one stays.
+      forfeitMorphWreck(c.forfeits);
+      if (enterFoundMorph(c.site, c.spec)) wreckFloater(c.site, 'CLAIMED', '150,220,255');
     }
   }
 

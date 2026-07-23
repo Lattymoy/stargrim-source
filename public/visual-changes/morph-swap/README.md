@@ -54,3 +54,15 @@ one, so stepping out of the new machine froze the old one where it hung. Caught
 by this playtest (four frames, zero movement), root-fixed by moving the step to
 the render pass on `V.dtReal` -- the combat overlays' own answer to the same
 problem -- and the freeze class is now a gate assertion.
+
+## forfeit-wreck.png (2026-07-23)
+
+Mac: the forfeited machine "should stay put, like all the other wreckages." A
+full-roster CONFIRM now leaves a FUNCTIONAL dynamic wreck at the park, carrying
+the machine's own spec (a forfeited STARTER has no seed to reroll it from), and
+claimable again at the same price as any other find -- the machine you are now
+driving. In this harness frame the new machine and the wreck overlap because the
+swap happened in place; in play they separate the moment you drive off. Probed
+live: `dyn1 FUNCTIONAL` in the same `wrecksNear` list as the procedural sites,
+persisting across frames, and the dims-less starter hull rendered with ZERO page
+errors -- the `buildProcBuggy` throw class routed to the authored builder.

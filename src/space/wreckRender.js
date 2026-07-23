@@ -19,6 +19,7 @@ import { generateMorphSpec } from '../morph/morphgen.js';
 import { buildProcBuggy } from '../morph/morphbody.js';
 import {
   makePalette,
+  buildRover,
   buildWalker,
   buildShip,
   renderRoverSprite,
@@ -114,7 +115,8 @@ function wreckFaces(w) {
   let rec = wreckCache.get(w.key);
   if (rec) return rec;
   if (!WRECK_PAL) WRECK_PAL = makePalette('DESERT');
-  const spec = generateMorphSpec(w.morphSeed);
+  // A dynamic site CARRIES its machine -- a forfeited starter has no seed that rerolls it.
+  const spec = w.spec || generateMorphSpec(w.morphSeed);
   let base;
   if (w.form === 'bot')
     base = buildWalker(
@@ -137,7 +139,12 @@ function wreckFaces(w) {
   // all sites. The nine buggy families the generator produces had never reached the
   // game. (Recorded in the Buggy Audit as "two buggies, the game renders the fixed
   // one"; this wires the other one for wrecks. The PLAYER's buggy is still fixed.)
-  else base = buildProcBuggy(WRECK_PAL, spec);
+  // the dims-less routing ([[Critical Rules]]): a spec with no buggy geometry is the
+  // AUTHORED machine, and buildProcBuggy throws in sectionRing without dims. The starter is
+  // exactly that spec, and a forfeited starter is now a wreck this function must draw.
+  else if (spec.body && spec.body.buggy && spec.body.buggy.family)
+    base = buildProcBuggy(WRECK_PAL, spec);
+  else base = buildRover(WRECK_PAL);
   // prepare ONCE: breaches, scorch, lights, buckling and settling are fixed for
   // this site forever, and only the fire reads phase. Repainting through the full
   // pass spent 90% of every repaint recomputing a hull that could not change --

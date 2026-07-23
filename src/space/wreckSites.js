@@ -88,6 +88,40 @@ export function wreckForCell(ci, cj, cs, seed) {
   };
 }
 
+// ── DYNAMIC WRECKS (Mac 2026-07-23: a forfeited machine "should stay put, like all the
+// other wreckages"). The procedural set is a pure function of the cell grid and cannot hold
+// a machine the PLAYER left behind, so these ride a session list that wrecksNear merges in --
+// one merge point, so every consumer (render, proximity, claims) sees them with zero
+// call-site changes. Session-scoped like claimedSites: cleared by resetMorphState, and gone
+// on the next landing, which is the same lifetime every other site verdict already has.
+const dynamicWrecks = [];
+let dynN = 0;
+
+export function addDynamicWreck(w) {
+  const site = {
+    x: w.x,
+    y: w.y,
+    heading: w.heading || 0,
+    state: w.state || 'FUNCTIONAL',
+    form: w.form || 'buggy',
+    // the machine IS this spec -- a forfeited starter has no seed to reroll it from
+    spec: w.spec || null,
+    morphSeed: w.morphSeed || 0,
+    wreckSeed: (0x85eb ^ Math.imul(++dynN, 2654435761)) >>> 0,
+    // STRING key, deliberately: the procedural key space is ci*73856093 + cj*19349663,
+    // numeric and both-signed, and any numeric constant here could collide with some cell.
+    // A string cannot, and every consumer treats keys as opaque (Set membership, Map cache).
+    key: 'dyn' + dynN,
+    dynamic: true,
+  };
+  dynamicWrecks.push(site);
+  return site;
+}
+
+export function clearDynamicWrecks() {
+  dynamicWrecks.length = 0;
+}
+
 // Every wreck whose cell falls in the neighbourhood of a world point. `walkable`
 // is injected the same way zonesNear takes it; a wreck centred on water or a
 // cliff face is dropped rather than left hanging in the air.
@@ -110,6 +144,11 @@ export function wrecksNear(wx, wy, cs, seed, walkable, reach = 2) {
       if (walkable && !walkable(w.x, w.y)) continue;
       out.push(w);
     }
+  // the machines the player left behind, same neighbourhood radius. No walkable filter:
+  // the player PARKED there, so the ground is proven in a way a hash roll never is.
+  const r = (reach + 0.5) * cs;
+  for (const d of dynamicWrecks)
+    if (Math.abs(d.x - wx) <= r && Math.abs(d.y - wy) <= r) out.push(d);
   return out;
 }
 
