@@ -46,6 +46,18 @@ slice per commit, every landing proven.
   (idle, walk at fixed af, weapon-hold, melee, head assembled, recolored
   variant), pixel-hashed, baselined BEFORE any cut. The arc's law: every
   slice lands 6/6.
+### S1 — frames.js: SHIPPED 2026-07-23
+
+`src/rig/frames.js` (4,820 lines): the eight catalogues whole — WALK_KEYFRAMES,
+REST, WEAPON_HOLD_FRAMES, MELEE_SWING_FRAMES, JOINTS, JOINT_BY_NAME,
+ALL_FRAMES, IDLE_PARTS — plus the four limb-length constants that travel with
+REST, their only reader. 4,812 moved lines byte-identical; the sanctioned
+deltas are twelve export keywords. crew-rig imports the set and its tail
+export list re-exports unchanged, so game and prototypes never moved a
+character. The free-variable scan found the data almost pure (four constants,
+nothing else). **crew-rig.mjs: 7,261 → 2,466.** Rig parity 6/6 on its first
+real slice; 86/86 bare-exit.
+
 - **S1 — frames.js.** The pure data catalogues (IDLE_PARTS, ALL_FRAMES,
   WALK_KEYFRAMES, WEAPON_HOLD_FRAMES, MELEE_SWING_FRAMES, REST, JOINTS,
   JOINT_BY_NAME). Data first: zero logic risk, proves the barrel.
