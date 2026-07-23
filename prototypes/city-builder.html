@@ -115,6 +115,7 @@
       import { buildBuilding, structureBBox } from '../src/space/structureModels.js';
       import { structurePalette, STRUCTURE_SCHEMES } from '../src/space/structurePalette.js';
       import { buildRoad, roadFaces } from '../src/space/roadModels.js';
+      import { ihash } from '../src/space/terrainKernel.js';
 
       let gx = 3,
         gy = 3,
@@ -129,23 +130,10 @@
       let buildingFaces = [],
         roadFaces2 = [];
       const roadPal = roadPalette('asphalt');
-      // a spread of city-appropriate types, assigned across the plots
-      const CITY_MIX = [
-        'tower',
-        'spire',
-        'cooling',
-        'reactor',
-        'dome',
-        'stack',
-        'ziggurat',
-        'gate',
-        'silo',
-        'crystal',
-        'hangar',
-        'pod',
-        'bunker',
-        'ring',
-      ];
+      // building tiers for a downtown height gradient (tall core -> lower edges)
+      const TALL = ['spire', 'cooling', 'crystal', 'tower', 'stack', 'silo', 'reactor'];
+      const MID = ['ziggurat', 'gate', 'dome', 'ring', 'pod'];
+      const LOW = ['hangar', 'bunker', 'sawtooth', 'pad'];
 
       const DEPTH_K = 0.6,
         HEIGHT_K = 0.86;
@@ -331,16 +319,37 @@
           blockD: block,
           streetW: street,
           plinthH: plinth,
+          seed,
         });
         buildingFaces = [];
         roadFaces2 = [];
         if (showCity) {
           const STREET_Z = plinth;
+          let maxR = 1;
+          for (const p of cityPlots) maxR = Math.max(maxR, Math.hypot(p.cx, p.cy));
           cityPlots.forEach((plot, i) => {
-            buildBuilding(CITY_MIX[i % CITY_MIX.length], (seed + i * 13) >>> 0);
+            const h1 = ihash(i, 3, seed),
+              h2 = ihash(i, 17, seed),
+              h3 = ihash(i, 29, seed),
+              h4 = ihash(i, 41, seed);
+            if (h2 < 0.15) return; // open plaza -- leave the lot empty
+            // downtown gradient: central lots get the tall tier, edges get lower
+            const central = 1 - Math.hypot(plot.cx, plot.cy) / maxR + (h1 - 0.5) * 0.5;
+            const tier = central > 0.6 ? TALL : central > 0.3 ? MID : LOW;
+            const type = tier[Math.floor(h3 * tier.length) % tier.length];
+            buildBuilding(type, (seed + i * 13) >>> 0);
             const bb = structureBBox();
-            const bPal = structurePalette(STRUCTURE_SCHEMES[i % STRUCTURE_SCHEMES.length]);
-            buildingFaces.push(...massing(plot.cx, plot.cy, plot.z, bb.sx, bb.sy, bb.sz, bPal[1][3]));
+            // sit off-centre within the lot (organic, not dead-centre)
+            const slackX = Math.max(0, plot.w - bb.sx) / 2,
+              slackY = Math.max(0, plot.d - bb.sy) / 2;
+            const ox2 = slackX * (h1 * 2 - 1) * 0.7,
+              oy2 = slackY * (h4 * 2 - 1) * 0.7;
+            const bPal = structurePalette(
+              STRUCTURE_SCHEMES[Math.floor(h3 * STRUCTURE_SCHEMES.length) % STRUCTURE_SCHEMES.length],
+            );
+            buildingFaces.push(
+              ...massing(plot.cx + ox2, plot.cy + oy2, plot.z, bb.sx, bb.sy, bb.sz, bPal[1][3]),
+            );
           });
           cityStreets.forEach((s) => {
             buildRoad({

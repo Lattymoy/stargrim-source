@@ -22,7 +22,7 @@
 // -------------------------------------------------------------
 
 import { ROAD_SLOT } from './roadPalette.js';
-import { cellEdge, fbm, ss } from './terrainKernel.js';
+import { cellEdge, fbm, ss, ihash } from './terrainKernel.js';
 
 /** Emitted faces of the last-built city base. */
 export const cityFaces = [];
@@ -110,50 +110,80 @@ export function buildCityBase(opts = {}) {
   const padH = opts.padH ?? 14;
   const margin = opts.margin ?? 44;
 
-  const innerW = bx * bw + (bx - 1) * sw;
-  const innerD = by * bd + (by - 1) * sw;
+  const seed = (opts.seed ?? 1) >>> 0;
+  const vary = opts.varyBlocks ?? 0.42; // block-size jitter (+/- fraction)
+
+  // IRREGULAR GRID: per-column widths, per-row depths, varied street gaps -- the
+  // uniform grid was what made a city read as a spreadsheet.
+  const colW = [],
+    rowD = [],
+    colS = [],
+    rowS = [];
+  for (let i = 0; i < bx; i++)
+    colW.push(Math.round(bw * (1 + (ihash(i, 7, seed) - 0.5) * 2 * vary)));
+  for (let j = 0; j < by; j++)
+    rowD.push(Math.round(bd * (1 + (ihash(9, j, seed + 3) - 0.5) * 2 * vary)));
+  for (let i = 0; i < bx - 1; i++) colS.push(Math.round(sw * (0.8 + ihash(i, 21, seed) * 0.5)));
+  for (let j = 0; j < by - 1; j++) rowS.push(Math.round(sw * (0.8 + ihash(31, j, seed) * 0.5)));
+
+  const innerW = colW.reduce((a, b) => a + b, 0) + colS.reduce((a, b) => a + b, 0);
+  const innerD = rowD.reduce((a, b) => a + b, 0) + rowS.reduce((a, b) => a + b, 0);
   const hx = innerW / 2 + margin,
     hy = innerD / 2 + margin;
   const STREET_Z = plinthH; // platform / street level
-  const PAD_Z = plinthH + padH; // block pad tops (buildings sit here)
   const SKIRT_W = 46; // graded earth skirt width beyond the retaining wall
 
-  // block centres
-  const bcx = (i) => -innerW / 2 + bw / 2 + i * (bw + sw);
-  const bcy = (j) => -innerD / 2 + bd / 2 + j * (bd + sw);
+  // block left/top edges (cumulative)
+  const colX = [];
+  let cxAcc = -innerW / 2;
+  for (let i = 0; i < bx; i++) {
+    colX.push(cxAcc);
+    cxAcc += colW[i] + (colS[i] || 0);
+  }
+  const rowY = [];
+  let cyAcc = -innerD / 2;
+  for (let j = 0; j < by; j++) {
+    rowY.push(cyAcc);
+    cyAcc += rowD[j] + (rowS[j] || 0);
+  }
+
   const blocks = [];
   for (let i = 0; i < bx; i++)
     for (let j = 0; j < by; j++) {
-      const cx = bcx(i),
-        cy = bcy(j);
-      blocks.push({ x0: cx - bw / 2, x1: cx + bw / 2, y0: cy - bd / 2, y1: cy + bd / 2, cx, cy });
-      cityPlots.push({ cx, cy, w: bw, d: bd, z: PAD_Z });
+      const x0 = colX[i],
+        x1 = colX[i] + colW[i],
+        y0 = rowY[j],
+        y1 = rowY[j] + rowD[j];
+      const padZ = plinthH + padH * (0.55 + ihash(i, j, seed + 11) * 0.9); // varied pad height
+      const cx = (x0 + x1) / 2,
+        cy = (y0 + y1) / 2;
+      blocks.push({ x0, x1, y0, y1, cx, cy, padZ });
+      cityPlots.push({ cx, cy, w: colW[i], d: rowD[j], z: padZ });
     }
 
   // street corridors (record centre lines for road routing)
   for (let i = 0; i < bx - 1; i++) {
-    const x = (bcx(i) + bw / 2 + bcx(i + 1) - bw / 2) / 2;
-    cityStreets.push({ x0: x, y0: -hy, x1: x, y1: hy, w: sw });
+    const x = colX[i] + colW[i] + (colS[i] || 0) / 2;
+    cityStreets.push({ x0: x, y0: -hy, x1: x, y1: hy, w: colS[i] });
   }
   for (let j = 0; j < by - 1; j++) {
-    const y = (bcy(j) + bd / 2 + bcy(j + 1) - bd / 2) / 2;
-    cityStreets.push({ x0: -hx, y0: y, x1: hx, y1: y, w: sw });
+    const y = rowY[j] + rowD[j] + (rowS[j] || 0) / 2;
+    cityStreets.push({ x0: -hx, y0: y, x1: hx, y1: y, w: rowS[j] });
   }
 
   // 1) platform floor at street level (streets + margins); pads are cut out
   tessRect(-hx, hx, -hy, hy, STREET_Z, 24, foundationMat, blocks);
 
-  // 2) block pads: raised tops + short edge walls (lots the buildings stand on)
+  // 2) block pads: raised tops (each at its own height) + short edge walls
   for (const b of blocks) {
-    tessRect(b.x0, b.x1, b.y0, b.y1, PAD_Z, 22, padMat, null);
-    // four edge walls, PAD_Z down to STREET_Z
-    const wall = (ax, ay, bx2, by2, n) =>
+    tessRect(b.x0, b.x1, b.y0, b.y1, b.padZ, 22, padMat, null);
+    const wall = (wx, wy, wx2, wy2, n) =>
       face(
         [
-          [ax, ay, PAD_Z],
-          [bx2, by2, PAD_Z],
-          [bx2, by2, STREET_Z],
-          [ax, ay, STREET_Z],
+          [wx, wy, b.padZ],
+          [wx2, wy2, b.padZ],
+          [wx2, wy2, STREET_Z],
+          [wx, wy, STREET_Z],
         ],
         n,
         ROAD_SLOT.EDGE,
