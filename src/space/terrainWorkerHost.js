@@ -14,9 +14,7 @@
 // call notePrimed(w,h); tick({ctx,amounts,tod,w,h}) -> the ready set {pixels,depth,height,w,h} to
 // blit (or null), and submits a fresh frame to the worker when it is idle.
 
-import { getSurfaceCarve } from './terrainKernel.js';
 let worker = null;
-let carveSentV = -1; // last settlement-carve version shipped to the live worker
 let frameId = 0;
 let gen = 0;
 let poolW = 0,
@@ -43,7 +41,6 @@ function allocSet(s, w, h) {
 function ensureWorker() {
   if (worker) return;
   worker = new Worker(new URL('./terrainWorker.js', import.meta.url), { type: 'module' });
-  carveSentV = -1; // a fresh worker holds no carve; re-ship on its first frame
   worker.onmessage = (e) => {
     const m = e.data;
     // return the buffers to the set that was in flight
@@ -103,18 +100,12 @@ export function tick(req) {
       const s = sets[freeIdx];
       if (s.w !== w || s.h !== h || !s.pixels) allocSet(s, w, h);
       inflightIdx = freeIdx;
-      // settlement carve: ship the data ONCE per version; every other frame
-      // carries only the version number for the worker's stale check
-      const cv = getSurfaceCarve();
-      const carveMsg = cv.v !== carveSentV ? { carve: cv } : { carveV: cv.v };
-      if (cv.v !== carveSentV) carveSentV = cv.v;
       worker.postMessage(
         {
           frameId: frameId++,
           gen,
           tod,
           amounts,
-          ...carveMsg,
           ctx: { ...ctx, w, h },
           pixels: s.pixels,
           depth: s.depth,

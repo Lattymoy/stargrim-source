@@ -45,7 +45,6 @@ import {
   iceAmt,
   lavaAmt,
   tempAmt,
-  getSurfaceCarve,
 } from './terrainKernel.js';
 
 // The SAMPLER lives in the kernel (rasterTerrain reads it, and the kernel must not import
@@ -114,7 +113,6 @@ export function beginChunk(x0, y0, n, step) {
     n,
     step,
     inv: 1 / step,
-    carveV: getSurfaceCarve().v, // era at BIRTH; a carve landing mid-bake abandons the wip
     // ci/cj are declared HERE, not bolted on by gridEnsure later. Adding a property after
     // construction transitions the object's hidden class, and sampleChunk then sees two
     // shapes and its property loads go megamorphic -- measured at 117ms per frame of pure
@@ -194,12 +192,6 @@ export function bakeRows(c, maxRows) {
 
 /** Bake a whole chunk in one call. The blocking path: setup, tests, and the worker. */
 export function bakeChunk(x0, y0, n, step) {
-  // CARVE COHERENCE (Settlement Arc S3): every chunk carries the settlement-
-  // carve version it was BORN under (stamped in beginChunk, so the
-  // incremental wip path inherits it too). When the version moves -- an
-  // async settlement bake landing mid-session -- gridWant sweeps the stale
-  // chunks, gridTick abandons a mid-bake wip, and gridPublish refuses a
-  // stale-era publish. Self-healing at the cache layer.
   const c = beginChunk(x0, y0, n, step);
   bakeRows(c, n);
   return c;
@@ -251,7 +243,6 @@ export function createGrid(cells = 512, step = suggestedStep()) {
     slots: new Array(16).fill(null),
     wip: null, // the chunk under construction, if any
     baked: 0, // lifetime counter of COMPLETED chunks, for budgeting and tests
-    carveV: getSurfaceCarve().v, // settlement-carve era; gridWant sweeps on change
   };
 }
 
@@ -307,12 +298,7 @@ export function gridEnsure(g, wx, wy, vx = 0, vy = 0, rowBudget = 32) {
   // memory held for no benefit, since it cannot be read until it is complete.
   const left = rowBudget;
   if (g.wip !== null) {
-    if (g.wip.carveV !== getSurfaceCarve().v) {
-      // the settlement carve landed while this chunk was mid-bake: its early
-      // rows are pre-carve ground -- abandon rather than publish a chunk
-      // that is half one era, half the other
-      g.wip = null;
-    } else if (bakeRows(g.wip, left)) {
+    if (bakeRows(g.wip, left)) {
       g.slots[((g.wip.ci & 3) << 2) | (g.wip.cj & 3)] = g.wip; // publish; evicts the slot's old occupant
       g.baked++;
       g.wip = null;
@@ -372,8 +358,6 @@ export function attachBaked(msg) {
     y0: msg.y0,
     n: msg.n,
     step: msg.step,
-    carveV: msg.carveV, // the settlement-carve era the worker baked under
-
     inv: 1 / msg.step,
     craterAmt: msg.amounts.craterAmt,
     iceAmt: msg.amounts.iceAmt,
@@ -398,14 +382,6 @@ export function attachBaked(msg) {
  * thread, or a bake worker off it.
  */
 export function gridWant(g, wx, wy, vx = 0, vy = 0) {
-  // carve-version sweep: drop every resident chunk baked under an older
-  // settlement carve, then let the normal want logic rebake the neighbourhood
-  const cv = getSurfaceCarve().v;
-  if (g.carveV !== cv) {
-    for (let i = 0; i < g.slots.length; i++)
-      if (g.slots[i] !== null && g.slots[i].carveV !== cv) g.slots[i] = null;
-    g.carveV = cv;
-  }
   const ci = Math.floor(wx * g.inv),
     cj = Math.floor(wy * g.inv);
   const want = [[ci, cj]];
@@ -443,9 +419,6 @@ export function gridWant(g, wx, wy, vx = 0, vy = 0) {
 
 /** Publish a completed chunk into the grid. Evicts whatever shared its slot. */
 export function gridPublish(g, c) {
-  // a bake that raced a carve change is meaningless under the new ground --
-  // same law as the surface-change drop in the bake worker's reply handler
-  if (c.carveV !== undefined && c.carveV !== getSurfaceCarve().v) return g.baked;
   g.slots[((c.ci & 3) << 2) | (c.cj & 3)] = c;
   g.baked++;
   return g.baked;

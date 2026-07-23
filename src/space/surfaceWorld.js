@@ -94,7 +94,6 @@ import {
   setMouthDryTest,
 } from './caveMouths.js';
 import { renderWreckSites, wreckSpotOk, initWreckRender } from './wreckRender.js';
-import { renderSettlements, initSettlementRender } from './settlementRender.js';
 import { wreckYield } from './wreckYield.js';
 import { buildProcBuggy } from '../morph/morphbody.js';
 import {
@@ -137,8 +136,6 @@ import {
   invalidate as workerInvalidate,
   dispose as workerDispose,
 } from './terrainWorkerHost.js';
-import { initSettlements, settlementSeed } from './settlementWorld.js';
-import { getSurfaceCarve } from './terrainKernel.js';
 import {
   GREATSWORD_COMBO,
   HEAVYBOLT_COMBO,
@@ -961,7 +958,6 @@ function bakeWorkerTick(px, py, vx, vy) {
     ...want,
     id: ++bakeSeq,
     amounts: currentAmounts(),
-    carve: getSurfaceCarve(),
   });
   return true;
 }
@@ -1242,7 +1238,6 @@ function renderSurface(ctx, w, h, opts) {
   // second: every burning wreck repainting every frame, with the flame cycling 350 times
   // a second. Seconds is the unit this renderer wants.
   renderCaveMouths(); // the ground opens before anything standing on it is drawn
-  renderSettlements(); // baked buildings under the wrecks' painter order
   renderWreckSites(nowT / 1000); // world props before the player's machine
   renderMorph();
   const _ptMorph = _pp ? _now() : 0;
@@ -2186,8 +2181,6 @@ initWreckRender({
   inRiverCorridor,
   claimedSites,
 });
-// the settlement render slice's bind-once seam (S4), beside the wreck init
-initSettlementRender({ projX, projY });
 // the atmo slice's bind-once seam (extraction slice 2) -- placed with the
 // wreck init, below every bound declaration: the TDZ taught this on day one
 // and repeated the lesson today
@@ -5531,11 +5524,6 @@ export function createSurface(biome, variant, arrival = true) {
     tempAmt: !gas && feature === 'temperate' ? 1 : 0,
   };
   configure(amounts);
-  // Settlement Arc S2: clears any prior surface's carve unconditionally (the
-  // explicit clear the kernel contract requires), then kicks the async bake
-  // iff the module switch is on. MUST precede the field-grid rebuild below so
-  // no chunk ever bakes against a stale carve.
-  initSettlements(settlementSeed(feature, gasKey || (variant && variant.key)), amounts);
   // The ring is rebuilt per surface: which channels exist and how fine the cells are both
   // depend on the biome amounts configure() just set, so this cannot be hoisted above it.
   if (USE_FIELD_CACHE && !gas) {

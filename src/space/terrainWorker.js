@@ -4,7 +4,7 @@
 // as plain data and the output buffers as transferred ArrayBuffers, fills them, and transfers them
 // back; the main thread blits the result (one frame late). SUN is reproduced locally from the
 // fixed time-of-day, and the per-surface biome amounts come through configure().
-import { rasterTerrain, configure, computeSun, setSurfaceCarve } from './terrainKernel.js';
+import { rasterTerrain, configure, computeSun } from './terrainKernel.js';
 
 let _tod = null; // last applied time-of-day (so we only recompute SUN when it changes)
 
@@ -17,10 +17,6 @@ onmessage = (e) => {
     _tod = m.tod;
   }
   configure(m.amounts);
-  // settlement carve arrives ONCE per version (the host gates it); a message
-  // without a carve field leaves the worker's current carve standing
-  if (m.carve !== undefined) setSurfaceCarve(m.carve.roads || m.carve.cities ? m.carve : null);
-
   // rebuild the typed-array views over the transferred buffers
   const terData32 = new Uint32Array(m.pixels);
   const depthBuf = new Float32Array(m.depth);

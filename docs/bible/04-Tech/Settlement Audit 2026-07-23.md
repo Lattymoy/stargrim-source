@@ -1,6 +1,7 @@
 # Settlement Audit — 2026-07-23
 
-**Status:** REFERENCE. The comprehensive audit Mac called after integration S3, covering the whole
+**Status:** REFERENCE, feature SHELVED same date (Mac's call; see the arc doc). The
+measurements below describe branch `shelf/settlements-2026-07-23`, not main. The comprehensive audit Mac called after integration S3, covering the whole
 settlement effort to date: the two review passes on the prototype layers and integration
 stages S1-S3. Everything below is probe-measured or gate-proven on this date; the probe
 itself was deleted after use per the instrument law.

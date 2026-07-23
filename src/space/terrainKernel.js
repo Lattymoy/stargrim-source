@@ -194,9 +194,7 @@ export function craterField(wx, wy) {
       z += rimH * Math.exp(-rd * rd * 30); // raised rim ring
     }
   }
-  // the SAME carve elevAt applies -- one choke point, or the cache's gh == wz
-  // identity splits off-ice
-  return carveAt(wx, wy, z);
+  return z;
 }
 export function megaCraterField(wx, wy) {
   const ci = Math.floor(wx / MCCS),
@@ -235,9 +233,7 @@ export function megaCraterField(wx, wy) {
       z += rimH * Math.exp(-rd * rd * 22);
     }
   }
-  // the SAME carve elevAt applies -- one choke point, or the cache's gh == wz
-  // identity splits off-ice
-  return carveAt(wx, wy, z);
+  return z;
 }
 export function giantCraterField(wx, wy) {
   const ci = Math.floor(wx / GCCS),
@@ -276,9 +272,7 @@ export function giantCraterField(wx, wy) {
       z += rimH * Math.exp(-rd * rd * 18);
     }
   }
-  // the SAME carve elevAt applies -- one choke point, or the cache's gh == wz
-  // identity splits off-ice
-  return carveAt(wx, wy, z);
+  return z;
 }
 export function volcanoField(wx, wy) {
   const ci = Math.floor(wx / VCS),
@@ -326,9 +320,7 @@ export function volcanoField(wx, wy) {
       }
     }
   }
-  // the SAME carve elevAt applies -- one choke point, or the cache's gh == wz
-  // identity splits off-ice
-  return carveAt(wx, wy, z);
+  return z;
 }
 /**
  * The river's glow signals as a pure piecewise function of DIST (world-units to the
@@ -547,10 +539,6 @@ export function configure(cfg) {
   iceAmt = cfg.iceAmt;
   lavaAmt = cfg.lavaAmt;
   tempAmt = cfg.tempAmt;
-  // NOTE: configure does NOT clear the settlement carve -- the raster worker
-  // re-runs configure every frame to sync amounts, and wiping the carve there
-  // would undo the version-gated hand-off. Surface setup clears it explicitly
-  // (setSurfaceCarve(null)); a settlement bake clears, probes, then sets.
 }
 
 // ── composite height ──
@@ -563,7 +551,7 @@ export function elevAt(wx, wy) {
     z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
   if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy);
   if (tempAmt > 0) z += temperateField(wx, wy, undefined, be);
-  return carveAt(wx, wy, z);
+  return z;
 }
 export function roverGroundH(wx, wy, aux) {
   const be = baseElev(wx, wy);
@@ -574,173 +562,8 @@ export function roverGroundH(wx, wy, aux) {
     z += (craterField(wx, wy) + megaCraterField(wx, wy) + giantCraterField(wx, wy)) * craterAmt;
   if (lavaAmt > 0) z += volcanoField(wx, wy) + riverField(wx, wy, aux);
   if (tempAmt > 0) z += temperateField(wx, wy, aux, be);
-  // the SAME carve elevAt applies -- one choke point, or the cache's gh == wz
-  // identity splits off-ice
-  return carveAt(wx, wy, z);
+  return z;
 }
-
-// ── SETTLEMENT CARVE -- terrain reshaped to accept roads and city platforms ──
-//
-// The Settlement Arc's integration contract, applied HERE and nowhere else:
-// elevAt and roverGroundH both run carveAt as their final step, so every
-// consumer -- the live raster, the cache bake, both workers -- inherits the
-// carved ground from one choke point and the cache's gh == wz identity can
-// never split. The kernel stays dependency-free: settlement modules COMPUTE
-// the flat data (road samples + city platforms) and hand it over; this side
-// only indexes and blends.
-//
-// Data comes as flat arrays for structured-clone speed to the workers:
-//   roads:  Float32Array, stride 6 -- [x, y, roadZ, pavedHalf, corridor, skirt]
-//           per sample (pavedHalf is the driving band; corridor the flatten
-//           reach; skirt the blend back to natural)
-//   cities: Float32Array, stride 6 -- [cx, cy, hx, hy, platformZ, skirt]
-// Inside a road corridor the ground BECOMES the road; across the skirt it
-// smoothsteps back to natural. City platforms likewise (rect + skirt). A city
-// wins over any road inside its rect (links terminate at the gates anyway);
-// overlapping roads resolve nearest-centreline-first.
-
-const CARVE_CELL = 256; // spatial hash cell; must exceed max corridor + skirt
-let carveRoads = null; // Float32Array stride 5
-let carveCities = null; // Float32Array stride 6
-let carveIndex = null; // Map<cellKey, Int32Array of road sample indices>
-let carveVersion = 0; // bumped by setSurfaceCarve; lets a worker host ship the data once
-const carveKey = (ci, cj) => ci * 73856093 + cj * 19349663;
-
-/** Install (or clear, with null) the surface's settlement carve data.
- *  configure() clears it too: a new surface must never read a stale carve,
- *  and a settlement bake must probe UNCARVED ground to stay deterministic. */
-export function setSurfaceCarve(data) {
-  carveVersion++;
-  carveRoads = data && data.roads && data.roads.length ? data.roads : null;
-  carveCities = data && data.cities && data.cities.length ? data.cities : null;
-  carveIndex = null;
-  if (!carveRoads) return;
-  // index each sample into every cell its influence disc touches, so a query
-  // reads exactly ONE bucket -- a miss is a single Map.get on the hot path
-  const buckets = new Map();
-  const n = (carveRoads.length / 6) | 0;
-  for (let i = 0; i < n; i++) {
-    const x = carveRoads[i * 6],
-      y = carveRoads[i * 6 + 1];
-    const r = carveRoads[i * 6 + 4] + carveRoads[i * 6 + 5];
-    const c0 = Math.floor((x - r) / CARVE_CELL),
-      c1 = Math.floor((x + r) / CARVE_CELL);
-    const j0 = Math.floor((y - r) / CARVE_CELL),
-      j1 = Math.floor((y + r) / CARVE_CELL);
-    for (let ci = c0; ci <= c1; ci++)
-      for (let cj = j0; cj <= j1; cj++) {
-        const k = carveKey(ci, cj);
-        let b = buckets.get(k);
-        if (!b) buckets.set(k, (b = []));
-        b.push(i);
-      }
-  }
-  carveIndex = new Map();
-  for (const [k, arr] of buckets) carveIndex.set(k, Int32Array.from(arr));
-}
-
-/** The current carve as shippable data, for the worker hosts: they post it to
- *  a worker ONCE per version and per-frame messages carry only the version. */
-export function getSurfaceCarve() {
-  return { v: carveVersion, roads: carveRoads, cities: carveCities };
-}
-
-/** The road-corridor blend -- the Settlement Arc's carve contract, single-homed
- *  here so the network layer and the terrain read the SAME math. Inside the
- *  corridor the ground is the road; across the skirt it eases back. */
-export function carveHeight(sample, dist, naturalZ) {
-  if (dist <= sample.corridor) return sample.roadZ;
-  const t = Math.min(1, (dist - sample.corridor) / sample.skirt);
-  const e = t * t * (3 - 2 * t); // smoothstep out to untouched ground
-  return sample.roadZ + (naturalZ - sample.roadZ) * e;
-}
-
-const carveSample = { roadZ: 0, corridor: 0, skirt: 0 }; // reused, allocation-free
-function carveAt(wx, wy, z) {
-  // cities first: a platform owns its rect outright
-  if (carveCities) {
-    const m = (carveCities.length / 6) | 0;
-    for (let i = 0; i < m; i++) {
-      const o = i * 6;
-      const dx = Math.abs(wx - carveCities[o]),
-        dy = Math.abs(wy - carveCities[o + 1]);
-      const hx = carveCities[o + 2],
-        hy = carveCities[o + 3];
-      const sk = carveCities[o + 5];
-      if (dx > hx + sk || dy > hy + sk) continue;
-      const pz = carveCities[o + 4];
-      const d = Math.max(dx - hx, dy - hy); // <= 0 inside the platform rect
-      if (d <= 0) return pz;
-      const t = Math.min(1, d / sk);
-      const e = t * t * (3 - 2 * t);
-      return pz + (z - pz) * e;
-    }
-  }
-  if (!carveIndex) return z;
-  const b = carveIndex.get(carveKey(Math.floor(wx / CARVE_CELL), Math.floor(wy / CARVE_CELL)));
-  if (!b) return z;
-  // nearest centreline sample wins; beyond corridor + skirt a sample is silent
-  let bi = -1,
-    bd = Infinity;
-  for (let k = 0; k < b.length; k++) {
-    const o = b[k] * 6;
-    const dx = wx - carveRoads[o],
-      dy = wy - carveRoads[o + 1];
-    const d = Math.sqrt(dx * dx + dy * dy);
-    if (d < bd && d <= carveRoads[o + 4] + carveRoads[o + 5]) {
-      bd = d;
-      bi = o;
-    }
-  }
-  if (bi < 0) return z;
-  carveSample.roadZ = carveRoads[bi + 2];
-  carveSample.corridor = carveRoads[bi + 4];
-  carveSample.skirt = carveRoads[bi + 5];
-  return carveHeight(carveSample, bd, z);
-}
-
-// ── settlement ground MATERIAL, for the raster's colour step ────────────────
-// 0 none · 1 paved driving band · 2 shoulder (paved edge -> corridor) ·
-// 3 city platform. Same spatial index as carveAt; the skirt is ground, so it
-// stays 0 and keeps the terrain's own colour under the height blend.
-export const SETTLE_MAT = { NONE: 0, PAVED: 1, SHOULDER: 2, PLATFORM: 3 };
-export function carveMatAt(wx, wy) {
-  if (carveCities) {
-    const m = (carveCities.length / 6) | 0;
-    for (let i = 0; i < m; i++) {
-      const o = i * 6;
-      const dx = Math.abs(wx - carveCities[o]),
-        dy = Math.abs(wy - carveCities[o + 1]);
-      if (dx <= carveCities[o + 2] && dy <= carveCities[o + 3]) return SETTLE_MAT.PLATFORM;
-    }
-  }
-  if (!carveIndex) return SETTLE_MAT.NONE;
-  const b = carveIndex.get(carveKey(Math.floor(wx / CARVE_CELL), Math.floor(wy / CARVE_CELL)));
-  if (!b) return SETTLE_MAT.NONE;
-  let bi = -1,
-    bd = Infinity;
-  for (let k = 0; k < b.length; k++) {
-    const o = b[k] * 6;
-    const dx = wx - carveRoads[o],
-      dy = wy - carveRoads[o + 1];
-    const d = Math.sqrt(dx * dx + dy * dy);
-    if (d < bd) {
-      bd = d;
-      bi = o;
-    }
-  }
-  if (bi < 0) return SETTLE_MAT.NONE;
-  if (bd <= carveRoads[bi + 3]) return SETTLE_MAT.PAVED;
-  if (bd <= carveRoads[bi + 4]) return SETTLE_MAT.SHOULDER;
-  return SETTLE_MAT.NONE;
-}
-
-// settlement ground colours (Settlement Arc S3): worn paving, gravel shoulder,
-// city foundation concrete. Deliberately close to roadPalette's family so the
-// tuners and the surface read as one material world.
-const SETTLE_PAVED = [88, 88, 94];
-const SETTLE_SHOULDER = [109, 100, 88];
-const SETTLE_PLATFORM = [126, 124, 120];
 
 // ── render palette + surf-animation constants (moved from surfaceWorld for Step C) ──
 export const ROCK = [96, 92, 98],
@@ -1084,33 +907,11 @@ export function rasterTerrain(ctx) {
         let cr = c[0],
           cg = c[1],
           cb = c[2];
-        // settlement ground (S3): paved band, shoulder and city platform take
-        // their material colour; the skirt stays terrain (mat 0), so the
-        // carve's height blend wears the biome's own ground. The lookup is
-        // gated on the index existing -- worlds without a layout pay one
-        // null check per pixel and nothing else.
-        let settleMat = 0;
-        if (carveIndex !== null || carveCities !== null) {
-          settleMat = carveMatAt(wx, wy);
-          if (settleMat === 1) {
-            cr = SETTLE_PAVED[0];
-            cg = SETTLE_PAVED[1];
-            cb = SETTLE_PAVED[2];
-          } else if (settleMat === 2) {
-            cr = SETTLE_SHOULDER[0];
-            cg = SETTLE_SHOULDER[1];
-            cb = SETTLE_SHOULDER[2];
-          } else if (settleMat === 3) {
-            cr = SETTLE_PLATFORM[0];
-            cg = SETTLE_PLATFORM[1];
-            cb = SETTLE_PLATFORM[2];
-          }
-        }
         // slope-based rock vs dust: steep BARREN faces read as exposed rock; flats dusty.
         let rockW = 0,
           texC = 1,
           warp = 0;
-        if (settleMat === 0 && barrenAmt > 0) {
+        if (barrenAmt > 0) {
           rockW = ss(ROCK_LO, ROCK_HI, Math.hypot(dzx, dzy));
           if (rockW > 0) {
             cr += (ROCK[0] - cr) * rockW;

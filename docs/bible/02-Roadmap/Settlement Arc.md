@@ -1,10 +1,18 @@
 # Settlement Arc
 
-**Status:** INTEGRATED, FLAG ON (2026-07-23; golden rebaseline pending Mac's standalone
+**Status:** SHELVED (2026-07-23, Mac's call: "no roads or cities for now -- unneeded
+complexity that doesn't add anything at the moment"). Every settlement module, suite, and
+integration point was removed from main the same day; the full working tree at its final
+state (through the presence policy, plus the in-flight road-quality findings in the session
+transcript) is preserved on branch `shelf/settlements-2026-07-23`. To revive: start from
+that branch's file set, not from memory. The text below is the historical record and
+remains accurate ABOUT the shelf.
+
+**Status at shelving:** INTEGRATED, FLAG ON (2026-07-23; golden rebaseline pending Mac's standalone
 run). Four systems — surface buildings, the road ribbon, the city foundation, and the
 terrain-aware road network — built tuner-first, then wired into the live surface across
-S1-S5 (see _The integration contract_). `RENDER_FEATURES.settlements` is ON. The four tuner
-pages remain the authoring surface; they are no longer the only consumers.
+S1-S5 (see _The integration contract_). `RENDER_FEATURES.settlements` was ON. The four tuner
+pages remained the authoring surface; they were no longer the only consumers.
 
 The built world: the things a planet surface has on it, and the roads that join them. Built
 bottom-up as four layers, each usable alone, each tuned by eye before the next was started.

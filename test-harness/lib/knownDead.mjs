@@ -21,6 +21,10 @@ export const KNOWN_DEAD = {
     carveOpenCave: 'documented parked (orphans KNOWN list): adopt or delete when the room-graph work lands',
     caveStats: 'parked with carveOpenCave',
   },
+  'src/space/structureModels.js': {
+    buildingFootprint:
+      "the Settlement Arc's placement metric (does this type fit the lot?); arc SHELVED 2026-07-23 on branch shelf/settlements-2026-07-23 -- revives with it",
+  },
   'src/space/gameClock.js': {
     setElapsed: 'save-staging: the elapsed-restore hook for the greenfield persistence (ported clock API; the loader is what will call it)',
   },

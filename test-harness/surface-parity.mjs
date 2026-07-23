@@ -302,8 +302,6 @@ window.__tick = {
   update: (dt, joy) => updateMorph(dt, joy),
   render: (t) => renderSurface(ctx, ${W}, ${H}, { time: t }),
 };
-window.__settleSync = true; // settlements bake synchronously inside __capture (S5): a
-// capture must never race the async landing -- the carve changes bytes
 window.__ready = true;
 </script>`;
 
