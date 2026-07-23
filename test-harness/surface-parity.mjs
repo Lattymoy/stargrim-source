@@ -295,6 +295,13 @@ window.__capture = (scn) => {
     seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
   return { hash: hash(d), ink: seen.size };
 };
+// A LIVE-LOOP primitive for the provers that lift this page (perf-budgets):
+// tick the sim and render a running frame, time advancing like the real loop.
+// Nothing in the parity capture calls this.
+window.__tick = {
+  update: (dt, joy) => updateMorph(dt, joy),
+  render: (t) => renderSurface(ctx, ${W}, ${H}, { time: t }),
+};
 window.__ready = true;
 </script>`;
 

@@ -10,6 +10,20 @@ S6 ships the ledger for Mac's one-pass ruling (6); `test:fast` stays manual (7).
 **S8 SHIPPED 2026-07-22**: tree-wide marker scan + the bible gate in the
 pre-commit hook, gated by `precommit-hook.test.mjs`, proven red both ways (a
 planted marker blocked a real commit; gutting the bible line failed the gate).
+**S9 SHIPPED 2026-07-22 (decision 4 executed)**: performance budgets are live
+— [[Performance Budgets]]. The prover (`perf-budgets.mjs`) lifts the parity
+page, boots every scenario as the golden does, then runs a LIVE loop through a
+new shared `window.__tick` primitive (updateMorph + renderSurface, time
+advancing, 40 warmup + 90 sampled frames) and folds worst `__perf` EMA per
+PARITY GROUP — golden, coverage and budgets now share one partition. `--derive`
+writes budgets at 2x measured worst; a plain run fails any bucket over. Frame
+noise keeps it STANDALONE like parity; the fast half is
+`perf-budget.test.mjs` (every group x bucket budgeted sanely, profiler fields
+alive in source, page primitive alive, prover-lifts-never-copies), proven red
+two ways (dropped bucket; profiler field renamed in source). Numbers are
+container-measured and machine-relative — the doc says so plainly and the
+meaningful adjust is Mac re-deriving on his device. The shape signal is
+already useful: combat's morph bucket runs 4-8x every other group's.
 **S7 SHIPPED 2026-07-22**: the bible <-> code drift gate is live
 (`bible-drift.test.mjs`). The law, calibrated on a full same-day report of all
 three live sections: EXISTENCE is enforced only for docs whose FIRST Status

@@ -62,6 +62,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | node-markers.test.mjs | SPACE |
 | orphans.test.mjs | META |
 | parity-baseline.test.mjs | META |
+| perf-budget.test.mjs | META |
 | pixel-text.test.mjs | UI |
 | placement-cost.test.mjs | SURFACE |
 | player-morph.test.mjs | MORPH |

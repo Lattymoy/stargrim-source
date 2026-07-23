@@ -1,0 +1,127 @@
+// ─────────────────────────────────────────────────────────────────────────
+// PERFORMANCE BUDGETS (Gate Housekeeping Arc S9) — standalone instrument.
+//
+// The substrate is surfaceWorld's own gated profiler (window.__perf: EMA ms
+// per render pass — terrain / blit / atmo / morph / total — plus fps).
+// This instrument drives every parity scenario as a RUNNING loop (updateMorph
+// + renderSurface per frame, the shape the game actually runs), samples the
+// settled EMA, and folds worst-cases per PARITY GROUP — the same partition
+// the golden uses (lib/parityGroups.mjs), so a budget names the work surface
+// that owns it.
+//
+//   node test-harness/perf-budgets.mjs --derive   measure, write budgets at
+//                                                 ~2x measured worst
+//   node test-harness/perf-budgets.mjs            measure, compare to budgets
+//
+// The budgets are MACHINE-RELATIVE (this container is not Mac's device) and
+// the numbers are derived for Mac to adjust (arc decision 4). Frame timing is
+// noisy, so this stays a STANDALONE prover like parity and coverage — run it
+// before perf-relevant work — while the fast suite's perf-budget contract
+// gate holds the shape: budgets exist for every group and bucket, and the
+// profiler fields this reads still exist in the source.
+// ─────────────────────────────────────────────────────────────────────────
+import { chromium } from 'playwright';
+import { createServer } from 'vite';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
+import { readFileSync, writeFileSync } from 'fs';
+import { GROUPS, groupOf } from './lib/parityGroups.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, '..');
+const BUDGET_FILE = join(here, 'baselines', 'perf-budgets.json');
+const DERIVE = process.argv.includes('--derive');
+const BUCKETS = ['terrain', 'blit', 'atmo', 'morph', 'total'];
+const HEADROOM = 2.0; // ~2x measured worst (decision 4); Mac adjusts the file
+
+const paritySrc = readFileSync(join(here, 'surface-parity.mjs'), 'utf8');
+const pageMatch = paritySrc.match(/const PAGE = `([\s\S]*?)`;\n\n/);
+const scnMatch = paritySrc.match(/const SCENARIOS = (\[[\s\S]*?\n\]);/);
+if (!pageMatch || !scnMatch) {
+  console.error('could not lift PAGE/SCENARIOS from surface-parity.mjs');
+  process.exit(1);
+}
+const W = 480,
+  H = 320;
+const PAGE = pageMatch[1].replace(/\$\{W\}/g, W).replace(/\$\{H\}/g, H);
+// eslint-disable-next-line no-new-func
+const SCENARIOS = new Function('return ' + scnMatch[1])();
+
+const WARMUP = 40,
+  SAMPLE = 90; // frames: settle the EMA, then read it
+
+const server = await createServer({
+  root,
+  base: '/stargrim-source/',
+  server: { port: 4190, strictPort: true },
+  logLevel: 'silent',
+});
+await server.listen();
+const browser = await chromium.launch();
+
+const groupWorst = {}; // group -> bucket -> worst ms observed
+try {
+  for (const scn of SCENARIOS) {
+    const page = await browser.newPage();
+    await page.route('**/__perfrun.html', (r) =>
+      r.fulfill({ contentType: 'text/html', body: '<!doctype html>' + PAGE }),
+    );
+    await page.goto('http://localhost:4190/stargrim-source/__perfrun.html');
+    await page.waitForFunction(() => window.__ready === true, { timeout: 30000 });
+    const perf = await page.evaluate(
+      ({ s, warmup, sample }) => {
+        // boot the scenario exactly as the capture does, then run a LIVE loop
+        window.__capture(s);
+        window.__perf.on = true;
+        const dt = 1 / 60;
+        const joy = s.joy || { x: 0, y: 0 };
+        const t0 = s.time || 0;
+        for (let i = 0; i < warmup + sample; i++) {
+          if (s.drive) window.__tick.update(dt, joy);
+          window.__tick.render(t0 + i * (1000 / 60));
+        }
+        const p = window.__perf;
+        window.__perf.on = false;
+        return { terrain: p.terrain, blit: p.blit, atmo: p.atmo, morph: p.morph, total: p.total };
+      },
+      { s: scn, warmup: WARMUP, sample: SAMPLE },
+    );
+    const g = groupOf(scn.name) || 'UNGROUPED';
+    const slot = (groupWorst[g] ??= {});
+    for (const b of BUCKETS) slot[b] = Math.max(slot[b] || 0, perf[b]);
+    console.log(
+      `  ${scn.name.padEnd(22)} ${BUCKETS.map((b) => perf[b].toFixed(2).padStart(7)).join('')}`,
+    );
+    await page.close();
+  }
+} finally {
+  await browser.close();
+  await server.close();
+}
+
+if (DERIVE) {
+  const budgets = {};
+  for (const g of Object.keys(GROUPS)) {
+    budgets[g] = {};
+    for (const b of BUCKETS) budgets[g][b] = +((groupWorst[g]?.[b] || 0) * HEADROOM).toFixed(2);
+  }
+  writeFileSync(BUDGET_FILE, JSON.stringify({ headroom: HEADROOM, budgets }, null, 2) + '\n');
+  console.log(`\nbudgets derived at ${HEADROOM}x measured worst -> ${BUDGET_FILE}`);
+  process.exit(0);
+}
+
+const { budgets } = JSON.parse(readFileSync(BUDGET_FILE, 'utf8'));
+let over = 0;
+for (const [g, slot] of Object.entries(groupWorst)) {
+  for (const b of BUCKETS) {
+    if (budgets[g] && slot[b] > budgets[g][b]) {
+      console.error(`  OVER: ${g}.${b} ${slot[b].toFixed(2)}ms > budget ${budgets[g][b]}ms`);
+      over++;
+    }
+  }
+}
+if (over) {
+  console.error(`\n${over} bucket(s) over budget.`);
+  process.exit(1);
+}
+console.log('\nALL GROUPS INSIDE BUDGET.');
