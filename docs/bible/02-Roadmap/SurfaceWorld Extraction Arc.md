@@ -28,6 +28,52 @@ crew-rig. The survey instrument re-ranks after every landing.
 
 ---
 
+## Slice 4b — the projectile/FX braid: SHIPPED 2026-07-22
+
+The braid mapped to eight banner-bounded blocks living INSIDE renderMorph
+(bolt slugs, impact pops, mortar shells + shock rings, the ship blue booster,
+telegraph beacons, sparks + damage floaters, the arena wall, the coup flash +
+smash meter) — 524 lines lifted verbatim into one wrapper,
+`drawCombatOverlays(P)`. The braid's teeth were the render's own FRAME-LOCALS
+(ship pose, posture, ground row, the screen anchor `sgx`): the wrapper takes
+ONE pose bag and destructures it first, the sanctioned wrapper-line class,
+and every body is byte-identical. Seam widened on the 4a module: the nine
+projectile/FX arrays bind once as refs; the combat-presentation lets
+(defeat, flashes, wall strike, arena HP, dtReal) join the head push; and
+`bankDrop` crosses as a bound FUNCTION — the vacuum-landing block banking
+loot is a legitimate sim call from the draw, not a state write. Two boundary
+truths surfaced and were ruled: `bladeTrail`'s smear block never moved (it
+lives in the PLAYER draw, 4b's neighbour) and stays world-side; and a
+doctrine refinement paid for in-page — **refs created MID-FRAME cannot ride
+the head push** (roverBuf builds lazily during the render; its mirror was
+null on a capture's single frame) — such refs ride the BAG, fresh at the
+call site. Parity 20/20 after the fix, zero rebaselining. surfaceWorld:
+6,263 → 5,764; surfaceCombat: 937 lines whole.
+
+## Slice 5 — surfaceDrive: RE-SCOPED BY EVIDENCE, 2026-07-22
+
+The thorough survey Mac asked for was run before any cut, and it returns a
+verdict rather than a slice. `updateMorph` (1,590 lines) is not a drive
+step — it FUSES drive, the combat sim, arrival, and the camera; its
+module-write set is 40 names wide and 31 of them are read by the render. The
+per-name writer census is the decisive artifact: **every camera/motion let
+has three to five writer regions BY DESIGN** — shake from combat, ease from
+drive, resets from the flight API, gait from the on-foot path. The motion
+mesh has no single owner, so a byte-doctrine slice of "the drive" does not
+exist: extracting it per-let demands either mirror machinery wider than the
+code it frees, or the real answer — a shared VIEW-STATE OBJECT that every
+reader and writer addresses (`V.camZ` for ~500+ sites), which is a rename
+refactor across the whole surface, provable only by parity, and an ARC of
+its own. That arc is hereby proposed as the follow-on
+([[SurfaceView Arc]] when opened), with today's census as its opening survey. Pretending
+the drive slices on the current doctrine would have spent the byte guarantee
+that made slices 1–4 safe, and the guarantee is the arc.
+
+**Arc ledger at close of the sliceable work:** surfaceWorld 7,378 → 5,764
+(−1,614 across five shipped cuts); four sovereign modules born (wreckRender
+317, surfaceAtmo ~430, extractorRig 357, surfaceCombat 937); every moved
+line byte-provable; the golden NEVER re-cut; parity 20/20 at every landing.
+
 ## Slice 4a — surfaceCombat (the clean half): SHIPPED 2026-07-22
 
 The combat render is BRAIDED through the morph render — player and enemies
