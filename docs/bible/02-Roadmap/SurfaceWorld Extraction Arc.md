@@ -28,6 +28,25 @@ crew-rig. The survey instrument re-ranks after every landing.
 
 ---
 
+## Slice 3 — extractorRig: SHIPPED 2026-07-22
+
+`src/space/extractorRig.js` (357 lines): the baked machine and everything
+that draws it — the EXA atlas, `loadExtractorAtlas` (exported back: the
+placement logic calls it "first moment the machine can be needed"),
+`extractorCell`, and the three inline draw blocks lifted verbatim into
+wrappers: `drawExtractorCountdown`, `drawExtractorRing`,
+`drawExtractorSprite` (the baked-or-primitive chain whole, guards included —
+the flag consult moved with the pixels). 303 moved lines byte-identical
+inside the three sanctioned wrapper declarations. The machine's LOGIC — the
+state walk, wave commits, deposit maths, and the countdown TIMINGS the
+update loop also ticks against — stays in surfaceWorld; CD_LABEL/CD_TICK/
+cdDigit are the shared display math and bind once across the seam rather
+than fork. Logic state the pixels read (extractor, cdRing, depositNode)
+rides the ONE head push with the view — the slice-2 doctrine paying off
+immediately: slice 3's seam went in clean, first parity run 20/20, no
+ordering incident. surfaceWorld: ~6,760 → 6,489 lines. 83/83 suites, all
+five coverage flags proven from the new layout.
+
 ## Slice 2 — surfaceAtmo: SHIPPED 2026-07-22
 
 `src/space/surfaceAtmo.js` (~430 lines): the arrival-atmosphere deck whole —
