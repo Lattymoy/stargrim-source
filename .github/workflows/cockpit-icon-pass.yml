@@ -3,6 +3,8 @@ name: Cockpit Icon Pass
 on:
   push:
     branches: [feature/cockpit-amber-icons]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: write
