@@ -64,8 +64,17 @@ import { findDungeonPath, dungeonNavWalkable, WALK_T } from './dungeonNav.js';
 export const CAM_BACK = 0; // the player is the camera target, not a point 120u behind them
 // Cavern modules are physically larger than surface traversal features. Preserve driveFoot's
 // instant response, but make full-stick movement a committed sprint rather than a slow walk.
-export const CAVERN_FOOT_SPEED = 84;
-export const CAVERN_GAIT_SCALE = 1.65;
+//
+// THESE TWO ARE ONE DIAL. Gait phase advances on CAVERN_GAIT_SCALE while the body travels on
+// CAVERN_FOOT_SPEED, so the ratio between them IS the stride length: how far the figure covers
+// per cycle of the walk. Move the speed alone and the feet under-rotate -- the sprint turns
+// into a skate, the legs no longer carrying the ground they cross. Mac locked the look at
+// 84/1.65 by eye (2026-07-22); this raise to 112 holds that ratio to the digit
+// (84/1.65 === 112/2.2 === 50.909...), so the figure covers more ground at the SAME stride,
+// which is what "faster" should mean. Retuning the ratio itself is a look change and needs
+// Mac's eye, not arithmetic.
+export const CAVERN_FOOT_SPEED = 112;
+export const CAVERN_GAIT_SCALE = 2.2;
 const DEFEAT_S = 1.4; // the surface's freeze before release
 const DEFEAT_FLASH_S = 0.6; // and its red wash
 

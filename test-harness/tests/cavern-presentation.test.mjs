@@ -21,7 +21,7 @@ t.ok('cavern uses the surface on-foot projection scale', () => near(ZV, 1.45));
 t.ok('entrance aperture is doorway-scale rather than a multi-wall void', () => MOUTH_H === 1.6);
 t.ok(
   'cavern traversal pace is explicit and faster than the old 32u/s crawl',
-  () => CAVERN_FOOT_SPEED === 84,
+  () => CAVERN_FOOT_SPEED === 112,
 );
 
 t.ok('shared foot drive accepts the cavern pace without changing its response model', () => {

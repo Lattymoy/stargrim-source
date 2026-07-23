@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { harness, stripCode } from '../lib/harness.mjs';
 import { driveFoot } from '../../src/morph/drive.js';
 import { FOE_HEIGHT_U } from '../../src/dungeon/cavernBodies.js';
+import { RUN_GAIT } from '../../src/ui/figure.js';
 import { PLAYER_HEIGHT_U } from '../../src/dungeon/cavernPlayer.js';
 import { CAVERN_FOOT_SPEED, CAVERN_GAIT_SCALE } from '../../src/dungeon/cavernSim.js';
 
@@ -12,8 +13,18 @@ t.ok(
   'enemy billboard height consumes the measured player scale contract',
   () => FOE_HEIGHT_U === PLAYER_HEIGHT_U && PLAYER_HEIGHT_U === 33,
 );
-t.ok('cavern full-stick pace is a committed sprint', () => CAVERN_FOOT_SPEED === 84);
-t.ok('cavern gait cadence is explicitly increased', () => CAVERN_GAIT_SCALE === 1.65);
+t.ok('cavern full-stick pace is a committed sprint', () => CAVERN_FOOT_SPEED === 112);
+t.ok('cavern gait cadence is explicitly increased', () => CAVERN_GAIT_SCALE === 2.2);
+
+// THE STRIDE LOCK. Speed and gait are one dial: their ratio is how far the figure travels per
+// cycle of the walk, and Mac locked that look by eye at 84/1.65. A speed raise that leaves the
+// gait behind is a skate -- the legs stop carrying the ground crossed -- and nothing else in
+// the suite can see it, because both constants stay individually plausible. This is the
+// assertion that fails when the two drift apart.
+t.ok('the sprint stride is the eye-locked one: speed and gait moved together', () => {
+  const LOCKED_STRIDE = 84 / 1.65;
+  return near(CAVERN_FOOT_SPEED / CAVERN_GAIT_SCALE, LOCKED_STRIDE, 1e-9);
+});
 
 t.ok('full-stick cavern input travels more than 80 world units in one second', () => {
   const st = { x: 0, y: 0, heading: 0, mov: 0, run: 0, phase: 0 };
@@ -55,12 +66,22 @@ t.ok(
 );
 
 const figureSrc = stripCode(readFileSync('src/ui/figure.js', 'utf8'));
+// GATE LAW 2 (test the real export, never a copy). This asserted three source literals --
+// '1 + 1.1 * run', '1.25 + 1.7 * run', 'run * 0.48' -- and went red on 2a6fc0f3, which lifted
+// those seven numbers into an exported RUN_GAIT object for the NPC editor's sliders WITHOUT
+// changing one of them. Identical behaviour, red gate: the assertion was pinned to spelling,
+// not to the run. It reads the export now, so the numbers are what is locked and a refactor
+// that preserves them stays green.
 t.ok(
   'run animation has longer stride, higher lift, and stronger body commitment',
+  () => RUN_GAIT.stride === 1.1 && RUN_GAIT.kneeLift === 1.7 && RUN_GAIT.lean === 0.48,
+);
+t.ok(
+  'the run gait the figure draws is the exported one, not a shadow copy',
   () =>
-    figureSrc.includes('1 + 1.1 * run') &&
-    figureSrc.includes('1.25 + 1.7 * run') &&
-    figureSrc.includes('run * 0.48'),
+    figureSrc.includes('RUN_GAIT.stride * run') &&
+    figureSrc.includes('RUN_GAIT.kneeLift * run') &&
+    figureSrc.includes('RUN_GAIT.lean'),
 );
 t.ok(
   'rifle stays two-handed while sprinting and draws outside combat aim',
