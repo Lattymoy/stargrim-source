@@ -200,9 +200,14 @@ const assert = (c, m, got) => t.assert(c, got !== undefined ? m + ' -- ' + got :
   );
 
   // #2 a grounded morph blocks the hole beside deep water, under the same shipLock
+  // ([[SurfaceView Arc]] V4: the collision lines live in surfaceDrive now -- and
+  //  this file's later sections already bind `drive` to morph/drive.js, so the
+  //  surface drive reads under its own name)
+  const surfDrive = read('src/space/surfaceDrive.js');
   assert(
-    /const blockX = !shipLock &&[^;]*inCaveHole\(/.test(w) &&
-      /const blockY = !shipLock &&[^;]*inCaveHole\(/.test(w),
+  // [[SurfaceView Arc]] V4 moved updateMorph to surfaceDrive.js; the law spans the seam.
+    /const blockX = !shipLock &&[^;]*inCaveHole\(/.test(surfDrive) &&
+      /const blockY = !shipLock &&[^;]*inCaveHole\(/.test(surfDrive),
     '#2: the morph collision blocks inCaveHole, lifted by shipLock like deep water',
   );
 

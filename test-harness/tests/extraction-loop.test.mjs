@@ -78,6 +78,9 @@ const rawScene = readFileSync(join(root, 'src', 'space', 'surfaceScene.js'), 'ut
 // its own documentation is worthless
 const strip = stripCode;
 const world = strip(rawWorld);
+// [[SurfaceView Arc]] V4: updateMorph's wave logic lives in surfaceDrive now;
+// the state census reads both sides of the seam.
+const drive = strip(readFileSync(new URL('../../src/space/surfaceDrive.js', import.meta.url), 'utf8'));
 const scene = strip(rawScene);
 
 /** The body of a named function, brace-balanced (arguments contain their own parens). */
@@ -137,8 +140,10 @@ ok('every extractor state the code uses is one the code sets', () => {
   // burn and settle), and a scan wide enough to catch those tests nothing about this loop
   for (const m of place.matchAll(/state:\s*'([a-z]+)'/g)) set.add(m[1]);
   for (const m of world.matchAll(/\b(?:E|extractor)\.state\s*=\s*'([a-z]+)'/g)) set.add(m[1]);
+  for (const m of drive.matchAll(/\b(?:E|extractor)\.state\s*=\s*'([a-z]+)'/g)) set.add(m[1]);
   const used = new Set();
   for (const m of world.matchAll(/\b(?:E|extractor)\.state\s*[!=]==\s*'([a-z]+)'/g)) used.add(m[1]);
+  for (const m of drive.matchAll(/\b(?:E|extractor)\.state\s*[!=]==\s*'([a-z]+)'/g)) used.add(m[1]);
   for (const m of scene.matchAll(/\bex\.state\s*[!=]==\s*'([a-z]+)'/g)) used.add(m[1]);
   return set.size >= 3 && [...used].every((s) => set.has(s));
 });

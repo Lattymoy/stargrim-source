@@ -1,6 +1,7 @@
 # SurfaceView Arc
 
-**Status:** EXECUTING (locked by Mac 2026-07-23 — "do what's next" — and V1
+**Status:** COMPLETE (V4 shipped 2026-07-23 — all four staged stages plus
+V3.5, locked to landed in one day). (locked by Mac 2026-07-23 — "do what's next" — and V1
 shipped the same day; proposed 2026-07-22 by the extraction arc's slice-5
 survey). The [[SurfaceWorld Extraction Arc]] closed its sliceable work
 with the drive un-sliced — deliberately, on evidence — and this arc is the
@@ -99,6 +100,34 @@ world-sim calls that stay behind (killEnemy, vacuumDrops, releaseArena,
 spawnArenaEnemy, spawnEventMarker, stepExtractor, extractionTargetX/Y,
 projX, projY, driveFigure, inCaveHole, inDeepWater, wheelOffsets,
 bakeWorkerTick — the 4b bankDrop precedent, at scale).
+
+## V4 — the drive moves as a function of V: SHIPPED 2026-07-23 (ARC COMPLETE)
+
+The move the arc was priced against. `src/space/surfaceDrive.js` (2,113
+lines): updateMorph whole (1,590 lines — drive, the combat step, arrival,
+the camera compose, exactly as fused, because V made the fusion portable)
+plus the eleven flight/drive functions, 1,899 moved lines byte-identical
+(sanctioned deltas: ten export keywords). The world's tail export list now
+RE-EXPORTS the nine public names, so surfaceScene, the parity page, and
+every other consumer never changed a character. The seam, at the scale the
+census promised: 64 bind-once names (nine physics constants the first lint
+pass surfaced as multi-decl riders, the tuning constants, the arrays and
+objects by stable ref) plus the fifteen world-sim FUNCTIONS that stay
+behind — the 4b bankDrop precedent applied fifteen times — and 55 module
+imports discovered by lint, never guessed. Two placement traps sprung and
+were caught: the init landed inside vacuumDrops' body (functions hoist and
+never belonged in the max-decl computation; parser-legal, semantically
+fatal, caught on inspection) and cave-entry's gate already bound `drive` to
+morph/drive.js in a later section (the seam read took its own name). Three
+gates now read both sides. **Proof: byte identity twice, parity 20/20
+twice, coverage smoke through the moved drive, 85/85 bare-exit.**
+
+**The arc's ledger:** surfaceWorld 7,378 at extraction-arc open →
+**3,824** at SurfaceView close. Six sovereign modules (wreckRender,
+surfaceAtmo, extractorRig, surfaceCombat, surfaceView, surfaceDrive). One
+object owns 72 names that four subsystems co-write without owning each
+other. Every move byte-proven, every rename parity-proven, the golden
+never re-cut once across the entire campaign.
 
 ## Why the drive would not slice
 
