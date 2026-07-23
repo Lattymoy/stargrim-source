@@ -423,6 +423,15 @@ export function buildFigure(P, opt = {}) {
   const bladeHold = Math.max(blade, slash);
   const sw = slash > 0 ? figureSlashPhase(opt.t || 0) : { pp: 0, ang: 0.34, ext: 0 };
   const swExt = sw.ext * slash; // committed swing weight this frame
+  // WEAPON SPRINT CARRY. Nobody sprints with a weapon levelled -- at a run the
+  // muzzle (or the point) drops toward the ground and the arms come down, which
+  // is both how it is actually carried and what makes a sprint read as travel
+  // rather than an advance. Aiming overrides it: if `shoot` is up the rifle
+  // stays in the shoulder even at a dead run.
+  const sprintDownR = run * rifleHold * (1 - shoot); // rifle
+  const sprintDownP = run * pistol; // handgun
+  const sprintDownB = run * bladeHold * (1 - slash); // blade (a swing overrides)
+
   const pnExt = punch > 0 ? figureStrikePhase(opt.t || 0).ext : 0; // strike extension this frame
   const life = 1 - Math.max(kd, dd, dragged, smoosh);
   // WAIST LEAN (radians, signed: + folds the upper body forward at the waist,
@@ -729,7 +738,9 @@ export function buildFigure(P, opt = {}) {
       // Armed sprint: both hands stay on the rifle. The support hand leads, the trigger hand
       // stays tucked, and a small gait pulse keeps the hold alive without windmilling it.
       const brace = Math.sin(armPh) * 0.08 * run;
-      const target = (toolArm ? 1.02 : 1.18) + brace;
+      let target = (toolArm ? 1.02 : 1.18) + brace;
+      // at a sprint the hold drops to a low carry across the body
+      target += (toolArm ? -0.52 : -0.46) * sprintDownR;
       theta = theta + (target - theta) * rifleCarry;
     }
     if (frantic > 0) {
@@ -747,10 +758,10 @@ export function buildFigure(P, opt = {}) {
       // both arms track the blade's pitch, so the shoulders carry the swing
       // rather than the weapon sliding around in static hands. The lead (right)
       // hand sits slightly ahead of the support hand on the hilt.
-      const armT = 0.72 + sw.ang * 0.46 + (toolArm ? 0.1 : -0.08);
+      const armT = 0.72 + sw.ang * 0.46 + (toolArm ? 0.1 : -0.08) - 0.5 * sprintDownB; // sprint: drop it
       theta = theta + (armT - theta) * bladeHold;
     }
-    if (pistol > 0) theta = theta + (1.4 + 0.32 * recoil - theta) * pistol; // level aim; muzzle climbs on the shot
+    if (pistol > 0) theta = theta + (1.4 + 0.32 * recoil - 0.96 * sprintDownP - theta) * pistol; // level aim; muzzle climbs on the shot
     // FIXING: right arm (s>0) works the tool, left arm braces. Both reach in
     // front; the tool arm pumps with the work cadence.
     const workPh = idT * 6.0;
@@ -947,7 +958,16 @@ export function buildFigure(P, opt = {}) {
     vy /= Lh;
     const lowReady = rifleCarry * (1 - shoot);
     const baseZ = (handL[2] + handR[2]) / 2;
-    const at = (hand, t, dz = 0) => [hand[0] + vx * t, hand[1] + vy * t, baseZ + dz];
+    // barrel pitch: level when handled/aimed, angled DOWN at a sprint (the butt
+    // rides up as the muzzle drops, which is what a real low carry looks like)
+    const bp = -0.62 * sprintDownR;
+    const cbp = Math.cos(bp),
+      sbp = Math.sin(bp);
+    const at = (hand, t, dz = 0) => [
+      hand[0] + vx * t * cbp,
+      hand[1] + vy * t * cbp,
+      baseZ + t * sbp + dz,
+    ];
     // receiver + barrel: from just behind the trigger hand, forward past the
     // support hand to a long muzzle
     const breech = at(handR, -0.9),
@@ -977,7 +997,7 @@ export function buildFigure(P, opt = {}) {
     // local +y (forward) in world, matching the shoulder basis
     const fX = -syS,
       fY = cyS;
-    const ang = bladeHold > 0 ? sw.ang : 0.34;
+    const ang = (bladeHold > 0 ? sw.ang : 0.34) - 0.92 * sprintDownB; // sprint: point down
     const ca = Math.cos(ang),
       sa = Math.sin(ang);
     const dir = [fX * ca, fY * ca, sa]; // blade axis
@@ -1008,7 +1028,13 @@ export function buildFigure(P, opt = {}) {
   // spike the scene feeds. Drawn through handR so the hands read as gripping it.
   if (pistol > 0.02 && handR) {
     const climb = recoil * 1.4;
-    const muzz = [handR[0], handR[1] + 2.5, handR[2] + 0.15 + climb];
+    // muzzle drops toward the ground at a sprint
+    const pd = 1.0 * sprintDownP;
+    const muzz = [
+      handR[0],
+      handR[1] + 2.5 * Math.cos(pd),
+      handR[2] + 0.15 + climb - 2.5 * Math.sin(pd),
+    ];
     seg(handR, muzz, 0.34, 0.3, P.boot, P.boot); // slide / barrel
     seg(handR, [handR[0], handR[1] - 0.35, handR[2] - 1.35], 0.36, 0.4, P.boot, P.boot); // grip down
   }

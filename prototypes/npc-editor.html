@@ -407,6 +407,16 @@
         <input id="rtSlider" type="range" min="40" max="280" step="5" value="140" />
       </div>
 
+      <!-- WEAPON: a modifier, not a pose -- it layers over walking, sprinting,
+           anything. This is the only way to see a weapon carried at a sprint. -->
+      <div class="sliderrow solo" id="wepRow">
+        <label>WEAPON</label>
+        <button class="wepBtn" data-w="none">NONE</button>
+        <button class="wepBtn" data-w="blade">BLADE</button>
+        <button class="wepBtn" data-w="pistol">PISTOL</button>
+        <button class="wepBtn" data-w="rifle">RIFLE</button>
+      </div>
+
       <!-- RUN GAIT: live tuning of how a sprint feels. Only meaningful while a
            locomotion pose (walk / run / frantic) is playing. -->
       <div class="solo" id="gaitPanel">
@@ -530,7 +540,6 @@
           items: [
             ['shoot', 'SHOOT'],
             ['pistol', 'PISTOL'],
-            ['blade', 'BLADE'],
             ['slash', 'SLASH'],
             ['struggle', 'STRUGGLE'],
           ],
@@ -1501,6 +1510,22 @@
       $('resetBtn').onclick = () => {
         st.cam = 0.55;
       };
+      // weapon selector -- layers a carried weapon over whatever pose is playing
+      let heldWep = 'none';
+      function syncWep() {
+        document
+          .querySelectorAll('.wepBtn')
+          .forEach((b) => b.classList.toggle('active', b.dataset.w === heldWep));
+      }
+      document.querySelectorAll('.wepBtn').forEach((b) =>
+        b.addEventListener('click', () => {
+          heldWep = b.dataset.w;
+          if (anim && anim.setWeapon) anim.setWeapon(heldWep);
+          syncWep();
+        }),
+      );
+      syncWep();
+
       // ── RUN GAIT sliders: drive the live RUN_GAIT object, so the sprint can be
       //    dialled by eye instead of editing constants. Defaults match source. ──
       const GAIT_DEFAULTS = { ...RUN_GAIT };

@@ -36,7 +36,6 @@ export const FIGURE_STATES = [
   'lay',
   'shoot',
   'pistol',
-  'blade',
   'slash',
   'kneel',
   'beg',
@@ -94,6 +93,7 @@ export function createFigureAnimator(opt = {}) {
     dt = clamp01(dt); // also rejects negatives
     if (dt > 0.05) dt = 0.05; // guard against tab-switch jumps
     clock += dt;
+    stepWeapon(dt);
 
     // wind every non-selected state down toward 0
     let others = 0;
@@ -115,6 +115,22 @@ export function createFigureAnimator(opt = {}) {
     if (loco > 0.01) phase += dt * gaitRate * (1 + RUN_GAIT.cadence * w.run + 2.0 * w.frantic);
   }
 
+  // ── WEAPON: a persistent modifier, NOT one of the exclusive pose states. A
+  //    weapon is carried THROUGH whatever you are doing (standing, walking,
+  //    sprinting), so it ramps on its own channel and layers over any pose.
+  const wep = { blade: 0, pistol: 0, rifle: 0 };
+  let heldWeapon = 'none';
+  function setWeapon(kind) {
+    heldWeapon = kind || 'none';
+  }
+  function stepWeapon(dt) {
+    for (const k of Object.keys(wep)) {
+      const target = heldWeapon === k ? 1 : 0;
+      const d = dt / 0.18;
+      wep[k] = target > wep[k] ? Math.min(1, wep[k] + d) : Math.max(0, wep[k] - d);
+    }
+  }
+
   function opts() {
     return {
       mov: smoothstep(Math.max(w.walk, w.run, w.frantic)),
@@ -128,8 +144,9 @@ export function createFigureAnimator(opt = {}) {
       sit: smoothstep(w.sit),
       lay: smoothstep(w.lay),
       shoot: smoothstep(w.shoot),
-      pistol: smoothstep(w.pistol),
-      blade: smoothstep(w.blade),
+      pistol: Math.max(smoothstep(w.pistol), smoothstep(wep.pistol)),
+      rifle: smoothstep(wep.rifle),
+      blade: Math.max(smoothstep(wep.blade), smoothstep(w.slash)),
       slash: smoothstep(w.slash),
       kneel: smoothstep(w.kneel),
       beg: smoothstep(w.beg),
@@ -150,6 +167,10 @@ export function createFigureAnimator(opt = {}) {
     toggle,
     update,
     opts,
+    setWeapon,
+    get weapon() {
+      return heldWeapon;
+    },
     isSettled,
     setTransition(seconds) {
       // split a total duration into wind-down + ramp-up
