@@ -1,26 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-// SurfaceScene: the ground you land on (Surface Integration Arc).
-//
-// FlightScene's LAND fires requestTransition({to:'surface'}) carrying
-// game.location (systemSeed + bodyId); the runtime swaps to this scene, which
-// REBUILDS the body from that spine address (nothing about the surface is
-// persisted, it is regenerated from location every landing). Resolution mirrors
-// FlightScene.loadSystem: getSystem(systemSeed) -> computeOrbits -> find the body
-// by id -> its biome (moon type, else planetType) via CELESTIAL_TO_BIOME ->
-// bodyVariant(systemSeed, bodyId, biome) into BIOME_VARIANTS. That variant's
-// palette is what the terrain paints with.
-//
-// AS-BUILT: the faithful top-down terrain render (ported from
-// prototypes/surface-view.html) fills the screen (renderSurface), the landed
-// morph drives over it via the floating joystick, and the action button owns
-// morphing (hold + vertical drag) plus contextual interactions (tap). The amber
-// surface HUD renders on top (top bar, joystick visual, action button, settings
-// menu; see [[Surface HUD]]). The runtime owns the canvas, loop, and input; this
-// scene owns the render + the pointer routing. Leaving the atmosphere is an
-// action-button tap in ship flight, followed by the TAKE OFF confirmation.
-//
-// See src/game/Scene.js, src/game/Runtime.js, src/space/flightScene.js,
-// src/space/surfaceWorld.js, src/ui/surfaceHud.js, [[Surface Integration Arc]].
+// SurfaceScene: deterministic landed world, traversal, interactions and shared HUD.
 // ─────────────────────────────────────────────────────────────
 
 import { Scene } from '../game/Scene.js';
@@ -102,101 +81,83 @@ const ACTION_DRAG_HOLD_MS = 100;
 const ACTION_DRAG_MIN_PX = 34;
 const ACTION_DRAG_DOMINANCE = 1.35;
 
-// merge a stack into an inventory list ([{ id, qty }]): bump the qty if present (capped), else push
+const surfaceEndpoint = (mouth) => ({ x: mouth.x, y: mouth.y, w: mouth.w });
+
 export class SurfaceScene extends Scene {
   constructor() {
     super('surface');
-    this._resolved = null; // { systemSeed, bodyId, body, biome, variantIdx, variant }
-    this._ctx = null; // the render context, kept so caveContext can snapshot the frame
-    this._caveMouth = null; // where the entered mouth sat on screen, for the transition
-    this._mouthInReach = null; // the mouth the interact button would descend into
-    this._wreckInReach = null; // the wreck site the interact button would act on
-    this._wreckConfirm = null; // pending "this costs you the morph you are driving" prompt
-    this._descending = false; // one transition per entry
-    this._t = 0; // scene clock (seconds) — terrain/morph animation hangs off this next
-    // floating joystick: drag anywhere on the canvas to drive (ported from the prototype)
+    this._resolved = null;
+    this._ctx = null;
+    this._caveMouth = null;
+    this._mouthInReach = null;
+    this._wreckInReach = null;
+    this._wreckConfirm = null;
+    this._descending = false;
+    this._t = 0;
     this._joy = { x: 0, y: 0 };
-    this._touchId = null; // the ONE pointer bound to the joystick (first finger down)
+    this._touchId = null;
     this._jx0 = 0;
     this._jy0 = 0;
-    // Active non-HUD pointers are retained only so joystick ownership can hand off cleanly
-    // when the driving finger lifts. Morph input no longer listens to canvas-wide swipes.
     this._pointers = new Map();
-    // The action button owns one press at a time. A tap performs its contextual action;
-    // holding and dragging vertically commits one morph command before release.
     this._actionGesture = null;
-    // amber HUD: dpr (set by the runtime), the settings-menu state, and the
-    // last-frame hit rects (buffer space) the pointer handlers route taps against.
     this._dpr = 1;
     this._menuOpen = false;
     this._menuProg = 0;
-    this._invOpen = false; // inventory dropdown (on-person stash)
+    this._invOpen = false;
     this._invProg = 0;
-    this._invPending = false; // INVENTORY selected: open after the menu finishes closing
-    this._graphicsOpen = false; // persistent graphics settings dropdown
+    this._invPending = false;
+    this._graphicsOpen = false;
     this._graphicsProg = 0;
-    this._graphicsPending = false; // SETTINGS selected: open after the menu closes
+    this._graphicsPending = false;
     this._graphicsItems = null;
     this._hudClaimed = new Set();
     this._barHit = null;
     this._btnHit = null;
     this._menuItems = null;
-    // TAKE OFF confirm modal: armed by tapping the action button in ship flight. _exitRect
-    // holds the last-frame CONFIRM/CANCEL hit rects (buffer space); _wasExiting edge-detects
-    // the ascent finishing so the scene hands back to orbit.
     this._exitConfirm = false;
     this._exitProg = 0;
     this._exitRect = null;
     this._wasExiting = false;
-    // WRECK CLAIM confirm modal, same shape as TAKE OFF above. _wreckConfirm holds the pending
-    // { site, spec, forfeits, cap }; _wreckProg is its fade; _wreckRect the last-frame hit rects.
     this._wreckProg = 0;
     this._wreckRect = null;
     this._wreckLost = null;
   }
 
-  // the runtime pushes buffer-px-per-client-px before each pointer event; the HUD
-  // renders in buffer space, so taps convert client -> buffer with this.
   setSceneDpr(dpr) {
     this._dpr = dpr || 1;
   }
 
-  // Rebuild the landed body from game.location (the spine address). Pure + deterministic:
-  // The biome of the body currently landed on, for the surface atmosphere bed
-  // (read by the runtime when it swaps ambience). Null before enter() resolves.
   ambienceBiome() {
     return this._resolved ? this._resolved.biome : null;
   }
 
-  // The movement-audio motion for this scene. The ROVER (ground form) and the STARSHIP
-  // (flight form, morphS > 0.5) each get their own drive; the walker and on-foot have no
-  // vehicle drive. Each tunes to SPEED (gain + rev), idling low when slow. Read each
-  // frame by the runtime -> setMovement.
   shipMotion() {
-    const m = shipFlightMotion();
-    const boost = m.boost; // the booster level, in every form (rover blue flame, walker jets)
-    // flight: full rev at ~200 u/s (cap 235), so it tops out just before absolute max
-    if (m.flying) return { ship: 'starship', intensity: Math.min(1, m.speed / 200), boost };
-    // rover: full rev at ~130 u/s (ground cap 150); 0 = at rest
-    if (m.rover)
-      return { ship: 'rover', intensity: Math.min(1, m.speed / 130), grounded: m.grounded, boost };
-    return { ship: null, boost }; // walker / on-foot: no drive, but the booster still fires
+    const motion = shipFlightMotion();
+    const boost = motion.boost;
+    if (motion.flying)
+      return { ship: 'starship', intensity: Math.min(1, motion.speed / 200), boost };
+    if (motion.rover)
+      return {
+        ship: 'rover',
+        intensity: Math.min(1, motion.speed / 130),
+        grounded: motion.grounded,
+        boost,
+      };
+    return { ship: null, boost };
   }
 
-  // the same location always yields the same biome/variant, so nothing needs persisting.
   _resolveBody(game) {
     const loc = (game && game.location) || {};
     const systemSeed = (loc.systemSeed != null ? loc.systemSeed : 0) >>> 0;
     const bodyId = loc.bodyId != null ? loc.bodyId : null;
-    let body = null;
-    let hostile = false;
+    let body = null,
+      hostile = false;
     if (bodyId != null) {
       const system = getSystem(systemSeed);
       hostile = !!(system && system.star && system.star.hostile);
       const bodies = computeOrbits(system, 0);
-      body = bodies.find((b) => b.id === bodyId) || null;
+      body = bodies.find((candidate) => candidate.id === bodyId) || null;
     }
-    // moon is a body type, not a planetType; everything else keys off planetType.
     const celestialKey = body ? (body.type === 'moon' ? 'moon' : body.planetType) : null;
     const biome = celestialKey ? CELESTIAL_TO_BIOME[celestialKey] : null;
     const variantIdx = biome ? bodyVariant(systemSeed, bodyId, biome) : 0;
@@ -204,11 +165,12 @@ export class SurfaceScene extends Scene {
     return { systemSeed, bodyId, body, biome, variantIdx, variant, hostile, celestialKey };
   }
 
-  // ── Scene lifecycle ──
   enter(game, ctx, W, H) {
+    const returningFromCavern = !!(game && game.cavernReturn);
     this._ctx = ctx;
     this._game = game;
     this._t = 0;
+    this._descending = false;
     this._touchId = null;
     this._pointers.clear();
     this._actionGesture = null;
@@ -230,38 +192,33 @@ export class SurfaceScene extends Scene {
     this._wreckLost = null;
     this._wasExiting = false;
     this._wasDowned = false;
-    if (game) game.surfaceInv = []; // each excursion starts with an empty on-person stash
+    // A surface LANDING starts an excursion. A cavern return is the same excursion and keeps
+    // the on-person stash that was carried down plus the loot earned underground.
+    if (game && !returningFromCavern) game.surfaceInv = [];
     this._hudClaimed.clear();
-    this._arrFade = 0; // HUD held back until the arrival descent completes
+    this._arrFade = 0;
     this._resolved = this._resolveBody(game);
     if (this._resolved.biome) {
-      // the equipped morph IS the body: hydrate before the surface builds its buffers, so
-      // sizeMorphBuffers sees the right spec the first time rather than baking the issued
-      // hero and being invalidated a frame later
       hydratePlayerMorph(this._game);
       createSurface(this._resolved.biome, this._resolved.variant);
-      // Build the arrival cloud textures HERE, in the scene's enter(), rather than letting
-      // them build lazily on the descent's first frame. Six-octave fbm at 220x220, three
-      // textures on a normal world and ten on a gas giant, is a synchronous stall -- and the
-      // descent is the one stretch of the game that is pure authored animation, so it is the
-      // worst possible place to spend it. enter() is already a transition.
       primeArrivalClouds();
     }
-    setPlayerWeapon((game.ship && game.ship.weapon) || 'greatsword'); // seed combat weapon from the persisted loadout
-    // CLIMBING OUT: a cavern hands back the mouth it was entered by, and the player arrives
-    // standing beside it on foot. Consumed here, so a later landing is a normal landing.
-    // climbing out: no longer underground, whichever end was used
-    if (game.caverns) leaveCavern(game.caverns);
-    if (game.cavernReturn) {
-      placeAtMouth(game.cavernReturn.x, game.cavernReturn.y);
+    setPlayerWeapon((game && game.ship && game.ship.weapon) || 'greatsword');
+
+    if (game && game.caverns) leaveCavern(game.caverns);
+    if (game && game.cavernReturn) {
+      const destination = game.cavernReturn;
+      placeAtMouth(destination.x, destination.y);
       this._caveMouth = mouthScreenPos({
-        x: game.cavernReturn.x,
-        y: game.cavernReturn.y,
-        w: game.cavernReturn.w || 100,
+        x: destination.x,
+        y: destination.y,
+        w: destination.w || 100,
       });
       game.cavernReturn = null;
+      game.cavern = null;
+      game.cavernEnds = null;
+      game.cavernExit = null;
     }
-    void ctx;
     void W;
     void H;
   }
@@ -275,11 +232,6 @@ export class SurfaceScene extends Scene {
     this._joy.y = 0;
   }
 
-  /**
-   * What the cave transition opens from: the frame being left, and where the mouth is in it.
-   * The Runtime asks BEFORE teardown, and the position is captured at the moment of entry
-   * rather than recomputed here -- by then the camera may already have moved off it.
-   */
   caveContext(W, H) {
     const snap = document.createElement('canvas');
     snap.width = W;
@@ -293,42 +245,27 @@ export class SurfaceScene extends Scene {
     this._t += dts;
     if (this._resolved && this._resolved.biome) {
       updateMorph(dts, this._joy);
-      // bank loot the wave-clear vacuum has swept to the player (surfaceWorld buffers it)
       const loot = takePendingLoot();
       if (loot && this._game) {
-        // loot lands in the on-person stash (surfaceInv); stored to cargo back at the vessel
         const inv = this._game.surfaceInv || (this._game.surfaceInv = []);
         if (loot.glint) addStack(inv, 'glint', loot.glint);
         if (loot.cores) addStack(inv, 'warpcore', loot.cores);
-        // whole stacks: wreck salvage arrives as items, not as a running count
-        if (loot.stacks) for (const st of loot.stacks) addStack(inv, st.id, st.qty);
-        // MATERIAL now comes from the EXTRACTOR, not from clearing any wave --
-        // surfaceWorld pays out on a survived extraction wave and reports it here.
-        // Ore comes out of the ground, so a worked-out seam yields nothing however
-        // many fights happen on top of it.
+        if (loot.stacks) for (const stack of loot.stacks) addStack(inv, stack.id, stack.qty);
         if (loot.material > 0 && loot.materialId) {
           addStack(inv, loot.materialId, loot.material);
-          // Taking ore RATCHETS the danger meter for the whole galaxy. Nothing
-          // brings it down but leaving, so every unit makes the rest of the galaxy
-          // harder -- the greed dial.
           raiseDanger(this._game, loot.material);
         }
       }
-      // going down drops the loot carried on your person -- the on-person stash is lost
       const downed = getCombatHud().dead;
       if (downed && !this._wasDowned && this._game) this._game.surfaceInv = [];
       this._wasDowned = downed;
     }
-    // the surface HUD is held back through the arrival descent AND the exit ascent, then fades in
+
     this._arrFade = isArriving() || isExiting() ? 0 : Math.min(1, (this._arrFade || 0) + dts / 0.5);
     const target = this._menuOpen ? 1 : 0;
-    // When a selection has queued either child panel, tuck the menu away fast so
-    // the dropdown follows promptly -- no dead pause between the two.
     const menuRate = this._invPending || this._graphicsPending ? dts * 24 : dts * 12;
     this._menuProg += (target - this._menuProg) * Math.min(1, menuRate);
     if (Math.abs(target - this._menuProg) < 0.01) this._menuProg = target;
-    // a menu selection that opens the inventory waits for the menu to finish
-    // closing first, so the two top-bar dropdowns never render over each other
     if (this._invPending && this._menuProg <= 0.001) {
       this._invOpen = true;
       this._invPending = false;
@@ -337,138 +274,88 @@ export class SurfaceScene extends Scene {
       this._graphicsOpen = true;
       this._graphicsPending = false;
     }
-    const itgt = this._invOpen ? 1 : 0;
-    this._invProg += (itgt - this._invProg) * Math.min(1, dts * 12);
-    if (Math.abs(itgt - this._invProg) < 0.01) this._invProg = itgt;
-    const gtgt = this._graphicsOpen ? 1 : 0;
-    this._graphicsProg += (gtgt - this._graphicsProg) * Math.min(1, dts * 12);
-    if (Math.abs(gtgt - this._graphicsProg) < 0.01) this._graphicsProg = gtgt;
-    // TAKE OFF confirm modal fade
-    const etgt = this._exitConfirm ? 1 : 0;
-    this._exitProg += (etgt - this._exitProg) * Math.min(1, dts * 12);
-    if (Math.abs(etgt - this._exitProg) < 0.01) this._exitProg = etgt;
-    // WRECK CLAIM confirm modal fade -- the same ease, so both modals feel like one thing
-    const wtgt = this._wreckConfirm ? 1 : 0;
-    this._wreckProg += (wtgt - this._wreckProg) * Math.min(1, dts * 12);
-    if (Math.abs(wtgt - this._wreckProg) < 0.01) this._wreckProg = wtgt;
-    // the surface ascent finishing (isExiting() falling edge) hands back to orbit, carrying the
-    // landed body so the vessel re-parks where it left.
-    // ── WALKING INTO A CAVE MOUTH (Cavern Integration Arc, Phase A) ─────────────────
-    // The world answers whether the player is standing in an opening; the decision to
-    // change scene is the scene's. A mouth carries the seed of the cavern behind it, so
-    // the same hillside is the same place every time -- and layoutFromSeed turns that
-    // number into rooms without anything being stored between visits.
-    // the mouth in reach, if any: the BUTTON acts on it (Mac 2026-07-21, "use the interact
-    // button for entering if within distance"). Walking in used to fire this automatically,
-    // which meant a rule nobody could see -- in the rover it silently did nothing.
+    const invTarget = this._invOpen ? 1 : 0;
+    this._invProg += (invTarget - this._invProg) * Math.min(1, dts * 12);
+    if (Math.abs(invTarget - this._invProg) < 0.01) this._invProg = invTarget;
+    const graphicsTarget = this._graphicsOpen ? 1 : 0;
+    this._graphicsProg += (graphicsTarget - this._graphicsProg) * Math.min(1, dts * 12);
+    if (Math.abs(graphicsTarget - this._graphicsProg) < 0.01)
+      this._graphicsProg = graphicsTarget;
+    const exitTarget = this._exitConfirm ? 1 : 0;
+    this._exitProg += (exitTarget - this._exitProg) * Math.min(1, dts * 12);
+    if (Math.abs(exitTarget - this._exitProg) < 0.01) this._exitProg = exitTarget;
+    const wreckTarget = this._wreckConfirm ? 1 : 0;
+    this._wreckProg += (wreckTarget - this._wreckProg) * Math.min(1, dts * 12);
+    if (Math.abs(wreckTarget - this._wreckProg) < 0.01) this._wreckProg = wreckTarget;
+
     this._mouthInReach = enteredMouth();
-    // A wreck in reach, resolved the same way and on the same terms: on foot, at the
-    // site, acted on by the BUTTON rather than by walking. See _onActionButton for why
-    // it takes precedence over climbing back into your own machine.
     this._wreckInReach = wreckInReach();
-    void 0;
   }
 
-  /**
-   * The interact button's WRECK job. Q6 splits a site three ways and so does this.
-   *
-   * Returns true if it consumed the press, so the caller can fall through to the normal
-   * morph toggle when there is nothing here to act on.
-   */
   _actOnWreck() {
     const site = this._wreckInReach;
     if (!site || !this._game) return false;
     const spec = generateMorphSpec(site.morphSeed);
-
-    // ── FUNCTIONAL: you take the MACHINE ────────────────────────────────────
     if (site.state === 'FUNCTIONAL') {
-      // Validate before claim() mutates the roster. Claim + mount are synchronous and
-      // no frame can observe the new identity while the old parked morph remains active.
       if (!canEnterFoundMorph(site)) return true;
       const roster = this._game.morphs || (this._game.morphs = createRoster());
       const cap = hangarCapacity((this._game.ship && this._game.ship.hangarLevel) || 0);
       const outcome = claimOutcome(roster, cap);
       if (outcome.needsConfirm) {
-        // A FULL ROSTER DOES NOT BLOCK THE CLAIM, IT PRICES IT -- and the price is the
-        // machine being driven. That has to be asked, not assumed: a player can spend a
-        // run acquiring a morph, and losing it to a button press they did not read is
-        // unrecoverable. claim() refuses without `confirmed` for the same reason.
         this._openWreckConfirm(site, spec, outcome.forfeits, cap);
         return true;
       }
-      const res = claim(roster, spec, cap, false);
-      if (res.ok && enterFoundMorph(site, spec)) {
-        wreckFloater(site, 'CLAIMED', '150,220,255');
-      }
+      const result = claim(roster, spec, cap, false);
+      if (result.ok && enterFoundMorph(site, spec)) wreckFloater(site, 'CLAIMED', '150,220,255');
       return true;
     }
-
-    // ── CRITICAL and HUSK: you take what is left ────────────────────────────
-    // celestialKey is the body TYPE (moon / barren / scorched / ice / temperate), which
-    // is what decides the material a hold was carrying. Resolve it rather than defaulting
-    // to {}: a wreck on a body with no material spills nothing, and that should be
-    // because the body has none, not because the lookup missed.
-    // The `|| {}` fallback typed this as {} and lost celestialKey. _resolveBody always
-    // returns the shape, so let it.
-    const r = this._resolved || this._resolveBody(this._game);
-    const y = lootWreck(site, spec, (r && r.celestialKey) || null);
-    if (!y) return true; // already stripped; the press is still consumed
-    // The two read differently on purpose. A husk gives you scrap. A critical wreck
-    // gives you what it was CARRYING, which is where stats.storage stops being a number
-    // on a sheet and becomes a pile on the ground.
-    if (y.spill > 0) wreckFloater(site, `+${y.spill} CARGO`, '247,179,77');
+    const resolved = this._resolved || this._resolveBody(this._game);
+    const yieldResult = lootWreck(site, spec, (resolved && resolved.celestialKey) || null);
+    if (!yieldResult) return true;
+    if (yieldResult.spill > 0)
+      wreckFloater(site, `+${yieldResult.spill} CARGO`, '247,179,77');
     else wreckFloater(site, 'SALVAGED', '200,200,210');
     return true;
   }
 
-  /** Confirmed: take the found machine and leave the one being driven behind. */
   _confirmWreckClaim() {
-    const c = this._wreckConfirm;
+    const pending = this._wreckConfirm;
     this._wreckConfirm = null;
-    if (!c || !this._game || !canEnterFoundMorph(c.site)) return;
-    const res = claim(this._game.morphs, c.spec, c.cap, true);
-    if (res.ok && enterFoundMorph(c.site, c.spec)) {
-      wreckFloater(c.site, 'CLAIMED', '150,220,255');
-    }
+    if (!pending || !this._game || !canEnterFoundMorph(pending.site)) return;
+    const result = claim(this._game.morphs, pending.spec, pending.cap, true);
+    if (result.ok && enterFoundMorph(pending.site, pending.spec))
+      wreckFloater(pending.site, 'CLAIMED', '150,220,255');
   }
 
-  /** the interact button's cave job: descend into the mouth being stood at */
   _enterCaveMouth() {
     const mouth = this._mouthInReach;
     if (mouth && !this._descending) {
       this._descending = true;
-      // ON FOOT ONLY UNDERGROUND (Mac 2026-07-22): the descent forces you out of the
-      // morph. The machine parks at the mouth and waits; you climb down and fight the
-      // cavern on foot with the rifle, and placeAtMouth puts you back on foot beside the
-      // parked machine when you climb out. A no-op if already on foot.
       forceDismount();
-      // PHASE C: the cavern is the one BETWEEN this mouth and its partner, so walking in
-      // from either end finds the same place. An unpaired mouth opens its own dead end.
       const cav = cavernForMouth(mouth);
-      const lay = layoutFromSeed(cav.seed);
-      const biome = biomeForRolls(lay.biomeRoll, lay.variantRoll);
+      const layout = layoutFromSeed(cav.seed);
+      const biome = biomeForRolls(layout.biomeRoll, layout.variantRoll);
       if (this._game) {
-        this._game.cavern = {
-          instances: lay.instances,
-          connectors: lay.connectors,
-          seed: mouth.cavernSeed,
-          biome,
+        const ends = {
+          entrance: surfaceEndpoint(cav.ends.entrance),
+          exit: surfaceEndpoint(cav.ends.exit),
         };
-        // where to put the player back when they climb out again
-        // where each end comes out: the entrance returns you here, the exit at the partner
-        this._game.cavernReturn = { x: mouth.x, y: mouth.y, w: mouth.w };
-        // PHASE D: what the player DID. The mouth is now found, and this cavern is where
-        // they are -- so a session that ends underground resumes underground.
+        this._game.cavern = {
+          instances: layout.instances,
+          connectors: layout.connectors,
+          seed: cav.seed,
+          biome,
+          entryKind: cav.entryKind,
+        };
+        this._game.cavernEnds = ends;
+        this._game.cavernReturn = { ...ends[cav.entryKind] };
+        // Compatibility for older transition/tests; canonical routing reads cavernEnds.
+        this._game.cavernExit = { ...ends.exit };
         if (this._game.caverns) {
           const body = String((this._game.location && this._game.location.bodyId) || 'body');
           enterCavern(this._game.caverns, body, mouth, cav.seed);
         }
-        this._game.cavernExit = cav.partner
-          ? { x: cav.partner.x, y: cav.partner.y, w: cav.partner.w }
-          : null; // a dead end: both openings come back to the mouth you entered
       }
-      // the mouth's screen position, captured NOW: the transition opens from where the
-      // sinkhole actually is, and by the time the Runtime asks the camera may have moved.
       this._caveMouth = mouthScreenPos(mouth);
       this.requestTransition({
         to: 'cavern',
@@ -476,13 +363,14 @@ export class SurfaceScene extends Scene {
         effect: 'cave',
       });
     }
+
+    // Existing surface-exit falling edge. Kept here unchanged by this cavern contract pass.
     const exiting = isExiting();
     if (this._wasExiting && !exiting) {
-      // returned to the vessel: stow the on-person stash into the ship cargo
-      const g = this._game;
-      if (g && g.surfaceInv && g.surfaceInv.length && g.ship && g.ship.cargo) {
-        for (const s of g.surfaceInv) addStack(g.ship.cargo, s.id, s.qty);
-        g.surfaceInv = [];
+      const game = this._game;
+      if (game && game.surfaceInv && game.surfaceInv.length && game.ship && game.ship.cargo) {
+        for (const stack of game.surfaceInv) addStack(game.ship.cargo, stack.id, stack.qty);
+        game.surfaceInv = [];
       }
       this.requestTransition({
         to: 'flight',
@@ -498,21 +386,16 @@ export class SurfaceScene extends Scene {
     this._wasExiting = exiting;
   }
 
-  // ── floating joystick: first finger/cursor owns the stick; drag vector (radius 46 client
-  //    px, magnitude-clamped, deadzone 0.12) -> joy in [-1,1]. Verbatim from the prototype. ──
   pointerDown(id, x, y) {
-    if (isArriving() || isExiting()) return; // no control during the descent or the exit ascent
-    // HUD presses (buffer-space hit rects from the last frame) are claimed before the
-    // joystick, so touching the bar/button/menu never also drives the walker.
+    if (isArriving() || isExiting()) return;
     const d = this._dpr || 1;
-    const bx = x * d;
-    const by = y * d;
-    const inRect = (rc) => rc && bx >= rc.x && bx <= rc.x + rc.w && by >= rc.y && by <= rc.y + rc.h;
+    const bx = x * d,
+      by = y * d;
+    const inRect = (rect) =>
+      rect && bx >= rect.x && bx <= rect.x + rect.w && by >= rect.y && by <= rect.y + rect.h;
     if (this._wreckConfirm) {
-      // the claim modal owns every tap: CONFIRM takes the machine, anything else backs out and
-      // leaves the one being driven exactly where it is
-      const r = this._wreckRect;
-      if (r && inRect(r.confirm)) {
+      const rect = this._wreckRect;
+      if (rect && inRect(rect.confirm)) {
         playUiConfirm();
         this._confirmWreckClaim();
       } else {
@@ -523,21 +406,18 @@ export class SurfaceScene extends Scene {
       return;
     }
     if (this._exitConfirm) {
-      // the TAKE OFF modal owns every tap: CONFIRM starts the exit, anything else dismisses it
-      const r = this._exitRect;
-      if (r && inRect(r.confirm)) {
+      const rect = this._exitRect;
+      if (rect && inRect(rect.confirm)) {
         playUiConfirm();
         startSurfaceExit();
-      } else {
-        playUiCancel();
-      }
+      } else playUiCancel();
       this._exitConfirm = false;
       this._hudClaimed.add(id);
       return;
     }
     if (this._graphicsOpen) {
       const hit = (this._graphicsItems || []).find(
-        (it) => bx >= it.x && bx <= it.x + it.w && by >= it.y && by <= it.y + it.h,
+        (item) => bx >= item.x && bx <= item.x + item.w && by >= item.y && by <= item.y + item.h,
       );
       if (hit) {
         const current = getGraphicsSettings();
@@ -556,23 +436,19 @@ export class SurfaceScene extends Scene {
       return;
     }
     if (this._invOpen) {
-      // the inventory dropdown is read-only; any tap dismisses it
       this._invOpen = false;
       playUiClose();
       this._hudClaimed.add(id);
       return;
     }
     if (this._menuOpen) {
-      // a tap on a row selects it; any tap closes the menu
       const hit = (this._menuItems || []).find(
-        (it) => bx >= it.x && bx <= it.x + it.w && by >= it.y && by <= it.y + it.h,
+        (item) => bx >= item.x && bx <= item.x + item.w && by >= item.y && by <= item.y + item.h,
       );
       if (hit) {
         playUiTap();
         this._onMenuItem(hit.id);
-      } else {
-        playUiClose();
-      }
+      } else playUiClose();
       this._menuOpen = false;
       this._hudClaimed.add(id);
       return;
@@ -580,14 +456,12 @@ export class SurfaceScene extends Scene {
     if (inRect(this._barHit)) {
       this._menuOpen = true;
       playUiOpen();
-      this._invPending = false; // reopening the menu cancels deferred dropdowns
+      this._invPending = false;
       this._graphicsPending = false;
       this._hudClaimed.add(id);
       return;
     }
     if (inRect(this._btnHit)) {
-      // Defer the contextual action until release. Movement while held is measured only
-      // from this button press; a qualifying vertical drag transforms instead of tapping.
       this._actionGesture = { id, x0: x, y0: y, x, y, t0: Date.now(), morphed: false };
       this._hudClaimed.add(id);
       return;
@@ -615,31 +489,29 @@ export class SurfaceScene extends Scene {
       pointer.x = x;
       pointer.y = y;
     }
-    if (id !== this._touchId) return; // only the bound finger drives the joystick
-    const r = 46;
-    let nx = (x - this._jx0) / r,
-      ny = (y - this._jy0) / r;
-    const m = Math.hypot(nx, ny);
-    if (m > 1) {
-      nx /= m;
-      ny /= m;
+    if (id !== this._touchId) return;
+    const radius = 46;
+    let nx = (x - this._jx0) / radius,
+      ny = (y - this._jy0) / radius;
+    const magnitude = Math.hypot(nx, ny);
+    if (magnitude > 1) {
+      nx /= magnitude;
+      ny /= magnitude;
     }
-    const DZ = 0.12;
-    if (m < DZ) {
+    const deadzone = 0.12;
+    if (magnitude < deadzone) {
       this._joy.x = 0;
       this._joy.y = 0;
     } else {
-      const k = Math.min(1, (m - DZ) / (1 - DZ)) / m;
-      this._joy.x = nx * m * k;
-      this._joy.y = ny * m * k;
+      const scale = Math.min(1, (magnitude - deadzone) / (1 - deadzone)) / magnitude;
+      this._joy.x = nx * magnitude * scale;
+      this._joy.y = ny * magnitude * scale;
     }
   }
 
   pointerUp(id) {
     const action = this._actionGesture;
     if (action && action.id === id) {
-      // Re-check on release in case the finger crossed the drag threshold immediately
-      // before lifting and no final pointerMove was delivered.
       this._tryActionMorph();
       if (!action.morphed && !isArriving() && !isExiting()) this._onActionButton();
       this._actionGesture = null;
@@ -657,8 +529,6 @@ export class SurfaceScene extends Scene {
     }
     this._pointers.delete(id);
     if (id === this._touchId) {
-      // the driving finger lifted: drop the joystick. If another finger is still
-      // down, hand driving to it so motion continues without a stutter.
       this._touchId = null;
       this._joy.x = 0;
       this._joy.y = 0;
@@ -666,7 +536,7 @@ export class SurfaceScene extends Scene {
       if (!next.done) {
         const [nextId, pointer] = next.value;
         this._touchId = nextId;
-        this._jx0 = pointer.x; // re-anchor to the takeover finger so the stick doesn't jolt
+        this._jx0 = pointer.x;
         this._jy0 = pointer.y;
       }
     }
@@ -678,47 +548,28 @@ export class SurfaceScene extends Scene {
     const held = Date.now() - action.t0;
     const dx = action.x - action.x0;
     const dy = action.y - action.y0;
-    // RECALL IS A DRAG, NOT A TAP. Between waves the button still reads NEXT WAVE
-    // and a tap still takes it; pulling off it recalls. The two share one control
-    // at the moment the player is least composed -- right after a payout -- and
-    // only one of them should be possible by accident. Pushing deeper is the cheap
-    // gesture; leaving is the deliberate one, which is the right way round for a
-    // mechanic whose whole tension is greed.
-    //
-    // Takes precedence over the morph drag: while an extractor is down and waiting,
-    // a pull on this button can only sensibly mean "bring it home".
-    const ex = extractorState();
-    if (ex && ex.state === 'between') {
+    const extractor = extractorState();
+    if (extractor && extractor.state === 'between') {
       if (Math.hypot(dx, dy) >= ACTION_DRAG_MIN_PX && held >= ACTION_DRAG_HOLD_MS) {
         recallExtractor();
-        action.morphed = true; // consume the gesture so release is not also a tap
+        action.morphed = true;
         return true;
       }
-      return false; // no morphing mid-extraction; the drag belongs to recall
+      return false;
     }
     if (
       held < ACTION_DRAG_HOLD_MS ||
       Math.abs(dy) < ACTION_DRAG_MIN_PX ||
       Math.abs(dy) < ACTION_DRAG_DOMINANCE * Math.abs(dx)
-    ) {
+    )
       return false;
-    }
     morphInput(dy < 0 ? 'up' : 'down');
     action.morphed = true;
     return true;
   }
 
-  /**
-   * Arm the claim confirmation. Mirrors _openExitConfirm, because a modal that owns the frame
-   * has to own it the same way every time: drop the stick, close the menu, and make sure the
-   * other modal is not left standing behind this one.
-   */
   _openWreckConfirm(site, spec, forfeits, cap) {
     this._wreckConfirm = { site, spec, forfeits, cap };
-    // The subtitle is captured HERE and held for the whole fade. It used to be read off
-    // _wreckConfirm at draw time, and _confirmWreckClaim nulls that the instant CONFIRM is
-    // pressed -- so for the ~330ms the panel spends easing out, every dismissal swapped the
-    // forfeited machine's NAME for the generic fallback, in front of the player, every time.
     this._wreckLost = forfeits && forfeits.name ? 'LOSE ' + forfeits.name : 'LOSE YOUR MORPH';
     playUiOpen();
     this._exitConfirm = false;
@@ -731,36 +582,27 @@ export class SurfaceScene extends Scene {
   _openExitConfirm() {
     this._exitConfirm = true;
     playUiOpen();
-    this._menuOpen = false; // the modal owns the frame; never leave the settings menu behind it
-    this._joy.x = 0; // drop the stick -- the modal owns the frame, nothing drifts into the ascent
+    this._menuOpen = false;
+    this._joy.x = 0;
     this._joy.y = 0;
     this._touchId = null;
   }
 
   render(ctx, W, H, game) {
-    const r = this._resolved || this._resolveBody(game);
-    if (r.biome) {
-      // faithful voxel terrain (height + render layers in surfaceWorld). Camera is the
-      // module's establishing default until the traversal slice adds drive controls.
+    const resolved = this._resolved || this._resolveBody(game);
+    if (resolved.biome) {
       renderSurface(ctx, W, H, { time: this._t * 1000 });
-      const hf = this._arrFade == null ? 1 : this._arrFade; // hidden through arrival, fades in
-      if (hf > 0.01) {
+      const hudFade = this._arrFade == null ? 1 : this._arrFade;
+      if (hudFade > 0.01) {
         ctx.save();
-        ctx.globalAlpha = hf;
-        this._renderHud(ctx, W, H, r);
+        ctx.globalAlpha = hudFade;
+        this._renderHud(ctx, W, H, resolved);
         ctx.restore();
       }
-      // the TAKE OFF confirm modal renders above the HUD at full alpha (it owns the frame while open)
       if (this._exitProg > 0.001) {
         const cfg = W < H ? SURFACE_HUD_CFG.mobile : SURFACE_HUD_CFG.desktop;
         this._exitRect = renderExitConfirm(ctx, W, H, cfg, { progress: this._exitProg });
-      } else {
-        this._exitRect = null;
-      }
-      // THE CLAIM CONFIRMATION. Same renderer, same frame ownership: a full hangar does not
-      // block the claim, it PRICES it, and the price has to be said out loud before it is
-      // paid. The machine being forfeited is named, because "your current morph" is not an
-      // answer when the roster holds several and you are standing on foot beside a wreck.
+      } else this._exitRect = null;
       if (this._wreckProg > 0.001) {
         const cfg = W < H ? SURFACE_HUD_CFG.mobile : SURFACE_HUD_CFG.desktop;
         this._wreckRect = renderExitConfirm(ctx, W, H, cfg, {
@@ -768,69 +610,50 @@ export class SurfaceScene extends Scene {
           title: 'CLAIM MORPH',
           subtitle: this._wreckLost || 'LOSE YOUR MORPH',
         });
-      } else {
-        this._wreckRect = null;
-      }
-    } else {
-      ctx.fillStyle = '#0a0a0e';
-      ctx.fillRect(0, 0, W, H);
-      const cx = Math.round(W / 2);
-      const cy = Math.round(H / 2);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#c08080';
-      ctx.font = '600 13px monospace';
-      ctx.fillText('no body in location — land from flight', cx, cy - 8);
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'alphabetic';
+      } else this._wreckRect = null;
+      return;
     }
+    ctx.fillStyle = '#0a0a0e';
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#c08080';
+    ctx.font = '600 13px monospace';
+    ctx.fillText('no body in location — land from flight', Math.round(W / 2), Math.round(H / 2) - 8);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
   }
 
-  // ── amber surface HUD: top bar (taps open the settings menu), the floating
-  //    joystick drawn at the live touch point, and the bottom-right action button
-  //    (combat charge ring / idle). Hit rects are stashed for the pointer router. ──
-  _renderHud(ctx, W, H, r) {
+  _renderHud(ctx, W, H, resolved) {
     const portrait = W < H;
     const cfg = portrait ? SURFACE_HUD_CFG.mobile : SURFACE_HUD_CFG.desktop;
-    const body = r.body || {};
+    const body = resolved.body || {};
     const type =
       body.type === 'moon'
         ? 'MOON'
         : String(body.planetType || '')
             .replace(/_/g, ' ')
             .toUpperCase();
-    const info = { name: body.name || 'UNKNOWN', type, hazard: deriveHazard(r.biome, r.hostile) };
-
-    this._barHit = renderSurfaceTopBar(ctx, W, H, cfg, info);
-
+    this._barHit = renderSurfaceTopBar(ctx, W, H, cfg, {
+      name: body.name || 'UNKNOWN',
+      type,
+      hazard: deriveHazard(resolved.biome, resolved.hostile),
+    });
     if (this._touchId !== null) {
       const d = this._dpr || 1;
       renderFloatingStick(ctx, cfg, this._jx0 * d, this._jy0 * d, this._joy.x, this._joy.y);
     }
-
-    const c = getCombatHud();
+    const combat = getCombatHud();
     const bx = W - (portrait ? 58 : 74);
     const by = H - (portrait ? 96 : 88);
     const tapR = cfg.btnR + 8;
     this._btnHit = { x: bx - tapR, y: by - tapR, w: tapR * 2, h: tapR * 2 };
-    const exs = extractorState();
+    const extractor = extractorState();
     renderActionButton(ctx, cfg, bx, by, {
-      mode: c.inCombat ? 'combat' : 'idle',
-      charge: c.smash,
-      weapon: c.weapon,
+      mode: combat.inCombat ? 'combat' : 'idle',
+      charge: combat.smash,
+      weapon: combat.weapon,
       onFoot: isOnFoot(),
-      // between waves the button pushes on; the DRAG recalls. A gesture hidden on a
-      // control that already does something else would never be found, so it is
-      // stated whenever it is available.
-      // The wreck prompt rides the extraction label slot. They share one control and can
-      // never be live together -- one needs a deposit ring underfoot, the other a
-      // derelict within reach -- and the alternative is a second text line competing for
-      // the same few pixels. The state IS the prompt, because the state is the promise:
-      // Q6 makes reading it on approach the decision the player is being asked to make.
-      // ENTER CAVERN is checked FIRST, matching _onActionButton's precedence: at a mouth
-      // the button descends before any other job, so its prompt has to win the slot too.
-      // Any form -- a machine at the rim enters the same as on foot, because it cannot
-      // drive in. A label the handler contradicts is worse than no label.
       extract: this._mouthInReach
         ? 'ENTER CAVERN'
         : this._wreckInReach
@@ -839,104 +662,66 @@ export class SurfaceScene extends Scene {
             : this._wreckInReach.state === 'CRITICAL'
               ? 'BURNING WRECK — RECOVER CARGO'
               : 'HUSK — SALVAGE'
-          : exs
-            ? exs.state === 'between'
-              ? exs.wave >= exs.waves
+          : extractor
+            ? extractor.state === 'between'
+              ? extractor.wave >= extractor.waves
                 ? 'SEAM SPENT — DRAG TO RECALL'
-                : `WAVE ${exs.wave}/${exs.waves} — DRAG TO RECALL`
+                : `WAVE ${extractor.wave}/${extractor.waves} — DRAG TO RECALL`
               : null
-            : // extraction arms over the seam from the rover or the walker (Mac: no
-              // isOnFoot() gate), but NOT from the air -- you cannot drop the machine on a
-              // seam you are flying over, so the prompt is withheld in flight and shows only
-              // on the ground, matching the handler's own flight guard.
-              inDepositZone() && !isFlying()
+            : inDepositZone() && !isFlying()
               ? 'ACTIVATE EXTRACTION'
               : null,
     });
-
     if (this._menuProg > 0.001) {
-      const res = renderSettingsMenu(ctx, W, H, cfg, { progress: this._menuProg });
-      this._menuItems = res ? res.items : null;
-    } else {
-      this._menuItems = null;
-    }
+      const result = renderSettingsMenu(ctx, W, H, cfg, { progress: this._menuProg });
+      this._menuItems = result ? result.items : null;
+    } else this._menuItems = null;
     if (this._graphicsProg > 0.001) {
       const graphics = getGraphicsSettings();
-      const res = renderGraphicsSettings(ctx, W, H, cfg, {
+      const result = renderGraphicsSettings(ctx, W, H, cfg, {
         progress: this._graphicsProg,
         resolution: surfaceResolutionLabel(graphics.surfaceResolution),
         distant: distantTerrainLabel(graphics.distantTerrain),
       });
-      this._graphicsItems = res ? res.items : null;
-    } else {
-      this._graphicsItems = null;
-    }
-    if (this._invProg > 0.001) {
+      this._graphicsItems = result ? result.items : null;
+    } else this._graphicsItems = null;
+    if (this._invProg > 0.001)
       renderInventoryDropdown(ctx, W, H, cfg, {
         progress: this._invProg,
         items: (this._game && this._game.surfaceInv) || [],
       });
-    }
   }
 
-  // action button tap: in ship flight, arm TAKE OFF confirmation. Otherwise perform the
-  // current contextual interaction. Holding + dragging this same button is handled above
-  // and morphs without firing the tap action on release.
   _onActionButton() {
     if (canTakeOff()) {
       this._openExitConfirm();
       return;
     }
-    const c = getCombatHud();
-    if (c.inCombat) {
-      if (!isOnFoot()) requestSmash(); // morph-combat: the charged coup. On foot: no ability.
+    const combat = getCombatHud();
+    if (combat.inCombat) {
+      if (!isOnFoot()) requestSmash();
       return;
     }
-    // AT A CAVE MOUTH, the button DESCENDS -- in any form, overriding the suit toggle
-    // (Mac, 2026-07-21: "the interaction button should be used for entering. Overriding
-    // the dismount"). This is checked before everything else on the ground because it is
-    // the most deliberate act available and the rarest place to be standing: a machine
-    // cannot drive into the hole, so the button is the only way through. enteredMouth
-    // returns the mouth in reach regardless of form.
     if (this._mouthInReach) {
       this._enterCaveMouth();
       return;
     }
-    // Standing in a deposit ring the button ACTIVATES EXTRACTION, overriding the suit
-    // toggle for the same reason (Mac, 2026-07-21: "#3 also applies to extraction
-    // activation"). Armed from the rover or the walker, but NOT from the air (Mac,
-    // 2026-07-22): you cannot drop the machine on a seam you are flying over, so a flight
-    // press falls through rather than arming. And beginning the encounter TRANSITIONS YOU
-    // TO THE BOT (Mac): the extraction seal only fires in the grounded walker form, so
-    // forceWalker puts you there whether you began on foot, in the rover, or in flight --
-    // the encounter starting is itself the morph into the bot.
     if (inDepositZone() && !isFlying()) {
       forceWalker();
       placeExtractor();
       return;
     }
-    // Between waves the button pushes on, or recalls once the seam is spent. It is
-    // NOT offered during a wave -- there the button is the weapon, so leaving is
-    // not refused with a message, it simply is not there.
-    const ex = extractorState();
-    if (ex && ex.state === 'between') {
-      if (ex.wave >= ex.waves) recallExtractor();
+    const extractor = extractorState();
+    if (extractor && extractor.state === 'between') {
+      if (extractor.wave >= extractor.waves) recallExtractor();
       else nextExtractionWave();
       return;
     }
-    // Standing at a wreck, on foot, the button acts on the WRECK. Same precedence
-    // reasoning as the deposit ring above: it is the rarer, more deliberate act, and you
-    // crossed open ground on foot to be here. Without this the default below would fire
-    // instead, which on foot means climbing back into your own machine -- the exact
-    // opposite of what standing next to a derelict asks for.
     if (this._wreckInReach && this._actOnWreck()) return;
-    // out of combat: the morph <-> on-foot toggle (exit the suit / climb back in)
     if (isOnFoot()) enterMorph();
     else exitMorph();
   }
 
-  // Top-bar rows. Dropdowns open only after the menu has animated closed, so
-  // panels never overlap and the selected setting applies immediately.
   _onMenuItem(id) {
     if (id === 'inventory') {
       this._graphicsPending = false;
