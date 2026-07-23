@@ -18,6 +18,8 @@ import { harness, stripCode } from '../lib/harness.mjs';
 import { SurfaceScene } from '../../src/space/surfaceScene.js';
 import { createGameState } from '../../src/game/gameState.js';
 import { claimOutcome, hangarCapacity, equippedSpec } from '../../src/game/morphRoster.js';
+import { hangarLevel, startingShip } from '../../src/vessel/moduleModel.js';
+import { ShipPanelController } from '../../src/ui/shipPanelController.js';
 import { generateMorphSpec } from '../../src/morph/morphgen.js';
 import {
   resetMorphState,
@@ -164,6 +166,41 @@ t.ok(
   () =>
     sceneSrc.includes('subtitle: this._wreckLost') &&
     !sceneSrc.includes('this._wreckConfirm.forfeits;'),
+);
+
+// ── S3: THE HANGAR MODULE BUYS THE SLOTS ─────────────────────────────────────────────────
+// ship.hangarLevel was read in one place and written NOWHERE, so capacity was permanently the
+// base and the HANGAR in the module catalog bought nothing. Capacity now derives from the
+// installed modules, which live on game.ship rather than dying with the panel's session.
+t.ok('a fresh vessel is the starting strip with no hangar: capacity 1', () => {
+  const g = createGameState(0x1234);
+  return (
+    g.ship.modules.map((m) => m.type).join(',') === 'engine,reactor,quarters,command' &&
+    hangarLevel(g.ship.modules) === 0 &&
+    hangarCapacity(hangarLevel(g.ship.modules)) === 1
+  );
+});
+
+t.ok('installing a HANGAR turns the priced first claim into a free-slot claim', () => {
+  const g = createGameState(0x1234);
+  const capBefore = hangarCapacity(hangarLevel(g.ship.modules));
+  const before = claimOutcome(g.morphs, capBefore);
+  g.ship.modules.push({ type: 'hangar', col: 0, row: 0, w: 6, h: 6 });
+  const capAfter = hangarCapacity(hangarLevel(g.ship.modules));
+  const after = claimOutcome(g.morphs, capAfter);
+  return before.needsConfirm === true && capAfter === 2 && after.needsConfirm === false;
+});
+
+t.ok('the BUILD tab writes RUN STATE: a controller push lands on game.ship.modules', () => {
+  const g = createGameState(0x1234);
+  const c = new ShipPanelController(g);
+  c.ship.push({ type: 'hangar', col: 6, row: 0, w: 6, h: 6 });
+  return hangarLevel(g.ship.modules) === 1 && new ShipPanelController().ship.length === 0;
+});
+
+t.ok(
+  'the scene derives capacity from the modules, not the phantom hangarLevel field',
+  () => sceneSrc.includes('hangarCapacity(hangarLevel(') && !sceneSrc.includes('.hangarLevel)'),
 );
 
 t.done();

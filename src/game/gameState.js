@@ -32,6 +32,7 @@ import { createGateState } from '../space/neutronGates.js';
 import { createCavernState } from '../dungeon/cavernProgress.js';
 import { createRoster } from './morphRoster.js';
 import { starterSpec } from '../morph/morphgen.js';
+import { startingShip } from '../vessel/moduleModel.js';
 
 /**
  * @typedef {object} GameState
@@ -47,9 +48,10 @@ import { starterSpec } from '../morph/morphgen.js';
  * @property {object} ship    persistent ship: { spec, hull, fuel, cargo, weapon }
  * @property {object} crew    persistent crew roster (from starfarer/roster)
  * @property {{slots: object[], equipped: number}} morphs
- *   what the player owns, bounded by the hangar (src/game/morphRoster.js). EMPTY with
- *   equipped = -1 is the ISSUED machine: surfaceWorld's playerSpec stays null, which
- *   builds buildRover's hero. Owning nothing and driving the starter are one state.
+ *   what the player owns, bounded by the hangar (src/game/morphRoster.js). Seeded with
+ *   starterSpec() in slot 0, equipped, since 2026-07-23: the starter IS a morph. An
+ *   empty roster with equipped = -1 is now only the defensive fallback, and hydrates to
+ *   buildRover's issued hero.
  * @property {object} gates   the neutron-gate network: { home, field, lastWarp, traversals }
  * @property {object} caverns what the player did underground: { found, cleared, inside }
  *   -- where the return valves are and the bookmark home sends you back to
@@ -89,6 +91,11 @@ export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
       // visits a mechanic these hold their choice so it survives a warp, which
       // otherwise repaints in vesselScene._buildSystem().
       design: null, // a DESIGNS id, or null for the seeded pick
+      // The vessel's module layout (src/vessel/moduleModel.js shapes). RUN STATE since
+      // 2026-07-23: it lived as a private array inside ShipPanelController, born empty --
+      // startingShip() had ZERO callers -- so the layout died with the session and nothing
+      // outside the panel could read it. The hangar wire (morph slots) needs to.
+      modules: startingShip(),
       paintSeed: null, // a paint seed, or null for the authored base coat
     },
     gates: createGateState(), // NEUTRON GATES: the return-valve network's placement + bookmark (see src/space/neutronGates.js)

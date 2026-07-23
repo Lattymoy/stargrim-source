@@ -56,6 +56,21 @@ export const MODULES = {
   lift: { name: 'LIFT', base: 1, color: '#8a9ab0', pose: null, lane: 'structural' },
 };
 
+// ── HANGAR -> MORPH SLOTS (Mac 2026-07-23) ────────────────────────────────────────────────
+// Each installed HANGAR module adds one morph slot on top of morphRoster's
+// HANGAR_BASE_SLOTS (1). The starting ship carries none, so a fresh run holds exactly the
+// starter and the first field swap is priced -- capacity is the thing this module buys.
+// `base: 3` above is the module's CREW capacity, common to every module def; it is not slots.
+export function hangarLevel(modules) {
+  if (!Array.isArray(modules)) return 0;
+  return modules.reduce((n, m) => n + (m && m.type === 'hangar' ? 1 : 0), 0);
+}
+
+// STUBBED per Mac ("for now, we can stub the cost"). No economy exists in the build tab yet --
+// nothing anywhere prices a module -- so placement is free and this constant is the single
+// place the real price lands when one does. A number invented today would be a fake economy.
+export const HANGAR_COST_STUB = 0;
+
 // the starting ship: four 2x2 modules in a row — engine (aft), two in the
 // middle, command (forward). A flat block, no taper.
 export function startingShip() {

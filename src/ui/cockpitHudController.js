@@ -45,7 +45,7 @@ export class CockpitHud {
     this._descendOpen = false; // is the descend panel currently open?
     this._descendWasOpen = false; // previous frame's open state (for the open/close sound)
     this._descendPan = { x: 0, y: 0, field: null }; // schematic drag-to-pan state + field rect
-    this._ship = new ShipPanelController(); // the in-game SHIP menu (panel + BUILD)
+    this._ship = new ShipPanelController(game); // the in-game SHIP menu (panel + BUILD)
     this._cargo = new CargoPanelController(game); // the CARGO panel (weapon swap)
     this._station = new StationPanelController(game); // the docked-station panel
   }

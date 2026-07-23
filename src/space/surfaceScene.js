@@ -88,6 +88,7 @@ import {
   playUiClose,
 } from '../audio/uiAudio.js';
 import { createRoster, hangarCapacity, claimOutcome, claim } from '../game/morphRoster.js';
+import { hangarLevel } from '../vessel/moduleModel.js';
 import { generateMorphSpec } from '../morph/morphgen.js';
 import {
   distantTerrainLabel,
@@ -386,7 +387,10 @@ export class SurfaceScene extends Scene {
       // no frame can observe the new identity while the old parked morph remains active.
       if (!canEnterFoundMorph(site)) return true;
       const roster = this._game.morphs || (this._game.morphs = createRoster());
-      const cap = hangarCapacity((this._game.ship && this._game.ship.hangarLevel) || 0);
+      // capacity derives from the vessel's installed HANGAR modules. ship.hangarLevel --
+      // the field this used to read -- was written NOWHERE, so capacity was permanently the
+      // base and the module in the catalog bought nothing.
+      const cap = hangarCapacity(hangarLevel(this._game.ship && this._game.ship.modules));
       const outcome = claimOutcome(roster, cap);
       if (outcome.needsConfirm) {
         // A FULL ROSTER DOES NOT BLOCK THE CLAIM, IT PRICES IT -- and the price is the

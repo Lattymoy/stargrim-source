@@ -23,10 +23,13 @@ import {
 const MODULE_KEYS = Object.keys(MODULES);
 
 export class ShipPanelController {
-  constructor() {
-    // The player's vessel starts EMPTY — built up in BUILD, COMMAND first.
-    this.ship = [];
-    this.crew = initCrew(this.ship); // [] while the ship is empty
+  constructor(game) {
+    // BOUND BY REFERENCE to game.ship.modules, so every push/splice the BUILD tab makes
+    // lands in run state and the surface's hangar-capacity read sees it. This array was
+    // private and born empty before 2026-07-23 -- the layout died with the session.
+    // The bare-[] fallback keeps headless construction (tests) working.
+    this.ship = (game && game.ship && game.ship.modules) || [];
+    this.crew = initCrew(this.ship);
     this.crew.forEach((k, i) => {
       storeCrew(k);
       k.callsign = String(i + 1).padStart(2, '0');
