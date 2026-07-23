@@ -9,9 +9,9 @@
 //
 // This module owns ONLY the math. It does not import a cavern, a bake or a
 // renderer: it hands back a descriptor, and the scene turns that into a place by
-// feeding `cavernSeed` to the assembler. Keeping it pure is what makes the
-// distribution testable in isolation, which is why the two modules it copies are
-// shaped this way.
+// feeding the canonical cavern seed to the assembler. Keeping it pure is what
+// makes the distribution testable in isolation, which is why the two modules it
+// copies are shaped this way.
 //
 // WHY MOUTHS ARE RARER THAN WRECKS. A wreck is a thing you look at and drive on
 // from; a mouth is a door out of the surface scene entirely, and Mac's framing --
@@ -206,32 +206,59 @@ export function partnerFor(mouth, cs, seed, walkable, reach = PAIR_REACH) {
   return mine;
 }
 
+/** True when two descriptors name the same deterministic surface mouth. */
+export function sameMouthCell(a, b) {
+  return !!a && !!b && a.ci === b.ci && a.cj === b.cj;
+}
+
+/**
+ * The canonical endpoint order for a through cavern. It is based only on the mouth cells, so
+ * both surface ends produce the same `entrance` and `exit` objects. This order is the one source
+ * for seed hashing, cavern-side opening identity and surface return destinations.
+ */
+export function orderedMouthPair(a, b) {
+  const aFirst = a.ci < b.ci || (a.ci === b.ci && a.cj <= b.cj);
+  return aFirst ? { entrance: a, exit: b } : { entrance: b, exit: a };
+}
+
 /**
  * The seed of the cavern BETWEEN two mouths. Order-independent by construction: the two cells
  * are sorted before hashing, so walking in from either end computes the same number and finds
  * the same place. A cave is a place, not a roll.
  */
 export function pairSeed(a, b) {
-  const A = [a.ci, a.cj],
-    B = [b.ci, b.cj];
-  const [p, q] = A[0] < B[0] || (A[0] === B[0] && A[1] <= B[1]) ? [A, B] : [B, A];
-  let h = (p[0] * 374761393 + p[1] * 668265263) | 0;
+  const { entrance: p, exit: q } = orderedMouthPair(a, b);
+  let h = (p.ci * 374761393 + p.cj * 668265263) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
-  h = (h + q[0] * 2246822519 + q[1] * 3266489917) | 0;
+  h = (h + q.ci * 2246822519 + q.cj * 3266489917) | 0;
   h = Math.imul(h ^ (h >>> 15), 2654435761) | 0;
   return (h ^ (h >>> 16)) >>> 0;
 }
 
 /**
- * The cavern a mouth opens: its seed, and the mouth you come out of. A paired mouth opens the
- * cavern between the two; an unpaired one opens its own dead end, which is what `cavernSeed`
- * has always been.
+ * The cavern a mouth opens. Paired mouths return one canonical seed, one canonical endpoint
+ * map, and which cavern opening this particular surface mouth owns. An unpaired mouth is a dead
+ * end: both cavern openings return to the same surface mouth.
  */
 export function cavernFor(mouth, cs, seed, walkable) {
   const partner = partnerFor(mouth, cs, seed, walkable);
-  return partner
-    ? { seed: pairSeed(mouth, partner), partner, throughRoute: true }
-    : { seed: mouth.cavernSeed, partner: null, throughRoute: false };
+  if (!partner) {
+    return {
+      seed: mouth.cavernSeed,
+      partner: null,
+      throughRoute: false,
+      entryKind: 'entrance',
+      ends: { entrance: mouth, exit: mouth },
+    };
+  }
+  const ends = orderedMouthPair(mouth, partner);
+  return {
+    seed: pairSeed(ends.entrance, ends.exit),
+    partner,
+    throughRoute: true,
+    entryKind: sameMouthCell(mouth, ends.entrance) ? 'entrance' : 'exit',
+    ends,
+  };
 }
 
 // ── tunables (exported so the scene + harness share one source of truth) ──
