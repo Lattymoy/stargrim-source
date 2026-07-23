@@ -1,12 +1,14 @@
 # Morph Generation Integration Arc
 
-**Status:** IN PROGRESS (opened 2026-06-15). Slices 1-2 done + audited (genome
-hosted in `src/morph`, composition with the renderer verified); slice 3 (wire the
-generator into the surface, genome-OFF, starter byte-identical) is next. Mac's
-mandate: fit the fully-developed **procedural
-morph generation** prototype into the runtime as a proper arc — so morphs are
-*generated* (varied archetype/tier per seed), not the one fixed ALLIANCE body the
-runtime renders today. Make it an arc to avoid bugs; this is a central system.
+**Status:** EXECUTING (opened 2026-06-15; resumed 2026-07-23 on Mac's brief).
+Slices 1-2 done + audited (genome hosted in `src/morph`, composition with the
+renderer verified). **Slice 3 CLOSED 2026-07-23** -- the generator is wired into
+the surface, but not the way this arc first framed it: the missing piece was never
+the generator, it was that `equippedSpec` had ZERO callers, so the roster could not
+reach the renderer at all. `hydratePlayerMorph(game)` closes it, and the starter is
+now a real `starterSpec()` entry in the roster rather than an absence, so it renders
+byte-identical while being storable and swappable. The morph bake was deleted in the
+same pass. Remaining: hangar capacity (S3) and the swap itself (S4).
 
 ---
 

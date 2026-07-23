@@ -121,3 +121,19 @@ bible's own convention — if it is not in `docs/bible/`, it does not exist.
 - **Anim↔strike lock.** A weapon string's damage instants must sit exactly on
   the animation impact frames (`strikeAt` ↔ the track's contact key /
   `GUN_SHOT_AT`) — asserted in combat-core; no timing offsets anywhere.
+
+## The dims-less spec (added 2026-07-23)
+
+- **A spec is not geometry.** `starterSpec()` deliberately carries NO body dims --
+  that is precisely how it reproduces Mac's authored builds byte-for-byte through
+  the proc pipeline (the null-A path above). Any code that takes a spec must ask
+  *does this carry a body*, never *is there a spec*.
+- **The buggy has no null path.** `buildWalker` and `buildShip` accept undefined
+  `dims`/`topo` and fall through to the authored constants -- morphgen's §30 proves
+  the starter that way. `buildProcBuggy` does NOT: it dereferences the section table
+  and throws in `sectionRing`. §30 never covered the buggy, so nothing caught this
+  until the starter became a real equipped spec; it would have killed the surface on
+  the first landing. `roverFaces` routes on `playerSpec.body.buggy.family`.
+- Same trap took `wheelOffsets`, which guarded for a null spec and then read
+  `.wheels.count` on faith. It held only while `playerSpec` was exclusively a ROLLED
+  wreck spec.

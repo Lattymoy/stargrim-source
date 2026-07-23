@@ -399,3 +399,23 @@ bake pipeline + the "add a portrait" workflow are specced in [[Crew Portraits]].
 
 
 Both surfaces run the **same crew sim** (`src/ui/vesselCrew.js` — `spawnCrew` / `stepCrew` / `crewAt` / `placeCrew` / `storeCrew` / `assignCrew` / `drawCrewFigure`): one source, no duplicate logic. The crew are the actual voxel figures (buildFigure + renderRoverSprite), play each station's work pose, and show the green drop-target highlight while carried — the npc-editor **walks** them to a module, the SHIP panel **deploys/stores** them from the roster.
+
+## HANGAR -> morph roster capacity (2026-07-23)
+
+Mac's brief: **a run starts with ONE morph slot and upgrades from there**, and the
+HANGAR module is what buys the slots. Capacity is the whole price of a field swap --
+a free slot means the morph you leave flies itself off the surface, a full one means
+you are prompted that switching costs the machine you are driving. See
+[[Morph Design]] (the 2026-07-23 supersession).
+
+**AS-BUILT, and it is a phantom.** `hangarCapacity(level)` exists in
+`src/game/morphRoster.js` and `HANGAR_BASE_SLOTS` is now 1, but the level it reads --
+`game.ship.hangarLevel` -- is **read in exactly one place and written nowhere**, so
+capacity is permanently the base. The vessel's real `MODULES.hangar` (6x6, `base: 3`)
+has never been connected to it, and the ENG-aptitude consumer noted above still does
+not exist. Wiring that is **S3** of the active arc; the upgrade COST is stubbed for
+now per Mac.
+
+There is also **no interface to swap morphs**: `equip(roster, index)` has zero
+callers, and `cargoPanelController` carries a display-only `{ name: 'MORPH' }` stub.
+So a stored morph currently cannot be selected anywhere.

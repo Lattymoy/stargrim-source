@@ -236,8 +236,6 @@
       import { createCavernOverlay } from '../src/dungeon/cavernOverlay.js';
       import {
         createFoeRender,
-        loadFoeAtlas,
-        SPRITES,
         FOE_HEIGHT_U,
       } from '../src/dungeon/cavernBodies.js';
       import { createPlayerRender } from '../src/dungeon/cavernPlayer.js';
@@ -940,7 +938,8 @@
       // ── the foe billboards: voxlight bodies baked for this camera (Phase D slice 1) ──
       // the foe atlas + the bodies' rendering live in src/dungeon/cavernBodies.js now
       // (Phase 0, slice 7). The search paths stay here, because they are where THIS page is.
-      loadFoeAtlas(['../public/foes', '../foes', 'foes']);
+      // the foe atlases are not fetched: bodies are buildFigure figures now, and
+      // createFoeRender no longer consults SPRITES at all
       function invalidateNav() {
         compBaked = null;
         navBlock = null;
@@ -1284,9 +1283,6 @@
       window.__lb = {
         get player() {
           return { x: player.x, y: player.y };
-        },
-        get spritesReady() {
-          return SPRITES.ready; // the foe atlas: until it lands, bodies draw as slabs
         },
         freeze(on = true) {
           frozen = !!on;

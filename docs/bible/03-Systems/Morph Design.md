@@ -246,6 +246,24 @@ own → store.
 full inventory; extracting a *loaded* morph is how a haul comes home — so the
 choice of which morph to extract carries both the machine AND its cargo.
 
+> **⚠️ SUPERSEDED 2026-07-23 — Mac is SIMPLIFYING this.** The device-and-beacon
+> model below is no longer the plan. The new rule, from Mac's brief:
+>
+> - **A free hangar slot means the morph you leave EXTRACTS ITSELF.** It switches to
+>   FLIGHT form and flies off the surface under its own power as you enter the other
+>   machine. No consumable, no cost, no defend.
+> - **A full hangar means you are PROMPTED**: switching costs you the machine you are
+>   driving, stated plainly before it happens.
+> - So **capacity is the whole price**, and the [[Vessel Management]] HANGAR module is
+>   what buys it. A run starts at ONE slot.
+>
+> What this costs: the extraction device loses its main job, and the Q7 **beacon**
+> (summon a stored morph to you) is left asymmetric against a now-free extraction --
+> free out, consumable in. Mac's call, taken knowingly. Whether the device survives
+> for claiming a SECOND found morph you are not driving is **OPEN**.
+>
+> Everything below is kept as the record of the model it replaces.
+
 **✅ RESOLVED (2026-06-16) — old-morph fate = the EXTRACTION DEVICE.** The
 autonomy/follower idea is dropped (no companion AI, no blurring "you pilot one
 morph"). Instead:

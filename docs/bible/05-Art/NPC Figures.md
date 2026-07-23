@@ -12,10 +12,18 @@ that the [[Starfarers]] data layer drives). The crew rig is strictly side-on —
 top-down 8-direction sprite was explored there and abandoned (see
 [[abandoned-explorations]]). The figure here is the **voxel** answer to the same
 need: a character that reads from any angle because it is real geometry rotated
-in the renderer, not painted frames. Whether it becomes the in-game character
-renderer (player + NPCs) or stays an NPC-only layer is **OPEN**.
+in the renderer, not painted frames. ~~Whether it becomes the in-game character renderer (player + NPCs) or stays an
+NPC-only layer is **OPEN**.~~ **ANSWERED 2026-07-23: it is the in-game character
+renderer.** It is the player on foot on the surface, the player in the cavern, the
+ship crew (amber-tinted through `crtMorphSprite`), and now **every dungeon foe** --
+Mac: *"replace the current enemy types in the dungeons with our NPC characters."*
+Archetype identity is rebuilt on palette, silhouette (`tall`/`legT`/`hipW`) and pose
+in `src/dungeon/foeFigures.js`; `figure.js` itself needed no change, because
+`vesselCrew` had already proved the palette is a free parameter. The baked voxlight
+billboards it replaces are parked, not deleted -- `public/foes/` is untouched and
+`loadFoeAtlas` is ledgered in `knownDead`.
 
-Files: `prototypes/figure.js` (the model + poses), `prototypes/figure-anim.js`
+Files: `src/ui/figure.js` (the model + poses -- MOVED from `prototypes/`), `prototypes/figure-anim.js`
 (the transition controller), `prototypes/figure-interact.js` (two-figure scenes),
 `prototypes/npc-editor.html` (the editor). Renderer shared from
 `src/morph/rover.js` (`renderRoverSprite`). Harness

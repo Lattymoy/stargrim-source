@@ -68,3 +68,23 @@ because it is the one that catches violations of the other five.
   asserted a face list from a builder that returns a VoxField and went red on
   correct code — the false-green lesson's mirror. Read the consumer (the bake)
   and probe the path it actually uses.
+
+## Hollow assertions (added 2026-07-23, twice in one session)
+
+An assertion can pass **for the wrong reason** and look identical to one that
+works. Both instances were caught only by driving the break, never by reading the
+test:
+
+- **The planted-foe assertion** tested a ravager in `root` -- a state the walking
+  guard already excluded -- so it passed whatever the ravager branch returned. It
+  was rewritten to drive every committed state with a path present, and doing so
+  exposed a real bug: `volley` and `phase` were missing from the committed list, so
+  a firing body could slide off the ground it planted on.
+- **The starter-seeding assertion** built its own roster and never touched
+  `gameState`, so a break that emptied the real game constructor stayed green. It
+  now asserts against `createGameState` directly.
+
+The shared shape: **an assertion that constructs its own subject proves the
+constructor, not the system.** Law 2 says test the real export; this is its
+sibling -- test the real ENTRY POINT, or the seam you care about is untested while
+reading as covered.

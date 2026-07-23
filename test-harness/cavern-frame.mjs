@@ -71,9 +71,11 @@ await p.waitForTimeout(600);
 // freeze FIRST, then spawn: a body created into a stopped world has never been stepped, so
 // its timers sit at their spawn defaults. Freezing after a settle left each foe's animation
 // wherever the wall clock had carried it -- 79 bytes of drift, small but not a fact.
-// the foe atlas must be in before the capture: until it lands a body draws as a SLAB, and
-// catching a different half of that race is what made this frame drift by 18 pixels.
-await p.waitForFunction('window.__lb.spritesReady === true', { timeout: 15000 });
+// THE ATLAS RACE IS GONE. This waited up to 15s on window.__lb.spritesReady, because a body
+// drew as a SLAB until the foe atlas landed and catching the wrong half of that race drifted
+// this frame by 18 pixels. Bodies are buildFigure now (2026-07-23) -- no atlas, no slab, no
+// race -- so the wait guarded nothing and blocked the capture on a fetch whose result is
+// never drawn.
 await p.evaluate(() => window.__lb.freeze(true));
 await p.waitForTimeout(200);
 for (const id of ['huskSpawn', 'ravSpawn', 'idolSpawn', 'flkSpawn']) {
