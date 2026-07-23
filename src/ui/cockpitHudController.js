@@ -2,30 +2,34 @@
 // CockpitHud — the PERSISTENT in-game HUD overlay.
 //
 // The runtime draws this on top of any scene that opts in (scene.hud === true)
-// and routes pointer input to it FIRST. It renders ONLY the prototype HUD's
-// three elements, verbatim, in the prototype's order (scene → visor → popup →
-// bar): renderVisorHud + renderDestinationPopup + renderCockpitHud from
-// src/ui/cockpitHud.js. No invented controls — 1:1 with prototypes/cockpit-hud.
+// and routes pointer input to it FIRST. It renders the shared cockpit chrome in
+// prototype order (scene → visor → popup → bar): renderVisorHud +
+// renderDestinationPopup + renderCockpitHud from cockpitHudChrome.js.
 //
 // Each frame it asks the active scene for hudState():
 //   { level:'system'|'galaxy'|'sector', name, sub,
-//     active?: ''|'MAP'|'CARGO'|'SHIP'|'LOG'|'MENU',
+//     active?: ''|'FACTIONS'|'CARGO'|'SHIP'|'DISCOVERIES'|'MENU',
 //     dest?: { open, name, distance } | null }   // the destination popup
-// Taps on the bar bays call scene.hudAction('bay:<id>'); taps that miss the bar
-// are NOT consumed, so they fall through to the scene (body select, pan).
 //
-// See src/ui/cockpitHud.js (the renderers), src/game/Runtime.js (the host),
-// prototypes/cockpit-hud.html (the reference).
+// CARGO and SHIP own live panels here. FACTIONS and DISCOVERIES are visual bays
+// only until their systems land: their taps are claimed by the HUD but dispatch
+// no scene action. Bay identity comes from cockpitBayIcons.js, never from text.
 // ─────────────────────────────────────────────────────────────
 
-import { renderCockpitHud, renderVisorHud, renderDestinationPopup, cfgFor } from './cockpitHud.js';
+import {
+  renderCockpitHud,
+  renderVisorHud,
+  renderDestinationPopup,
+  cfgFor,
+} from './cockpitHudChrome.js';
+import { COCKPIT_LAYOUT, isDeferredCockpitBay } from './cockpitBayIcons.js';
 import { renderDescendPanel } from './descendPanel.js';
 import { StationPanelController } from './stationPanelController.js';
 import { ShipPanelController } from './shipPanelController.js';
 import { CargoPanelController } from './cargoPanelController.js';
 import { getSchematicBundle } from '../space/map/schematicRender.js';
 import { GLYPH_H } from './pixelText.js';
-import { playUiTap, playUiOpen, playUiClose } from '../audio/uiAudio.js';
+import { playUiOpen, playUiClose } from '../audio/uiAudio.js';
 
 const ICON_FOR = { system: 'system', galaxy: 'galaxy', sector: 'sector', universe: 'sector' };
 
@@ -134,14 +138,15 @@ export class CockpitHud {
     // the SHIP menu (expandable panel) renders over the scene, beneath the bar
     this._ship.render(ctx, W, H, cfg);
     this._cargo.render(ctx, W, H, cfg);
+    const active = this._cargo.active ? 'CARGO' : this._ship.active ? 'SHIP' : st.active || '';
     renderCockpitHud(ctx, W, H, cfg, {
-      active: st.active || '',
+      active,
       context: st.context || 'other',
       t: this._t,
     });
   }
 
-  // bar bay under a buffer-space point — verbatim from the prototype's bayAt
+  // bar bay under a buffer-space point — geometry mirrors cockpitHudBar.drawWing
   _bayAt(bx, by) {
     const W = this._W;
     const H = this._H;
@@ -155,7 +160,7 @@ export class CockpitHud {
     const rWingStart = cEnd + ramp;
     const centerTopY = Math.round(wingTopY - c.centerRise);
     const padX = c.padX;
-    if (bx >= cStart && bx <= cEnd && by >= centerTopY) return 'MENU';
+    if (bx >= cStart && bx <= cEnd && by >= centerTopY) return COCKPIT_LAYOUT.center;
     // the top bar (visor / expanded descend panel) — tap to descend / retract
     if (this._descendAvailable) {
       const v = this._visorRegion(c);
@@ -163,12 +168,14 @@ export class CockpitHud {
     }
     if (by < wingTopY) return null;
     if (bx >= padX && bx <= lWingEnd) {
-      const w = (lWingEnd - padX) / 2;
-      return bx < padX + w ? 'MAP' : 'CARGO';
+      const w = (lWingEnd - padX) / COCKPIT_LAYOUT.left.length;
+      return bx < padX + w ? COCKPIT_LAYOUT.left[0].id : COCKPIT_LAYOUT.left[1].id;
     }
     if (bx >= rWingStart && bx <= W - padX) {
-      const w = (W - padX - rWingStart) / 2;
-      return bx < rWingStart + w ? 'SHIP' : 'LOG';
+      const w = (W - padX - rWingStart) / COCKPIT_LAYOUT.right.length;
+      return bx < rWingStart + w
+        ? COCKPIT_LAYOUT.right[0].id
+        : COCKPIT_LAYOUT.right[1].id;
     }
     return 'BAR';
   }
@@ -262,23 +269,21 @@ export class CockpitHud {
         }
         if (p.id === 'SHIP') {
           const wasOpen = this._ship.active;
-          this._ship.toggle(); // the SHIP bay toggles the menu (was inert)
+          this._ship.toggle();
           if (!wasOpen) this._cargo.close(); // SHIP and CARGO panels are mutually exclusive
           return;
         }
         if (p.id === 'CARGO') {
           const wasOpen = this._cargo.active;
-          this._cargo.toggle(); // the CARGO bay toggles the panel (was inert)
+          this._cargo.toggle();
           if (!wasOpen) this._ship.close(); // SHIP and CARGO panels are mutually exclusive
           return;
         }
-        if (scene && scene.hudAction) {
-          if (p.id === 'VISOR') {
-            scene.hudAction('visor'); // descend/retract — sound rides the transition in render
-          } else {
-            playUiTap();
-            scene.hudAction('bay:' + p.id.toLowerCase());
-          }
+        // Design-only bays: claim the tap so the world cannot pan through the bar,
+        // but do not dispatch a hidden MAP/LOG action before their systems exist.
+        if (isDeferredCockpitBay(p.id)) return;
+        if (scene && scene.hudAction && p.id === 'VISOR') {
+          scene.hudAction('visor'); // descend/retract — sound rides the transition in render
         }
       }
       return;
