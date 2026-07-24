@@ -497,8 +497,12 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
    (growing aptitudes) died with the aptitude set.
 10. **CORRIDOR / LIFT** -- RESOLVED (Mac, 2026-07-24): no grade, purely
     cosmetic, multiples allowed.
-11. **Upgrade path:** module upgrades done at the WORKSHOP, costing refined
-    materials?
+11. **Q11 -- RESOLVED (Mac, 2026-07-24): module upgrades are FREE at the
+    moment.** The BUILD tab's chip is the surface: a placed graded module's
+    chip wears its grade and a plain tap climbs it one rung, capped S+;
+    build-once is enforced at the same chip. A future cost (WORKSHOP +
+    refined materials was the presumed shape) is Mac's call when he wants
+    one -- the hook is `upgradeType` in the panel controller.
 12. **QM -- RESOLVED (Mac, 2026-07-24): ENGINE is a percent module.** Its
     grade sets the roll-weighting strength (S8); Proficiency multiplies it on
     the one shared rule. No third bucket.

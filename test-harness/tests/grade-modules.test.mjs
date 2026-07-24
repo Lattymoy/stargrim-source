@@ -26,8 +26,14 @@ import { hopsWithin } from '../../src/space/map/linkGraph.js';
 import { holdAdd, holdSlotsUsed } from '../../src/inventory/hold.js';
 import { restoreGame, serializeGame } from '../../src/game/saveGame.js';
 import { createGameState } from '../../src/game/gameState.js';
+import { ShipPanelController } from '../../src/ui/shipPanelController.js';
 import { harness } from '../lib/harness.mjs';
 
+import { readFileSync } from 'node:fs';
+import { stripCode } from '../lib/harness.mjs';
+const ctrlSrc = stripCode(
+  readFileSync(new URL('../../src/ui/shipPanelController.js', import.meta.url), 'utf8'),
+);
 const t = harness('grade-modules');
 const ok = t.ok;
 
@@ -166,6 +172,25 @@ ok('the hold refuses a NEW slot past the cap and accepts topping a stack', () =>
   const overflow = holdAdd(g, 'newitem', 1);
   const topup = holdAdd(g, 'item0', 5);
   return cap === 8 && holdSlotsUsed(g.ship.cargo) === 8 && overflow === false && topup === true;
+});
+
+// ── the FREE upgrade reaches the player (Mac, Q11: free for now) ──
+ok('the panel upgrades a placed module one rung, free, and refuses the cap', () => {
+  const g = createGameState(0x77);
+  const c = new ShipPanelController(g);
+  const a = c.upgradeType('reactor');
+  let last = a;
+  for (let i = 0; i < 12; i++) last = c.upgradeType('reactor');
+  const mod = g.ship.modules.find((m) => m.type === 'reactor');
+  return a.ok && a.grade === 'D' && mod.grade === 'S+' && last.ok === false && last.reason === 'at-ceiling';
+});
+ok('an unplaced or structural type refuses', () => {
+  const g = createGameState(0x78);
+  const c = new ShipPanelController(g);
+  return c.upgradeType('hangar').ok === false && c.upgradeType('corridor').ok === false;
+});
+ok('the chip enforces BUILD ONCE in source (canPlace gates the drag)', () => {
+  return ctrlSrc.includes('canPlace(this.ship, type)');
 });
 
 t.done();

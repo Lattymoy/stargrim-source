@@ -98,6 +98,16 @@ function drawModule(ctx, m, cx, cy, cs, glow, t) {
         baseline: 'top',
         tracking: 1,
       });
+      // the grade rides the tag (Grade Arc S5): the module's rung, always on
+      if (m.grade) {
+        drawText(ctx, '[' + m.grade + ']', x + 5 + tw + 8, y + 6, {
+          scale: 1,
+          color: amberB(0.6),
+          align: 'left',
+          baseline: 'top',
+          tracking: 1,
+        });
+      }
     }
   }
 }
@@ -472,11 +482,27 @@ function drawBuildPalette(ctx, L, opts, bandY, bandH) {
     if (ix + chipW < x || ix > x + sw) continue;
     const def = MODULES[types[i]];
     const tier = TIER[def.lane] || 0.6;
+    // a PLACED graded module's chip changes job (Grade Arc S5): its grade
+    // letter fills the face and a plain tap UPGRADES it -- free for now
+    // (Mac, Q11); structural chips keep stacking.
+    const placedM = opts.placedByType ? opts.placedByType[types[i]] : null;
     ctx.fillStyle = amberB(0.1 * tier + 0.04);
     ctx.fillRect(ix, top, chipW, chipH);
     ctx.strokeStyle = amberB(0.6 * tier + 0.2);
     ctx.lineWidth = 1;
     ctx.strokeRect(ix + 0.5, top + 0.5, chipW - 1, chipH - 1);
+    if (placedM) {
+      drawText(ctx, String(placedM.grade || 'E'), ix + chipW / 2, top + chipH / 2 - GLYPH_H / 2, {
+        scale: 2,
+        align: 'center',
+        color: amberB(0.9),
+      });
+      drawText(ctx, 'UP', ix + chipW / 2, top + chipH - GLYPH_H - 3, {
+        scale: 1,
+        align: 'center',
+        color: amber(0.5),
+      });
+    }
     drawText(ctx, def.name, ix + chipW / 2, top + chipH + 2, {
       scale: 1,
       align: 'center',

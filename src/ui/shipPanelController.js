@@ -15,7 +15,13 @@ import { initCrew, stepCrew, stepCarry, crewAt, placeCrew, storeCrew } from './v
 import { crewPortrait } from './crewPortrait.js';
 import { renderHangarPanel } from './hangarPanel.js';
 import { equip } from '../game/morphRoster.js';
-import { hangarSlotsFor } from '../vessel/moduleEffects.js';
+import {
+  hangarSlotsFor,
+  canPlace,
+  upgradeModule,
+  findModule,
+  GRADED_TYPES,
+} from '../vessel/moduleEffects.js';
 import {
   playUiOpen,
   playUiClose,
@@ -106,6 +112,18 @@ export class ShipPanelController {
     );
   }
 
+  /**
+   * Upgrade a placed graded module one rung -- FREE for now (Mac, Q11,
+   * 2026-07-24). Pure action, headlessly testable: refuses an unplaced or
+   * structural type and the S+ cap with the error tone, climbs with confirm.
+   */
+  upgradeType(type) {
+    const r = upgradeModule(this.ship, type);
+    if (r.ok) playUiConfirm();
+    else playUiError();
+    return r;
+  }
+
   openHangar() {
     if (this.hangar) return;
     this.hangar = true;
@@ -191,6 +209,13 @@ export class ShipPanelController {
     o.carryLift = this.carryLift;
     o.dropMod = this.dropMod;
     o.tab = this.tab;
+    // the palette needs to know which graded modules stand PLACED so a chip
+    // can wear its grade and switch to the UPGRADE job (Grade Arc S5)
+    o.placedByType = {};
+    for (const t of GRADED_TYPES) {
+      const m = findModule(this.ship, t);
+      if (m) o.placedByType[t] = m;
+    }
     o.buildGhost = this.buildGhost;
     o.removeHint = this.removeHint;
     // ── THE PORTRAITS ARE THE CREW (2026-07-24, Mac) ────────────────────────
@@ -396,13 +421,20 @@ export class ShipPanelController {
         dy = by - this.palettePending.y;
       if (-dy > 8 && -dy > Math.abs(dx)) {
         if (this.palettePending.chip >= 0) {
-          const def = MODULES[MODULE_KEYS[this.palettePending.chip]];
-          this.buildDrag = {
-            type: MODULE_KEYS[this.palettePending.chip],
-            w: def.w || def.base,
-            h: def.h || def.base,
-            fromIdx: -1,
-          };
+          const type = MODULE_KEYS[this.palettePending.chip];
+          // BUILD ONCE (Grade Arc S5): a placed graded module cannot be
+          // placed again -- its chip's job is now UPGRADE (a plain tap).
+          if (!canPlace(this.ship, type)) {
+            playUiError();
+          } else {
+            const def = MODULES[type];
+            this.buildDrag = {
+              type,
+              w: def.w || def.base,
+              h: def.h || def.base,
+              fromIdx: -1,
+            };
+          }
         }
         this.palettePending = null;
       } else if (Math.abs(dx) > 8) {
@@ -488,6 +520,12 @@ export class ShipPanelController {
     const bx = this._pt.x,
       by = this._pt.y;
     if (this.palettePending) {
+      // A plain TAP (no drag) on a PLACED graded module's chip UPGRADES it --
+      // free for now (Mac, Q11, 2026-07-24); the cost hook waits on his call.
+      if (this.palettePending.chip >= 0) {
+        const type = MODULE_KEYS[this.palettePending.chip];
+        if (GRADED_TYPES.includes(type) && findModule(this.ship, type)) this.upgradeType(type);
+      }
       this.palettePending = null;
       return;
     }
@@ -519,6 +557,8 @@ export class ShipPanelController {
             type: this.buildDrag.type,
             col: this.buildGhost.col,
             row: this.buildGhost.row,
+            // THE E START (Grade Arc S5): built at the ladder's floor.
+            grade: 'E',
             w: this.buildDrag.w,
             h: this.buildDrag.h,
           });
