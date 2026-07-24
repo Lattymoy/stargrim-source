@@ -403,7 +403,8 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
    ruling).
 8. **GALLEY** -- RESOLVED (Mac, 2026-07-24): the shipped glint-per-systems
    economy is the substrate; the GALLEY discount curve is locked (0..40%).
-9. **TRAINING** (bible-designed, never built): struck from the catalogue?
+9. **TRAINING** -- STRUCK (Mac, 2026-07-24). Dead: never built, and its purpose
+   (growing aptitudes) died with the aptitude set.
 10. **CORRIDOR / LIFT** -- RESOLVED (Mac, 2026-07-24): no grade, purely
     cosmetic, multiples allowed.
 11. **Upgrade path:** module upgrades done at the WORKSHOP, costing refined
