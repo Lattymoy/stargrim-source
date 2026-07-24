@@ -165,8 +165,16 @@ t.ok('a teleporting body does not spin its legs across the gap', () =>
   bodiesSrc.includes('dist < 40 * dtG + 1 ? dist : 0'),
 );
 
-t.ok('a phased flicker is still drawn by nobody', () =>
-  bodiesSrc.includes('if (f.phased) continue;'),
+t.ok(
+  'a phased flicker is still drawn by nobody',
+  () =>
+    // [[Cavern Prop Arc]] S2d split the roster draw into a per-foe body + a
+    // depth-sortable jobs() list, so the law is now enforced at THREE gates
+    // rather than one continue. The law is unchanged: a phased flicker draws
+    // through none of them.
+    /if \(f\.phased\) return;/.test(bodiesSrc) &&
+    /\.filter\(\(f\) => !f\.phased\)/.test(bodiesSrc) &&
+    /for \(const f of R\.foes\) if \(!f\.phased\) drawFoeBody/.test(bodiesSrc),
 );
 
 t.done();

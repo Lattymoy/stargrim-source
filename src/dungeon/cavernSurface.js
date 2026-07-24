@@ -29,8 +29,19 @@ const AMB = 0.32,
 // stopped needing them when the pipeline moved), but the band count is the first dial a scene
 // or a tuner reaches for, and it should not be re-derived when one does.
 export const SHADE_BANDS = 9;
-// how many cel bands a crystal lifts the rock at its brightest
-export const LIGHT_BANDS = 2.4;
+// ── HOW DARK A CAVE IS (Mac 2026-07-24: "I want to make dungeons feel
+// darker") ──────────────────────────────────────────────────────────────────
+// This scales the AMBIENT term only -- the lambert off the rock's own shape --
+// and deliberately not the material layer or the crystals. Dimming ambient
+// while leaving what makes its own light is the whole difference between a
+// dark cave and a grey one: lava veins still burn, crystals still pool, and
+// the rock between them goes properly black. At 1.0 the cave is what it was
+// before this line existed, so the change is one number to revert or tune.
+export const CAVE_DARK = 0.66;
+// how many cel bands a crystal lifts the rock at its brightest. Raised with
+// CAVE_DARK: against a dimmer ambient the crystals have to carry more of the
+// contrast, and a fully lit spot should still be able to reach the ramp's top.
+export const LIGHT_BANDS = 3.4;
 export const BAND_SCALE = (SHADE_BANDS - 1) / 4; // TEX deltas were tuned against a 5-band ramp
 const FAR_FACE = 1.15; // bands of tonal spread on the mass beyond the map
 const SHAFT_LIP = 8; // the shaft starts a little outside the mouth, so the sill is lit too
@@ -264,7 +275,9 @@ export function createCavernSurface(deps) {
     // BEFORE the one snap below -- the material layer (treatBand) and the floor's own
     // structure. Nothing multiplies the ramp's output any more, so the surface cannot
     // drift off its steps.
-    let bandF = Math.max(0, Math.min(1, u0)) * (SHADE_BANDS - 1);
+    // the ambient term, dimmed by CAVE_DARK -- everything that makes its own
+    // light is added AFTER this and keeps its full strength
+    let bandF = Math.max(0, Math.min(1, u0)) * (SHADE_BANDS - 1) * CAVE_DARK;
     bandF += treatBand(S.biome.treat, wx, wy, z, sh, lam, S.biome.tint, S.biome.glow) * BAND_SCALE;
     // ── CRYSTAL LIGHT ([[Cavern Prop Arc]] S2c, Mac: the crystals are real
     // light) ────────────────────────────────────────────────────────────────

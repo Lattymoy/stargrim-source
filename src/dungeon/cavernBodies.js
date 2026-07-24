@@ -89,11 +89,90 @@ export function createFoeRender({ field, view }) {
   // render-owned, keyed off the live foe: never written back onto the sim object
   const gait = new WeakMap();
   const bufs = new Map(); // one buffer + palette per KIND, not per body
+  // ONE FOE'S BODY. Split out of draw() by [[Cavern Prop Arc]] S2d so a
+  // depth pass can interleave bodies with the rock they walk among. draw()
+  // still runs the whole roster in the order it always did.
+  function drawFoeBody(vctx, f) {
+    if (f.phased) return; // the flicker mid-cycle: untouchable, and undrawn
+    // gait phase is RENDER state and is kept off the foe. The update/render boundary
+    // holds here as it does on the surface: render reads the sim, never writes it, so
+    // a phase written onto f would be exactly the leak that audit exists to catch.
+    let g = gait.get(f);
+    if (!g) gait.set(f, (g = { phase: 0, last: R.t }));
+    const dtG = Math.max(0, R.t - g.last);
+    g.last = R.t;
+    // distance actually covered since the last frame, from the body's own position: the
+    // sim owns movement and this only measures it, so a foe rooted by its attack state
+    // stops its feet for free, without the render needing to know which states root.
+    const dx = f.x - (g.px ?? f.x),
+      dy = f.y - (g.py ?? f.y);
+    g.px = f.x;
+    g.py = f.y;
+    const dist = Math.hypot(dx, dy);
+    // a teleporting body (the flicker's materialize) must not spin its legs across the gap
+    const stepped = dtG > 0 && dist < 40 * dtG + 1 ? dist : 0;
+    g.phase += stepped / FOE_U_PER_RAD;
+
+    let buf = bufs.get(f.kind);
+    if (!buf) {
+      const c = document.createElement('canvas');
+      c.width = BUF_W;
+      c.height = BUF_H;
+      bufs.set(f.kind, (buf = { c, pal: foePalette(f.kind) }));
+    }
+    const faces = buildFigure(buf.pal, { ...foePose(f, R.t), phase: g.phase });
+    const bc = buf.c.getContext('2d');
+    bc.clearRect(0, 0, BUF_W, BUF_H);
+    renderRoverSprite(buf.c, faces, buf.pal, {
+      // buildFigure's authored forward is a quarter-turn off world travel -- the same
+      // correction the player render and the surface's renderFigure both make.
+      heading: (f.heading ?? 0) - Math.PI / 2,
+      scale: FIG_SCALE,
+      sun: 55,
+      bands: 4,
+      anchorY: FIG_ANCHOR,
+    });
+
+    // f.z is the husk's pounce arc: the body leaves the ground, so the sprite rises
+    // while its shadow stays on the floor it will land on.
+    const gz = field.hfAt(f.x, f.y) + (f.z || 0);
+    const fx = view.projX(f.x) | 0,
+      fy = view.projY(f.y, gz) | 0;
+    const alpha = f.dead ? Math.max(0, f.fade / 0.4) : 1;
+
+    // the contact shadow, on the GROUND rather than under an airborne body
+    const shy = view.projY(f.y, field.hfAt(f.x, f.y)) | 0;
+    vctx.save();
+    vctx.globalAlpha = alpha;
+    vctx.fillStyle = 'rgba(0,0,0,0.4)';
+    vctx.beginPath();
+    vctx.ellipse(
+      Math.floor(fx / PIX) * PIX,
+      Math.floor(shy / PIX) * PIX,
+      4.6 * PIX * 0.5,
+      2.0 * PIX * 0.5,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    vctx.fill();
+    vctx.imageSmoothingEnabled = false;
+    if (f.hitT > 0) vctx.filter = 'brightness(2.6) saturate(0.4)'; // the flinch flash
+    vctx.drawImage(
+      buf.c,
+      Math.floor((fx - (BUF_W * PIX) / 2) / PIX) * PIX,
+      Math.floor((fy - FIG_ANCHOR * PIX) / PIX) * PIX,
+      BUF_W * PIX,
+      BUF_H * PIX,
+    );
+    vctx.restore();
+  }
+
   const R = {
     foes: [],
     shots: [], // live projectiles (ravager volleys) -- they ride with the bodies that fire them
     t: 0,
-    draw(vctx) {
+    drawGround(vctx) {
       // the locked telegraphs: a fixed shape + a growing fill racing to meet it
       for (const f of R.foes) {
         if (!f.tele) continue;
@@ -184,81 +263,21 @@ export function createFoeRender({ field, view }) {
       // character the player is, the same renderRoverSprite path, real geometry turned to
       // its heading instead of an atlas row picked from eight. foeFigures.js owns the
       // palette, the silhouette and the pose; foes.js still owns every timing above.
-      for (const f of R.foes) {
-        if (f.phased) continue; // the flicker mid-cycle: untouchable, and undrawn
-        // gait phase is RENDER state and is kept off the foe. The update/render boundary
-        // holds here as it does on the surface: render reads the sim, never writes it, so
-        // a phase written onto f would be exactly the leak that audit exists to catch.
-        let g = gait.get(f);
-        if (!g) gait.set(f, (g = { phase: 0, last: R.t }));
-        const dtG = Math.max(0, R.t - g.last);
-        g.last = R.t;
-        // distance actually covered since the last frame, from the body's own position: the
-        // sim owns movement and this only measures it, so a foe rooted by its attack state
-        // stops its feet for free, without the render needing to know which states root.
-        const dx = f.x - (g.px ?? f.x),
-          dy = f.y - (g.py ?? f.y);
-        g.px = f.x;
-        g.py = f.y;
-        const dist = Math.hypot(dx, dy);
-        // a teleporting body (the flicker's materialize) must not spin its legs across the gap
-        const stepped = dtG > 0 && dist < 40 * dtG + 1 ? dist : 0;
-        g.phase += stepped / FOE_U_PER_RAD;
+    },
 
-        let buf = bufs.get(f.kind);
-        if (!buf) {
-          const c = document.createElement('canvas');
-          c.width = BUF_W;
-          c.height = BUF_H;
-          bufs.set(f.kind, (buf = { c, pal: foePalette(f.kind) }));
-        }
-        const faces = buildFigure(buf.pal, { ...foePose(f, R.t), phase: g.phase });
-        const bc = buf.c.getContext('2d');
-        bc.clearRect(0, 0, BUF_W, BUF_H);
-        renderRoverSprite(buf.c, faces, buf.pal, {
-          // buildFigure's authored forward is a quarter-turn off world travel -- the same
-          // correction the player render and the surface's renderFigure both make.
-          heading: (f.heading ?? 0) - Math.PI / 2,
-          scale: FIG_SCALE,
-          sun: 55,
-          bands: 4,
-          anchorY: FIG_ANCHOR,
-        });
+    /**
+     * Every foe body as a depth-sortable job, keyed on world y.
+     * THE JOB CONTRACT IS SHARED: { y, kind, draw } -- the same shape
+     * cavernFormationRender.jobs() returns, so the scene's merged painter
+     * list is one type rather than a union it has to cast around.
+     */
+    jobs() {
+      return R.foes
+        .filter((f) => !f.phased)
+        .map((f) => ({ y: f.y, kind: f.kind, draw: (v) => drawFoeBody(v, f) }));
+    },
 
-        // f.z is the husk's pounce arc: the body leaves the ground, so the sprite rises
-        // while its shadow stays on the floor it will land on.
-        const gz = field.hfAt(f.x, f.y) + (f.z || 0);
-        const fx = view.projX(f.x) | 0,
-          fy = view.projY(f.y, gz) | 0;
-        const alpha = f.dead ? Math.max(0, f.fade / 0.4) : 1;
-
-        // the contact shadow, on the GROUND rather than under an airborne body
-        const shy = view.projY(f.y, field.hfAt(f.x, f.y)) | 0;
-        vctx.save();
-        vctx.globalAlpha = alpha;
-        vctx.fillStyle = 'rgba(0,0,0,0.4)';
-        vctx.beginPath();
-        vctx.ellipse(
-          Math.floor(fx / PIX) * PIX,
-          Math.floor(shy / PIX) * PIX,
-          4.6 * PIX * 0.5,
-          2.0 * PIX * 0.5,
-          0,
-          0,
-          Math.PI * 2,
-        );
-        vctx.fill();
-        vctx.imageSmoothingEnabled = false;
-        if (f.hitT > 0) vctx.filter = 'brightness(2.6) saturate(0.4)'; // the flinch flash
-        vctx.drawImage(
-          buf.c,
-          Math.floor((fx - (BUF_W * PIX) / 2) / PIX) * PIX,
-          Math.floor((fy - FIG_ANCHOR * PIX) / PIX) * PIX,
-          BUF_W * PIX,
-          BUF_H * PIX,
-        );
-        vctx.restore();
-      }
+    drawShots(vctx) {
       // the volleys: bright rounds riding their lanes
       vctx.fillStyle = 'rgba(240, 200, 255, 1)';
       for (const s of R.shots) {
@@ -266,6 +285,13 @@ export function createFoeRender({ field, view }) {
           sy = Math.floor(view.projY(s.y, field.hfAt(s.x, s.y) + 4) / PIX) * PIX;
         vctx.fillRect(sx - 1, sy - 1, 2, 2);
       }
+    },
+
+    // the whole roster, in the order it always drew
+    draw(vctx) {
+      R.drawGround(vctx);
+      for (const f of R.foes) if (!f.phased) drawFoeBody(vctx, f);
+      R.drawShots(vctx);
     },
   };
   return R;

@@ -293,21 +293,20 @@ export class CavernScene extends Scene {
 
     terrain.render(ctx, sim.camX + (sim.shakeX || 0), sim.camY, W, H);
     overlay.drawArena(ctx);
-    // ── THE FORMATIONS SPLIT AROUND THE PLAYER ([[Cavern Prop Arc]] S2b) ──
-    // There is no depth-sorted sprite pass in this renderer: bodies draw in
-    // array order and the player draws last, always on top. Rather than
-    // pretend otherwise, the rock is split by world y about the PLAYER --
-    // the one body the camera is actually about -- so walking behind a
-    // column occludes you and walking in front of it does not. Foes are
-    // approximate against the rock until a full merged pass lands (S2c).
-    const rockJobs = rocks.jobs().sort((a, b) => a.y - b.y);
-    const py = sim.player ? sim.player.y : 0;
-    let cut = 0;
-    while (cut < rockJobs.length && rockJobs[cut].y < py) cut++;
-    for (let i = 0; i < cut; i++) rockJobs[i].draw(ctx);
-    bodies.draw(ctx);
-    morph.draw(ctx);
-    for (let i = cut; i < rockJobs.length; i++) rockJobs[i].draw(ctx);
+    // ── ONE PAINTER'S LIST ([[Cavern Prop Arc]] S2d) ──────────────────────
+    // The cavern had no depth sort at all: foes drew in array order and the
+    // player drew last, always on top, so a body could stand behind a column
+    // and be painted over it. S2b split the rock around the player as an
+    // honest half-measure; this is the whole one. Ground decals first (they
+    // lie ON the floor), then rock + foes + player merged and sorted by world
+    // y so nearer things paint later, then the volleys, which read as
+    // tracers over the scene rather than objects inside it.
+    bodies.drawGround(ctx);
+    const jobs = rocks.jobs().concat(bodies.jobs());
+    if (sim.player) jobs.push({ y: sim.player.y, kind: 'player', draw: (v) => morph.draw(v) });
+    jobs.sort((a, b) => a.y - b.y);
+    for (const j of jobs) j.draw(ctx);
+    bodies.drawShots(ctx);
     if (sim.enc) {
       drawRing(ctx, this._ring, {
         cx: overlay.projX(sim.player.x),

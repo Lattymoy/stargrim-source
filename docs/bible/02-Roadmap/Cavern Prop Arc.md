@@ -1,6 +1,6 @@
 # Cavern Prop Arc
 
-**Status:** EXECUTING (opened 2026-07-23 at Mac's word: revisit the surface
+**Status:** COMPLETE (S2d shipped 2026-07-24; opened 2026-07-23 at Mac's word: revisit the surface
 cavern prop, started and never finished; "I want to see it first. It'll be a
 replacement for the sinkhole"). Related: [[Surface Props]] ·
 [[Props Removal Audit 2026-07-22]] · [[Cave System Audit 2026-07-22]].
@@ -164,7 +164,49 @@ take the ramp's lightest stop as their accent: pale mineral glow, which is
 what calcite looks like. Underground has no sun, so the resolve dims every
 slot to 0.62 EXCEPT the EMIT band, which makes its own light.
 
-**Still open after S2c:** the merged depth pass. Foes remain approximate
+### S2d — one painter's list, and a darker cave: SHIPPED 2026-07-24 (ARC COMPLETE)
+
+**The depth gap is closed.** The cavern had no depth sort at all: foes drew in
+array order, the player drew last and always on top. S2b's player-split was an
+honest half-measure; this is the whole one. `cavernBodies` split into
+`drawGround` (telegraphs and beams -- decals that lie ON the floor),
+`jobs()` (every unphased foe as a depth-sortable job) and `drawShots`
+(volleys, which read as tracers over the scene), with `draw()` preserved
+exactly so nothing else had to change. The scene now merges rock + foes +
+player into ONE list sorted by world y. A crew member can stand behind a
+column and be occluded by it; a foe can walk in front of the same column and
+paint over it.
+
+**A darker cave (Mac: "I want to make dungeons feel darker").** `CAVE_DARK =
+0.66` scales the AMBIENT term only -- the lambert off the rock's own shape --
+and deliberately not the material layer or the crystals. Dimming what is lit
+from outside while leaving what makes its own light is the whole difference
+between a dark cave and a grey one: lava veins still burn, crystals still
+pool, and the rock between them goes properly black. Unlit rock now tops out
+at band 5.3 of 8 while a crystal core still reaches 8, so `LIGHT_BANDS` rose
+to 3.4 to carry that contrast. **At CAVE_DARK = 1.0 the cave is exactly what
+it was**, so the look is one number to tune or revert. No committed pixel
+baseline covers the cavern (frame-diff is a slice tool, not a golden), so
+this is a look change judged by eye and recorded as such.
+
+**The typechecker earned its place here.** Rock jobs carried `{y, kind,
+draw}` and foe jobs `{y, draw}`, so the merged list had no single shape --
+caught by `tsc` at the commit hook, not by any test. Cured by making the job
+contract UNIFORM across all three sources rather than casting the difference
+away: `{ y, kind, draw }`, with the player's job carrying `kind: 'player'`.
+
+Two gates followed laws rather than spellings: foe-figures' phased-flicker
+rule is now enforced at THREE gates instead of one `continue`, and the S2b
+split assert became the merged-pass assert. 31 asserts total, proven red
+with the sort removed. 96/96 bare-exit.
+
+**Arc ledger:** the surface mouth replaced the sinkhole (S1); the five
+interior kinds place from the heightfield, block movement, draw calibrated
+to the figure, and light the rock (S2a-S2d). Every landing byte- or
+law-gated; two of my own wrong claims caught and corrected in the doc rather
+than left standing.
+
+**Superseded note:** the merged depth pass. Foes remain approximate
 against rock (the player is correct). That is the last honesty gap in the
 arc.
 

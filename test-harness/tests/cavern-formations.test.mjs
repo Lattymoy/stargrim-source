@@ -195,11 +195,39 @@ ok('one palette law, two doors: paletteForVariant delegates to paletteForRGB', (
   );
 });
 
-ok('the scene splits the rock around the player, and says why', () => {
+ok('ONE PAINTER LIST: rock, foes and the player sort together by world y', () => {
+  // S2b's player-split was an honest half-measure; S2d merged the three.
+  const merged = /rocks\.jobs\(\)\.concat\(bodies\.jobs\(\)\)/.test(scene);
+  // the job contract is shared across all three sources: { y, kind, draw }
+  const player =
+    /jobs\.push\(\{ y: sim\.player\.y, kind: 'player', draw: \(v\) => morph\.draw\(v\) \}\)/.test(
+      scene,
+    );
+  const sorted = /jobs\.sort\(\(a, b\) => a\.y - b\.y\)/.test(scene);
+  // decals under the list, tracers over it
+  const order =
+    scene.indexOf('bodies.drawGround(ctx)') < scene.indexOf('jobs.sort(') &&
+    scene.indexOf('bodies.drawShots(ctx)') > scene.indexOf('for (const j of jobs)');
+  return merged && player && sorted && order;
+});
+
+ok('the foe renderer exposes the seam the pass needs', () => {
+  const b = read('src/dungeon/cavernBodies.js');
   return (
-    /rocks\.jobs\(\)/.test(scene) &&
-    /rockJobs\[cut\]\.y < py/.test(scene) &&
-    scene.indexOf('bodies.draw(ctx)') > scene.indexOf('rockJobs[i].draw(ctx)')
+    /drawGround\(vctx\) \{/.test(b) &&
+    /jobs\(\) \{/.test(b) &&
+    /drawShots\(vctx\) \{/.test(b) &&
+    /function drawFoeBody\(vctx, f\)/.test(b)
+  );
+});
+
+ok('draw() still runs the whole roster, so nothing else had to change', () => {
+  // anchored on CODE, never on a comment: this gate reads through stripCode,
+  // so an earlier cut that indexed a header comment was searching text that
+  // had already been removed.
+  const b = read('src/dungeon/cavernBodies.js');
+  return /draw\(vctx\) \{\s*R\.drawGround\(vctx\);\s*for \(const f of R\.foes\) if \(!f\.phased\) drawFoeBody\(vctx, f\);\s*R\.drawShots\(vctx\);/.test(
+    b,
   );
 });
 
