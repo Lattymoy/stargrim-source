@@ -478,6 +478,13 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
     cosmetic, multiples allowed.
 11. **Upgrade path:** module upgrades done at the WORKSHOP, costing refined
     materials?
+12. **QM (audit 2026-07-24). ENGINE and Proficiency:** the locked bonus rule
+    covers percent and integer modules; ENGINE (a roll-weighting) sits in
+    neither bucket. What does a stationed hand's Proficiency do there?
+13. **QN (audit 2026-07-24). The starter pool:** starter candidates are
+    weight-rolled from the full table today (never hand-placed as designed),
+    so a 1% S+ starter is possible. Cap the starter pool, or embrace the
+    roll?
 
 ## Pointers
 
