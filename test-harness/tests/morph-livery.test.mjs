@@ -99,5 +99,39 @@ ok('the spec survives the persistence snapshot whole', () =>
   ),
 );
 
+// ── EVERY FORM, not just the wheels (2026-07-24, Mac: switching forms shows
+// the default scheme) ───────────────────────────────────────────────────────
+// The first livery landing repointed only the BUGGY build. The ship and walker
+// forms build separately in the same file and both still took RC, so a claimed
+// machine changed colour the moment it stood up or took off.
+ok('the ship and walker forms take the livery, never RC', () => {
+  const i = world.indexOf('const formPal = liveryFor(playerSpec);');
+  if (i < 0) return false;
+  const block = world.slice(i, i + 1600);
+  return (
+    /buildShip\(\s*formPal,/.test(block) &&
+    /buildWalker\(\s*formPal,/.test(block) &&
+    !/buildShip\(\s*RC,/.test(block) &&
+    !/buildWalker\(\s*RC,/.test(block)
+  );
+});
+
+ok('a departing machine leaves in its own colours', () => /liveryFor\(d\.spec\)/.test(world));
+
+ok('no form build anywhere still passes the default RC', () => {
+  // RC stays the ISSUED machine's palette; no proc/claimed build may take it
+  return !/build(Ship|Walker|ProcBuggy)\(\s*RC,/.test(world);
+});
+
+// ── the husk names what it paid (2026-07-24, Mac: no loot popup) ────────────
+ok('a husk floater names its salvage, not just SALVAGED', () => {
+  const scene = read('src/space/surfaceScene.js');
+  return (
+    /const took = \(y\.stacks \|\| \[\]\)/.test(scene) &&
+    /took\.join\('  '\)/.test(scene) &&
+    /ITEMS\[st\.id\]/.test(scene)
+  );
+});
+
 console.log(`morph-livery: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

@@ -1925,7 +1925,8 @@ function renderMorphDepartures() {
     const g = Math.min(1, d.t / EXIT_DUR);
     const ge = g * g * g * (g * (g * 6 - 15) + 10); // the exit ascent's own smootherstep
     const faces = buildShip(
-      RC,
+      // a departing machine is a MACHINE: it leaves in its own colours
+      liveryFor(d.spec),
       // s:1 -- already fully the ship. Gear tucks and thrust builds with the climb, the same
       // read the player's own exit gives.
       { s: 1, t: V.nowT / 1000, gear: 1 - ge, thrust: ge, bank: 0 },
@@ -3165,17 +3166,24 @@ function renderMorph() {
     thrust: Math.min(1, spdR / 70), // mirror the editor's bench
     bank: buggy.bankS, // elevons deflect with the banking roll
   };
+  // ── EVERY FORM WEARS THE LIVERY (2026-07-24, Mac: switching forms shows the
+  //    default scheme) ──────────────────────────────────────────────────────
+  // The livery landing only repointed the BUGGY build. The ship and walker
+  // forms are built here, separately, and both still took RC -- so a claimed
+  // machine wore its own coat on wheels and the issued ALLIANCE scheme the
+  // moment it stood up or took off. One machine, one paint, in every form.
+  const formPal = liveryFor(playerSpec);
   const liveFaces =
     buggy.morphS > 0.03
       ? buildShip(
-          RC,
+          formPal,
           shipP,
           playerSpec ? playerSpec.body.ship.dims : undefined,
           playerSpec ? playerSpec.body.ship.topo : undefined,
         )
       : buggy.morph > 0.03
         ? buildWalker(
-            RC,
+            formPal,
             {
               phase: buggy.walkPh,
               mov: Math.min(1, spdR / 30),

@@ -25,6 +25,7 @@
 
 import { Scene } from '../game/Scene.js';
 import { addStack } from '../inventory/stacks.js';
+import { ITEMS } from '../inventory/items.js';
 import { raiseDanger } from '../game/danger.js';
 import { getSystem } from './systemRegistry.js';
 import { computeOrbits } from './orbitalMechanics.js';
@@ -448,7 +449,16 @@ export class SurfaceScene extends Scene {
     // The two read differently on purpose. A husk gives you scrap. A critical wreck
     // gives you what it was CARRYING, which is where stats.storage stops being a number
     // on a sheet and becomes a pile on the ground.
+    // NAME WHAT YOU TOOK (2026-07-24, Mac: a husk shows no loot popup). The
+    // stacks were banking into the stash in silence -- 'SALVAGED' told you the
+    // press had registered, not what came out of it, so a husk read as empty
+    // even when it paid. wreckYield's own note is that the COMPOSITION carries
+    // the story, so the floater says the composition.
+    const took = (y.stacks || [])
+      .filter((st) => st.qty > 0)
+      .map((st) => `+${st.qty} ${((ITEMS[st.id] && ITEMS[st.id].name) || st.id).toUpperCase()}`);
     if (y.spill > 0) wreckFloater(site, `+${y.spill} CARGO`, '247,179,77');
+    else if (took.length) wreckFloater(site, took.join('  '), '200,200,210');
     else wreckFloater(site, 'SALVAGED', '200,200,210');
     return true;
   }
