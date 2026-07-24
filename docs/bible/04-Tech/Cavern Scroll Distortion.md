@@ -1,6 +1,6 @@
 # Cavern Scroll Distortion
 
-**Status:** FIXED 2026-07-24. Two separate defects, found in order: the uneven
+**Status:** PARTLY FIXED 2026-07-24. Mac reports it persists, and has now said it happens ON VERTICAL MOVEMENT. Two separate defects, found in order: the uneven
 buffer upscale (integer presentation), then the real "shaving" -- **aliased
 vertical brick joints on the wall face**, cracked by Mac's own screenshot after
 seven wrong hypotheses of mine.
@@ -191,3 +191,46 @@ static image, and a rigid-translation test is blind to it by construction.
 column's world span. Joints invisible **66% -> 0%**; strongest darkening
 **0.250 -> 0.085**; binary bar -> graded. Suite `cavern-wall-joints`, 7 asserts,
 four break classes red. Gallery: `public/visual-changes/cavern-wall-joints/`.
+
+---
+
+# VERTICAL MOTION (2026-07-24): the axis I never tested
+
+Mac: *"When moving up and down is when this happens."* Every rigidity test to
+this point drove the camera HORIZONTALLY. Horizontal and vertical take different
+code paths -- a horizontal step shifts the cached rows and re-marches only the
+exposed edge, while a depth step invalidates `yB` and forces a FULL re-march.
+Testing one proved nothing about the other, and that is the plain reason this
+was missed for a day.
+
+## What vertical motion measures
+
+A depth step of exactly one lo row (`1/(T_CT*ZVL)` = 3.448 world units) must be
+a perfectly uniform shift: the depth term moves every world point by exactly one
+row and the height term does not change at all. So the frame should shift 12
+device rows with nothing else different.
+
+Measured: it shifts the correct 12 rows, but **3.15% of the TERRAIN still
+differs** (HUD and player band excluded -- they account for the rest and are
+expected, since they do not scroll). 216 of 1197 terrain rows differ by more
+than 5%, in horizontal bands, and the differing pixels run **12 device px tall,
+exactly one lo row**. Rows are changing appearance as the camera moves in depth.
+
+For contrast, horizontal motion measures **0.0%** across the same terrain rows.
+
+## Tried and REJECTED
+
+Depth samples sit every `STEP` = 2.0 world units while a row spans 3.448, so
+1.724 samples land per row -- not an integer. The obvious fix is to make the
+lattices commensurate (`STEP = Q/2`, two samples per row exactly). Measured:
+**3.50% -> 4.03%, worse.** Reverted. The phase argument is sound but is not what
+drives the residual, so the real cause is still elsewhere.
+
+## Where to look next
+
+The walk starts at `Math.floor(camYs / STEP) * STEP`. `camYs` advances by 3.448
+per row while the start snaps to multiples of 2.0, so the NEAREST slab's extent
+jitters relative to the camera even though the sample lattice itself is
+world-fixed. That would disturb the near-camera rows specifically, and the
+observed bands are mid-to-lower screen. That is the next thing to measure --
+not to assume.
