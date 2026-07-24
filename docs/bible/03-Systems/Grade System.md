@@ -387,8 +387,9 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
    morphs) and **crew at space stations** roll grades weighted by the ENGINE.
    Materials excluded -- they do not roll grades. This also names the hiring
    venue: crew come from space stations.
-2. **Morph Storage stat:** today it scales the CRITICAL wreck spill. Graded too,
-   kept ungraded, or retired?
+2. **Morph Storage stat** -- RETIRED (Mac, 2026-07-24). On-ground inventory is
+   unlimited. Consequence standing (QK): the CRITICAL wreck spill scaled by the
+   downed machine's Storage (cap 14) and needs a new input.
 3. ~~Proficiency vs aptitudes~~ -- RESOLVED by precedence: Proficiency replaces
    the set.
 4. **Injury -- SHAPE LOCKED (Mac, 2026-07-24):** at 0 Hitpoints the outcome is
