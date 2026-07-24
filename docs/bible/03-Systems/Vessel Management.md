@@ -119,8 +119,8 @@ a placed module is `{ type, col, row, w, h }`. The schema needs a `grade` field
 (per the [[Grade System]]); `lane`/`pose` stay presentational.
 
 **OPEN:** whether a grade upgrade grows the footprint (fixed sizes or free
-sizing), the exact starter loadout (the two middle modules), and adjacency/door
-rules. Duplicates are settled: graded modules build once, structural pieces
+sizing) and adjacency/door rules. The starter loadout is AS-BUILT since S5:
+ENGINE, REACTOR, QUARTERS, COMMAND in a strip, all grade E. Duplicates are settled: graded modules build once, structural pieces
 stack freely.
 
 ---
@@ -393,9 +393,13 @@ bake pipeline + the "add a portrait" workflow are specced in [[Crew Portraits]].
   (4×4), HANGAR (6×6 — the morph fleet in two crane bays + side consoles), CARGO (2×2
   — the no-seat capacity module) are **locked** (see _Module specs_ + _Cross-cutting_
   above). Remaining types keep placeholder interiors.
-- **Open:** slice 4 (polish) and the deferred sim. **Grade consumers are
-  unbuilt** — no module yet carries a `grade` field or reads a stationed hand's
-  Proficiency; every role and curve is designed ([[Grade System]]) but not live.
+- **Open:** slice 4 (polish) and the deferred sim. **Grade consumers are BUILT
+  (Grade Arc S5/S6, 2026-07-24):** every placed module carries a `grade`,
+  six roles are live (HANGAR slots, QUARTERS cap, REACTOR free-jump, SENSORS
+  fog, CARGO hold cap, GALLEY discount) plus the WORKSHOP's refining + forge;
+  upgrades are free-for-now at the BUILD chip (Q11). The stationed-hand
+  Proficiency READ is the one gap left -- `stationedProf` floors at P1 until
+  the seat->starfarer mapping exists.
   The figure/Starfarer relationship (which record the crew here come from, how
   appearance flows in) ties into the [[Starfarers]] "appearance not persisted"
   gap and the [[NPC Figures]] runtime-wiring open item.

@@ -193,4 +193,18 @@ ok('the chip enforces BUILD ONCE in source (canPlace gates the drag)', () => {
   return ctrlSrc.includes('canPlace(this.ship, type)');
 });
 
+// ── the fog is CONSUMED, not just computed (audit 2026-07-24d) ──
+const mapSrc = stripCode(
+  readFileSync(new URL('../../src/space/map/galaxyMap.js', import.meta.url), 'utf8'),
+);
+const sceneSrc2 = stripCode(
+  readFileSync(new URL('../../src/space/map/mapScene.js', import.meta.url), 'utf8'),
+);
+ok('galaxyMap draws through the fog hook in both node passes', () => {
+  return (mapSrc.match(/this\.visibleOf\(\)/g) || []).length >= 2;
+});
+ok('route planning consults the visible set (no targeting into the dark)', () => {
+  return sceneSrc2.includes('this._visibleSet()');
+});
+
 t.done();

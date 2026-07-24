@@ -105,12 +105,12 @@ a bad run can cost the crew as well as the loot. Mac, asked directly: _"That's t
 idea, since permadeath is a thing."_ The hire fee deliberately comes from the hold
 instead -- a signing fee should not be losable.
 
-Vendors are still not built. The upgrade economy is now DESIGNED (2026-07-24,
-[[Grade System]]): weapon enhancement (+0..+15) costs **refined materials, not
-glint** -- glint stays the crew economy, discounted by the GALLEY's grade
-(0..40% off wages and hire fees). The REACTOR's grade adds a free-jump chance
-(0..50%) on the warp-core spend. Vendor purchases (the DQ S/G model) land
-later.
+Vendors are still not built. The upgrade economy is BUILT (Grade Arc S5/S6):
+weapon enhancement (+0..+15) costs **refined materials at the WORKSHOP, not
+glint** -- glint stays the crew economy, discounted live by the GALLEY's grade
+(0..40% off wages and hire fees, the 5-grain and 5-floor kept). The REACTOR's
+free-jump chance rolls per hop on the core spend. Module upgrades are FREE for
+now (Q11, Mac). Vendor purchases (the DQ S/G model) land later.
 
 **Stack arithmetic** lives in `src/inventory/stacks.js` (`addStack` / `countStack`
 / `spendStack` / `STACK_CAP`), extracted 2026-07-19 from surfaceScene where

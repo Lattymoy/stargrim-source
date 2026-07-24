@@ -131,11 +131,16 @@ counted or spent):
 The aptitude set is retired; module grades carry the warp roles, boosted by the
 stationed crew member's Proficiency:
 
-- **SENSORS → sight.** The SENSORS grade sets the fog-of-war hop radius
-  (1..whole galaxy); Proficiency at P5+ adds a step.
-- **REACTOR → cost.** A jump costs one core flat; the REACTOR grade is the
-  chance a jump **consumes no core** (0..50%), multiplied x1.1 per Proficiency
-  point above 1.
+- **SENSORS → sight (LIVE, Grade Arc S5).** The SENSORS grade sets the
+  fog-of-war hop radius (1..whole galaxy); visited systems stay revealed
+  forever; render and route-targeting are both gated. Proficiency at P5+ adds
+  a step (the seat read pending).
+- **REACTOR → cost (LIVE, Grade Arc S5).** A jump costs one core flat; the
+  REACTOR grade is the chance a hop **consumes no core** (0..50%). Starting a
+  route still needs a core in the purse (the NO CORES door); the roll fires
+  per hop as it starts, so a lucky reactor can stretch a short purse PAST its
+  count mid-route -- the free jump carries you further than the cores you
+  hold, never from zero at the door.
 
 Clean split: **Piloting (COMMAND) = how much of the route web you can read;
 Engineering (REACTOR) = how cheaply you can cross it** — where you *can* go vs the

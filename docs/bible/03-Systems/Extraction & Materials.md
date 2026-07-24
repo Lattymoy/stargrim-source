@@ -367,3 +367,11 @@ between-wave survival), plus cave-entry #3/#4 and the action-visual mode
 law. Five break classes red-proven: prompt gate widened, begin gate
 dropped, forceWalker reintroduced, canFight decoupled, walk-in
 reintroduced.
+
+## Refining (LIVE, Grade Arc S6)
+
+Each raw material has a **refined** counterpart (`mat2r` .. `mint50r`,
+registered items) produced at the WORKSHOP: tier gated by the room's grade,
+ratio 5:1 through A, 4:1 at S, 3:1 at S+, all-or-nothing through the
+CARGO-capped hold. Refined stock is what the weapon forge spends
+([[Grade System]]).

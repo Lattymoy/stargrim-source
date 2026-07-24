@@ -41,8 +41,9 @@ The **same view represents the surface** (Mac):
 - **On a run, carry is unlimited** (Storage RETIRED 2026-07-24, [[Grade System]]).
 - **The persistent safe stash = the CARGO HOLD module** on the ship
   ([[Vessel Management]]); its **grade** caps the hold at 8..32 distinct item
-  slots (stacks stay 9999). This is the old "ship hold" idea, now a physical
-  graded module.
+  slots (stacks stay 9999) -- **LIVE since Grade Arc S5** (`src/inventory/hold.js`,
+  the one banking door; overflow stays in the on-person stash, still droppable).
+  This is the old "ship hold" idea, now a physical graded module.
 - **Risk = morph destroyed → a grade-keyed material spill (4..14) as a field
   pickup → recover it or lose it** ([[Morph Design]] Q7). The ship hold stays
   safe.

@@ -290,7 +290,7 @@ ravager 5, idol 14, flicker 5. An E rifle plinks; E melee two-combos a lancer;
 S+ shreds -- that is the grind's payoff. Crew weapon Damage TBD: closed by this
 table.
 
-## Refining (LOCKED, Mac, 2026-07-24)
+## Refining (LOCKED, Mac, 2026-07-24 -- LIVE since Grade Arc S6)
 
 The five materials tier by scarcity, deposit bands descending: **T1 mat2, T2
 iso14, T3 fo26, T4 dex38, T5 mint50.** Refining at the WORKSHOP turns raw into
