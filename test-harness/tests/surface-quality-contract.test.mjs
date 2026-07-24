@@ -60,13 +60,16 @@ assert(
   !/distantTerrain/.test(settings) && !/DISTANT_TERRAIN_MODES/.test(settings),
   'the distantTerrain setting axis is gone from the store',
 );
-// The present is ONE nearest blit of the whole terrain buffer. A second, smoothed
-// blit is exactly how the far band came back.
+// The terrain reaches the frame by ONE nearest blit of the whole buffer. A second,
+// smoothed blit is exactly how the far band came back. The DESTINATION moved to the
+// composite in [[Morph Resolution Coherence Arc]] S1 -- the law is unchanged, the
+// spelling follows the code, and the composite's own present is gated by
+// morph-resolution.test.mjs so neither half is left unowned.
 assert(
-  /ctx\.imageSmoothingEnabled = false;\s*\n\s*ctx\.drawImage\(terBuf, 0, 0, terBuf\.width, terBuf\.height, 0, 0, w, h\)/.test(
+  /frameCtx\.imageSmoothingEnabled = false;\s*\n\s*frameCtx\.drawImage\(terBuf, 0, 0, terBuf\.width, terBuf\.height, 0, 0, V\.BW, V\.BH\)/.test(
     world,
   ),
-  'the terrain presents as one nearest blit of the whole buffer',
+  'the terrain blits once, nearest, 1:1 into the composite',
 );
 assert(
   !/imageSmoothingQuality/.test(world),

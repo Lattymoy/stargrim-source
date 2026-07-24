@@ -210,6 +210,114 @@ the survivors** — `crisp` was the default, so the branch was dead on every oth
 scenario, which is the proof the cut was surgical. The golden row, the shared
 partition and the harness scenario all moved in this one commit, per OWNERS.md.
 
+## S1 — THE COMPOSITE FRAME BUFFER: SHIPPED 2026-07-24
+
+Every world-anchored draw now lands in ONE buffer at world resolution, and the
+whole composite is presented with ONE nearest upscale. A sprite pixel IS a world
+pixel by construction -- no per-sprite snapping, no scale quantising, no rounding
+at 500 call sites.
+
+**The change is four lines of concept.** `renderSurface` divides the canvas by RS
+once to get the world size; `sizeBuffers` stops dividing by RS (that division is
+exactly what made the terrain a low-res LAYER under full-res sprites); `V.gctx`
+points at the composite instead of the canvas; `present()` blits once, nearest, at
+`V.BW * RS`. The 583 downstream readers inherit the world grid for free because
+`V.BW`/`V.BH` now mean world pixels.
+
+### The two quantisers compose exactly — measured, not assumed
+
+`integerPresentation()` already guarantees an integer `k` device pixels per canvas
+pixel. S1 adds an integer RS canvas pixels per world pixel. **Integers compose**,
+so a world pixel is exactly `RS * k` device pixels and no beat frequency exists.
+Measured across the ten device profiles the presentation gate uses, at RS 2:
+
+| device | canvas | k | RS2 buffer | overflow | world px = device px |
+| --- | --- | --- | --- | --- | --- |
+| phone dpr2 | 390x700 | 2 | 195x350 | 0,0 | 4 |
+| iphone14 | 292x633 | 4 | 146x317 | 0,1 | 8 |
+| pixel7 | 270x600 | 4 | 135x300 | 0,0 | 8 |
+| iphoneSE | 375x667 | 2 | 188x334 | 1,1 | 4 |
+| laptop | 960x600 | 3 | 480x300 | 0,0 | 6 |
+| 1440p | 853x480 | 3 | 427x240 | 1,0 | 6 |
+
+`ceil`, not `floor`: the buffer then COVERS the canvas with at most one canvas
+pixel running off the edge (three of ten profiles), where `floor` would leave an
+undrawn gap. Letterboxing was not considered -- Mac rejected it once already, and
+the presentation gate holds the remainder under 4 css px.
+
+### The proof: inert where it should be, active exactly where it should be
+
+**PARITY: 17 of 20 scenarios UNMOVED.** Every scenario at the default `native`
+(RS 1) is byte-identical -- all five biomes, both time-of-day variants, arrival,
+the gas branch, MOUTH, and every DRIVEN scenario (ROVER/drive, ROVER/liquid,
+SCORCHED/drive, COMBAT x3). At RS 1 the buffer is full size and the blit is
+identity, so the whole composite-order change is provably a no-op there.
+
+**Exactly 3 moved** -- QUALITY/classic, /performance, /low: the only scenarios
+where RS > 1, which is precisely where the world grid begins to exist. Re-baselined
+deliberately, `--update QUALITY`, in this commit, per OWNERS.md.
+
+**And they moved for the right reason**, which the golden alone cannot tell you.
+The S0 instrument's panel B *is* `classic`:
+
+| panel | grid | ink px | 1px runs | off-grid runs |
+| --- | --- | --- | --- | --- |
+| A native RS1 | 1 | 247 | 909 | 0 / 1197 |
+| **B classic RS2, the LIVE renderer** | 2 | **988** | **0** | **0 / 1662** |
+| C the S0 simulation | 2 | 988 | 0 | 0 / 1820 |
+
+B was **236 one-pixel runs** before S1 and is **0** after; its ink quadrupled
+(247 -> 988) because the machine now rasterises at world resolution and upscales
+with everything else. **The live renderer reached the simulation.**
+
+**Honesty on panel A:** at grid 1 the law is VACUOUS -- every run is a multiple of
+1 -- so A's zero means nothing and the meaningful figure there is its 909
+one-pixel runs. RS 1 has no world grid to be on. The instrument prints the grid
+column so this can never be misread as a pass.
+
+**The ruler was wrong once more en route**, and it inflated a real result rather
+than hiding one: it was passing the harness's own upscale factor as the lattice
+instead of the world grid (`RS * up`), so it read `classic`'s 2px world as if it
+were 1px and manufactured 55 phantom one-pixel runs. Trued; B went 55 -> 0. Fifth
+recorded instance of this instrument measuring the wrong artifact.
+
+### Cost, measured
+
+`perf-budgets`: **ALL GROUPS INSIDE BUDGET.** The composite blit costs **0.03-0.07
+ms** -- at RS 1 the frame pays one extra full-frame copy that did not exist before,
+and it is not detectable against a 47-126 ms frame. Going the other way, **RS 2
+costs 54% of RS 1** on the same biome (QUALITY/classic 62.95 vs VERDANT 117.27) and
+RS 4 costs 23%. The perf payoff both reverted ancestors predicted is real and now
+measured rather than asserted.
+
+**Standing gap, pre-existing and not introduced here:** the gas-giant branch
+returns before the profiler block, so GAS/jovian reports 0.00 across every column
+and is unmeasured.
+
+### The gate
+
+`morph-resolution.test.mjs` (9 asserts, OWNERS: MORPH) holds the composite's shape
+as LAWS: gctx is the composite and never the canvas; RS is applied exactly once and
+`sizeBuffers` never divides by it; terBuf and frameBuf are both exactly world size;
+the present is one nearest blit at `V.BW * RS`; no interpolated present survives;
+the scene renders the world THEN the HUD on the canvas; and a resolution change
+DROPS the buffer rather than resizing it to itself (which would silently rebuild at
+the old resolution). Break-proofed against four distinct classes, each red then
+restored **by rewrite, not checkout**.
+
+`surface-quality-contract`'s present law was RETARGETED rather than deleted when
+S1 moved the destination -- the law is unchanged, the spelling follows the code,
+and the composite's own present is gated by `morph-resolution` so neither half is
+left unowned.
+
+## S2 — NEXT
+
+The machine is on the grid but is still relatively 2x large at RS 2, because
+`ROVER_SCALE * V.ZV` does not divide by RS. S2: rasterise the player morph directly
+at `ROVER_SCALE * ZV / RS` and blit 1:1, retiring the fixed 96x84 `roverBuf`
+resample (96 -> 120 at ZV 1.25) identified in the rulings. The `tiltBuf` rotation
+belongs here too.
+
 ## OPEN — Mac's calls, not to be invented past
 
 **All five of the original opens are now RULED — see RULINGS above.** What

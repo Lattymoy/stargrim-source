@@ -119,16 +119,16 @@ function machineBox(d, w, h, pad, grid) {
   const sn1 = (v, lim) => Math.min(lim, Math.ceil((v + pad) / grid) * grid);
   return { n, x0: sn0(x0), y0: sn0(y0), x1: sn1(x1, w), y1: sn1(y1, h) };
 }
-function runLengths(d, w, box) {
+function runLengths(d, w, box, grid) {
   let one = 0, odd = 0, total = 0;
   for (let y = box.y0; y < box.y1; y++) {
     let run = 1;
     for (let x = box.x0 + 1; x < box.x1; x++) {
       const a = (y * w + x) * 4, b = (y * w + x - 1) * 4;
       if (d[a] === d[b] && d[a + 1] === d[b + 1] && d[a + 2] === d[b + 2]) run++;
-      else { if (run === 1) one++; if (run % 2) odd++; total++; run = 1; }
+      else { if (run === 1) one++; if (run % grid) odd++; total++; run = 1; }
     }
-    if (run === 1) one++; if (run % 2) odd++; total++;
+    if (run === 1) one++; if (run % grid) odd++; total++;
   }
   return { one, odd, total };
 }
@@ -139,7 +139,7 @@ window.__measure = (w, h, pad, grid) => {
   // THE MACHINE MUST BE IN FRAME. A probe that measures grass passes forever;
   // the first cut of this capture did exactly that and looked fine.
   if (!box) return { err: 'NO MACHINE IN FRAME' };
-  return { ink: box.n, box, runs: runLengths(d, w, box) };
+  return { ink: box.n, box, grid: grid || 1, runs: runLengths(d, w, box, grid || 1) };
 };
 window.__ready = 1;
 </script>`;
@@ -148,7 +148,9 @@ const server = await createServer({ root, server: { port: 5623, watch: null }, l
 await server.listen();
 const b = await chromium.launch();
 
+const RS_OF = { native: 1, classic: 2, performance: 3, low: 4 };
 async function panel(preset, w, h, up = 1) {
+  const grid = (RS_OF[preset] || 1) * up;
   const p = await b.newPage({ viewport: { width: w + 40, height: h + 40 } });
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
@@ -163,7 +165,7 @@ async function panel(preset, w, h, up = 1) {
   );
   const m = await p.evaluate(
     ([ww, hh, g]) => window.__measure(ww, hh, 6, g),
-    [w * up, h * up, up],
+    [w * up, h * up, grid],
   );
   if (errs.length) console.log('PAGE ERRORS', preset, errs.slice(0, 2).join(' | '));
   await p.close();
@@ -187,12 +189,12 @@ await server.close();
 
 let bad = 0;
 console.log('');
-console.log('panel                          ink px   1px runs   odd runs / total');
+console.log('panel                          grid   ink px   1px runs   odd runs / total');
 for (const [label, m] of rows) {
   if (m.err) { console.log(`${label.padEnd(30)} ${m.err}`); bad++; continue; }
   console.log(
-    `${label.padEnd(30)} ${String(m.ink).padStart(6)}   ${String(m.runs.one).padStart(8)}   ` +
-      `${String(m.runs.odd).padStart(8)} / ${m.runs.total}`,
+    `${label.padEnd(30)} ${String(m.grid).padStart(4)}   ${String(m.ink).padStart(6)}   ` +
+      `${String(m.runs.one).padStart(8)}   ${String(m.runs.odd).padStart(8)} / ${m.runs.total}`,
   );
 }
 console.log('');

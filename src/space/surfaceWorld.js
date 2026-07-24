@@ -845,7 +845,12 @@ subscribeGraphicsSettings((next) => {
   if (nextRS !== RS) {
     RS = nextRS;
     workerInvalidate();
-    if (terBuf && V.BW > 0 && V.BH > 0) sizeBuffers(V.BW, V.BH);
+    // V.BW/V.BH are WORLD-buffer dims now, so resizing them to themselves would
+    // rebuild at the OLD resolution. The new dims derive from the canvas, which
+    // only renderSurface knows -- so drop the buffer and let its own size check
+    // rebuild on the next frame. Explicit rather than relying on bw/bh happening
+    // to differ.
+    terBuf = null;
   }
 });
 
@@ -890,10 +895,22 @@ let terBuf = null,
   terCtx = null,
   depthBuf = null,
   heightBuf = null;
+// THE COMPOSITE FRAME BUFFER ([[Morph Resolution Coherence Arc]] S1). Every
+// world-anchored draw lands here at WORLD resolution -- terrain, atmosphere,
+// cave mouths, wrecks, the machine, combat, FX -- and the whole thing is
+// presented with ONE nearest upscale. That is what makes a sprite pixel the same
+// size as a world pixel BY CONSTRUCTION, rather than by per-sprite snapping.
+// The HUD and the modals are deliberately NOT in here (Mac): they draw on the
+// canvas after the present, at canvas resolution, so text stays legible.
+let frameBuf = null,
+  frameCtx = null;
 // terrain is rasterised straight into this ImageData (one putImageData/frame) instead of a
 // per-column-segment fillStyle-string + fillRect: same opaque pixels, no string allocs, no CSS parse.
 let terImg = null,
   terData32 = null;
+// w/h here are WORLD-BUFFER dimensions, not canvas dimensions. RS is applied by
+// renderSurface before this is called, so V.BW/V.BH -- and therefore every
+// projection, sprite scale and hit test that reads them -- speak in world pixels.
 function sizeBuffers(w, h) {
   V.BW = w;
   V.BH = h;
@@ -903,8 +920,18 @@ function sizeBuffers(w, h) {
     terCtx = terBuf.getContext('2d');
     terCtx.imageSmoothingEnabled = false;
   }
-  terBuf.width = Math.ceil(V.BW / RS);
-  terBuf.height = Math.ceil(V.BH / RS);
+  if (!frameBuf) {
+    frameBuf = document.createElement('canvas');
+    frameCtx = frameBuf.getContext('2d');
+  }
+  frameBuf.width = V.BW;
+  frameBuf.height = V.BH;
+  frameCtx.imageSmoothingEnabled = false;
+  // RS is already folded into V.BW/V.BH, so the terrain rasters at world
+  // resolution 1:1 with the composite. It used to divide by RS here, which is
+  // precisely what made the terrain a low-res layer UNDER full-res sprites.
+  terBuf.width = V.BW;
+  terBuf.height = V.BH;
   depthBuf = new Float32Array(terBuf.width * terBuf.height);
   heightBuf = new Float32Array(terBuf.width * terBuf.height);
   terImg = terCtx.createImageData(terBuf.width, terBuf.height);
@@ -1193,14 +1220,31 @@ function renderGasSky(ctx, w, h) {
 }
 
 function renderSurface(ctx, w, h, opts) {
-  if (V.BW !== w || V.BH !== h || !terBuf) sizeBuffers(w, h);
+  // THE ONE PLACE RS IS APPLIED. The canvas is w x h; the WORLD is w/RS x h/RS,
+  // and everything downstream reads V.BW/V.BH, so the whole renderer moves onto
+  // the world grid from this single division. ceil, not floor: bw*RS then covers
+  // the canvas with at most RS-1 px running off the right/bottom edge, which is
+  // invisible, where floor would leave an undrawn gap. Measured across the ten
+  // device profiles the presentation gate uses, the overflow is at most ONE
+  // canvas pixel and only on three of them.
+  const bw = Math.max(1, Math.ceil(w / RS));
+  const bh = Math.max(1, Math.ceil(h / RS));
+  if (V.BW !== bw || V.BH !== bh || !terBuf) sizeBuffers(bw, bh);
   V.nowT = (opts && opts.time) || 0;
   // the slices' per-frame view push, ONCE, at the head -- before either branch
   // draws. Slice 2's first cut pushed at the two gctx sites and the gas branch
   // drew the deck one line before its push: single-shot captures then read the
   // PREVIOUS scenario's view and GAS/jovian moved. The head is the only spot
   // that is early on both paths.
-  V.gctx = ctx;
+  V.gctx = frameCtx;
+  // The composite is rebuilt every frame. The terrain (or the gas sky) fills it
+  // opaquely, so this clear only matters for the one frame after a resize.
+  frameCtx.clearRect(0, 0, V.BW, V.BH);
+  // ONE NEAREST UPSCALE, the only place the world buffer meets the canvas.
+  const present = () => {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(frameBuf, 0, 0, V.BW * RS, V.BH * RS);
+  };
 
   // Frame timing remains observable for the profiler, but it is diagnostic only.
   // Resolution is changed exclusively by the player settings store.
@@ -1216,9 +1260,10 @@ function renderSurface(ctx, w, h, opts) {
     // so no terrain buffer is presented; the selected resolution remains untouched.
     V.HORIZON = Math.round(V.BH * 0.62);
     computeSun(tod);
-    renderGasSky(ctx, w, h); // gas-gradient sky + core glow backdrop (no terrain)
-    renderArrivalAtmo(ctx, w, h); // the reused cloud deck IS the atmosphere -- all decks, no fade
+    renderGasSky(frameCtx, V.BW, V.BH); // gas-gradient sky + core glow backdrop (no terrain)
+    renderArrivalAtmo(frameCtx, V.BW, V.BH); // the reused cloud deck IS the atmosphere -- all decks, no fade
     renderMorph();
+    present();
     const _gms = (window.performance ? window.performance.now() : Date.now()) - _t0;
     renderEMA += (_gms - renderEMA) * 0.1;
     return;
@@ -1230,26 +1275,19 @@ function renderSurface(ctx, w, h, opts) {
   computeSun(tod);
   renderTerrain();
   const _ptTer = _pp ? _now() : 0;
-  // ── THE TERRAIN PRESENT ───────────────────────────────────────────────
-  // Native resolution (RS 1) is the default and the whole terrain frame is
-  // presented 1:1. Lower resolutions are explicit player presets.
-  //
-  // Distant smoothing is a separate presentation choice. CRISP keeps nearest
-  // sampling everywhere. SMOOTH routes only the far band through a fixed
-  // half-display-resolution presentation buffer, then interpolates it back to
-  // the frame. That makes the choice visible even at Native RS 1 instead of
-  // relying on an upscale that does not exist. Terrain sampling itself is
-  // unchanged, and the play area remains crisp.
+  // ── THE TERRAIN INTO THE COMPOSITE ────────────────────────────────────
+  // 1:1, because terBuf and frameBuf are both V.BW x V.BH now. The upscale
+  // happens ONCE, at present(), with every sprite already in the buffer.
   // ONE PRESENT, NEAREST, WHOLE FRAME. The SMOOTH far-band split was retired with
   // the distantTerrain setting ([[Morph Resolution Coherence Arc]], 2026-07-24):
   // it routed the far band through a half-resolution buffer and interpolated it
   // back, which exists to soften a band at RS 1 and manufactures off-grid,
   // off-palette pixels the moment the frame sits on a world pixel grid. It was
   // also the only standing perf red (QUALITY/smooth).
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(terBuf, 0, 0, terBuf.width, terBuf.height, 0, 0, w, h);
+  frameCtx.imageSmoothingEnabled = false;
+  frameCtx.drawImage(terBuf, 0, 0, terBuf.width, terBuf.height, 0, 0, V.BW, V.BH);
   const _ptBlit = _pp ? _now() : 0;
-  renderArrivalAtmo(ctx, w, h); // cloud deck (under the ship so the ship reads through it)
+  renderArrivalAtmo(frameCtx, V.BW, V.BH); // cloud deck (under the ship so the ship reads through it)
   const _ptAtmo = _pp ? _now() : 0;
   // nowT / 1000, not tod. Two faults in one line: `tod` is the time-of-day CONSTANT
   // (0.32), so the phase bucket never advanced and a burning wreck was painted once and
@@ -1262,6 +1300,7 @@ function renderSurface(ctx, w, h, opts) {
   renderWreckSites(V.nowT / 1000); // world props before the player's machine
   renderMorphDepartures(); // a machine flying itself off draws with the world props too
   renderMorph();
+  present(); // the world is complete; the HUD and modals draw on the canvas after this
   const _ptMorph = _pp ? _now() : 0;
 
   // measure render cost (EMA), then step RS under the prototype's thresholds.
@@ -4069,6 +4108,8 @@ export function createSurface(biome, variant, arrival = true) {
   dtEMA = 16.7;
   renderEMA = 10;
   _lastRenderTime = 0;
+  // A landing resets the buffers at the CURRENT world size (V.BW/V.BH are world
+  // dims). renderSurface re-derives them from the canvas if the canvas moved.
   if (terBuf && V.BW && V.BH) sizeBuffers(V.BW, V.BH);
   workerInvalidate(); // drop any persisted worker terrain so the first frame renders this surface
   if (arrival) startArrival(); // spawn descending in the ship from orbit altitude
