@@ -6,6 +6,10 @@
 // and 28×20 px on the desktop profile. Canvas fillRects keep the result crisp;
 // no image assets, smoothing, font glyphs, or off-theme colours are involved.
 //
+// Readability rule: each silhouette must communicate its function before its
+// style. FACTIONS uses opposing banners, CARGO is a strapped shipping crate,
+// SHIP is a top-down vessel, and DISCOVERIES is a magnifier scanning an anomaly.
+//
 // Bay IDs are interaction contracts. Visual names and behavior never share a
 // string again: CARGO / SHIP remain live, while FACTIONS / DISCOVERIES are
 // intentionally deferred and swallow their taps without dispatching a scene
@@ -16,53 +20,64 @@ export const COCKPIT_ICON_W = 14;
 export const COCKPIT_ICON_H = 10;
 
 const ICON_PIXELS = Object.freeze({
+  // Two faction standards facing a shared central crest. The long outer poles
+  // make this read as banners rather than crew figures or a generic hierarchy.
   factions: Object.freeze([
-    '.#....##....#.',
-    '###..####..###',
-    '#.#..#++#..#.#',
-    '.#...####...#.',
-    '..#...##...#..',
-    '...#..##..#...',
-    '....######....',
-    '.....####.....',
-    '......##......',
-    '......++......',
+    '#####....#####',
+    '#++#......#++#',
+    '###........###',
+    '##..........##',
+    '#....####....#',
+    '#...##++##...#',
+    '#....####....#',
+    '#.....##.....#',
+    '#.....##.....#',
+    '#.....##.....#',
   ]),
+
+  // Front-facing reinforced cargo crate: lid, side straps, centre latch, base,
+  // and feet. The silhouette stays rectangular and materially heavy.
   cargo: Object.freeze([
     '..##########..',
     '.##++++++++##.',
     '##+##++++##+##',
-    '##+########+##',
-    '##++++##++++##',
-    '##+########+##',
+    '##+##+##+##+##',
+    '##+##+##+##+##',
     '##+##++++##+##',
-    '.##++++++++##.',
-    '..##########..',
-    '...##....##...',
+    '##+########+##',
+    '##++++++++++##',
+    '.############.',
+    '..##......##..',
   ]),
+
+  // Top-down ship: pointed nose, cockpit, swept wings, central spine and two
+  // separated engine exhausts. This avoids reading as a badge or abstract crest.
   ship: Object.freeze([
     '......##......',
     '.....####.....',
-    '....##++##....',
+    '....######....',
+    '...###++###...',
+    '..####++####..',
+    '#####.##.#####',
     '..###.##.###..',
-    '####..##..####',
-    '.###..##..###.',
     '...########...',
-    '....##++##....',
-    '.....####.....',
-    '......##......',
+    '....##..##....',
+    '...##....##...',
   ]),
+
+  // Magnifying lens over a marked anomaly, with an external discovery sparkle.
+  // The diagonal handle is the immediate functional cue missing from the old scan orb.
   discoveries: Object.freeze([
-    '##..........##',
-    '#....####....#',
-    '....##++##....',
-    '...##++++##...',
-    '..###++++###..',
-    '...##++++##...',
-    '....##++##....',
-    '#....####....#',
-    '##....##....##',
+    '..######......',
+    '.##++++##..#..',
+    '##++##++#.###.',
+    '##++##++##.#..',
+    '##++++++##....',
+    '.##++++##.....',
+    '..######......',
+    '.....##.......',
     '......##......',
+    '.......##.....',
   ]),
 });
 
