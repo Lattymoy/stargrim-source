@@ -4,8 +4,8 @@
  * Same luminous amber console as the cargo/ship panels (shared PALETTE): a
  * full-screen panel growing up from the bar edge, a header (LOG + count), then a
  * single VERTICALLY-SCROLLING column of sections:
- *   • DISCOVERIES — logged entries (title + detail + tag),
- *   • FACTIONS    — relation rows with a standing label + bar,
+ *   • CODEX — logged entries (title + detail + tag),
+ *   • DOSSIER    — relation rows with a standing label + bar,
  *   • PLANNED     — stubbed/locked future features.
  * All content is STUBBED — UI scaffolding for systems not built yet.
  *

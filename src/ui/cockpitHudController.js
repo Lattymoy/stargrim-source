@@ -8,10 +8,10 @@
 //
 // Each frame it asks the active scene for hudState():
 //   { level:'system'|'galaxy'|'sector', name, sub,
-//     active?: ''|'FACTIONS'|'CARGO'|'SHIP'|'DISCOVERIES'|'MENU',
+//     active?: ''|'DOSSIER'|'CARGO'|'SHIP'|'CODEX'|'MENU',
 //     dest?: { open, name, distance } | null }   // the destination popup
 //
-// CARGO and SHIP own live panels here. FACTIONS and DISCOVERIES are visual bays
+// CARGO and SHIP own live panels here. DOSSIER and CODEX are visual bays
 // only until their systems land: their taps are claimed by the HUD but dispatch
 // no scene action. Bay identity comes from cockpitBayIcons.js, never from text.
 // ─────────────────────────────────────────────────────────────

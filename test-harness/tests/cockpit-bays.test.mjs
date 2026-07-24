@@ -14,9 +14,9 @@ import { CockpitHud } from '../../src/ui/cockpitHudController.js';
 import { createGameState } from '../../src/game/gameState.js';
 
 // the model: four bays, two live, two deferred, MENU at the center
-assert.deepEqual(Object.keys(COCKPIT_BAYS), ['FACTIONS', 'CARGO', 'SHIP', 'DISCOVERIES']);
+assert.deepEqual(Object.keys(COCKPIT_BAYS), ['DOSSIER', 'CARGO', 'SHIP', 'CODEX']);
 assert.equal(COCKPIT_LAYOUT.center, 'MENU');
-assert.equal(isDeferredCockpitBay('FACTIONS') && isDeferredCockpitBay('DISCOVERIES'), true);
+assert.equal(isDeferredCockpitBay('DOSSIER') && isDeferredCockpitBay('CODEX'), true);
 assert.equal(isDeferredCockpitBay('CARGO') || isDeferredCockpitBay('SHIP'), false);
 
 // the bar paints NAMES: bay.id through drawText, and no icon drawer exists anywhere
@@ -33,9 +33,36 @@ assert.ok(!icons.includes('ICON_PIXELS'), 'the pixel grids left with the decisio
   hud._press = { id: 'MENU', x: 0, y: 0, moved: 0 };
   hud.pointerUp({ hudAction: (id) => (got = id) });
   assert.equal(got, 'bay:menu', 'a MENU tap must reach the scene as bay:menu');
-  hud._press = { id: 'FACTIONS', x: 0, y: 0, moved: 0 };
+  hud._press = { id: 'DOSSIER', x: 0, y: 0, moved: 0 };
   let leaked = null;
   hud.pointerUp({ hudAction: (id) => (leaked = id) });
   assert.equal(leaked, null, 'deferred bays still swallow their taps');
 }
 console.log('cockpit-bays: model, naming paint, medallion dispatch — OK');
+
+// ── THE MOBILE FIT LAW (2026-07-24, Mac: "trying to have it not overlap on
+// mobile") ──────────────────────────────────────────────────────────────────
+// The bay ID is drawn verbatim as the label, centred in its wing slot, with NO
+// truncation or auto-shrink anywhere in the bar. So a long name silently
+// overflows across the divider into its neighbour -- which is exactly what
+// DISCOVERIES did: 65px of label in a 54px slot at 320px wide, ~5px spilling
+// each side. Renaming to CODEX/DOSSIER fixed it; this keeps it fixed.
+import { measureText } from '../../src/ui/pixelText.js';
+import { DEFAULT_CFG } from '../../src/ui/cockpitHudLegacy.js';
+
+const NARROWEST = 320; // the smallest phone the HUD is expected to serve
+const m = DEFAULT_CFG.mobile;
+const cw = NARROWEST * m.centerWidthFrac;
+const cStart = Math.round(NARROWEST / 2 - cw / 2);
+const ramp = Math.round(NARROWEST * m.rampFrac);
+const lWingEnd = cStart - ramp;
+// each wing holds two bays; both wings are the same width by symmetry
+const slot = (lWingEnd - m.padX) / COCKPIT_LAYOUT.left.length;
+
+for (const bay of [...COCKPIT_LAYOUT.left, ...COCKPIT_LAYOUT.right]) {
+  const w = measureText(bay.id, { scale: m.labelScale, tracking: 1 }).w;
+  assert.ok(
+    w <= slot,
+    `bay label ${bay.id} is ${w}px in a ${slot.toFixed(1)}px slot at ${NARROWEST}px wide -- it will overlap its neighbour`,
+  );
+}

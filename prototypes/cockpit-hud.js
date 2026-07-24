@@ -12,7 +12,7 @@ export {
 
 // Tuner controls expect display IDs rather than the runtime bay metadata objects.
 export const LAYOUT = Object.freeze({
-  left: Object.freeze(['FACTIONS', 'CARGO']),
+  left: Object.freeze(['DOSSIER', 'CARGO']),
   center: 'MENU',
-  right: Object.freeze(['SHIP', 'DISCOVERIES']),
+  right: Object.freeze(['SHIP', 'CODEX']),
 });

@@ -11,17 +11,23 @@ function bay(id, deferred) {
   return Object.freeze({ id, deferred: !!deferred });
 }
 
+// The bay ID is ALSO the drawn label (cockpitHudBar draws bay.id verbatim), so
+// a name is both an interaction contract and a width. DOSSIER and CODEX are
+// Mac's names, chosen short on purpose: at 320px the wing gives each bay a
+// 54px slot, and DISCOVERIES measured 65px -- it overflowed ~5px per side,
+// straight across the divider into CARGO. CODEX is 29px, DOSSIER 41px. The fit
+// is gated in cockpit-bays.test.mjs so a longer name cannot land unnoticed.
 export const COCKPIT_BAYS = Object.freeze({
-  FACTIONS: bay('FACTIONS', true),
+  DOSSIER: bay('DOSSIER', true),
   CARGO: bay('CARGO', false),
   SHIP: bay('SHIP', false),
-  DISCOVERIES: bay('DISCOVERIES', true),
+  CODEX: bay('CODEX', true),
 });
 
 export const COCKPIT_LAYOUT = Object.freeze({
-  left: Object.freeze([COCKPIT_BAYS.FACTIONS, COCKPIT_BAYS.CARGO]),
+  left: Object.freeze([COCKPIT_BAYS.DOSSIER, COCKPIT_BAYS.CARGO]),
   center: 'MENU',
-  right: Object.freeze([COCKPIT_BAYS.SHIP, COCKPIT_BAYS.DISCOVERIES]),
+  right: Object.freeze([COCKPIT_BAYS.SHIP, COCKPIT_BAYS.CODEX]),
 });
 
 export function isDeferredCockpitBay(id) {

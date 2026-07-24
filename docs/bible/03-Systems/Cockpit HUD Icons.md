@@ -5,7 +5,23 @@
 The cockpit side bays no longer render text tags. They render four authored
 pixel glyphs in the existing luminous amber console language:
 
-**FACTIONS · CARGO | MENU | SHIP · DISCOVERIES**
+**DOSSIER · CARGO | MENU | SHIP · CODEX**
+
+## The bay names are widths, not just words (2026-07-24 — Mac)
+
+Mac named the two deferred bays **CODEX** (discovery) and **DOSSIER**
+(factions), asking for them "not to overlap on mobile". The rename IS the fix:
+`cockpitHudBar` draws `bay.id` verbatim, centred in its wing slot, with no
+truncation or auto-shrink anywhere in the bar. Measured at the narrowest phone
+(320px), a wing gives each bay a **54.5px** slot — and `DISCOVERIES` was
+**65px**, spilling about 5px per side across the divider into CARGO.
+`FACTIONS` fit at 47px with only 7px to spare. The new names are **CODEX 29px**
+and **DOSSIER 41px**.
+
+Because the ID doubles as the label, any future rename is a layout change.
+`cockpit-bays.test.mjs` now measures every bay label against the real slot
+width derived from `DEFAULT_CFG.mobile` and fails with the numbers, so a name
+that would overlap cannot land unnoticed. Proven red against `DISCOVERIES`.
 
 ## Visual contract
 
@@ -42,8 +58,8 @@ Bay IDs are stable interaction contracts and no longer double as visible text.
 
 - **CARGO:** live; opens the cargo panel.
 - **SHIP:** live; opens the ship panel.
-- **FACTIONS:** deferred; the HUD claims the tap but dispatches no MAP action.
-- **DISCOVERIES:** deferred; the HUD claims the tap but dispatches no LOG action.
+- **DOSSIER:** deferred; the HUD claims the tap but dispatches no MAP action.
+- **CODEX:** deferred; the HUD claims the tap but dispatches no LOG action.
 
 The public cockpit module is now a facade. `src/ui/cockpitHudLegacy.js` preserves
 the existing palette/config/visor/popup implementation, while

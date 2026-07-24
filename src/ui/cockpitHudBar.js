@@ -338,7 +338,7 @@ function drawCenter(ctx, cfg, P, x0, x1, centerTop, bot, center, glow, gp) {
 
 /**
  * Draw the cockpit HUD bar anchored to the bottom of a WxH viewport.
- * `state.active` is a stable bay ID: FACTIONS | CARGO | SHIP | DISCOVERIES.
+ * `state.active` is a stable bay ID: DOSSIER | CARGO | SHIP | CODEX.
  */
 export function renderCockpitHud(ctx, W, H, cfg, state = {}) {
   const P = PALETTE;
