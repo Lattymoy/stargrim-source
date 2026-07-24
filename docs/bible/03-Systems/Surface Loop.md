@@ -420,6 +420,10 @@ Rate and spacing are given under *Spawn rate* below.
 > and the game rendered the fixed one.
 >
 > **FIXED 2026-07-20.** The wreck branch now calls `buildProcBuggy(WRECK_PAL, spec)`.
+> *(2026-07-23, [[Morph Livery Audit 2026-07-23]]: the palette argument became the
+> spec's own coat — `buildProcBuggy(PAL, spec)` where FUNCTIONAL machines take
+> `liveryFor(spec)` and only the dead keep `WRECK_PAL`. The routing this entry
+> fixed is unchanged.)*
 > Distinct buggy geometries across 400 buggy sites: **1 → 400**. The nine families reach
 > the game for the first time. `buildProcBuggy` was already healthy work waiting on a
 > consumer — 4,000 buggies across 21 family/construction combinations with zero defects
