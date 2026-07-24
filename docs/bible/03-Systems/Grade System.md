@@ -91,6 +91,24 @@ today).
 
 At double-S+: 200 health + 200 barrier.
 
+### Speeds (LOCKED, Mac, 2026-07-24)
+
+Percent of current top speed. Currents: buggy 150, ship 235, walker 54 (u/s).
+
+| Grade | Driving / Flight | On-Foot |
+| --- | --- | --- |
+| E | 85 | 100 |
+| D | 90 | 104 |
+| C | 95 | 108 |
+| B | 100 | 113 |
+| A | 108 | 118 |
+| S | 116 | 124 |
+| S+ | 125 | 130 |
+
+B restores today's driving / flight feel; S+ runs 25% over. On-Foot climbs
+gentler -- the walker's 54 is the combat-tuned form. Absolutes at S+: buggy
+187.5, ship 293.75, walker 70.2.
+
 ## Module roles (Mac's brief)
 
 | Module | Role | As built today |
@@ -176,8 +194,8 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
   Ticks, crew-weapon Range.
 - **QB. Crew Speed's "now":** the vessel stroll (2.8 cells/s) or the cavern
   on-foot speed (32 u/s) if crew deploy? Both pinned above.
-- **QC. Per-grade steps for the percent stats:** Armor + Shield LOCKED (above).
-  Still open: Driving / Flight / On-Foot speed curves and weapon Damage curve.
+- **QC. Per-grade steps for the percent stats:** Armor + Shield LOCKED, Speeds
+  LOCKED (above). Still open: the weapon Damage curve.
 - **QD. RESOLVED: Shield defined and curve locked** -- see Locked curves. Percent
   of the armor-graded max; non-regen; rolls with the morph; morph stats apply
   where the morph fights (surface arena today).
