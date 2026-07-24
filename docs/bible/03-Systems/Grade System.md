@@ -494,10 +494,11 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
 12. **QM -- RESOLVED (Mac, 2026-07-24): ENGINE is a percent module.** Its
     grade sets the roll-weighting strength (S8); Proficiency multiplies it on
     the one shared rule. No third bucket.
-13. **QO (audit 2026-07-24b). Danger tier vs the grade band:** the Weapons
-    doc's old rarity dial gated drops by a planet's danger-derived loot tier.
-    With grade as the power axis, does danger CAP or SHIFT the grade band a
-    world can drop, or do the weights + ENGINE stand alone everywhere?
+13. **QO -- RESOLVED (Mac, 2026-07-24): danger SHIFTS, never caps.** Any
+    world can drop any grade; a body's authored danger scalar reweights the
+    roll upward, stacking with the ENGINE's weighting. Odds are the reward
+    for risk, never permission. Exact reweight strength: tuned in S8 with
+    the ENGINE.
 14. **QN -- RESOLVED and BROADENED (Mac, 2026-07-24): everything starts at E
     on a new game.** Starter crew, their weapons, the starter morph, every
     starting module -- the ladder's floor, no exceptions. See The E start.

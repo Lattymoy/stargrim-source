@@ -63,9 +63,10 @@ On top of its type, each dropped weapon rolls:
   [[Grade System]]) and the Workshop plus (+0..+15, player-persistent) rides on
   top. Drops ROLL their grade on the recruit weight table, ENGINE-weighted --
   the "no rolled stat range" law survives as no rolled stats WITHIN a grade:
-  one grade, one flat power, still one clean axis. How a planet's
-  danger-derived loot tier interacts with the grade band is OPEN (QO,
-  [[Grade System]]).
+  one grade, one flat power, still one clean axis. A planet's danger
+  SHIFTS the roll upward, never caps it (QO locked 2026-07-24,
+  [[Grade System]]) -- stacking with the ENGINE's weighting, strength tuned
+  in S8.
 - **Modifier(s) — from the type's authored pool.** A modifier changes how part of
   the kit FUNCTIONS, not just a number — e.g. the Heavy Bolt's mortar rolling
   **cluster / incendiary / concussion**. Each modifier is a hand-built behavior in
