@@ -141,6 +141,31 @@ ungraded.
 
 Crew are hired at space stations; their grade rolls weight by the ENGINE.
 
+### GALLEY upkeep relief (LOCKED, Mac, 2026-07-24)
+
+The crew economy is the shipped Station Arc one: wages in glint, clocked in
+systems visited (`wageGlint` 15..100 by grade, `payEvery` 1-4; miss a payment
+and they walk, cheapest paid first; hire fee = six systems of upkeep, min 5).
+The GALLEY's grade discounts **all crew glint costs** -- wage bills and hire
+fees -- keeping the 5-glint grain:
+
+| Grade | Discount |
+| --- | --- |
+| E | 0% |
+| D | 5% |
+| C | 10% |
+| B | 15% |
+| A | 20% |
+| S | 30% |
+| S+ | 40% |
+
+E starts useless like Shield; S+ nearly halves upkeep without erasing it.
+
+**Reconciliation standing (QI):** the shipped crew ladder is six tiers (E..S,
+weights E 8 / D 20 / C 35 / B 22 / A 12 / S 3) -- S+ needs a place in the roll
+table. The shipped grade-base stats (80..120 + personality + marks) are
+superseded by Proficiency / Hitpoints / Speed per precedence.
+
 ### Weapon Damage (LOCKED, Mac, 2026-07-24)
 
 Percent of current damage. Currents: greatsword 32, heavybolt 26.
@@ -277,6 +302,8 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
   where the morph fights (surface arena today).
 - **QH. HALF-RESOLVED: +2 points per plus LOCKED, Damage only.** Standing: the
   refining-material cost per plus (waits for the refining design).
+- **QI. S+ in the crew roll table:** the shipped station ladder stops at S
+  (weights above). What rarity does S+ take, and do the others reweight?
 - **QE. Crew weapon rolls:** rolled when -- at hire, as loot? One weapon per crew?
 - **QF. RESOLVED (Mac): caverns are crew-only** -- see the locked section. The
   morph never enters; you pilot one crew member on foot.
@@ -303,8 +330,8 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
 7. **QUARTERS** -- RESOLVED (Mac, 2026-07-24): the grade sets the crew cap,
    locked 2/3/4/5/6/8/10 E->S+. Crew hired at space stations (per the ENGINE
    ruling).
-8. **GALLEY economy:** crew cost and maintenance paid in what (glint?), on what
-   cadence?
+8. **GALLEY** -- RESOLVED (Mac, 2026-07-24): the shipped glint-per-systems
+   economy is the substrate; the GALLEY discount curve is locked (0..40%).
 9. **TRAINING** (bible-designed, never built): struck from the catalogue?
 10. **CORRIDOR / LIFT** -- RESOLVED (Mac, 2026-07-24): no grade, purely
     cosmetic, multiples allowed.
