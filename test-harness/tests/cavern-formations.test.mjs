@@ -181,7 +181,13 @@ ok('the render calibrates to the FIGURE, never a typed constant', () => {
 
 ok('the sprite takes a UNIFORM scale (no second foreshortening)', () => {
   // dw and dh both come from the same s; a T_HS applied here would double-tilt
-  return /const dw = cellW \* s,\s*dh = cellH \* s;/.test(render) && !/dh[^\n]*T_HS/.test(render);
+  // the audit's prepare-once rewrite moved these into the prepared record;
+  // the LAW is unchanged -- one scalar s drives both axes, no second tilt.
+  return (
+    /dw: Math\.round\(cellW \* s\)/.test(render) &&
+    /dh: Math\.round\(cellH \* s\)/.test(render) &&
+    !/dh[^\n]*T_HS/.test(render)
+  );
 });
 
 ok('the atlas is reused, not re-fetched: no second loader', () => {
@@ -294,6 +300,23 @@ ok('the scene bakes the light and hands it to the shading', () => {
     /lightAt: \(x, y\) => field\.lightAt\(x, y\)/.test(scene)
   );
 });
+
+ok('the render prepares once and REUSES its job list (no per-frame garbage)', () => {
+  // [[Codebase Audit 2026-07-24f]]: the first cut allocated an object AND a
+  // closure per formation per frame -- 30,240 allocations a second that no
+  // test could see. A formation is static; only the camera moves.
+  return (
+    /let prepared = null;/.test(render) &&
+    /function prepare\(R, s\)/.test(render) &&
+    /return prepared;/.test(render) &&
+    // jobs() must not build anything per call
+    !/jobs\(\) \{[\s\S]*?out\.push\(/.test(render)
+  );
+});
+
+ok('the static rock is depth-sorted ONCE, not every frame', () =>
+  /list\.sort\(\(a, b\) => a\.y - b\.y\);/.test(render),
+);
 
 console.log(`cavern-formations: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

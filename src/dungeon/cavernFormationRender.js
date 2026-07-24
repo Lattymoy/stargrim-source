@@ -130,58 +130,87 @@ export function createFormationRender({ field, view, formations, biome }) {
     return resolved;
   }
 
+  // ── PREPARED ONCE, NOT PER FRAME ──────────────────────────────────────────
+  // [[Codebase Audit 2026-07-24f]]: the first cut of jobs() rebuilt an object
+  // AND a closure for all ~252 formations every frame -- 30,240 allocations a
+  // second at 60fps, pure GC pressure that no test could see. But a formation
+  // is STATIC: its kind, seed, yaw and the ground beneath it never change, so
+  // its atlas rect and its world point are known once. Only the camera moves.
+  // So everything constant is prepared on first resolve, the job objects are
+  // built once and REUSED, and a frame only writes two numbers into each.
+  let prepared = null; // the reusable job list, sorted by world y
+  let preparedKey = '';
+
+  function prepare(R, s) {
+    const { cellW, cellH, originX, originY, angles, variants, kinds } = R.man;
+    const list = [];
+    for (const f of F.formations) {
+      const ki = kinds.indexOf(f.kind);
+      if (ki < 0) continue;
+      const j = {
+        y: f.y,
+        kind: f.kind,
+        // static atlas rect
+        sxSrc: (f.yaw % angles) * cellW,
+        sySrc: (ki * variants + f.v) * cellH,
+        cellW,
+        cellH,
+        // static world anchor
+        wx: f.x,
+        wy: f.y,
+        z: field.hfAt(f.x, f.y),
+        originX,
+        originY,
+        dw: Math.round(cellW * s),
+        dh: Math.round(cellH * s),
+        dx: 0,
+        dy: 0,
+        draw(vctx) {
+          vctx.imageSmoothingEnabled = false;
+          vctx.drawImage(R.img, j.sxSrc, j.sySrc, j.cellW, j.cellH, j.dx, j.dy, j.dw, j.dh);
+        },
+      };
+      list.push(j);
+    }
+    // the rock never moves, so its depth order is fixed: sort ONCE
+    list.sort((a, b) => a.y - b.y);
+    return list;
+  }
+
   const F = {
     formations: formations || [],
 
-    /** every formation as a depth-sortable draw job, keyed on world y */
+    /**
+     * The formations as depth-sortable jobs, keyed on world y.
+     * THE JOB CONTRACT IS SHARED with cavernBodies.jobs(): { y, kind, draw }.
+     * The returned array is the SAME array every frame -- callers read it,
+     * never keep it past the frame, and never push into it.
+     */
     jobs() {
       const R = ensureResolved();
       if (!R) return [];
       const s = calibrateToFigure();
       if (!s) return [];
-      const { cellW, cellH, originX, originY, angles, variants, kinds } = R.man;
-      const out = [];
-      for (const f of F.formations) {
-        const ki = kinds.indexOf(f.kind);
-        if (ki < 0) continue;
-        const row = ki * variants + f.v;
-        const col = f.yaw % angles;
-        const z = field.hfAt(f.x, f.y);
-        const sx = view.projX(f.x);
-        const sy = view.projY(f.y, z);
-        const dw = cellW * s,
-          dh = cellH * s;
-        // the sprite's own foot plane lands on the ground point, grid-floored
-        // onto the same pixel lattice every other sprite in this view uses
-        const dx = Math.floor((sx - originX * s) / PIX) * PIX;
-        const dy = Math.floor((sy - originY * s) / PIX) * PIX;
-        out.push({
-          y: f.y,
-          kind: f.kind,
-          draw(vctx) {
-            vctx.imageSmoothingEnabled = false;
-            vctx.drawImage(
-              R.img,
-              col * cellW,
-              row * cellH,
-              cellW,
-              cellH,
-              dx,
-              dy,
-              Math.round(dw),
-              Math.round(dh),
-            );
-          },
-        });
+      const key = `${resolvedKey}|${s}|${F.formations.length}`;
+      if (preparedKey !== key) {
+        prepared = prepare(R, s);
+        preparedKey = key;
       }
-      return out;
+      // the only per-frame work: where the camera puts each one
+      for (let i = 0; i < prepared.length; i++) {
+        const j = prepared[i];
+        const sx = view.projX(j.wx);
+        const sy = view.projY(j.wy, j.z);
+        j.dx = Math.floor((sx - j.originX * s) / PIX) * PIX;
+        j.dy = Math.floor((sy - j.originY * s) / PIX) * PIX;
+      }
+      return prepared;
     },
 
-    /** draw them all, sorted among themselves (far first) */
+    /** draw them all, in their own fixed depth order */
     draw(vctx) {
       const jobs = F.jobs();
-      jobs.sort((a, b) => a.y - b.y);
-      for (const j of jobs) j.draw(vctx);
+      for (let i = 0; i < jobs.length; i++) jobs[i].draw(vctx);
     },
   };
   return F;
