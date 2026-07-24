@@ -4,6 +4,23 @@
 nothing invented; the open questions below await his rulings before anything
 builds. Nothing here is live in code.
 
+## Precedence (Mac, 2026-07-24)
+
+**This brief overrides any existing decision it conflicts with** -- locked bible
+canon, prior module roles, prior crew models. Where the old design and this doc
+disagree, this doc is the law. Collapsed by that rule:
+
+- **Proficiency replaces the aptitude set** (Piloting / Engineering / Gunnery /
+  Wayfaring) as crew identity. One Proficiency stat, as briefed.
+- **Crew Hitpoints replace the blood-mark HP model.** (Injury handling and where
+  treatment lives: still open below.)
+- **The bracketed module roles supersede prior designed roles** (e.g. COMMAND's
+  route-web-visibility framing gives way to Flight Speed, solar system).
+- **HANGAR storage rides the module's grade**, superseding the live
+  per-installed-count capacity.
+- **QUARTERS is the crew-capacity driver** (cap 10), superseding per-seat spawn
+  as the model.
+
 ## The scale
 
 Seven tiers, worst to best:
@@ -152,15 +169,14 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
    materials, all drops?
 2. **Morph Storage stat:** today it scales the CRITICAL wreck spill. Graded too,
    kept ungraded, or retired?
-3. **Proficiency vs aptitudes:** its module-bonus role is confirmed; does it
-   replace the Piloting / Engineering / Gunnery / Wayfaring set, or sit per
-   aptitude?
-4. **Death / injury vs the blood-mark spiral:** Hitpoints names both outcomes --
-   does the blood-mark model carry the injury side, and with MEDBAY gone, where
-   does treatment live?
+3. ~~Proficiency vs aptitudes~~ -- RESOLVED by precedence: Proficiency replaces
+   the set.
+4. **Injury:** Hitpoints reach zero -> death / injury. What decides which, what
+   does injury do, and where does treatment live with MEDBAY gone?
 5. **GUNNERY "Store and Remove":** of what, exactly?
-6. **HANGAR capacity:** from the one module's grade (E..S+ curve to 6), or still
-   per-installed count? May modules be built in multiples at all?
+6. **HANGAR capacity** -- RESOLVED by precedence: the grade drives it, curve to
+   the cap of 6. Sub-question standing: may modules still be built in multiples
+   at all, or one of each?
 7. **QUARTERS:** does its grade curve set the crew cap up to 10? Where do crew
    come from (hiring)?
 8. **GALLEY economy:** crew cost and maintenance paid in what (glint?), on what
