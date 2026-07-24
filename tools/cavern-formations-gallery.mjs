@@ -21,10 +21,13 @@ const ROOT = resolve(HERE, '..');
 const OUT = resolve(ROOT, 'public/visual-changes/surface/cavern-formations');
 mkdirSync(OUT, { recursive: true });
 
+const man = JSON.parse(
+  (await import('node:fs')).readFileSync(resolve(ROOT, 'public/foes/stargrim-sprites.json'), 'utf8'),
+).factions.cavern;
 const atlas = await loadImage(resolve(ROOT, 'public/foes/cavern.png'));
-const CELL_W = 67,
-  CELL_H = 85,
-  ORIGIN_Y = 64; // foot plane inside the cell
+const CELL_W = man.cellW,
+  CELL_H = man.cellH,
+  ORIGIN_Y = man.originY; // manifest-driven: the bake owns the geometry
 const KINDS = ['stalagmite', 'stalactite', 'column', 'rubble', 'crystal'];
 const GRID_H = { stalagmite: 40, stalactite: 34, column: 64, rubble: 16, crystal: 30 };
 const SEEDS = [0, 2, 4];

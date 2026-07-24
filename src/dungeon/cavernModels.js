@@ -32,11 +32,14 @@ export const FORMATION = ['stalagmite', 'stalactite', 'column', 'rubble', 'cryst
 
 /** Grid size per kind: [w, d, h] in voxels. Columns are the tall ones. */
 const GRID = {
-  stalagmite: [22, 22, 40],
-  stalactite: [20, 20, 34],
-  column: [24, 24, 64],
-  rubble: [30, 30, 16],
-  crystal: [20, 20, 30],
+  // ~15% down from the first sculpt pass (Mac on the crew-scale gallery,
+  // 2026-07-24: "maybe slightly smaller"). The sculpts are normalized over
+  // w/h, so the volumes shrink proportionally and the bake stays 1px = 1u.
+  stalagmite: [19, 19, 34],
+  stalactite: [17, 17, 29],
+  column: [20, 20, 54],
+  rubble: [26, 26, 14],
+  crystal: [17, 17, 26],
   // The surface cave mouth. Wide and shallow because it is a hole in the ground seen from
   // an oblique camera, not a tower -- and the widest thing in the set by a long way, since
   // a mouth spans 70-130 world units against a stalagmite's few.

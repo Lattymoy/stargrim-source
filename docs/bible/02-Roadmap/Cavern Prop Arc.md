@@ -72,6 +72,18 @@ stalagmites run ~2.3× figure height; crystals ~1.7×; rubble is shin-height
 scatter. `public/visual-changes/surface/cavern-formations/` +
 tools/cavern-formations-gallery.mjs. S2 cuts on Mac's verdict.
 
+### The shrink pass (2026-07-24, Mac: "maybe slightly smaller")
+
+The five grids down ~15% (the sculpts are normalized over w/h, so the
+volumes shrank proportionally and the bake stays 1px = 1u — no fractional
+blit downscale, the pixel-art law holds). The re-bake moved the shared
+cell geometry (the column drove cellH 85→76, origin y 64→54) and **the
+mouth's parity HELD 1/1 through it** — the S1 runtime's load-time
+measurement design proving itself in anger. Both gallery tools became
+manifest-driven (the bake owns the geometry; nothing hardcodes cells
+again). New reads: column ~3.2× the figure, stalagmites ~2×, crystals
+~1.5×, rubble ankle-height. cave-mouths 56/56.
+
 ## Staging (S2 next)
 
 - **S1 — the mouth replaces the sinkhole.** Wire the baked sprite into the

@@ -21,11 +21,14 @@ const ROOT = resolve(HERE, '..');
 const OUT = resolve(ROOT, 'public/visual-changes/surface/cavern-mouth');
 mkdirSync(OUT, { recursive: true });
 
+const man = JSON.parse(
+  (await import('node:fs')).readFileSync(resolve(ROOT, 'public/foes/stargrim-sprites.json'), 'utf8'),
+).factions.cavern;
 const atlas = await loadImage(resolve(ROOT, 'public/foes/cavern.png'));
-const CELL_W = 67,
-  CELL_H = 85,
-  ANGLES = 8,
-  VARIANTS = 6;
+const CELL_W = man.cellW,
+  CELL_H = man.cellH,
+  ANGLES = man.angles,
+  VARIANTS = man.variants; // manifest-driven
 const kindRow = FORMATION.indexOf('mouth') * VARIANTS; // first mouth row
 const UP = 4; // nearest upscale for the eye
 
