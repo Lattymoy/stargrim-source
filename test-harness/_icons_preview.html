@@ -1,0 +1,11 @@
+<!doctype html><html><body style="margin:0;background:#0c0904">
+<canvas id="c" width="640" height="140"></canvas>
+<script type="module">
+import { drawCockpitBayIcon, COCKPIT_BAYS } from '/stargrim-source/src/ui/cockpitBayIcons.js';
+import { PALETTE } from '/stargrim-source/src/ui/cockpitHud.js';
+const ctx=document.getElementById('c').getContext('2d');
+ctx.fillStyle='#0c0904';ctx.fillRect(0,0,640,140);
+const ids=['factions','cargo','ship','discoveries'];
+ids.forEach((ic,i)=>drawCockpitBayIcon(ctx,ic,80+i*160,70,140,110,PALETTE.accentBright,PALETTE.accent));
+window.__done=true;
+</script></body></html>

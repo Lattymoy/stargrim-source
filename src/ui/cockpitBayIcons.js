@@ -7,8 +7,9 @@
 // no image assets, smoothing, font glyphs, or off-theme colours are involved.
 //
 // Readability rule: each silhouette must communicate its function before its
-// style. FACTIONS uses opposing banners, CARGO is a strapped shipping crate,
-// SHIP is a top-down vessel, and DISCOVERIES is a magnifier scanning an anomaly.
+// style. FACTIONS is two swallowtail standards, CARGO a carved heavy crate,
+// SHIP a slim top-down dart, and DISCOVERIES a compass rose. Third pass
+// 2026-07-23: detail lives as RECESS (dim inside bright), never as texture.
 //
 // Bay IDs are interaction contracts. Visual names and behavior never share a
 // string again: CARGO / SHIP remain live, while FACTIONS / DISCOVERIES are
@@ -20,64 +21,66 @@ export const COCKPIT_ICON_W = 14;
 export const COCKPIT_ICON_H = 10;
 
 const ICON_PIXELS = Object.freeze({
-  // Two faction standards facing a shared central crest. The long outer poles
-  // make this read as banners rather than crew figures or a generic hierarchy.
+  // Two swallowtail standards, full height, facing across a clear field. The
+  // notch is what says BANNER; the empty centre is deliberate calm.
   factions: Object.freeze([
-    '#####....#####',
+    '.##........##.',
+    '####......####',
     '#++#......#++#',
-    '###........###',
-    '##..........##',
-    '#....####....#',
-    '#...##++##...#',
-    '#....####....#',
-    '#.....##.....#',
-    '#.....##.....#',
-    '#.....##.....#',
+    '#++#......#++#',
+    '#++#......#++#',
+    '#++#......#++#',
+    '####......####',
+    '#..#......#..#',
+    '#..#......#..#',
+    '#..#......#..#',
   ]),
 
-  // Front-facing reinforced cargo crate: lid, side straps, centre latch, base,
-  // and feet. The silhouette stays rectangular and materially heavy.
+  // A heavy crate: solid silhouette, two recessed straps, one recessed lid
+  // seam, feet. Detail is CARVED (dim lines in a bright mass), not drawn on
+  // top -- the old checkerboard read as noise at 14px.
   cargo: Object.freeze([
     '..##########..',
-    '.##++++++++##.',
-    '##+##++++##+##',
-    '##+##+##+##+##',
-    '##+##+##+##+##',
-    '##+##++++##+##',
-    '##+########+##',
-    '##++++++++++##',
+    '.############.',
+    '.###+####+###.',
+    '.###+####+###.',
+    '.#++++++++++#.',
+    '.###+####+###.',
+    '.###+####+###.',
+    '.###+####+###.',
     '.############.',
     '..##......##..',
   ]),
 
-  // Top-down ship: pointed nose, cockpit, swept wings, central spine and two
-  // separated engine exhausts. This avoids reading as a badge or abstract crest.
+  // A slim dart: recessed canopy, swept wings joining a full-width plane, side
+  // pods, twin exhausts. Slimmer nose than the old arrowhead so it reads
+  // VESSEL, not badge.
   ship: Object.freeze([
     '......##......',
     '.....####.....',
+    '.....#++#.....',
     '....######....',
-    '...###++###...',
-    '..####++####..',
-    '#####.##.#####',
-    '..###.##.###..',
-    '...########...',
+    '.#...####...#.',
+    '.##..####..##.',
+    '.############.',
+    '..##.####.##..',
     '....##..##....',
-    '...##....##...',
+    '....#....#....',
   ]),
 
-  // Magnifying lens over a marked anomaly, with an external discovery sparkle.
-  // The diagonal handle is the immediate functional cue missing from the old scan orb.
+  // A compass rose: bright cardinal points, recessed core column. Discovery as
+  // NAVIGATION -- distinct from the ship dart, and calmer than the magnifier.
   discoveries: Object.freeze([
-    '..######......',
-    '.##++++##..#..',
-    '##++##++#.###.',
-    '##++##++##.#..',
-    '##++++++##....',
-    '.##++++##.....',
-    '..######......',
-    '.....##.......',
     '......##......',
-    '.......##.....',
+    '.....#++#.....',
+    '....#.++.#....',
+    '...#..++..#...',
+    '..#...++...#..',
+    '.####++++####.',
+    '..#...++...#..',
+    '...#..++..#...',
+    '.....#++#.....',
+    '......##......',
   ]),
 });
 
