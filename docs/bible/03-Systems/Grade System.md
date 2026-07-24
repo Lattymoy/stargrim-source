@@ -136,6 +136,21 @@ plus) / 100. Pluses touch **Damage only**; Range stays pure grade. A maxed E
 still beats a forged E. Ceiling S+ +15 = 170% (greatsword 54.4, heavybolt 44.2).
 **Material cost per plus: waits for the refining design.**
 
+## Caverns are crew-only (LOCKED, Mac, 2026-07-24)
+
+**In a cavern you are the crew, never the morph.** The piloted crew member on
+foot is the only cavern combatant -- this OVERRIDES the current build, where the
+walker morph fights in caverns with the greatsword string. Morph stats and
+morph-mount weapons apply on the surface only. Crew weapons (Melee / Pistol /
+Rifle) are the entire cavern arsenal, balanced against the six-foe roster
+(slammer / lancer / husk / ravager / idol / flicker, HP 2-4, DMG 9-18, all
+wind-up / telegraph / root grammar). The piloted-one-at-a-time model from the
+On-Foot Starfarer Arc stands: you pick the crew member you pilot.
+
+Tuning baseline found in research: today every player hit one-shots every foe
+(min dmg 9 vs max HP 4) -- foe HP is vestigial. Crew-weapon Damage and foe HP
+get tuned together against Mac's cavern balance target.
+
 ## Module roles (Mac's brief)
 
 | Module | Role | As built today |
@@ -229,8 +244,8 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
 - **QH. HALF-RESOLVED: +2 points per plus LOCKED, Damage only.** Standing: the
   refining-material cost per plus (waits for the refining design).
 - **QE. Crew weapon rolls:** rolled when -- at hire, as loot? One weapon per crew?
-- **QF. Crew in caverns:** do they run alongside the player (squad size?), or
-  garrison / defend elsewhere?
+- **QF. RESOLVED (Mac): caverns are crew-only** -- see the locked section. The
+  morph never enters; you pilot one crew member on foot.
 - **QG. RESOLVED implicitly:** the locked speed table keys On-Foot to the
   walker's 54.
 
