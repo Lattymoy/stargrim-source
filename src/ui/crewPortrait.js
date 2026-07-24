@@ -1,68 +1,91 @@
 // ── CREW PORTRAITS ───────────────────────────────────────────────────────────
-// A crew portrait is the crew member, drawn by the SAME renderer that draws
-// them walking the ship: buildFigure + renderRoverSprite in CRT_AMBER. So the
-// face in the menu and the figure at the console are one person, in one
-// phosphor, and there is no second art path to fall out of sync.
+// The portraits are BAKED AMBER PNGs -- 69 of them, in public/portrait-amber/,
+// produced by test-harness/bake-amber-portrait.py. They are authored art, not
+// something to generate: prototypes/ship-panel.html has been drawing the strip
+// from them all along, and this module is the game finally doing the same.
 //
-// WHAT THIS FILE GOT WRONG FIRST (2026-07-24, Mac: "why are you using shit
-// that's deprecated? Look at how the space station does it"). The first cut
-// rendered portraits through crew-rig.mjs -- init/setState/drawRiggedIdle with
-// appearanceFor's full-colour skin, hair and clothing. That path is the
-// character-select screen's, not the menus': every figure in the ship and
-// cavern views moved to buildFigure/renderRoverSprite, and this file was the
-// only thing in src still importing crew-rig at all. Worse, it was
-// full-colour inside an amber CRT panel -- wrong even when it drew.
+// WHAT I GOT WRONG TWICE BEFORE (2026-07-24, Mac: "we have portraits for
+// this"). First I rendered portraits through crew-rig.mjs -- the
+// character-select screen's renderer, full-colour, and the only crew-rig
+// import left in src. Then I rebuilt them through buildFigure in CRT amber,
+// which at least matched the panel but was still a generated figure standing
+// in for art that already existed. The [[Station Arc]] retro records a PRIOR
+// session making this exact mistake -- "there are no baked portraits" -- from
+// trusting a code comment ("portraits aren't authored yet") instead of the
+// directory. I trusted the same stale comment and repeated it.
 //
-// vesselCrew's own note is the design: the crew "read like they're drawn on
-// the same amber CRT as the rest of the UI". Portraits obey that.
-import { buildFigure, FIGURE_H } from './figure.js';
-import { renderRoverSprite } from '../morph/rover.js';
-import { CRT_AMBER } from './vesselCrew.js';
+// KEYED BY CALLSIGN, the prototype's own rule: the same person always shows
+// the same face, and the pool works at any size. The loader is runtime rather
+// than import.meta.glob because hangar-panel.test.mjs imports this module's
+// consumers in plain Node, where a Vite glob transform would throw.
+const POOL = { urls: [], imgs: [], tried: false };
 
-// the square voxel buffer, and the scale DERIVED from the figure's own height
-// the way blitFigure derives it (N = FIGURE_H * scale + 8) -- never a typed
-// number that could drift from the renderer
-const N = 56;
-const SCALE = (N - 8) / FIGURE_H;
+const BASES = ['./portrait-amber', '/portrait-amber', '../public/portrait-amber'];
 
-const CACHE = new Map();
+/** kick the pool load once; slots fall back to the silhouette until it lands */
+export function loadCrewPortraits() {
+  if (POOL.tried || typeof window === 'undefined') return;
+  POOL.tried = true;
+  (async () => {
+    for (const base of BASES) {
+      try {
+        const r = await fetch(base + '/index.json');
+        if (!r.ok) continue;
+        const files = (await r.json()).files || [];
+        if (!files.length) continue;
+        POOL.urls = files.map((f) => base + '/' + f);
+        POOL.urls.forEach((u, i) => {
+          const im = new Image();
+          im.onload = () => {
+            POOL.imgs[i] = im;
+          };
+          im.src = u;
+        });
+        return;
+      } catch {
+        /* try the next base */
+      }
+    }
+  })();
+}
 
-/** the stable identity a portrait is cached by */
-function keyOf(sf) {
-  if (!sf) return null;
-  if (sf.id !== undefined && sf.id !== null) return String(sf.id);
-  if (sf.seed !== undefined && sf.seed !== null) return 's' + sf.seed;
-  return null;
+/** the prototype's stable pick: same key, same face, any pool size */
+function poolPick(key) {
+  if (!POOL.urls.length) return null;
+  let h = 2166136261;
+  const s = String(key);
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return POOL.imgs[(h >>> 0) % POOL.urls.length] || null;
 }
 
 /**
- * The portrait for a crew member or starfarer, rendered once and cached.
- * @param {object} sf anything carrying a stable id or seed
- * @returns {HTMLCanvasElement|null} null when there is nothing to draw, which
- *   every caller already handles by falling back to a silhouette
+ * The portrait for a crew member or starfarer.
+ * @param {object|string} sf anything carrying a stable id/callsign/seed, or the key itself
+ * @returns {HTMLImageElement|null} null until the pool lands, which every
+ *   caller already handles by drawing the placeholder silhouette
  */
 export function crewPortrait(sf) {
-  const key = keyOf(sf);
-  if (!key || typeof document === 'undefined') return null;
-  const hit = CACHE.get(key);
-  if (hit) return hit;
-
-  const c = document.createElement('canvas');
-  c.width = N;
-  c.height = N;
-  // a standing idle figure, faced the way the roster strip reads
-  const faces = buildFigure(CRT_AMBER, { t: 0 });
-  renderRoverSprite(c, faces, CRT_AMBER, {
-    heading: 0,
-    scale: SCALE,
-    sun: 55,
-    anchorY: N - 2,
-  });
-  CACHE.set(key, c);
-  return c;
+  if (!sf) return null;
+  loadCrewPortraits();
+  const key =
+    typeof sf === 'string' || typeof sf === 'number'
+      ? sf
+      : sf.callsign != null
+        ? sf.callsign
+        : sf.id != null
+          ? sf.id
+          : sf.seed != null
+            ? sf.seed
+            : null;
+  return key == null ? null : poolPick(key);
 }
 
-/** drop cached portraits (a new game, or a roster wipe) */
+/** drop the pool (a new game, or a roster wipe) */
 export function clearCrewPortraits() {
-  CACHE.clear();
+  POOL.urls = [];
+  POOL.imgs = [];
+  POOL.tried = false;
 }

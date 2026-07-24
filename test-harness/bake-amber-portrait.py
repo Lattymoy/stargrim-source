@@ -9,7 +9,7 @@ The matte is pulled from the *underlying tone* (blurred), so the silhouette is a
 clean curve instead of a stippled, dot-following edge.
 
 Usage:
-  python3 test-harness/bake-amber-portrait.py <in.png> [<in2.png> ...] -o prototypes/portrait-amber
+  python3 test-harness/bake-amber-portrait.py <in.png> [<in2.png> ...] -o public/portrait-amber
 Requires: pillow, scipy, numpy.
 """
 import sys, os
@@ -99,7 +99,7 @@ def bake(path, cells=CELLS):
 
 
 def main(argv):
-    outdir = 'prototypes/portrait-amber'
+    outdir = 'public/portrait-amber'
     cells = CELLS
     ins = []
     i = 0

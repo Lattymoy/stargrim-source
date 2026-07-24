@@ -70,12 +70,8 @@ ok(
   () => !/crew\.starfarers/.test(shipC),
 );
 
-ok('every seat gets a face, keyed on its own callsign', () =>
-  /portrait: crewPortrait\(\{ id: 'crew:' \+ k\.callsign \}\)/.test(shipC),
-);
-
-ok('a null subject still degrades to the silhouette, never throws', () =>
-  /if \(!key \|\| typeof document === 'undefined'\) return null;/.test(gen),
+ok('a null subject degrades to the silhouette, never throws', () =>
+  /if \(!sf\) return null;/.test(gen),
 );
 
 // ── 3. the station is wired at last ─────────────────────────────────────────
@@ -89,52 +85,62 @@ ok('a host-supplied portrait set still wins when one is wired', () =>
   /const id = sfOrId && typeof sfOrId === 'object' \? sfOrId\.id : sfOrId;/.test(statC),
 );
 
-// ── the generator's own laws ────────────────────────────────────────────────
-// Mac (2026-07-24): "why are you using shit that's deprecated? Look at how the
-// space station does it." The first cut rendered through crew-rig.mjs --
-// init/setState/drawRiggedIdle with appearanceFor's full-colour skin and hair.
-// Every figure in the ship and cavern views moved to buildFigure +
-// renderRoverSprite long ago, and this file was the ONLY thing in src still
-// importing crew-rig. It was also full-colour inside an amber CRT panel.
-ok('the portrait uses the live figure path, not crew-rig', () => {
+// ── the portraits are BAKED ART, not generated ──────────────────────────────
+// Mac: "we have portraits for this." 69 baked amber PNGs live in
+// public/portrait-amber/ and prototypes/ship-panel.html has drawn the strip
+// from them all along. The [[Station Arc]] retro records a PRIOR session
+// making this exact mistake -- "there are no baked portraits" -- from trusting
+// the code comment "portraits aren't authored yet" instead of the directory.
+// It was then repeated. These asserts make the directory the authority.
+import { readdirSync, existsSync } from 'node:fs';
+
+ok('the baked portrait pool exists and is populated', () => {
+  const d = join(root, 'public/portrait-amber');
+  if (!existsSync(d)) return false;
+  return readdirSync(d).filter((f) => f.endsWith('.png')).length >= 60;
+});
+
+ok('the pool carries an index the runtime can fetch', () => {
+  const f = join(root, 'public/portrait-amber/index.json');
+  if (!existsSync(f)) return false;
+  const m = JSON.parse(readFileSync(f, 'utf8'));
+  const disk = readdirSync(join(root, 'public/portrait-amber')).filter((x) => x.endsWith('.png'));
+  return Array.isArray(m.files) && m.files.length === disk.length;
+});
+
+ok('the portrait module LOADS the baked pool; it does not draw a figure', () => {
   return (
-    /buildFigure/.test(gen) &&
-    /renderRoverSprite/.test(gen) &&
-    !/crew-rig/.test(gen) &&
-    !/appearanceFor/.test(gen)
+    /portrait-amber/.test(gen) &&
+    !/buildFigure/.test(gen) &&
+    !/renderRoverSprite/.test(gen) &&
+    !/crew-rig/.test(gen)
   );
 });
 
-ok('NOTHING in src imports crew-rig outside the character-select screen', () => {
-  // the menus are on the figure path; crew-rig belongs to stargazeScene and
-  // the prototypes. A new menu importing it is the regression this catches.
-  const ui = read('src/ui/crewPortrait.js') + read('src/ui/shipPanelController.js');
-  return !/crew-rig/.test(ui);
+ok('the pick is keyed by callsign, the prototype rule', () => {
+  const proto = read('prototypes/ship-panel.html');
+  // same stable hash-into-pool the prototype uses, so a person keeps a face
+  return /function poolPick\(key\)/.test(gen) && /16777619/.test(gen) && /16777619/.test(proto);
 });
 
-ok('the portrait is drawn in the crew CRT phosphor, from ONE palette', () => {
-  // vesselCrew: the crew "read like they're drawn on the same amber CRT as the
-  // rest of the UI". The palette is imported, never copied.
-  const vc = read('src/ui/vesselCrew.js');
-  return (
-    /import \{ CRT_AMBER \} from '\.\/vesselCrew\.js'/.test(gen) &&
-    /export const CRT_AMBER/.test(vc)
-  );
+ok('the ship panel asks by callsign', () => /portrait: crewPortrait\(k\.callsign\)/.test(shipC));
+
+ok('the loader is runtime, never a Vite glob (node tests import the consumers)', () => {
+  return !/import\.meta\.glob/.test(gen) && /fetch\(base \+ '\/index\.json'\)/.test(gen);
 });
 
-ok('the scale is derived from FIGURE_H, never typed', () =>
-  /const SCALE = \(N - 8\) \/ FIGURE_H;/.test(gen),
+ok('an unloaded pool returns null so the slot draws its silhouette', () =>
+  /if \(!POOL\.urls\.length\) return null;/.test(gen),
 );
 
-ok(
-  'portraits are cached on a stable identity',
-  () => /CACHE\.get\(key\)/.test(gen) && /CACHE\.set\(key, c\)/.test(gen),
-);
+ok('the bake script writes to the pool the game reads', () => {
+  const bake = readFileSync(join(root, 'test-harness/bake-amber-portrait.py'), 'utf8');
+  return /public\/portrait-amber/.test(bake) && !/prototypes\/portrait-amber/.test(bake);
+});
 
-ok('a new game clears the portrait cache (ids can be reissued)', () => {
-  const i = boot.indexOf('clearSave();');
-  const j = boot.indexOf('clearCrewPortraits();');
-  return i > -1 && j > i;
+ok('the prototype reads the same one copy of the art', () => {
+  const proto = read('prototypes/ship-panel.html');
+  return /\.\.\/public\/portrait-amber\/\*\.png/.test(proto);
 });
 
 console.log(`crew-portraits: ${pass} passed, ${fail} failed`);

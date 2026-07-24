@@ -138,11 +138,11 @@
       let paletteDrag = null; // { x, scroll0 } while scrolling the palette
       let removeHint = false; // a placed module is hovering the shelf → release to remove
 
-      // amber crew portraits: drop baked PNGs into ./portrait-amber/ (see
+      // amber crew portraits: drop baked PNGs into public/portrait-amber/ (see
       // test-harness/bake-amber-portrait.py) and they fill the strip in order;
       // any slot without one falls back to the placeholder silhouette.
       const portraitUrls = Object.entries(
-        import.meta.glob('./portrait-amber/*.png', {
+        import.meta.glob('../public/portrait-amber/*.png', {
           eager: true,
           query: '?url',
           import: 'default',
@@ -523,7 +523,8 @@
               // the splice shifts module indices — repair crew home refs
               for (const k of crew) {
                 if (k.stored) continue;
-                if (k.home === idx) storeCrew(k); // its module is gone → back to the dock
+                if (k.home === idx)
+                  storeCrew(k); // its module is gone → back to the dock
                 else if (k.home > idx) k.home -= 1;
               }
             }

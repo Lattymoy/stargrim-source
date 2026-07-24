@@ -239,7 +239,7 @@ export class ShipPanelController {
       placed: !k.stored,
       moduleName: k.stored ? null : MODULES[this.ship[k.home].type].name,
       callsign: k.callsign,
-      portrait: crewPortrait({ id: 'crew:' + k.callsign }),
+      portrait: crewPortrait(k.callsign),
     }));
 
     renderShipPanel(ctx, W, H, cfg, this.ship, o);
