@@ -475,7 +475,8 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
 3. ~~Proficiency vs aptitudes~~ -- RESOLVED by precedence: Proficiency replaces
    the set.
 4. **Injury -- SHAPE LOCKED (Mac, 2026-07-24):** at 0 Hitpoints the outcome is
-   **random: injury or death, with higher crew grade weighting toward injury.**
+   **random: injury or death, with higher crew grade weighting toward injury**
+   (LIVE since Grade Arc S7: `src/starfarer/injury.js`, injectable rng).
    Injuries **heal over time**; injured crew stay fully usable; an injured crew
    member reaching 0 Hitpoints **dies permanently** (no roll). No stat penalty
    while injured -- the injury IS the perma-death exposure. No treatment room:

@@ -243,9 +243,11 @@ hangar (extract with it → it's yours → stored in the hangar, capacity-limite
 So field-swap and hangar storage are ONE pipeline: swap in the field → extract →
 own → store.
 
-**Morphs carry inventory (the Storage stat, see Q3).** You can exit a morph with a
-full inventory; extracting a *loaded* morph is how a haul comes home — so the
-choice of which morph to extract carries both the machine AND its cargo.
+**Morphs carry inventory.** You can exit a morph with a full inventory;
+extracting a *loaded* morph is how a haul comes home — so the choice of which
+morph to extract carries both the machine AND its cargo. (The old Storage STAT
+is retired; on-ground carry is unlimited and the ship-side cap lives at the
+CARGO module — [[Grade System]].)
 
 > **⚠️ SUPERSEDED 2026-07-23 — Mac is SIMPLIFYING this.** The device-and-beacon
 > model below is no longer the plan. The new rule, from Mac's brief:

@@ -103,6 +103,35 @@ ok('a DEATH verdict freezes the sim: the pilot does not get up', () => {
   return sim.pilotDead === true && sim.hp === 0;
 });
 
+ok('a dead pilot walking out is never sealed into a fresh encounter', () => {
+  const crew = { hitpoints: 1, speedPct: 100, weapon: { cls: 'rifle', grade: 'E' } };
+  let sealed = 0;
+  const sim = createCavernSim({ field, crew, onPilotDown: () => ({ respawn: false }) });
+  sim.setWorld({
+    comp: { openings: [] },
+    nav: null,
+    encRoll: { componentGrid: { cell: 8, cols: 4, rows: 4, ids: new Int32Array(16) } },
+    zone: {
+      active: false,
+      waveI: 0,
+      clearActive: () => {},
+      takeSpawn: () => null,
+      tryEnter: () => {
+        sealed++;
+        return null;
+      },
+    },
+  });
+  sim.place(0, 0);
+  downTo(sim);
+  const sealsAtDeath = sealed;
+  for (let i = 0; i < 30; i++) {
+    sim.t += 0.016;
+    sim.step(0.016, 1, 0); // the carry-out walks
+  }
+  return sim.pilotDead === true && sealed === sealsAtDeath;
+});
+
 // ── the grade spill ──
 ok('a CRITICAL wreck spills the TABLE by its grade -- no jitter, no Storage', () => {
   const spPlus = generateMorphSpec(6001, { grade: 'S+' });

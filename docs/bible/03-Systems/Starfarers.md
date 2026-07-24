@@ -192,10 +192,11 @@ a crewed ship / party - an **expansion** of the source, not just a port.
 
 ---
 
-## Death and injury (reconciled 2026-07-24 -- replaces the blood-mark spiral)
+## Death and injury (LIVE since Grade Arc S7 -- replaces the blood-mark spiral)
 
 The vestige blood-mark death roll is SUPERSEDED by the [[Grade System]] injury
-model:
+model, live in `src/starfarer/injury.js` (its legacy code path is
+consumer-less; retirement rides the mark re-fit):
 
 - At **0 Hitpoints**, a random roll: **injury or death**, weighted toward
   injury by the crew member's grade (survive-as-injured E 50% -> S+ 90%).

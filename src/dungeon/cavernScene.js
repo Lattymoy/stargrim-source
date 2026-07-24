@@ -37,6 +37,7 @@ import { todFor, sunElFor, dayAmtFor } from './cavernDay.js';
 import { comboAnim, ENEMY_R } from '../space/combatCore.js';
 import { getActive, setActive } from '../starfarer/roster.js';
 import { resolveZeroHitpoints, isInjured } from '../starfarer/injury.js';
+import { kill } from '../starfarer/generator.js';
 import {
   distantTerrainLabel,
   getGraphicsSettings,
@@ -164,6 +165,7 @@ export class CavernScene extends Scene {
     // the FIGURE and always has.
     const pilot = this._game && this._game.crew ? getActive(this._game.crew) : null;
     const morph = createPlayerRender({ field, view: overlay });
+    this._pilot = pilot;
     const sim = createCavernSim({
       field,
       crew: pilot,
@@ -182,8 +184,8 @@ export class CavernScene extends Scene {
         const n = (g.progress && g.progress.systemsVisited) || 0;
         const verdict = resolveZeroHitpoints(sf, n);
         if (verdict === 'injured') return { respawn: true };
-        sf.alive = false;
-        sf.deployed = false;
+        // the record's own primitive stamps the death whole (diedAt, cause)
+        kill(sf, { cause: 'cavern-hitpoints' });
         if (g.crew && g.crew.activeId === sf.id) {
           const next = (g.crew.starfarers || []).find((x) => x && x.alive);
           if (next) setActive(g.crew, next.id);
@@ -332,8 +334,9 @@ export class CavernScene extends Scene {
     // a lost pilot leaves the cavern the moment the defeat beat settles --
     // through the arrival opening, the one exit every cavern owns
     if (sim.pilotDead && !this._climbing) {
+      const ops = (this._w.comp && this._w.comp.openings) || [];
       this._openingInReach =
-        this._openingInReach || (this._w.comp.openings && this._w.comp.openings[0]);
+        this._openingInReach || ops.find((o) => o.kind === this._entryKind) || ops[0];
       if (this._openingInReach) this._climbOut();
     }
     morph.player = sim.player;
@@ -441,7 +444,7 @@ export class CavernScene extends Scene {
     // red on the hit flash. Top-left, clear of the coord pill line.
     {
       const { sim } = this._w || {};
-      const pilotInjured = this._w && isInjured(getActive((this._game || {}).crew));
+      const pilotInjured = this._w && isInjured(this._pilot);
       const px0 = 16,
         py0 = 54,
         pr = 5,

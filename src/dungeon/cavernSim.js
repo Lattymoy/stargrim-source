@@ -369,7 +369,8 @@ export function createCavernSim({
     }
     if (!W.zone || !W.encRoll) return;
 
-    if (!S.enc) {
+    if (!S.enc && !S.pilotDead) {
+      // the carry-out walks through rooms; a dead pilot seals nothing
       const componentId = componentAt(W.encRoll.componentGrid, W.comp, S.player.x, S.player.y);
       const encounter = W.zone.tryEnter(componentId);
       if (encounter) {
