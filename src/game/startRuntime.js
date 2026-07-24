@@ -80,6 +80,9 @@ export function startRuntime(canvas, opts = {}) {
       : DESIGNS[(Math.imul(game.rootSeed >>> 0, 2654435761) >>> 0) % DESIGNS.length],
   );
 
+  // the dev handle, same spirit as ?newgame: audits and playtests probe the LIVE tree
+  // through it, because a persistence layer proven only headlessly has never been proven
+  if (typeof window !== 'undefined') /** @type {any} */ (window).__game = game;
   const runtime = new Runtime(canvas, game);
   // autosave when the tab hides or closes: the cheapest moment that still catches a quit
   if (typeof window !== 'undefined')
