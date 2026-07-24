@@ -661,7 +661,7 @@ export function updateMorph(dt, joy) {
         buggy.z = zTgt;
         // hand off the moment the ship clears the right edge (it has climbed + flown out of frame),
         // with the full duration as a fallback -- avoids a dead beat of empty surface after it leaves
-        if ((V.BW > 0 && (buggy.x - cam.x) * V.ZV > V.BW / 2 + 70) || V.exitT >= EXIT_DUR)
+        if ((V.BW > 0 && (buggy.x - cam.x) * V.ZVR > V.BW / 2 + 70) || V.exitT >= EXIT_DUR)
           V.exitT = null;
       } else {
         const hovTgt = V.gasGiantMode
@@ -984,7 +984,7 @@ export function updateMorph(dt, joy) {
           for (let k = 0; k < 4; k++)
             sparks.push({
               x: wsx,
-              y: wsy - e.z * V.ZV,
+              y: wsy - e.z * V.ZVR,
               vx: (Math.random() - 0.5) * 90,
               vy: -30 - Math.random() * 50,
               life: 0.2 + Math.random() * 0.15,
@@ -1392,7 +1392,7 @@ export function updateMorph(dt, joy) {
           for (let k = 0; k < (w.heavy ? 7 : 3); k++)
             sparks.push({
               x: hsx,
-              y: hsy - e.z * V.ZV,
+              y: hsy - e.z * V.ZVR,
               vx: nx * (60 + Math.random() * 80) + (Math.random() - 0.5) * 40,
               vy: ny * 40 - 40 - Math.random() * 50,
               life: 0.22 + Math.random() * 0.18,
@@ -1447,7 +1447,7 @@ export function updateMorph(dt, joy) {
       for (let k = 0; k < 4; k++)
         sparks.push({
           x: hsx,
-          y: hsy - hit.z * V.ZV,
+          y: hsy - hit.z * V.ZVR,
           vx: bo.dx * (70 + Math.random() * 70) + (Math.random() - 0.5) * 40,
           vy: bo.dy * 40 - 45 - Math.random() * 50,
           life: 0.22 + Math.random() * 0.16,
@@ -1521,7 +1521,7 @@ export function updateMorph(dt, joy) {
           py2 = projY(L.y, elevAt(L.x, L.y));
         sparks.push({
           x: px2,
-          y: py2 - L.z * V.T_HS * V.ZV,
+          y: py2 - L.z * V.T_HS * V.ZVR,
           vx: (Math.random() - 0.5) * 26,
           vy: 8 + Math.random() * 14,
           life: 0.16 + Math.random() * 0.12,
@@ -1678,7 +1678,12 @@ export function updateMorph(dt, joy) {
   V.combatCamW += (combatCam - V.combatCamW) * Math.min(1, dt * 3.2);
   let zTgtV = shipLock ? 1.0 : walker ? 1.45 : 1.25; // per-form lens (proto 2502-2509)
   zTgtV *= 1 + 0.12 * V.combatCamW; // a gentle combat push-in (the bigger arena stays roomy)
+  // THE AUTHORED LENS eases in CANVAS units -- it is sim state and must not depend
+  // on a graphics setting, or changing the resolution preset would jolt the camera.
+  // The RENDER scale is derived from it here, so it can never go stale between the
+  // sim's ease and the next draw.
   V.ZV += (zTgtV - V.ZV) * Math.min(1, dt * 2.5);
+  V.ZVR = V.ZV / (V.RS || 1);
   V.camTilt += ((V.arena ? TILT_COMBAT : TILT_EXPLORE) - V.camTilt) * Math.min(1, dt * 3.2);
   V.T_CT = Math.cos(V.camTilt);
   V.T_HS = 1.25 - 0.18 * V.combatCamW; // relief compresses a touch at the steeper combat angle
@@ -2024,7 +2029,7 @@ export function startArrival() {
   V.arrivalColY = buggy.y;
   buggy.hoverZ = ARRIVAL_ALT;
   buggy.z = fl + ARRIVAL_ALT;
-  buggy.x = V.arrivalColX - (V.BW > 0 ? (V.BW / V.ZV) * 1.1 : 700); // start offscreen-left; glides right into frame
+  buggy.x = V.arrivalColX - (V.BW > 0 ? (V.BW / V.ZVR) * 1.1 : 700); // start offscreen-left; glides right into frame
   buggy.vz = 0;
   buggy.vx = ARRIVAL_SPEED; // already moving: the glide flies it in, it never stops
   buggy.vy = 0;

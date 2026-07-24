@@ -780,7 +780,7 @@ const eventMarkers = []; // glowing-tip telegraph beacons (world-space): { x, y,
 // is invisible from altitude, so without this the amber and green nodes would vanish in
 // flight while the cyan one showed a column; this makes all three read the same.
 function drawNodeBeacon(cx, cy, rgb, pulse) {
-  const h = 84 * V.T_HS * V.ZV * (1 + 0.05 * pulse);
+  const h = 84 * V.T_HS * V.ZVR * (1 + 0.05 * pulse);
   const tipY = cy - h;
   const grad = V.gctx.createLinearGradient(cx, cy, cx, tipY);
   grad.addColorStop(0, `rgba(${rgb},0)`);
@@ -1117,7 +1117,8 @@ function renderTerrain() {
     camShX: V.camShX,
     nowT: V.nowT,
     RS,
-    ZV: V.ZV,
+    ZV: V.ZVR,
+    ZVC: V.ZV,
     HORIZON: V.HORIZON,
     T_CT: V.T_CT,
     T_HS: V.T_HS,
@@ -1152,7 +1153,8 @@ function renderTerrainWorker() {
     camShX: V.camShX,
     nowT: V.nowT,
     RS,
-    ZV: V.ZV,
+    ZV: V.ZVR,
+    ZVC: V.ZV,
     HORIZON: V.HORIZON,
     T_CT: V.T_CT,
     T_HS: V.T_HS,
@@ -1230,6 +1232,12 @@ function renderSurface(ctx, w, h, opts) {
   const bw = Math.max(1, Math.ceil(w / RS));
   const bh = Math.max(1, Math.ceil(h / RS));
   if (V.BW !== bw || V.BH !== bh || !terBuf) sizeBuffers(bw, bh);
+  // THE RENDER SCALE. V.ZV is the authored lens in canvas px per world unit, eased by
+  // the sim and independent of any graphics setting; V.ZVR is what every draw and
+  // projection uses, in BUFFER px per world unit. Derived here as well as at the sim's
+  // ease so a frame drawn before the first tick is never scaled by a stale value.
+  V.RS = RS;
+  V.ZVR = V.ZV / RS;
   V.nowT = (opts && opts.time) || 0;
   // the slices' per-frame view push, ONCE, at the head -- before either branch
   // draws. Slice 2's first cut pushed at the two gctx sites and the gas branch
@@ -1374,10 +1382,10 @@ function renderSurface(ctx, w, h, opts) {
 
 // project a world point to frame space (re-added — the rover placement needs it)
 function projX(wx) {
-  return V.BW / 2 + (wx - cam.x - V.camShX) * V.ZV;
+  return V.BW / 2 + (wx - cam.x - V.camShX) * V.ZVR;
 }
 function projY(wy, wz) {
-  return V.HORIZON + (wy - cam.y) * V.T_CT * V.ZV - (wz - V.camZ - V.camVert) * V.T_HS * V.ZV;
+  return V.HORIZON + (wy - cam.y) * V.T_CT * V.ZVR - (wz - V.camZ - V.camVert) * V.T_HS * V.ZVR;
 }
 function w2sG(wx, wy) {
   return [projX(wx), projY(wy, elevAt(wx, wy))]; // world ground point -> screen
@@ -1902,7 +1910,7 @@ function renderMorphDepartures() {
     d.heading += dh * Math.min(1, dtD * 6);
     d.x += ARRIVAL_SPEED * ge * dtD;
     d.z = elevAt(d.x, d.y) + 30 + (ARRIVAL_ALT - 30) * ge;
-    if ((V.BW > 0 && (d.x - cam.x) * V.ZV > V.BW / 2 + 70) || d.t >= EXIT_DUR)
+    if ((V.BW > 0 && (d.x - cam.x) * V.ZVR > V.BW / 2 + 70) || d.t >= EXIT_DUR)
       departures.splice(i, 1);
   }
   if (!departures.length) return;
@@ -1935,7 +1943,7 @@ function renderMorphDepartures() {
       pitch: 0,
       roll: 0,
       susp: null,
-      scale: ROVER_SCALE * V.ZV,
+      scale: ROVER_SCALE * V.ZVR,
       ox: sw * 0.5,
       oy: sw * 0.62,
       sunDir: SUN.dir,
@@ -1945,7 +1953,7 @@ function renderMorphDepartures() {
     const tEl = Math.max(0.32, SUN.dir[2] / hz2);
     const offx = (-SUN.dir[0] / tEl) * airH * ROVER_SCALE;
     const offy = (-SUN.dir[1] / tEl) * airH * ROVER_SCALE * V.T_CT;
-    const shK = 1 / (1 + ((airH * V.T_HS * V.ZV) / V.T_HS) * 0.12);
+    const shK = 1 / (1 + ((airH * V.T_HS * V.ZVR) / V.T_HS) * 0.12);
     const shSY = projY(d.y, gz);
     V.gctx.save();
     V.gctx.globalAlpha = 0.5 * shK * Math.max(0.25, tEl);
@@ -1956,7 +1964,7 @@ function renderMorphDepartures() {
     bc.clearRect(0, 0, depBuf.width, depBuf.height);
     renderRoverSprite(depBuf, faces, RC, {
       heading: d.heading,
-      scale: ROVER_SCALE * V.ZV,
+      scale: ROVER_SCALE * V.ZVR,
       sun: (SUN.az * 180) / Math.PI,
       bands: 4,
       anchorY: depBuf.height * 0.62,
@@ -1998,10 +2006,10 @@ function renderParkedMorph() {
   const baseW = roverBuf.width;
   depthClipDraw(
     roverBuf,
-    Math.round(sgx - (baseW * V.ZV) / 2),
-    Math.round(groundSY - V.ROVER_ANCHOR * V.ZV),
-    Math.round(baseW * V.ZV),
-    Math.round(roverBuf.height * V.ZV),
+    Math.round(sgx - (baseW * V.ZVR) / 2),
+    Math.round(groundSY - V.ROVER_ANCHOR * V.ZVR),
+    Math.round(baseW * V.ZVR),
+    Math.round(roverBuf.height * V.ZVR),
     relY,
     gzr,
     undefined,
@@ -2010,7 +2018,7 @@ function renderParkedMorph() {
   // close enough to climb in, so the enter action is legible (tapping out of range is a no-op)
   if (Math.hypot(buggy.x - V.parkX, buggy.y - V.parkY) <= MOUNT_RANGE) {
     const pulse = 0.5 + 0.5 * Math.sin(V.nowT * 0.005);
-    const rx = baseW * V.ZV * 0.46 * (0.93 + 0.07 * pulse);
+    const rx = baseW * V.ZVR * 0.46 * (0.93 + 0.07 * pulse);
     V.gctx.save();
     V.gctx.globalAlpha = 0.22 + 0.32 * pulse;
     V.gctx.strokeStyle = 'rgba(255, 198, 116, 1)';
@@ -2281,7 +2289,7 @@ export function cavernForMouth(m) {
 
 export function mouthScreenPos(m) {
   const gz = elevAt(m.x, m.y);
-  return { x: projX(m.x), y: projY(m.y, gz), r: Math.max(12, m.w * 0.5 * HOLE_FRAC * V.ZV) };
+  return { x: projX(m.x), y: projY(m.y, gz), r: Math.max(12, m.w * 0.5 * HOLE_FRAC * V.ZVR) };
 }
 
 export function enteredMouth() {
@@ -2661,7 +2669,7 @@ function renderCaveMouths() {
     // with range -- fine for terrain, wrong for a hole in the ground. 1 at the camera's own
     // position, so what you can USE is what you can SEE at the moment you stand there.
     const ds = mouthDistScale(m, cam.x, cam.y);
-    const rx = (m.w / 2) * V.ZV * ds;
+    const rx = (m.w / 2) * V.ZVR * ds;
     if (sx < -rx - 60 || sx > V.BW + rx + 60 || sy < -80 || sy > V.BH + 80) continue;
     const ry = rx * V.T_CT;
 
@@ -2727,7 +2735,7 @@ function renderCaveMouths() {
       // brightness the constant did while carrying the world's hue.
       const rub = pRamp ? pRamp[2] : [78, 70, 60];
       V.gctx.fillStyle = `rgb(${(rub[0] * v * k) | 0},${(rub[1] * v * k) | 0},${(rub[2] * v * k) | 0})`;
-      const sz = (4 + ((m.ci * 13 + i * 5) % 6)) * V.ZV * 0.5;
+      const sz = (4 + ((m.ci * 13 + i * 5) % 6)) * V.ZVR * 0.5;
       V.gctx.fillRect(px - sz / 2, py - sz / 2, sz, sz);
     }
 
@@ -2746,7 +2754,7 @@ function renderCaveMouths() {
       V.gctx.beginPath();
       V.gctx.ellipse(
         sx,
-        sy + t * 2 * V.ZV,
+        sy + t * 2 * V.ZVR,
         // HOLE_FRAC is shared with atMouth: the hole drawn here IS the hole you walk into
         rx * HOLE_FRAC * (1 - t * 0.6),
         ry * HOLE_FRAC * (1 - t * 0.6),
@@ -2957,7 +2965,7 @@ function renderMorph() {
         V.gctx.lineTo(sx - (pd.vx / psp) * len, sy - (pd.vy / psp) * len * V.T_CT);
         V.gctx.stroke();
       } else {
-        const r = Math.max(1, Math.round(pd.r * V.ZV * (0.45 + k * 0.55))); // shrink as it fades
+        const r = Math.max(1, Math.round(pd.r * V.ZVR * (0.45 + k * 0.55))); // shrink as it fades
         V.gctx.globalAlpha = k * 0.6;
         V.gctx.fillRect(sx, sy, r, r);
         if (r >= 2) {
@@ -3007,8 +3015,8 @@ function renderMorph() {
       if (!wOk) continue;
       const zx = projX(z.x),
         zy = projY(z.y, elevAt(z.x, z.y));
-      const rx = z.radius * V.ZV,
-        ry = z.radius * V.ZV * V.T_CT;
+      const rx = z.radius * V.ZVR,
+        ry = z.radius * V.ZVR * V.T_CT;
       if (zx < -rx - 40 || zx > V.BW + rx + 40 || zy < -ry - 60 || zy > V.BH + ry + 60) continue;
       const pulse = 0.5 + 0.5 * Math.sin(V.nowT / 600 + (z.key % 7));
       V.gctx.save();
@@ -3226,11 +3234,11 @@ function renderMorph() {
   // surface rather than its submerged rest line (proto 3876-3878)
   const shSurf = overWater ? WATER_LVL : gzr;
   const airH = Math.max(0, buggy.z - shSurf); // height above that surface (world u)
-  const liftPx = airH * V.T_HS * V.ZV; // that height in screen px
+  const liftPx = airH * V.T_HS * V.ZVR; // that height in screen px
   // BOOSTER LEAP: a live greatsword swing can rocket the whole rig up (atkLift). Only the sprite
   // rises — the shadow stays on the ground below — so the leap reads as height, not a teleport.
   // groundSY already carries the jump lift, so this is the ONLY term to fold (proto 4331-4335). ──
-  const atkLiftPx = V.playerAtk && pSnap ? pSnap.atkLift * V.T_HS * V.ZV : 0;
+  const atkLiftPx = V.playerAtk && pSnap ? pSnap.atkLift * V.T_HS * V.ZVR : 0;
   const shK = 1 / (1 + (liftPx / V.T_HS) * 0.12); // shadow fades as the rover rises
   // ── body attitude (proto 3845-3856): the walker stands more upright (postureK scales the
   //    terrain pitch/roll down), the transform adds a kinetic chest-up/dive (morphPitch). The
@@ -3253,7 +3261,7 @@ function renderMorph() {
     pitch: buggy.pitchOut * postureK + morphPitch,
     roll: buggy.rollOut * postureK,
     susp: isWalker ? null : buggy.susp,
-    scale: ROVER_SCALE * V.ZV,
+    scale: ROVER_SCALE * V.ZVR,
     ox: sox,
     oy: soy,
     sunDir: SUN.dir,
@@ -3359,7 +3367,7 @@ function renderMorph() {
       shh = Math.sin(buggy.heading);
     const hlOn = Math.max(0, Math.min(1, (0.58 - SUN.day) / 0.58));
     if (hlOn > 0.02) {
-      const SCb = ROVER_SCALE * V.ZV,
+      const SCb = ROVER_SCALE * V.ZVR,
         STb = Math.sin(0.92);
       const poseB = { heading: buggy.heading, pitch: buggy.pitchOut, roll: buggy.rollOut };
       const lampScr = (m) => {
@@ -3488,7 +3496,7 @@ function renderMorph() {
     drawRing(V.gctx, ringState, {
       cx: projX(buggy.x),
       cy: projY(buggy.y, elevAt(buggy.x, buggy.y)),
-      zv: V.ZV,
+      zv: V.ZVR,
       tct: V.T_CT,
       heading: buggy.heading,
       weapon: V.playerWeapon,
@@ -3501,8 +3509,8 @@ function renderMorph() {
       const grow = Math.max(0, Math.min(1, 1 - e.slamT / SLAM_TOTAL));
       const [mx, my] = w2sG(e.slamX, e.slamY);
       const wR = SLAM_R; // SLAM radius -- the larger telegraph (matches the hit check)
-      const rx = wR * V.ZV,
-        ry = wR * V.ZV * V.T_CT;
+      const rx = wR * V.ZVR,
+        ry = wR * V.ZVR * V.T_CT;
       V.gctx.save();
       V.gctx.globalAlpha = 0.2 + 0.4 * grow;
       V.gctx.fillStyle = '#ff3b30';
@@ -3545,8 +3553,8 @@ function renderMorph() {
   // landing squash: on touchdown buggy.sq goes negative, compressing the sprite
   // (wider + shorter) and easing back to 0 — the base stays planted via the anchor
   const sq = buggy.sq;
-  const sx2 = (1 - sq * 0.5) * V.ZV,
-    sy2 = (1 + sq) * V.ZV;
+  const sx2 = (1 - sq * 0.5) * V.ZVR,
+    sy2 = (1 + sq) * V.ZVR;
   const w2 = blitBuf.width * sx2,
     h2 = blitBuf.height * sy2;
   // anchor from the ORIGINAL sprite dims; the pads are margins scaled the same way, so the hull
@@ -3569,7 +3577,7 @@ function renderMorph() {
   //    are projected with the same pose/lampPos as any emitter; groundSY already carries the lift,
   //    so atkLiftPx folds out (the booster-leap is deferred). (proto 4355-4426) ──
   if (isWalker && pSnap) {
-    const SCl = ROVER_SCALE * V.ZV,
+    const SCl = ROVER_SCALE * V.ZVR,
       STl = Math.sin(0.92);
     const pose = {
       heading: buggy.heading,
@@ -3627,7 +3635,7 @@ function renderMorph() {
   //    the receiver anchors the shell eject; the bore mouth in WORLD (hbMuzzleW) is the slug / shell
   //    spawn. Snapshot-projected (pSnap) so an enemy build can't steal the anchor. (proto 4427-4471) ──
   if (V.playerWeapon === 'heavybolt' && isWalker && buggy.morph > 0.9 && pSnap) {
-    const SCl = ROVER_SCALE * V.ZV,
+    const SCl = ROVER_SCALE * V.ZVR,
       STl = Math.sin(0.92);
     const pose = {
       heading: buggy.heading,
@@ -3649,7 +3657,7 @@ function renderMorph() {
     // muzzle flash: a hard white core in an amber bloom, hanging through its own short timer
     if (V.muzzleFlashT > 0) {
       const k = Math.min(1, V.muzzleFlashT / 0.08);
-      const rad = 22 * (V.ZV / 2.2) * (0.7 + 0.5 * k);
+      const rad = 22 * (V.ZVR / 2.2) * (0.7 + 0.5 * k);
       const g2 = V.gctx.createRadialGradient(mz[0], mz[1], 0, mz[0], mz[1], rad);
       g2.addColorStop(0, 'rgba(255,248,224,' + (0.95 * k).toFixed(2) + ')');
       g2.addColorStop(0.35, 'rgba(255,186,96,' + (0.7 * k).toFixed(2) + ')');
@@ -3663,7 +3671,7 @@ function renderMorph() {
     // the lob's charge: an orb swelling at the bore through the raise
     if (V.playerGun && V.playerGun.lob && pSnap.gunGlow > 0.5) {
       const ck = Math.min(1, (pSnap.gunGlow - 0.5) / 1.0);
-      const rad = 12 * (V.ZV / 2.2) * (0.4 + ck);
+      const rad = 12 * (V.ZVR / 2.2) * (0.4 + ck);
       const g3 = V.gctx.createRadialGradient(mz[0], mz[1], 0, mz[0], mz[1], rad);
       g3.addColorStop(0, 'rgba(255,244,214,' + (0.85 * ck).toFixed(2) + ')');
       g3.addColorStop(1, 'rgba(255,156,64,0)');
@@ -3682,7 +3690,7 @@ function renderMorph() {
   //    the soles hold a fading heat glow. Same pose/lampPos as every emitter — folds atkLiftPx in.
   //    (proto 4478-4525) ──
   if (isWalker && pSnap) {
-    const SCl = ROVER_SCALE * V.ZV,
+    const SCl = ROVER_SCALE * V.ZVR,
       STl = Math.sin(0.92);
     const pose = {
       heading: buggy.heading,
@@ -3746,7 +3754,7 @@ function renderMorph() {
   //    all on the same pose/lampPos/glow as every emitter. The ship jet-ribbon spawn already lives
   //    with the ribbon render above, so it's not repeated here. (proto 4530-4625) ──
   {
-    const SCl = ROVER_SCALE * V.ZV,
+    const SCl = ROVER_SCALE * V.ZVR,
       STl = Math.sin(0.92);
     const pose = {
       heading: buggy.heading,

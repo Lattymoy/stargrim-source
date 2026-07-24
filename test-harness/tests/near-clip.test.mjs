@@ -48,9 +48,17 @@ const W = 440,
   ZV = 1.25,
   T_CT = Math.cos(0.92), // TILT_EXPLORE
   T_HS = 1.25;
-const HORIZON = Math.round(H * 0.62);
+// UNITS ([[Morph Resolution Coherence Arc]] S1a). The world buffer IS the render
+// target now: BH and HORIZON arrive in BUFFER pixels, and rasterTerrain's ZV is the
+// RENDER scale (buffer px per world unit = the authored lens / RS). ZVC carries the
+// authored canvas lens for canvas-authored margins. RS itself no longer reaches the
+// kernel. This harness pins RS 2 deliberately, which is why it -- and only it --
+// caught the payload contract changing.
 const TBW = W / RS,
   TBH = H / RS;
+const BHb = TBH; // buffer height
+const HORIZON = Math.round(BHb * 0.62); // buffer px
+const ZVR = ZV / RS; // render scale
 const hex = (h) => [
   parseInt(h.slice(1, 3), 16),
   parseInt(h.slice(3, 5), 16),
@@ -66,12 +74,12 @@ function depthOf(cam) {
     camVert: 0,
     camShX: 0,
     nowT: 0,
-    RS,
-    ZV,
+    ZV: ZVR,
+    ZVC: ZV,
     HORIZON,
     T_CT,
     T_HS,
-    BH: H,
+    BH: BHb,
     pRamp: RAMP,
     W_SHALLOW: [40, 90, 120],
     W_DEEP: [10, 30, 60],
@@ -128,7 +136,8 @@ for (const [name, cfg] of Object.entries(BIOMES)) {
 // must cover the tallest rise any field puts behind the camera. If a field grows a taller
 // structure, this fails before the smear comes back silently.
 ok('the 320u cap covers the worst rise any biome produces within 500u', () => {
-  const NEARr = (H - HORIZON) / (T_CT * ZV) + 14;
+  // the kernel's own expression, in buffer units: buffer px / (buffer px per world unit)
+  const NEARr = (BHb - HORIZON) / (T_CT * ZVR) + 14;
   let worst = 0;
   for (const cfg of Object.values(BIOMES)) {
     configure(cfg);

@@ -125,7 +125,7 @@ export function drawExtractorCountdown() {
   ) {
     const E = V.extractor;
     const [cx0, cy0] = w2sG(E.x, E.y);
-    const cy0h = cy0 - 46 * V.T_HS * V.ZV;
+    const cy0h = cy0 - 46 * V.T_HS * V.ZVR;
     const t = E.cd;
     V.gctx.save();
     V.gctx.textAlign = 'center';
@@ -134,7 +134,7 @@ export function drawExtractorCountdown() {
       const flick = t < 0.12 ? (Math.random() > 0.3 ? 1 : 0.35) : 1;
       V.gctx.globalAlpha = k * flick * 0.9;
       drawText(V.gctx, `WAVE ${E.wave} INBOUND`, cx0, cy0h, {
-        scale: Math.max(1, Math.round(V.ZV)),
+        scale: Math.max(1, Math.round(V.ZVR)),
         color: 'rgba(247,179,77,1)',
         align: 'center',
         baseline: 'bottom',
@@ -147,8 +147,8 @@ export function drawExtractorCountdown() {
         const pop = 1 + 0.26 * Math.exp(-local * 6) * Math.cos(local * 11); // pulseDepth / pulseRate
         const fade = local < 0.85 ? 1 : 1 - (local - 0.85) / 0.15;
         V.gctx.globalAlpha = 0.85;
-        drawText(V.gctx, `WAVE ${E.wave} / ${E.waves}`, cx0, cy0h - 12 * V.ZV, {
-          scale: Math.max(1, Math.round(V.ZV)),
+        drawText(V.gctx, `WAVE ${E.wave} / ${E.waves}`, cx0, cy0h - 12 * V.ZVR, {
+          scale: Math.max(1, Math.round(V.ZVR)),
           color: 'rgba(247,179,77,0.85)',
           align: 'center',
           baseline: 'bottom',
@@ -156,7 +156,7 @@ export function drawExtractorCountdown() {
         });
         V.gctx.globalAlpha = 0.9 * fade;
         drawText(V.gctx, String(d), cx0, cy0h, {
-          scale: Math.max(2, Math.round(V.ZV * 3.4 * pop)),
+          scale: Math.max(2, Math.round(V.ZVR * 3.4 * pop)),
           color: 'rgba(255,214,150,1)',
           align: 'center',
           baseline: 'bottom',
@@ -183,8 +183,8 @@ export function drawExtractorRing() {
     const k = V.cdRing / 0.9;
     const step = 3 - cdDigit(E.cd || 0);
     const reach =
-      (V.depositNode ? V.depositNode.radius : 150) * V.ZV * (0.45 + 0.28 * Math.max(0, step));
-    const rad = 10 * V.ZV + reach * k;
+      (V.depositNode ? V.depositNode.radius : 150) * V.ZVR * (0.45 + 0.28 * Math.max(0, step));
+    const rad = 10 * V.ZVR + reach * k;
     V.gctx.save();
     V.gctx.globalCompositeOperation = 'lighter';
     V.gctx.globalAlpha = (1 - k) * 0.5;
@@ -211,14 +211,14 @@ export function drawExtractorSprite() {
     const cell = extractorCell(E);
     if (cell) {
       const [ebx, eby] = w2sG(E.x, E.y);
-      const lift = 150 * V.T_HS * V.ZV * E.z;
+      const lift = 150 * V.T_HS * V.ZVR * E.z;
       // the machine's FIXED facing, chosen once at placement. It does not rotate.
       const yawI = ((Math.round((E.bodyYaw || 0) / (Math.PI / 4)) % 8) + 8) % 8;
       const c = cell[yawI] || cell[0];
       // worldHeight maps model units to world units, so the machine is the size it
       // was authored at rather than a pixel guess
       const sc =
-        ((EXA.m.worldHeight || 44) * V.T_HS * V.ZV) /
+        ((EXA.m.worldHeight || 44) * V.T_HS * V.ZVR) /
         (EXA.m.cellH - 2 * (EXA.m.originY || 0) || c.h);
       const dw = c.w * Math.max(0.5, sc * 0.55);
       const dh = c.h * Math.max(0.5, sc * 0.55);
@@ -246,8 +246,8 @@ export function drawExtractorSprite() {
     //    loaded. Absent is worse than plain, and a cold load must still show it.
     const E = V.extractor;
     const [ebx, eby] = w2sG(E.x, E.y);
-    const U = 5.5 * V.ZV; // one machine unit, in screen px at this zoom
-    const lift = 150 * V.T_HS * V.ZV * E.z;
+    const U = 5.5 * V.ZVR; // one machine unit, in screen px at this zoom
+    const lift = 150 * V.T_HS * V.ZVR * E.z;
     const ey = eby - lift;
     const hp = Math.max(0, E.hp / 100);
     const dying = hp < 0.2;

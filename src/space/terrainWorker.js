@@ -31,6 +31,7 @@ onmessage = (e) => {
     nowT: c.nowT,
     RS: c.RS,
     ZV: c.ZV,
+    ZVC: c.ZVC,
     HORIZON: c.HORIZON,
     T_CT: c.T_CT,
     T_HS: c.T_HS,

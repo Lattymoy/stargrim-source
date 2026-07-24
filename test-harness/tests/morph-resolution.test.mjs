@@ -83,4 +83,63 @@ t.ok('a resolution change drops the buffer rather than resizing it to itself', (
   return /terBuf = null;/.test(m[0]) && !/sizeBuffers\(V\.BW, V\.BH\)/.test(m[0]);
 });
 
+// ── S1a: THE TWO SCALES ───────────────────────────────────────────────────
+// The bug this exists to prevent: S1 moved the projection OFFSETS (BW/2, HORIZON)
+// into buffer space and left the SCALE (ZV) in canvas space. At RS 2 the world then
+// drew at twice its correct scale -- the machine sat 30.8% down the frame instead of
+// 46.3% -- and every gate stayed green, because a wrongly-SCALED world is still
+// perfectly on-grid and a golden hash says a frame moved, never that it moved wrongly.
+// Three scenarios were re-baselined onto the wrong frame before measurement caught it.
+//
+// The cure was naming the missing concept. These laws keep the two names apart.
+const view = stripCode(readFileSync('src/space/surfaceView.js', 'utf8'));
+const kernel = stripCode(readFileSync('src/space/terrainKernel.js', 'utf8'));
+const drive = stripCode(readFileSync('src/space/surfaceDrive.js', 'utf8'));
+
+t.ok('the view declares BOTH the authored lens and the render scale', () =>
+  /\bZV:/.test(view) && /\bZVR:/.test(view) && /\bRS:/.test(view),
+);
+
+// THE LOAD-BEARING LAW. V.ZV is sim state; every DRAW must read V.ZVR. If a render
+// site reads V.ZV again it is scaling buffer-space geometry by a canvas-space number,
+// which is the original defect exactly.
+t.ok('every V.ZV read is the ease, a ZVR derivation, or a deliberate canvas-lens pass', () => {
+  const files = [
+    'src/space/surfaceWorld.js',
+    'src/space/surfaceCombat.js',
+    'src/space/wreckRender.js',
+    'src/space/extractorRig.js',
+    'src/space/surfaceDrive.js',
+    'src/space/surfaceAtmo.js',
+  ];
+  // The three legitimate contexts. Anything else is a DRAW scaling buffer-space
+  // geometry by a canvas-space number -- the S1a defect, exactly.
+  const ALLOWED = [
+    /V\.ZV \+= \(zTgtV - V\.ZV\)/, // the sim eases the authored lens
+    /V\.ZVR = V\.ZV \/ /, // the render scale is derived from it
+    /ZVC: V\.ZV,/, // the canvas lens handed to the kernel for canvas-authored margins
+  ];
+  const strays = [];
+  for (const f of files)
+    for (const line of stripCode(readFileSync(f, 'utf8')).split('\n'))
+      if (/V\.ZV\b(?!R)/.test(line) && !ALLOWED.some((re) => re.test(line))) strays.push(line.trim());
+  return strays.length === 0;
+});
+
+t.ok('the sim eases the authored lens and derives the render scale beside it', () =>
+  /V\.ZV \+= \(zTgtV - V\.ZV\)/.test(drive) && /V\.ZVR = V\.ZV \/ \(V\.RS \|\| 1\)/.test(drive),
+);
+
+t.ok('the frame head derives the render scale too, so a pre-tick frame is not stale', () =>
+  /V\.RS = RS;/.test(world) && /V\.ZVR = V\.ZV \/ RS;/.test(world),
+);
+
+// RS MUST NOT APPEAR IN THE RASTER. It carried three separate meanings in there and
+// the mixture is what broke. ZV (the render scale) already carries it.
+t.ok('rasterTerrain never mentions RS -- the render scale already carries it', () => {
+  const m = kernel.match(/export function rasterTerrain\(ctx\)[\s\S]*?\n}/);
+  if (!m) return false;
+  return !/\bRS\b/.test(m[0]);
+});
+
 t.done();

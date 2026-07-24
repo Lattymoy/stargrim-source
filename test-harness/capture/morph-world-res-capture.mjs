@@ -139,7 +139,25 @@ window.__measure = (w, h, pad, grid) => {
   // THE MACHINE MUST BE IN FRAME. A probe that measures grass passes forever;
   // the first cut of this capture did exactly that and looked fine.
   if (!box) return { err: 'NO MACHINE IN FRAME' };
-  return { ink: box.n, box, grid: grid || 1, runs: runLengths(d, w, box, grid || 1) };
+  // The machine's CENTRE as a fraction of the frame. RS must change RESOLUTION, not
+  // FRAMING -- so the same world feature has to land at the same fraction at every
+  // RS. This is the measurement that caught S1a: 0.463 at RS 1 against 0.308 at
+  // RS 2, while every structural gate stayed green, because a wrongly-SCALED world
+  // is still perfectly on-grid and a golden hash says a frame moved, never that it
+  // moved wrongly.
+  let sx = 0, sy = 0, n = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    for (const k in INKS) {
+      const c = INKS[k];
+      if (d[i] === c[0] && d[i + 1] === c[1] && d[i + 2] === c[2]) { sx += x; sy += y; n++; break; }
+    }
+  }
+  return {
+    ink: box.n, box, grid: grid || 1,
+    cx: n ? sx / n / w : 0, cy: n ? sy / n / h : 0,
+    runs: runLengths(d, w, box, grid || 1),
+  };
 };
 window.__ready = 1;
 </script>`;
@@ -189,15 +207,29 @@ await server.close();
 
 let bad = 0;
 console.log('');
-console.log('panel                          grid   ink px   1px runs   odd runs / total');
+console.log('panel                          grid   ink px   1px runs   odd runs / total   centre (x,y)');
 for (const [label, m] of rows) {
   if (m.err) { console.log(`${label.padEnd(30)} ${m.err}`); bad++; continue; }
   console.log(
     `${label.padEnd(30)} ${String(m.grid).padStart(4)}   ${String(m.ink).padStart(6)}   ` +
-      `${String(m.runs.one).padStart(8)}   ${String(m.runs.odd).padStart(8)} / ${m.runs.total}`,
+      `${String(m.runs.one).padStart(8)}   ${String(m.runs.odd).padStart(8)} / ${String(m.runs.total).padEnd(6)}` +
+      `  (${m.cx.toFixed(3)}, ${m.cy.toFixed(3)})`,
   );
 }
 console.log('');
-console.log('LAW: a world-anchored sprite on an N-pixel grid has ZERO odd-length runs.');
+console.log('LAW 1: a world-anchored sprite on an N-pixel grid has ZERO odd-length runs.');
+// LAW 2 compares the two REAL panels (A native, B classic). Panel C is the S0
+// SIMULATION and is deliberately excluded: it renders the whole scene into a
+// half-size frame without dividing the sprite scales, so its framing differs BY
+// CONSTRUCTION -- that caveat is in the arc doc and is why C is not a control.
+const mNative = rows[0][1], mClassic = rows[1][1];
+const dx = Math.abs(mNative.cx - mClassic.cx), dy = Math.abs(mNative.cy - mClassic.cy);
+const TOL = 0.01; // one world pixel at RS 2 on a 320px frame is ~0.006
+const framed = dx <= TOL && dy <= TOL;
+console.log(
+  `LAW 2: RS changes RESOLUTION, not FRAMING -- native vs classic centre drift ` +
+    `(${dx.toFixed(4)}, ${dy.toFixed(4)}) vs tolerance ${TOL}: ${framed ? 'HELD' : 'BROKEN'}`,
+);
+if (!framed) bad++;
 console.log('panels written to', OUT);
 if (bad) process.exitCode = 1;

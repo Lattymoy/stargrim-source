@@ -310,6 +310,98 @@ S1 moved the destination -- the law is unchanged, the spelling follows the code,
 and the composite's own present is gated by `morph-resolution` so neither half is
 left unowned.
 
+## S1a — THE TWO SCALES: CORRECTION, SHIPPED 2026-07-24
+
+**S1 shipped incomplete and I did not catch it before pushing.** The record matters
+more than the tidiness here, because of HOW it survived.
+
+S1 moved the projection's OFFSETS into buffer space -- `projX` returns
+`V.BW / 2 + ...`, `projY` returns `V.HORIZON + ...` -- and left the SCALE in canvas
+space: `* V.ZV`, canvas px per world unit. The terrain kernel divided its own scales
+by RS; the sprite projection did not. At RS 2 the world therefore drew at twice its
+correct scale. **Measured: the machine sat 46.3% down the frame at RS 1 and 30.8% at
+RS 2.**
+
+### Why every gate stayed green
+
+- **The golden cannot see it.** A hash says a frame MOVED. It never says it moved
+  WRONGLY. S1's three QUALITY scenarios moved, that movement was expected, and I
+  re-baselined them onto the wrong frame and called it intended.
+- **The grid law cannot see it either.** A wrongly-SCALED world is still perfectly
+  on the grid: panel B read 0 odd runs both before and after the correction.
+- **`native` is RS 1**, where every division is by 1, so all 17 default scenarios
+  were byte-identical and the arithmetic looked settled.
+
+It was caught by asking a question no gate asked: *does the same world feature land
+at the same place at both resolutions?*
+
+### The root cause was a missing name
+
+`V.ZV` silently meant "canvas px per world unit". After S1 the renderer needed
+"buffer px per world unit" and **there was no name for it**, so the wrong one was
+reachable at every one of 102 call sites. The cure is the name:
+
+- **`V.ZV`** -- the AUTHORED LENS, canvas px per world unit. Sim state, eased per form
+  by `updateMorph`, deliberately independent of any graphics setting: deriving it from
+  RS would jolt the camera when the player changed a resolution preset.
+- **`V.ZVR`** -- the RENDER SCALE, buffer px per world unit = `ZV / RS`. What every
+  draw and every projection uses. Derived at the sim's ease AND at the frame head, so
+  a frame drawn before the first tick is never scaled by a stale value.
+- **`V.RS`** -- mirrored onto the view so `ZVR` is derivable from the sim, which does
+  not otherwise know the render resolution.
+
+102 render-side reads swept across six modules. `V.ZV` now survives in exactly three
+contexts, and that is a gated law: the ease, `ZVR`'s derivation, and the deliberate
+`ZVC` pass that hands the kernel the canvas lens for canvas-authored margins (the far
+clip's 120px, which must cover the same WORLD distance at every resolution).
+
+**RS has left the terrain raster entirely.** It carried three separate meanings in
+there and the mixture is what broke. It now appears in exactly two places: deriving
+the buffer size, and the present blit.
+
+### The proof
+
+| panel | grid | ink px | odd runs | centre (x, y) |
+| --- | --- | --- | --- | --- |
+| A native RS 1 | 1 | 247 | 0 / 1197 | (0.451, 0.463) |
+| B classic RS 2 | 2 | 232 | 0 / 750 | **(0.452, 0.463)** |
+| C the S0 simulation | 2 | 988 | 0 / 1820 | (0.403, 0.308) |
+
+**Framing drift native vs classic: (0.0007, 0.0005)** against a 0.01 tolerance --
+about one world pixel. The machine is also the same on-screen size again (38px vs
+36px, within one world pixel), where before the correction it was 76px.
+
+Panel C is the S0 SIMULATION and is deliberately NOT a control: it renders the whole
+scene into a half-size frame without dividing the sprite scales, so its framing
+differs by construction. That caveat was written down at S0 and is exactly the defect
+S1 then reproduced in the live renderer -- **the simulation's known flaw became the
+implementation's real one, and nobody noticed because the numbers agreed.**
+
+**PARITY: 17 of 20 unmoved again** -- the 102-site rename is provably inert at RS 1,
+including all six DRIVEN scenarios. The 3 QUALITY scenarios moved OFF the wrong
+baseline onto the corrected frame, re-baselined honestly in this commit.
+
+`near-clip.test.mjs` went red and was right to: it pins **RS 2** deliberately and
+drives the real `rasterTerrain`, so it was the one gate positioned to notice the
+payload contract change. Moved onto the new contract.
+
+**perf, corrected:** ALL GROUPS INSIDE BUDGET. **RS 2 now costs 43% of RS 1** (52.23
+vs 120.71), RS 3 27%, RS 4 19% -- cheaper than the 54% measured on the wrong frame,
+because that frame was drawing more world than it should have.
+
+### The laws added
+
+`morph-resolution` grew to 14 asserts: the view declares both scales; every `V.ZV`
+read is one of the three allowed contexts; the sim eases the lens and derives the
+render scale beside it; the frame head derives it too; and `rasterTerrain` never
+mentions RS. Break-proofed against three further classes -- a draw scaling by the
+canvas lens again (the defect itself), RS creeping back into the raster, and the sim
+dropping the derivation.
+
+The instrument gained **LAW 2: RS changes RESOLUTION, not FRAMING**, comparing the
+two real panels' centre fractions. That is the measurement that would have caught
+this on day one, and it is now run by one command.
+
 ## S2 — NEXT
 
 The machine is on the grid but is still relatively 2x large at RS 2, because

@@ -704,8 +704,9 @@ export function rasterTerrain(ctx) {
     camZ,
     camVert,
     camShX,
-    RS,
-    ZV,
+    ZV, // the RENDER scale: buffer px per world unit (V.ZVR). Already carries RS.
+    ZVC, // the AUTHORED lens in canvas px per world unit (V.ZV), for canvas-authored margins
+
     HORIZON,
     T_CT,
     T_HS,
@@ -761,10 +762,23 @@ export function rasterTerrain(ctx) {
   terData32.fill(((255 << 24) | (HZ[2] << 16) | (HZ[1] << 8) | HZ[0]) >>> 0);
   depthBuf.fill(-1e9); // sky/far: never occludes the rover
   heightBuf.fill(-1e9);
-  const HORs = HORIZON / RS,
-    CTs = (T_CT / RS) * ZV,
-    HS = (T_HS / RS) * ZV;
-  const NEARr = (BH - HORIZON) / (T_CT * ZV) + 14;
+  // UNITS ([[Morph Resolution Coherence Arc]] S1a, 2026-07-24). Everything here is
+  // in WORLD-BUFFER pixels. HORIZON and BH arrive that way because V.BW/V.BH became
+  // the world size when the composite buffer landed, and ZV is now V.ZVR -- the
+  // RENDER scale, buffer px per world unit, which already carries RS.
+  //
+  // RS itself no longer appears in this function. It used to, three times over, and
+  // the mixture is what broke: the offsets moved to buffer space while the scales
+  // stayed in canvas space, so at RS 2 the world drew at twice its correct scale and
+  // the machine sat 30.8% down the frame instead of 46.3%. A hash cannot catch that
+  // -- the golden said the frame MOVED, never that it moved WRONGLY, and three
+  // scenarios were re-baselined onto the wrong frame before measurement caught it.
+  // The cure was naming the missing concept: see V.ZV vs V.ZVR in surfaceView.js.
+  const HORs = HORIZON,
+    CTs = T_CT * ZV,
+    HS = T_HS * ZV;
+  // buffer px / (buffer px per world unit) = world units, at any RS.
+  const NEARr = (BH - HORIZON) / CTs + 14;
   // THE NEAR CLIP MUST CLEAR THE GROUND IT LANDS ON (Mac 2026-07-20: "with large tall
   // structures it warps"). NEARr is the relY whose projection lands on the LAST ROW when
   // the surface sits at camera height -- it is derived for dh = 0, with a flat 14u margin.
@@ -783,11 +797,14 @@ export function rasterTerrain(ctx) {
   // 121u = 250u of reach, the largest of the five -- rounded up to 320.
   const NEAR_DR = 32,
     NEAR_MAXEXT = 320;
-  const FARr = -HORIZON / (T_CT * ZV) - 120 / ZV;
+  // 120 is a CANVAS-px margin, so it divides by the canvas lens -- otherwise the far
+  // clip would move a different world distance at each resolution, which is the
+  // framing drift this whole correction exists to remove.
+  const FARr = -HORIZON / CTs - 120 / ZVC;
   const FOGINV = 1 / -FARr;
   const e = 2.2;
   for (let sx = 0; sx < TBW; sx++) {
-    const wx = cam.x + camShX + ((sx - TBW / 2) * RS) / ZV;
+    const wx = cam.x + camShX + (sx - TBW / 2) / ZV;
     let yhigh = TBH;
     let step = 2.0;
     // one probe on level ground (it clears immediately and nearR stays NEARr, so the

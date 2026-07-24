@@ -23,7 +23,22 @@ export const V = {
   nowT: 0,
   dtReal: 0,
   // projection / camera
-  ZV: 1.25, // vertical projection scale; eased per form (rover 1.25 / walker 1.45, proto 2502-2509)
+  //
+  // TWO SCALES, AND THE DIFFERENCE MATTERS ([[Morph Resolution Coherence Arc]] S1a).
+  // ZV is the authored camera lens in CANVAS px per world unit -- sim state, eased
+  // per form by updateMorph, and deliberately independent of any graphics setting.
+  // ZVR is the RENDER scale, buffer px per world unit = ZV / RS, and it is what
+  // every draw and every projection must use now that the world rasterises into a
+  // buffer at 1/RS. Before S1a the second concept had no name, which is exactly how
+  // the offsets (BW/2, HORIZON) moved to buffer space while the scale stayed in
+  // canvas space: at RS 2 the world drew at twice its correct scale and the machine
+  // sat 30.8% down the frame instead of 46.3%.
+  //
+  // Rule: if it is compared against BW/BH/HORIZON, or sizes something drawn into the
+  // composite, it is ZVR. ZV is read only to derive ZVR and by the sim that eases it.
+  ZV: 1.25, // AUTHORED LENS, canvas px/world unit; eased per form (rover 1.25 / walker 1.45)
+  ZVR: 1.25, // RENDER scale, buffer px/world unit = ZV / RS. Derived, never authored.
+  RS: 1, // the world pixel size in canvas px; owned by surfaceWorld, mirrored here so ZVR is derivable
   T_CT: 1, // terrain tilt (from camTilt; boot-assigned, re-derived per frame under combat)
   T_HS: 1.25, // elevation -> screen px (relief; compresses a touch at the steeper combat angle)
   HORIZON: 0,

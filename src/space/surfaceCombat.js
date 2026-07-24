@@ -90,7 +90,7 @@ export function drawEventRing(g, wx, wy, radius, o) {
   if (!RENDER_FEATURES.eventRings) return;
   const cx = projX(wx);
   const cy = projY(wy, elevAt(wx, wy));
-  const rx = radius * V.ZV;
+  const rx = radius * V.ZVR;
   const ry = rx * V.T_CT;
   const pulse = o.pulse != null ? o.pulse : 1;
   const rgb = o.rgb;
@@ -154,7 +154,7 @@ function drawEnemyActor(e) {
   const eh = elevAt(e.x, e.y);
   const esx = projX(e.x);
   const esy = projY(e.y, eh); // the GROUND point under the enemy
-  const liftZ = e.z * V.T_HS * V.ZV; // hop / launch height -> screen px
+  const liftZ = e.z * V.T_HS * V.ZVR; // hop / launch height -> screen px
   if (esx < -60 || esx > V.BW + 60 || esy < -60 || esy > V.BH + 60) return;
   const espd = Math.hypot(e.vx, e.vy);
   // the slam plays the greatsword booster-slam (seq 2) at NATURAL speed (1-to-1 with the
@@ -180,7 +180,7 @@ function drawEnemyActor(e) {
     ...(slamAtk ? { atk: slamAtk } : {}),
   });
   // the seq-2 booster-slam rockets the body up (atkLift), exactly like the player's slam
-  const eLift = slamAtk ? (walkerPose.atkLift || 0) * V.T_HS * V.ZV : 0;
+  const eLift = slamAtk ? (walkerPose.atkLift || 0) * V.T_HS * V.ZVR : 0;
   // snapshot the morph's live muzzle joint NOW -- walkerPose is shared and the body render
   // (and the next enemy) will clobber it before the Lancer bore FX draws below
   const eMuzzle = walkerPose.muzzle
@@ -196,7 +196,7 @@ function drawEnemyActor(e) {
     pitch: 0,
     roll: 0,
     susp: null,
-    scale: ROVER_SCALE * V.ZV * (0.6 + 0.4 * hk),
+    scale: ROVER_SCALE * V.ZVR * (0.6 + 0.4 * hk),
     ox: esbw * 0.5,
     oy: esbh * 0.62,
     sunDir: SUN.dir,
@@ -216,15 +216,15 @@ function drawEnemyActor(e) {
     bands: 4,
     anchorY: V.ROVER_ANCHOR,
   });
-  const ew = V.enemyBuf.width * V.ZV,
-    ehh = V.enemyBuf.height * V.ZV;
-  const bodyY = Math.round(esy - V.ROVER_ANCHOR * V.ZV - liftZ - eLift);
+  const ew = V.enemyBuf.width * V.ZVR,
+    ehh = V.enemyBuf.height * V.ZVR;
+  const bodyY = Math.round(esy - V.ROVER_ANCHOR * V.ZVR - liftZ - eLift);
   V.gctx.globalAlpha = e.dead ? Math.max(0, 1 - (e.fadeT || 0) / 0.4) : 1;
   V.gctx.drawImage(V.enemyBuf, Math.round(esx - ew / 2), bodyY, ew, ehh);
   // ── EMITTER FX (the Lancer's bore), pose-projected onto the live joints so
   //    they sit on the rig exactly like the player's. (proto 4439) ──
   if (!e.dead) {
-    const eSC = ROVER_SCALE * V.ZV,
+    const eSC = ROVER_SCALE * V.ZVR,
       eSTl = Math.sin(0.92);
     const ePose = {
       heading: e.heading,
@@ -263,7 +263,7 @@ function drawEnemyActor(e) {
         const rb = rmx * e.aimX + rmy * e.aimY;
         const rc = rmx * rmx + rmy * rmy - V.arena.radius * V.arena.radius;
         const rt = -rb + Math.sqrt(Math.max(0, rb * rb - rc)); // forward wall hit
-        const boreZ = 9 * V.T_HS * V.ZV;
+        const boreZ = 9 * V.T_HS * V.ZVR;
         const [lsx, lsy0] = w2sG(e.x + e.aimX * 8, e.y + e.aimY * 8); // bore
         const [lex, ley0] = w2sG(e.x + e.aimX * (8 + rt), e.y + e.aimY * (8 + rt)); // wall
         const lsy = lsy0 - boreZ,
@@ -273,34 +273,34 @@ function drawEnemyActor(e) {
         V.gctx.lineCap = 'round';
         // 1) FIXED full lane -- faint, marks where the rounds will travel (the boundary)
         V.gctx.strokeStyle = 'rgba(255,70,55,0.16)';
-        V.gctx.lineWidth = 7 * (V.ZV / 2.2);
+        V.gctx.lineWidth = 7 * (V.ZVR / 2.2);
         V.gctx.beginPath();
         V.gctx.moveTo(lsx, lsy);
         V.gctx.lineTo(lex, ley);
         V.gctx.stroke();
         // 2) GROWING charge fill -- a bright beam racing down the lane to the wall
         V.gctx.strokeStyle = 'rgba(255,95,62,' + (0.32 + 0.4 * ck).toFixed(3) + ')';
-        V.gctx.lineWidth = 7 * (V.ZV / 2.2);
+        V.gctx.lineWidth = 7 * (V.ZVR / 2.2);
         V.gctx.beginPath();
         V.gctx.moveTo(lsx, lsy);
         V.gctx.lineTo(fex, fey);
         V.gctx.stroke();
         // 3) hot core + a bright cap at the fill's leading edge (the charge front)
         V.gctx.strokeStyle = 'rgba(255,215,195,' + (0.4 + 0.5 * ck).toFixed(3) + ')';
-        V.gctx.lineWidth = 1.8 * (V.ZV / 2.2);
+        V.gctx.lineWidth = 1.8 * (V.ZVR / 2.2);
         V.gctx.beginPath();
         V.gctx.moveTo(lsx, lsy);
         V.gctx.lineTo(fex, fey);
         V.gctx.stroke();
-        eGlow(fex, fey, (2.5 + 2 * ck) * (V.ZV / 2.2), '255,210,180', 0.5 + 0.4 * ck);
+        eGlow(fex, fey, (2.5 + 2 * ck) * (V.ZVR / 2.2), '255,210,180', 0.5 + 0.4 * ck);
         // the swelling charge orb at the bore
-        const rad = (3 + 8 * ck) * (V.ZV / 2.2);
+        const rad = (3 + 8 * ck) * (V.ZVR / 2.2);
         eGlow(mx, my, rad, '255,110,70', 0.3 + 0.5 * ck); // swelling red charge
         eGlow(mx, my, rad * 0.45, '255,230,200', 0.45 + 0.5 * ck); // hot core
       }
       if (e.muzzleT > 0) {
         const k = Math.min(1, e.muzzleT / 0.08);
-        const rad = 20 * (V.ZV / 2.2) * (0.7 + 0.5 * k);
+        const rad = 20 * (V.ZVR / 2.2) * (0.7 + 0.5 * k);
         const g2 = V.gctx.createRadialGradient(mx, my, 0, mx, my, rad);
         g2.addColorStop(0, 'rgba(255,242,228,' + (0.95 * k).toFixed(2) + ')');
         g2.addColorStop(0.35, 'rgba(255,120,80,' + (0.72 * k).toFixed(2) + ')');
@@ -368,8 +368,8 @@ export function drawCombatOverlays(P) {
     for (const bo of bolts) {
       const bx2 = projX(bo.x),
         by2 = projY(bo.y, elevAt(bo.x, bo.y));
-      const byz = by2 - bo.z * V.T_HS * V.ZV;
-      const LEN = 9 * V.ZV; // the bolt's drawn length (screen px)
+      const byz = by2 - bo.z * V.T_HS * V.ZVR;
+      const LEN = 9 * V.ZVR; // the bolt's drawn length (screen px)
       const tx2 = bx2 - bo.dx * LEN,
         ty2 = byz - bo.dy * LEN * V.T_CT;
       V.gctx.save();
@@ -411,8 +411,8 @@ export function drawCombatOverlays(P) {
     // LANCER ROUNDS: the same slug draw in hostile RED, so incoming fire reads instantly (proto 5001)
     for (const bo of enemyBolts) {
       const [bx2, by2] = w2sG(bo.x, bo.y);
-      const byz = by2 - bo.z * V.T_HS * V.ZV;
-      const LEN = 9 * V.ZV;
+      const byz = by2 - bo.z * V.T_HS * V.ZVR;
+      const LEN = 9 * V.ZVR;
       const tx2 = bx2 - bo.dx * LEN,
         ty2 = byz - bo.dy * LEN * V.T_CT;
       V.gctx.save();
@@ -461,8 +461,8 @@ export function drawCombatOverlays(P) {
       const k = 1 - fl.age / fl.life;
       const x1 = projX(fl.x),
         y1 = projY(fl.y, elevAt(fl.x, fl.y));
-      const fy = y1 - fl.z * V.ZV;
-      const fr = 9 * V.ZV * 0.45 * (0.6 + 0.6 * k);
+      const fy = y1 - fl.z * V.ZVR;
+      const fr = 9 * V.ZVR * 0.45 * (0.6 + 0.6 * k);
       const fg = V.gctx.createRadialGradient(x1, fy, 0, x1, fy, fr);
       fg.addColorStop(0, 'rgba(255,244,214,' + (0.85 * k).toFixed(2) + ')');
       fg.addColorStop(0.5, 'rgba(255,176,84,' + (0.5 * k).toFixed(2) + ')');
@@ -478,7 +478,7 @@ export function drawCombatOverlays(P) {
   if (V.arena) {
     for (const L of lobShells) {
       const sx = projX(L.x),
-        sy = projY(L.y, elevAt(L.x, L.y)) - L.z * V.T_HS * V.ZV;
+        sy = projY(L.y, elevAt(L.x, L.y)) - L.z * V.T_HS * V.ZVR;
       V.gctx.fillStyle = '#ffd9a0';
       V.gctx.fillRect(sx - 2, sy - 2, 4, 4);
       V.gctx.fillStyle = 'rgba(255,156,64,0.55)';
@@ -494,7 +494,7 @@ export function drawCombatOverlays(P) {
       }
       const cxp = projX(r.x),
         cyp = projY(r.y, elevAt(r.x, r.y));
-      const rad = (4 + 30 * k) * V.ZV;
+      const rad = (4 + 30 * k) * V.ZVR;
       V.gctx.save();
       V.gctx.globalAlpha = 0.7 * (1 - k);
       V.gctx.strokeStyle = '#ffe9c4';
@@ -512,7 +512,7 @@ export function drawCombatOverlays(P) {
   if (isShip && buggy.morphS > 0.7) {
     const tt = Math.min(1, Math.hypot(buggy.vx, buggy.vy) / 70);
     if (tt > 0.08) {
-      const SCl = ROVER_SCALE * V.ZV,
+      const SCl = ROVER_SCALE * V.ZVR,
         STl = Math.sin(0.92);
       const pose = {
         heading: buggy.heading,
@@ -528,7 +528,7 @@ export function drawCombatOverlays(P) {
       let pA = lampPos([nz[0] - 15, nz[1], nz[2]]); // a point further aft -> the plume axis
       if (Math.abs(shipTilt) > 0.015) {
         const cxR = sgx,
-          cyR = groundSY + (roverBuf.height / 2 - V.ROVER_ANCHOR) * (1 + buggy.sq) * V.ZV;
+          cyR = groundSY + (roverBuf.height / 2 - V.ROVER_ANCHOR) * (1 + buggy.sq) * V.ZVR;
         const ca = Math.cos(shipTilt),
           sa = Math.sin(shipTilt);
         const rot = (p) => [
@@ -546,8 +546,8 @@ export function drawCombatOverlays(P) {
       const px = -dy,
         py = dx; // perpendicular (plume width)
       const flick = 0.82 + Math.random() * 0.36;
-      const len = (17 * tt + 7) * flick * V.ZV;
-      const wid = (1.2 * tt + 1.2) * V.ZV;
+      const len = (17 * tt + 7) * flick * V.ZVR;
+      const wid = (1.2 * tt + 1.2) * V.ZVR;
       const tipX = pN[0] + dx * len,
         tipY = pN[1] + dy * len;
       V.gctx.save();
@@ -608,7 +608,7 @@ export function drawCombatOverlays(P) {
       const bx = projX(mk.x),
         by = projY(mk.y, elevAt(mk.x, mk.y));
       const tipX = bx,
-        tipY = by - h * V.T_HS * V.ZV;
+        tipY = by - h * V.T_HS * V.ZVR;
       V.gctx.save();
       // the stem: a tapered beam, transparent at the ground → colour at the tip
       const grad = V.gctx.createLinearGradient(bx, by, tipX, tipY);
@@ -666,7 +666,7 @@ export function drawCombatOverlays(P) {
       const k = sl.age / sl.life;
       const cxp = projX(sl.x),
         cyp = projY(sl.y, elevAt(sl.x, sl.y));
-      const rOut = sl.range * V.ZV * (0.8 + 0.45 * k); // sweeps outward
+      const rOut = sl.range * V.ZVR * (0.8 + 0.45 * k); // sweeps outward
       const rIn = rOut * 0.52;
       const a0 = sl.face - sl.arc,
         a1 = sl.face + sl.arc;
@@ -695,7 +695,7 @@ export function drawCombatOverlays(P) {
       }
       f.z += f.vy * V.dtReal; // rise (the fade fraction now lives in floaterAlpha)
       const fx = projX(f.x),
-        fy = projY(f.y, elevAt(f.x, f.y)) - f.z * V.ZV;
+        fy = projY(f.y, elevAt(f.x, f.y)) - f.z * V.ZVR;
       // the style is shared with the cavern (src/space/combatFloaters.js): a heavy dark
       // stroke under the fill, so a number stays legible over any ground beneath it
       drawFloater(V.gctx, f, fx, fy);
@@ -736,7 +736,7 @@ export function drawCombatOverlays(P) {
       }
       const bob = d.z === 0 && !d.vac ? Math.sin((d.age + d.x) * 3) * 1.5 : 0;
       const ddx = projX(d.x),
-        ddy = projY(d.y, elevAt(d.x, d.y)) - d.z * V.ZV - bob;
+        ddy = projY(d.y, elevAt(d.x, d.y)) - d.z * V.ZVR - bob;
       V.gctx.save();
       if (d.kind === 'core') {
         V.gctx.globalAlpha = 0.95;

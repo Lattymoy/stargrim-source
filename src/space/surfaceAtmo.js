@@ -311,8 +311,8 @@ export function renderArrivalAtmo(ctx, w, h) {
     const tex = cruise ? (above ? L.texTiledTop : L.texTiledUnder) : above ? L.texTop : L.texUnder;
     const span = CLOUD.span;
     const texelW = span / tex.width;
-    const sa = V.ZV * texelW;
-    const sd = V.T_CT * V.ZV * texelW;
+    const sa = V.ZVR * texelW;
+    const sd = V.T_CT * V.ZVR * texelW;
     // wind + camera parallax as one world-space scroll. The cruise field tiles, so its offset
     // wraps over one texture span: same image (the field is periodic) but the fill coords stay
     // bounded when flying far. The arrival patch keeps the raw offset (its travel is tiny).
@@ -322,10 +322,10 @@ export function renderArrivalAtmo(ctx, w, h) {
       scrollX %= span;
       scrollY %= span;
     }
-    const e = V.BW / 2 + V.ZV * (scrollX - span / 2 - V.camShX);
+    const e = V.BW / 2 + V.ZVR * (scrollX - span / 2 - V.camShX);
     // the deck is distant atmosphere: it ignores camVert (the speed rumble / landing bob) so it
     // stays steady instead of bobbing with the ship. camVert is ~0 during the arrival anyway.
-    const f = V.HORIZON - dZ * V.T_HS * V.ZV + V.T_CT * V.ZV * (scrollY - span / 2);
+    const f = V.HORIZON - dZ * V.T_HS * V.ZVR + V.T_CT * V.ZVR * (scrollY - span / 2);
     if (op > 0.004) {
       ctx.save();
       ctx.globalAlpha = clamp01(op);

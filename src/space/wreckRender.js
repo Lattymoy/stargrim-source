@@ -168,8 +168,8 @@ function drawWreckPlume(w, sx, sy, t) {
     const k = i / puffs;
     const drift = Math.sin(t * 0.6 + i * 1.7 + w.key * 0.001) * 5 * (0.3 + k);
     const px = sx + drift;
-    const py = sy - 8 - k * 52 * V.ZV;
-    const r = (2.5 + k * 11) * V.ZV;
+    const py = sy - 8 - k * 52 * V.ZVR;
+    const r = (2.5 + k * 11) * V.ZVR;
     // cools from the flame's smoke stop toward the sky as it climbs, matching
     // the geometry path's own ramp so near and far read as one effect
     const a = 0.3 * (1 - k) + 0.05;
@@ -237,7 +237,7 @@ export function renderWreckSites(t) {
       _sight.drawn++;
       if (isBurning(w)) _sight.burning++;
       _sight.keys.push(w.key);
-      _sight.hits.push({ d: dist, lod: 'full', px: Math.round(WRECK_PX * 2 * V.ZV) });
+      _sight.hits.push({ d: dist, lod: 'full', px: Math.round(WRECK_PX * 2 * V.ZVR) });
     }
 
     const rec = wreckFaces(w);
@@ -308,10 +308,10 @@ export function renderWreckSites(t) {
         V.gctx.globalAlpha = shA;
         depthClipDraw(
           rec.shadow,
-          Math.round(sx - sox * V.ZV),
-          Math.round(sy + 1 - soy * V.ZV),
-          sbw * V.ZV,
-          sbh * V.ZV,
+          Math.round(sx - sox * V.ZVR),
+          Math.round(sy + 1 - soy * V.ZVR),
+          sbw * V.ZVR,
+          sbh * V.ZVR,
           w.y - cam.y,
           gz,
           undefined,
@@ -325,8 +325,8 @@ export function renderWreckSites(t) {
     // when the walker's wider zoom kicked in. ZV eases per form (rover 1.25 / walker
     // 1.45), so reading it here keeps a wreck locked to the same world scale the player
     // is drawn at.
-    const dw = N * V.ZV;
-    const dh = N * V.ZV;
+    const dw = N * V.ZVR;
+    const dh = N * V.ZVR;
     V.gctx.imageSmoothingEnabled = false;
     depthClipDraw(
       rec.buf,
