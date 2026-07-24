@@ -161,6 +161,22 @@ fees -- keeping the 5-glint grain:
 
 E starts useless like Shield; S+ nearly halves upkeep without erasing it.
 
+### HANGAR slot curve (LOCKED, Mac, 2026-07-24)
+
+Total morph slots, cap 6. A hangarless vessel holds only the 1 active morph.
+
+| Grade | Slots |
+| --- | --- |
+| E | 1 |
+| D | 1 |
+| C | 2 |
+| B | 3 |
+| A | 4 |
+| S | 5 |
+| S+ | 6 |
+
+E grants nothing over hangarless -- the E-useless pattern (Shield, GALLEY).
+
 **Crew roll weights (LOCKED, Mac, 2026-07-24):** E 8 / D 20 / C 34 / B 22 /
 A 12 / S 3 / **S+ 1** -- the point for S+ comes out of C; the ENGINE's weighting
 shifts mass upward from this base. The shipped grade-base stats (80..120 +
