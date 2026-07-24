@@ -547,6 +547,21 @@ export function renderRoverSprite(buf, faces, C, o) {
   const SC = o.scale,
     CX = bw / 2,
     CY = o.anchorY != null ? o.anchorY : bh * 0.6;
+  // RASTER-TIME DEFORMATION ([[Morph Resolution Coherence Arc]] S2). A caller that
+  // squashes or leans its sprite used to do it by BLITTING the finished raster at a
+  // different size or through a rotation -- which resamples, so the sprite's own
+  // pixels stop being uniform with each other and the pattern churns frame to frame.
+  // Applying both here means the sprite is BUILT deformed and every pixel it writes
+  // is a whole pixel of the target buffer.
+  //   scaleX/scaleY -- non-uniform scale (the landing squash). Default: uniform SC.
+  //   tilt          -- screen-space lean in radians about the anchor (ship banking).
+  // All three default to the previous behaviour exactly, so the other four callers
+  // (figures, enemies, wrecks, departures) are untouched.
+  const SCX = o.scaleX != null ? o.scaleX : SC,
+    SCY = o.scaleY != null ? o.scaleY : SC;
+  const TL = o.tilt || 0,
+    tlc = Math.cos(TL),
+    tls = Math.sin(TL);
 
   // rotate a vector through pitch (x,z) -> roll (y,z) -> heading (x,y)
   const rot = (x, y, z) => {
@@ -604,8 +619,13 @@ export function renderRoverSprite(buf, faces, C, o) {
       const d = R3[1] * ct + R3[2] * st;
       mDep += d;
       pd.push(d);
-      const sx = CX + R3[0] * SC,
-        sy = CY + (R3[1] * ct - R3[2] * st) * SC;
+      // deform in SPRITE space (about the anchor), then place. Order matters: the
+      // squash is an axis-aligned world effect and the lean is a screen rotation, so
+      // scale first and rotate second -- rotating first would shear the squash.
+      const dx0 = R3[0] * SCX,
+        dy0 = (R3[1] * ct - R3[2] * st) * SCY;
+      const sx = CX + (TL ? dx0 * tlc - dy0 * tls : dx0),
+        sy = CY + (TL ? dx0 * tls + dy0 * tlc : dy0);
       scr.push([sx, sy]);
       if (sx < bx0) bx0 = sx;
       if (sx > bx1) bx1 = sx;
