@@ -1,21 +1,10 @@
-// Starfarer core (pure). Determinism, the six-stat pipeline, mark integrity,
-// the blood-mark permadeath spiral, squad auras, and sanitize idempotency.
-// See docs/bible/03-Systems/Starfarers.md. Adapted from vestige-gps.
+// Starfarer core (pure). Determinism, the LIVE record shape (the three Grade
+// stats + the weapon), the vestige shed, and sanitize idempotency. The
+// six-stat pipeline, marks and the blood-mark spiral retired 2026-07-24
+// ([[Vestige Retirement Arc]]). See docs/bible/03-Systems/Starfarers.md.
 
-import {
-  generate,
-  getComputedStats,
-  getMarkEffects,
-  getMarkFlags,
-  getSquadBonuses,
-  sanitizeStarfarer,
-  STAT_KEYS,
-  GRADES,
-  PERSONALITIES,
-  MARKS_BORN,
-  MARKS_UNIQUE,
-  MARK_CAP,
-} from '../../src/starfarer/index.js';
+import { generate, sanitizeStarfarer, GRADES, PERSONALITIES } from '../../src/starfarer/index.js';
+import { gradeValue, CREW_WEAPON_CLASSES } from '../../src/grade/ladder.js';
 import { harness } from '../lib/harness.mjs';
 
 const t = harness('starfarer');
@@ -40,22 +29,21 @@ ok('sequential seeds diverge (names)', () => {
 });
 
 // ── structure sweep ──
-ok('sweep: valid structure + finite stats', () => {
+// Re-anchored (Vestige Retirement Arc S2): the six stats and marks are
+// retired, so the sweep asserts the LIVE record -- the three Grade stats, a
+// valid weapon, and NO vestige shape anywhere in 5000 seeds.
+ok('sweep: valid structure, live stats, no vestige fields', () => {
   for (let i = 0; i < 5000; i++) {
     const s = generate(i * 7 + 1);
     if (!GRADES[s.grade]) return false;
     if (!PERSONALITIES.find((p) => p.id === s.personality.id)) return false;
-    // marks: no dupes, valid ids, count within grade range
-    const ids = s.marks.map((m) => m.id);
-    if (new Set(ids).size !== ids.length) return false;
-    if (ids.some((id) => !MARKS_BORN[id])) return false;
-    const [lo, hi] = GRADES[s.grade].bornMarks;
-    if (s.marks.length < lo || s.marks.length > hi) return false;
-    if (s.uniqueMark && !MARKS_UNIQUE[s.uniqueMark.id]) return false;
-    const cs = getComputedStats(s);
-    for (const k of STAT_KEYS) {
-      if (!Number.isFinite(cs[k]) || cs[k] < 0 || cs[k] > 400) return false;
+    if (s.prof !== gradeValue(s.grade) || s.hitpoints !== gradeValue(s.grade)) return false;
+    if (!Number.isFinite(s.speedPct) || s.speedPct <= 0) return false;
+    if (!s.weapon || !CREW_WEAPON_CLASSES.includes(s.weapon.cls)) return false;
+    for (const dead of ['marks', 'uniqueMark', 'baseStats', 'bloodMark']) {
+      if (dead in s) return false;
     }
+    if ('stats' in s.personality) return false;
   }
   return true;
 });
@@ -75,100 +63,32 @@ ok('gradePool forces grade', () => {
 });
 
 // ── stat pipeline ──
-ok('computed = base + personality + marks', () => {
-  const s = generate(4242);
-  const gd = GRADES[s.grade];
-  const ps = s.personality.stats || {};
-  const fx = getMarkEffects(s);
-  const cs = getComputedStats(s);
-  for (const k of STAT_KEYS) {
-    if (cs[k] !== gd.base + (ps[k] || 0) + fx[k]) return false;
-  }
-  return true;
-});
-
-ok('a +stat born mark raises that stat by its effect', () => {
-  // craft a clean survivor with only Ironclad (+15 hlth)
-  const s = generate(7);
-  s.marks = [{ id: 'ironclad', ...MARKS_BORN.ironclad, origin: 'born' }];
-  s.uniqueMark = null;
-  const gd = GRADES[s.grade];
-  const ps = s.personality.stats || {};
-  return getComputedStats(s).hlth === gd.base + (ps.hlth || 0) + 15;
-});
-
-ok('null survivor -> default-grade block', () => {
-  const cs = getComputedStats(null);
-  return STAT_KEYS.every((k) => cs[k] === GRADES.C.base);
-});
-
 // ── mark flags ──
-ok('mark flags aggregate (lootFind)', () => {
-  const s = generate(8);
-  s.marks = [{ id: 'scavenger', ...MARKS_BORN.scavenger, origin: 'born' }];
-  return Math.abs(getMarkFlags(s).lootFind - 0.15) < 1e-9;
-});
-
 // ── squad auras (data-only) ──
-ok('getSquadBonuses sums Leader squadAll across living', () => {
-  const leader = generate(50);
-  leader.uniqueMark = { id: 'leader', ...MARKS_UNIQUE.leader, origin: 'unique' };
-  leader.alive = true;
-  const dead = generate(51);
-  dead.uniqueMark = { id: 'leader', ...MARKS_UNIQUE.leader, origin: 'unique' };
-  dead.alive = false; // must not count
-  const bonus = getSquadBonuses({ starfarers: [leader, dead] });
-  return STAT_KEYS.every((k) => bonus[k] === 10);
-});
-
 // ── sanitize: garbage in -> valid out ──
-ok('sanitize coerces unknown grade + personality + drops bad marks', () => {
+ok('sanitize coerces the grade + personality and SHEDS every vestige field', () => {
   const junk = {
     seed: 1,
     grade: 'Z',
     personality: { id: 'nonexistent', stats: { meta: 99, hlth: 5 } },
     marks: [{ id: 'quick_hands' }, { id: 'ironclad' }],
     uniqueMark: { id: 'bogus' },
-    bloodMark: { type: 'shattered' }, // retired: sanitize must SHED this
+    baseStats: { hlth: 3 },
+    bloodMark: { type: 'shattered' },
+    bloodMarksRecovered: 4,
   };
   const s = sanitizeStarfarer(junk);
   if (!GRADES[s.grade]) return false;
   if (!PERSONALITIES.find((p) => p.id === s.personality.id)) return false;
-  if (s.personality.stats.meta !== undefined) return false; // stale key dropped
-  if (s.marks.some((m) => !MARKS_BORN[m.id])) return false; // quick_hands dropped
-  if (s.uniqueMark !== null) return false;
-  if ('bloodMark' in s) return false; // the retired field is shed, not nulled
-  if (!STAT_KEYS.every((k) => typeof s.baseStats[k] === 'number')) return false;
-  return true;
+  // the retired shapes are DELETED, not nulled -- a legacy save comes back clean
+  for (const dead of ['marks', 'uniqueMark', 'baseStats', 'bloodMark', 'bloodMarksRecovered']) {
+    if (dead in s) return false;
+  }
+  if ('stats' in s.personality) return false;
+  return s.prof === gradeValue(s.grade) && !!s.weapon;
 });
 
 // ── sanitize enforces generate's invariants (regression: deep-audit findings) ──
-ok('sanitize dedupes marks (no double-count)', () => {
-  const s = sanitizeStarfarer({
-    seed: 1,
-    grade: 'C',
-    personality: { id: 'modest', stats: {} },
-    marks: [{ id: 'ironclad' }, { id: 'ironclad' }, { id: 'ironclad' }],
-    uniqueMark: null,
-    bloodMark: null,
-  });
-  const ids = s.marks.map((m) => m.id);
-  return new Set(ids).size === ids.length && getMarkEffects(s).hlth === 15;
-});
-
-ok('sanitize caps marks at MARK_CAP', () => {
-  const tooMany = Object.keys(MARKS_BORN).map((id) => ({ id })); // 10 > cap 8
-  const s = sanitizeStarfarer({
-    seed: 2,
-    grade: 'C',
-    personality: { id: 'modest', stats: {} },
-    marks: tooMany,
-    uniqueMark: null,
-    bloodMark: null,
-  });
-  return s.marks.length === MARK_CAP;
-});
-
 // ── sanitize idempotency: 10,000-op stress ──
 ok('sanitize idempotent over 10k random mutations', () => {
   // seeded harness RNG (reproducible)
@@ -178,8 +98,6 @@ ok('sanitize idempotent over 10k random mutations', () => {
     return st / 4294967296;
   };
   const pick = (a) => a[Math.floor(rnd() * a.length)];
-  const bornIds = Object.keys(MARKS_BORN);
-  const uniqueIds = Object.keys(MARKS_UNIQUE);
   const grades = Object.keys(GRADES);
   const persIds = PERSONALITIES.map((p) => p.id);
 
@@ -190,21 +108,11 @@ ok('sanitize idempotent over 10k random mutations', () => {
     for (let o = 0; o < ops; o++) {
       const op = Math.floor(rnd() * 8);
       if (op === 0) s.grade = pick([...grades, 'Z', '', null]);
+      // a legacy record still carrying the retired shapes is fair fuzz input:
+      // sanitize must shed them and stay idempotent doing it
       else if (op === 1)
-        s.personality = {
-          id: pick([...persIds, 'ghost']),
-          stats: {
-            hlth: Math.floor(rnd() * 20) - 10,
-            meta: 5,
-            [pick(STAT_KEYS)]: Math.floor(rnd() * 20) - 10,
-          },
-        };
-      else if (op === 2)
-        s.marks = Array.from({ length: Math.floor(rnd() * 6) }, () => ({
-          id: pick([...bornIds, 'quick_hands', 'thick_skin']),
-        }));
-      else if (op === 3) s.uniqueMark = rnd() < 0.5 ? { id: pick([...uniqueIds, 'bogus']) } : null;
-      else if (op === 5) delete s.baseStats;
+        s.personality = { id: pick([...persIds, 'ghost']), stats: { hlth: 5, meta: 9 } };
+      else if (op === 5) s.marks = [{ id: 'quick_hands' }, { id: 'ironclad' }];
       else if (op === 6) s.alive = pick([true, false, 'maybe', undefined]);
       else if (op === 7) delete s.id;
     }
@@ -216,10 +124,10 @@ ok('sanitize idempotent over 10k random mutations', () => {
     }
     // s1 must itself be VALID, not merely stable
     if (!GRADES[s1.grade]) return false;
-    if (s1.marks.some((m) => !MARKS_BORN[m.id])) return false;
-    const mids = s1.marks.map((m) => m.id);
-    if (new Set(mids).size !== mids.length) return false; // no dupes
-    if (s1.marks.length > MARK_CAP) return false; // within cap
+    if (s1.prof !== gradeValue(s1.grade) || !s1.weapon) return false;
+    for (const dead of ['marks', 'uniqueMark', 'baseStats', 'bloodMark']) {
+      if (dead in s1) return false; // the shed must survive the fuzz
+    }
   }
   return true;
 });

@@ -23,16 +23,7 @@ import {
   CREW_SPEED_PCT,
   CREW_WEAPON_CLASSES,
 } from '../grade/ladder.js';
-import {
-  STAT_KEYS,
-  GRADES,
-  DEFAULT_GRADE,
-  GENDERS,
-  PERSONALITIES,
-  MARKS_BORN,
-  MARKS_UNIQUE,
-  MARK_CAP,
-} from './data.js';
+import { GRADES, DEFAULT_GRADE, GENDERS, PERSONALITIES } from './data.js';
 
 // Avalanche-mix the seed before the LCG. A plain LCG's first output barely
 // depends on the low seed bits, so without this, sequential identity seeds
@@ -50,13 +41,6 @@ function mixSeed(x) {
 // Seeded RNG for a starfarer, mixed so neighbouring seeds diverge.
 function makeStarfarerRng(seed) {
   return makeRng(mixSeed((seed | 0) >>> 0 || 1));
-}
-
-// Zeroed stat block over the six keys.
-function zeroStats() {
-  const s = {};
-  for (const k of STAT_KEYS) s[k] = 0;
-  return s;
 }
 
 // ── THE CREW WEAPON (Grade System, 2026-07-24) ──
@@ -152,40 +136,26 @@ export function generate(seed, options = {}) {
     }
   }
 
-  // Personality + its stat offsets. randomStat personalities spike one key.
+  // Personality — flavor only since the marks retirement (Vestige Retirement
+  // Arc S2). Its stat offsets are gone with the six-stat model.
   const personality = pick(PERSONALITIES);
-  const personalityStats = { ...personality.stats };
-  if (personality.randomStat) {
-    const key = STAT_KEYS[Math.floor(r() * STAT_KEYS.length)];
-    personalityStats[key] = (personalityStats[key] || 0) + personality.randomStat;
-  }
 
-  // Born marks — count by grade, no duplicates, drawn from the born pool.
-  const marks = [];
-  const usedMarkIds = new Set();
+  // ── RETIRED DRAWS, DELIBERATELY KEPT (the arc's displacement law) ────────
+  // Marks are retired (Mac, 2026-07-24), but their draws came BEFORE the wage
+  // and payEvery below, so removing them would slide the stream and rewrite
+  // every seeded identity in every save. The DATA leaves; the DRAWS stay,
+  // exactly as many as before, and their results are discarded.
+  //   - randomStat personalities spiked one stat key: 1 draw when set.
+  //   - born marks: 1 draw for the count, then 1 per mark.
+  //   - the unique mark: 1 chance draw, plus 1 more only when it hits.
+  // BORN_POOL_N is the retired table's size: the loop could never exhaust it
+  // (max 6 marks against 10 entries), and the guard keeps that true forever.
+  if (personality.randomStat) r();
   const [minMarks, maxMarks] = gradeDef.bornMarks;
   const markCount = ri(minMarks, maxMarks);
-  const bornPool = Object.entries(MARKS_BORN);
-  for (let i = 0; i < markCount; i++) {
-    const avail = bornPool.filter(([id]) => !usedMarkIds.has(id));
-    if (!avail.length) break;
-    const e = avail[Math.floor(r() * avail.length)];
-    usedMarkIds.add(e[0]);
-    marks.push({ id: e[0], ...e[1], origin: 'born' });
-  }
-
-  // Unique mark — rare roll by grade chance, one max.
-  let uniqueMark = null;
-  if (r() < gradeDef.uniqueChance) {
-    const up = Object.entries(MARKS_UNIQUE);
-    const e = up[Math.floor(r() * up.length)];
-    uniqueMark = { id: e[0], ...e[1], origin: 'unique' };
-  }
-
-  // baseStats = grade base + personality offset (pre-marks snapshot, for UI).
-  // The live values come from getComputedStats, which re-derives + adds marks.
-  const baseStats = zeroStats();
-  for (const k of STAT_KEYS) baseStats[k] = gradeDef.base + (personalityStats[k] || 0);
+  const BORN_POOL_N = 10;
+  for (let i = 0; i < markCount && i < BORN_POOL_N; i++) r();
+  if (r() < gradeDef.uniqueChance) r();
 
   // Wage scales with grade across the 15..100 band. The ladder is S/A/B/C/D/E by
   // rarity (weights 3/12/22/35/20/8), so the band is walked in that order rather
@@ -210,12 +180,7 @@ export function generate(seed, options = {}) {
     personality: {
       id: personality.id,
       label: personality.label,
-      stats: personalityStats,
-      randomStat: personality.randomStat || null,
     },
-    marks,
-    uniqueMark,
-    baseStats,
     // ── THE THREE STATS (Grade System, 2026-07-24) ──
     // Proficiency and Hitpoints ARE the grade's integer value (E=1 .. S+=7);
     // Speed is the crew curve's percent of the cavern foot 112. Derived from
@@ -248,116 +213,6 @@ export function generate(seed, options = {}) {
     // deferred: equipment, appearance — see Starfarers.md (left behind in Piece 1)
   };
   return surv;
-}
-
-// ── STAT PIPELINE ──
-
-// Sum a set of effects into a stat-delta accumulator (six keys only).
-function addEffects(acc, effects) {
-  if (!effects) return;
-  for (const k of STAT_KEYS) {
-    if (typeof effects[k] === 'number') acc[k] += effects[k];
-  }
-}
-
-/**
- * Aggregate stat deltas from all marks (born + unique + blood). A blood mark
- * disables one existing mark (its disabledMarkId), so that mark's effects drop.
- * @returns {object} stat-delta block over the six keys
- */
-export function getMarkEffects(survivor) {
-  const acc = zeroStats();
-  if (!survivor) return acc;
-  if (Array.isArray(survivor.marks)) {
-    for (const m of survivor.marks) {
-      if (!m) continue;
-      addEffects(acc, m.effects);
-    }
-  }
-  if (survivor.uniqueMark) addEffects(acc, survivor.uniqueMark.effects);
-  return acc;
-}
-
-/**
- * Aggregate flag-based modifiers from all marks (lootFind, backpackBonus,
- * inventoryPersist, squadAll, ...). Forward-proofed: returns the union of
- * whatever flags the active marks carry. Consumers read what they understand.
- * @returns {object}
- */
-export function getMarkFlags(survivor) {
-  const result = { lootFind: 0, backpackBonus: 0, movementTickPenalty: 0 };
-  if (!survivor) return result;
-  const all = [...(survivor.marks || [])];
-  if (survivor.uniqueMark) all.push(survivor.uniqueMark);
-  for (const m of all) {
-    if (!m || !m.flags) continue;
-    for (const [k, v] of Object.entries(m.flags)) {
-      if (typeof v === 'number') result[k] = (result[k] || 0) + v;
-      else result[k] = v; // structured flags (e.g. inventoryPersist) pass through
-    }
-  }
-  return result;
-}
-
-/**
- * The full computed stat block: grade base + personality offset + mark effects,
- * over the six keys. The single source of truth consumed by the survival sim,
- * ship stations, and UI. Re-derived each call (marks change over a life).
- * @returns {object} { hlth, tol, pilot, gun, eng, way }
- */
-export function getComputedStats(survivor) {
-  const out = zeroStats();
-  if (!survivor) {
-    for (const k of STAT_KEYS) out[k] = GRADES[DEFAULT_GRADE].base;
-    return out;
-  }
-  const gd = GRADES[survivor.grade] || GRADES[DEFAULT_GRADE];
-  const ps = (survivor.personality && survivor.personality.stats) || {};
-  const fx = getMarkEffects(survivor);
-  for (const k of STAT_KEYS) out[k] = gd.base + (ps[k] || 0) + fx[k];
-  return out;
-}
-
-// ── SQUAD (data-only while solo) ──
-
-/**
- * Sum squad-wide auras (Leader's squadAll) across all living starfarers.
- * The method exists + is correct, but has NO consumer while the game is solo
- * (one deployed at a time) — exactly as vestige left it NOT WIRED. It lights
- * up when "take them along" expands to a crewed party.
- */
-export function getSquadBonuses(saveData) {
-  const result = zeroStats();
-  if (!saveData || !Array.isArray(saveData.starfarers)) return result;
-  for (const s of saveData.starfarers) {
-    if (!s || !s.alive) continue;
-    const all = [...(s.marks || [])];
-    if (s.uniqueMark) all.push(s.uniqueMark);
-    for (const m of all) {
-      if (!m || !m.flags) continue;
-      if (typeof m.flags.squadAll === 'number') {
-        for (const k of STAT_KEYS) result[k] += m.flags.squadAll;
-      }
-    }
-  }
-  return result;
-}
-
-// ── MARK HELPERS ──
-
-export function isAtCap(survivor) {
-  return (survivor.marks || []).length >= MARK_CAP;
-}
-function hasMark(survivor, markId) {
-  return (survivor.marks || []).some((m) => m.id === markId);
-}
-/** Add an acquired mark (respects cap + no-dupes). Returns true if added. */
-export function addMark(survivor, mark) {
-  if (!survivor) return false;
-  if (!survivor.marks) survivor.marks = [];
-  if (isAtCap(survivor) || hasMark(survivor, mark.id)) return false;
-  survivor.marks.push(mark);
-  return true;
 }
 
 /** Mark a starfarer dead, recording death context. */
@@ -401,7 +256,6 @@ export function sanitizeStarfarer(survivor) {
 
   // Grade
   if (!GRADES[survivor.grade]) survivor.grade = DEFAULT_GRADE;
-  const gd = GRADES[survivor.grade];
 
   // ── THE THREE STATS + THE WEAPON (Grade System, 2026-07-24) ──
   // All derive from grade/seed, so a legacy record hydrates to exactly what a
@@ -424,69 +278,19 @@ export function sanitizeStarfarer(survivor) {
   if (!('seat' in survivor)) survivor.seat = null;
   if (!survivor.id) survivor.id = `sf_${(survivor.seed | 0) >>> 0}`;
 
-  // Personality — must be a known one; keep its offsets but drop stale keys.
+  // Personality — must be a known one. Flavor only since the marks retirement
+  // (S2): its stat offsets went with the six-stat model.
   const valid = PERSONALITIES.find((p) => survivor.personality && p.id === survivor.personality.id);
-  if (!valid) {
-    survivor.personality = {
-      id: PERSONALITIES[0].id,
-      label: PERSONALITIES[0].label,
-      stats: { ...PERSONALITIES[0].stats },
-      randomStat: PERSONALITIES[0].randomStat || null,
-    };
-  } else {
-    const cleanStats = {};
-    const src = survivor.personality.stats || {};
-    for (const k of STAT_KEYS) {
-      if (typeof src[k] === 'number') cleanStats[k] = src[k];
-    }
-    survivor.personality = {
-      id: valid.id,
-      label: valid.label,
-      stats: cleanStats,
-      randomStat: survivor.personality.randomStat || valid.randomStat || null,
-    };
+  const per = valid || PERSONALITIES[0];
+  survivor.personality = { id: per.id, label: per.label };
+
+  // THE VESTIGE FIELDS ARE SHED, not nulled (Vestige Retirement Arc S1-S2):
+  // the injury law replaced the blood-mark spiral and Mac retired marks with
+  // the six-stat model, so a legacy record comes back CLEAN through this one
+  // load door rather than carrying dead shapes forward forever.
+  for (const dead of ['bloodMark', 'bloodMarksRecovered', 'marks', 'uniqueMark', 'baseStats']) {
+    if (dead in survivor) delete survivor[dead];
   }
-
-  // Marks — drop any unknown id, dedupe (keep first), cap at MARK_CAP, and
-  // re-stamp canonical fields from the table. Enforces the same invariants
-  // generate() + addMark() guarantee, so a corrupted save can't double-count a
-  // mark's effect or exceed the cap.
-  if (!Array.isArray(survivor.marks)) survivor.marks = [];
-  const seenMarks = new Set();
-  survivor.marks = survivor.marks
-    .filter((m) => {
-      if (!m || !MARKS_BORN[m.id] || seenMarks.has(m.id)) return false;
-      seenMarks.add(m.id);
-      return true;
-    })
-    .slice(0, MARK_CAP)
-    .map((m) => ({ id: m.id, ...MARKS_BORN[m.id], origin: 'born' }));
-
-  // Unique mark — keep only if valid.
-  if (survivor.uniqueMark) {
-    if (MARKS_UNIQUE[survivor.uniqueMark.id]) {
-      survivor.uniqueMark = {
-        id: survivor.uniqueMark.id,
-        ...MARKS_UNIQUE[survivor.uniqueMark.id],
-        origin: 'unique',
-      };
-    } else {
-      survivor.uniqueMark = null;
-    }
-  } else {
-    survivor.uniqueMark = null;
-  }
-
-  // The BLOOD MARK is retired (Vestige Retirement Arc S1): the [[Grade System]]
-  // injury law replaced the spiral, so a legacy record simply sheds the field.
-  if (survivor.bloodMark) delete survivor.bloodMark;
-  if (survivor.bloodMarksRecovered != null) delete survivor.bloodMarksRecovered;
-
-  // baseStats — always a full six-key block from grade + personality.
-  const ps = survivor.personality.stats || {};
-  const base = {};
-  for (const k of STAT_KEYS) base[k] = gd.base + (ps[k] || 0);
-  survivor.baseStats = base;
 
   // Counters
   for (const c of ['missionsCompleted', 'missionsFailed', 'kills']) {

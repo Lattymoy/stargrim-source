@@ -63,7 +63,10 @@ ok('every starfarer: prof = hitpoints = the grade value, speed = the curve', () 
   }),
 );
 ok('every starfarer rolls a real weapon: a class of the three, a ladder grade', () =>
-  allOf(crew, (s) => s.weapon && CREW_WEAPON_CLASSES.includes(s.weapon.cls) && isGrade(s.weapon.grade)),
+  allOf(
+    crew,
+    (s) => s.weapon && CREW_WEAPON_CLASSES.includes(s.weapon.cls) && isGrade(s.weapon.grade),
+  ),
 );
 ok('S+ crew exist and land near the 1% weight (0.3%..2.5% over 3000)', () => {
   const n = crew.filter((s) => s.grade === 'S+').length;
@@ -170,6 +173,31 @@ ok('restored station BOOKS ride the same shape hydration as the crew', () => {
   } catch {
     return false;
   }
+});
+
+// ── THE DISPLACEMENT LAW (Vestige Retirement Arc S2) ─────────────────────
+// Marks are retired but their DRAWS stay, because they came before the wage
+// and payEvery in the stream: drop one and every seeded identity slides.
+// These identities were captured from the pre-removal tree and cover ALL
+// THREE draw branches -- the plain path, a randomStat personality (one extra
+// draw), and a unique-mark HIT (two extra draws). The old single pin could
+// not see the last two: seed 424242 is a C grade whose unique roll misses,
+// so a removed unique draw passed it green. This leg is the fix.
+const IDENTITY_PINS = [
+  [0, 'Kevlar', 'C', 45, 4],
+  [1, 'Kevlar', 'C', 45, 4],
+  [7, 'Blade', 'C', 60, 4], // randomStat personality: +1 draw
+  [17, 'Cobalt', 'C', 55, 1], // randomStat
+  [6, 'Zenith', 'B', 50, 2], // unique-mark HIT: +2 draws
+  [10, 'Judge', 'B', 50, 3], // unique-mark HIT
+  [24, 'Sledge', 'C', 55, 1], // unique-mark HIT
+  [424242, 'Basalt', 'C', 40, 3],
+];
+ok('every retired draw is still drawn: the pre-removal identities hold exactly', () => {
+  return IDENTITY_PINS.every(([seed, name, grade, wage, payEvery]) => {
+    const s = generate(seed);
+    return s.name === name && s.grade === grade && s.wageGlint === wage && s.payEvery === payEvery;
+  });
 });
 
 t.done();

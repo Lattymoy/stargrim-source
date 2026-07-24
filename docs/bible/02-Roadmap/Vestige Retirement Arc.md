@@ -41,11 +41,27 @@ went stale unchallenged. S3 fixes the instrument, not just the symptom.
   death branch; two source-contract legs follow it there. Red-proven twice
   (the kill hand-rolled again; sanitize keeping the retired field). Pin
   holds. 106/106.
-- **S2 -- marks + the six-stat pipeline.** `MARKS_BORN`, `MARKS_UNIQUE`,
-  `MARK_CAP`, `addMark`/`hasMark`/`isAtCap`/`getMarkEffects`/`getMarkFlags`,
-  `getComputedStats`, `getSquadBonuses`, `zeroStats`, `STAT_KEYS`/`STATS`/
-  `UNIVERSAL_STATS`/`APTITUDE_STATS`, and the record's `marks`, `uniqueMark`,
-  `baseStats`, `personality.stats`. The draws stay.
+- **S2 SHIPPED 2026-07-24 -- marks + the six-stat pipeline.** Removed:
+  `MARKS_BORN`, `MARKS_UNIQUE`, `MARK_CAP`, `STAT_KEYS`, `STATS`,
+  `UNIVERSAL_STATS`, `APTITUDE_STATS` (data); `zeroStats`, `addEffects`,
+  `getMarkEffects`, `getMarkFlags`, `getComputedStats`, `getSquadBonuses`,
+  `isAtCap`, `hasMark`, `addMark` (generator); thirteen more barrel
+  re-exports. The record sheds `marks`, `uniqueMark`, `baseStats` and
+  `personality.stats` -- personality is identity + label only now. Sanitize
+  DELETES all five retired shapes through the one load door, so a legacy save
+  comes back clean and stays idempotent doing it. ~505 lines out across S1+S2.
+  **The draws stayed, and are now PROVEN to stay** (below). 106/106.
+
+  **THE PROBE THAT MEASURED NOTHING -- on the record.** The first red-proof of
+  the displacement law passed GREEN with a draw deleted. Cause: the single pin
+  `generate(424242)` is a C-grade whose unique-mark roll misses, so the branch
+  that draws twice was never on its path -- the guard could not see the very
+  thing it was supposed to guard. Fixed properly: the pre-removal tree was
+  checked out as a git worktree, 4000 seeded identities captured from it, and
+  the post-removal tree compared against them -- **0 mismatches of 4000**. The
+  gate now pins eight identities chosen to cover ALL THREE draw branches (the
+  plain path, a randomStat personality at +1 draw, and a unique-mark HIT at +2
+  draws), each red-proven by deleting its draw.
 - **S3 -- the ledger sweep + the instrument.** `hangarCapacity`, `SPILL_MAX`,
   the stale `hangarLevel` comment; then teach `deadScan` that a barrel
   re-export and a gate reference are not consumers, and re-run the ledger.

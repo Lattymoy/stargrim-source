@@ -10,27 +10,10 @@
 // Deferred: stat->system wiring, appearance (crew rig), recruitment, equipment.
 // ─────────────────────────────────────────────────────────────
 
-export {
-  STAT_KEYS,
-  STATS,
-  UNIVERSAL_STATS,
-  APTITUDE_STATS,
-  GRADES,
-  DEFAULT_GRADE,
-  PERSONALITIES,
-  MARKS_BORN,
-  MARKS_UNIQUE,
-  MARK_CAP,
-} from './data.js';
+export { GRADES, DEFAULT_GRADE, PERSONALITIES } from './data.js';
 
 export {
   generate,
-  getComputedStats,
-  getMarkEffects,
-  getMarkFlags,
-  getSquadBonuses,
-  isAtCap,
-  addMark,
   kill,
   isDeployable,
   getDeployedSurvivor,
