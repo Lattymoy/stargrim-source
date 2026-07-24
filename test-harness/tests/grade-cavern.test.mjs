@@ -4,6 +4,7 @@
 // combo string, and the six-foe roster's HP rescales onto the ladder's
 // hit-count table. The assertions run the pure builder AND a real sim.
 import { makeCrewCombo } from '../../src/dungeon/crewWeapons.js';
+import { SLASH_RATE, SLASH_IMPACT_PH } from '../../src/ui/figure.js';
 import { createCavernSim, CAVERN_FOOT_SPEED } from '../../src/dungeon/cavernSim.js';
 import { makeFoe, SLAMMER } from '../../src/dungeon/foes.js';
 import { comboCycle, comboReach, ENEMY_R } from '../../src/space/combatCore.js';
@@ -40,6 +41,10 @@ ok('range rides the class band: rifle E 130 -> S+ 190, melee 22 -> 40', () => {
     makeCrewCombo('melee', 'E').steps[0].range === 22 &&
     makeCrewCombo('melee', 'S+').steps[0].range === crewWeaponRange('melee', 'S+')
   );
+});
+ok('melee rides the AUTHORED blade: one step = one slash cycle, strike on the impact phase', () => {
+  const m = makeCrewCombo('melee', 'B');
+  return m.steps.every((st) => st.dur === 1 / SLASH_RATE && st.strikeAt === SLASH_IMPACT_PH);
 });
 ok('guns are guns, melee is not; melee closes heavy', () => {
   const m = makeCrewCombo('melee', 'C');

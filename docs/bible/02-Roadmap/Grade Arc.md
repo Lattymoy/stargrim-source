@@ -53,15 +53,35 @@ combat revisit), crafting (named future block).
 
 ## Log
 
+- **S4 CORRECTION 2026-07-24 (Mac caught it):** the "melee pose is an
+  authoring need" claim was WRONG -- figure.js has always carried the
+  two-handed blade (`blade` carry + `slash` swing, figureSlashPhase's
+  authored wind-up/impact/recovery with SLASH_RATE / SLASH_IMPACT_PH exported
+  as the one source of truth for flinch sync). The needless pistol-borrow is
+  gone: melee crew wear the blade, the swing PHASE-LOCKS to the combo clock
+  (morph.t = comboT while slashing), and the melee step's rhythm IS the
+  authored cycle -- dur = 1 / SLASH_RATE, strikeAt = SLASH_IMPACT_PH -- so
+  the hit lands on the pose's impact frame by construction. Gate leg added,
+  red-proven (an invented cadence fires). The error's root: trusting the
+  On-Foot arc's prose over an exhaustive read of the pose keys.
+- **S4 CORRECTION 2026-07-24 (Mac caught it):** the "melee pose is an
+  authoring need" claim was WRONG -- figure.js has always carried the
+  two-handed blade (`blade` carry + `slash` swing, figureSlashPhase's
+  authored wind-up/impact/recovery with SLASH_RATE / SLASH_IMPACT_PH exported
+  as the one source of truth for flinch sync). The needless pistol-borrow is
+  gone: melee crew wear the blade, the swing PHASE-LOCKS to the combo clock
+  (morph.t = comboT while slashing), and the melee step's rhythm IS the
+  authored cycle -- dur = 1 / SLASH_RATE, strikeAt = SLASH_IMPACT_PH -- so
+  the hit lands on the pose's impact frame by construction. Gate leg added,
+  red-proven (an invented cadence fires). The error's root: trusting the
+  On-Foot arc's prose over an exhaustive read of the pose keys.
 - **S4 SHIPPED 2026-07-24.** Crew-only caverns are REAL. `crewWeapons.js`
   turns the fixed-for-life roll into a live combatCore string (damage = grade
   x class factor, steps = Ticks, range = the class band; rhythm is feel);
   `cavernSim` mounts the ACTIVE crew whole -- Hitpoints pool with the one-hit
   law (foe DMG retires underground), the crew speed curve, the rolled class,
   E-floor when no record exists; the scene plumbs `getActive`, drops the
-  morph strings from entry, borrows the pistol carry for melee INTERIM (the
-  melee pose stays Mac's npc-editor authoring need), and draws 1-7 hitpoint
-  pips; `foes.js` HP rides the ladder's rescale. TWO gate repairs the stage
+  morph strings from entry, and draws 1-7 hitpoint pips; `foes.js` HP rides the ladder's rescale. TWO gate repairs the stage
   forced, both re-anchored on the law rather than magic numbers:
   `dungeon-foes` (its spec-HP kill blows under-killed the rescaled pools and
   hung a fade-wait forever -- blows now spend the foe's own pool) and

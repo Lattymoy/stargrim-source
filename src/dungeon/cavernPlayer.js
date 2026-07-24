@@ -46,7 +46,9 @@ export function createPlayerRender({ field, view, combo = null }) {
     comboT: 0,
     weapon: 'rifle', // the crew's rolled class: 'melee' | 'pistol' | 'rifle' (S4)
     rifleCarry: 1, // two-handed low-ready hold, including while sprinting
-    pistolCarry: 0, // handgun carry; melee borrows it INTERIM until its pose is authored
+    pistolCarry: 0, // handgun carry (the pistol class)
+    bladeCarry: 0, // the two-handed melee blade, drawn and held
+    slash: 0, // the authored swing (figureSlashPhase), phase-locked to the combo clock
     shoot: 0, // combat aim, 0..1: low-ready out of a fight, raised and firing in one
     t: 0,
     draw(vctx) {
@@ -74,6 +76,8 @@ export function createPlayerRender({ field, view, combo = null }) {
         run: P.figRun,
         rifle: P.rifleCarry,
         pistol: P.pistolCarry,
+        blade: P.bladeCarry,
+        slash: P.slash,
         shoot: P.shoot,
       });
       const bc = figBuf.getContext('2d');

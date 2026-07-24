@@ -21,7 +21,10 @@ on-foot mode itself.
   random weapon at generation** -- since 2026-07-24 the pool is **Melee, Pistol
   or Rifle** (equal thirds), never swappable, the weapon's grade rolled
   independently ([[Grade System]]); the on-foot figure uses the piloted
-  starfarer's roll (a melee pose is a needed addition). Until
+  starfarer's roll. (CORRECTION 2026-07-24: the melee pose was NEVER missing --
+  figure.js has always carried the two-handed blade layers, `blade` + `slash`
+  with authored figureSlashPhase timing; the cavern wears them since Grade Arc
+  S4's correction pass.) Until
   pick-a-starfarer exists, a stand-in starfarer's roll is used.
 - **Combat is auto-shoot, same as the morph.** The figure fires automatically
   when an enemy comes into range, mirroring the morph's auto-combo trigger. No

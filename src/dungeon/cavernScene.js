@@ -303,12 +303,16 @@ export class CavernScene extends Scene {
     morph.comboT = sim.comboT;
     morph.weapon = sim.weapon;
     morph.rifleCarry = sim.weapon === 'rifle' ? 1 : 0;
-    // Melee's own swing pose is an AUTHORING NEED (Mac's npc-editor); until it
-    // exists the melee class borrows the pistol's close-quarters carry so the
-    // figure reads armed. Pistol uses its true pose.
-    morph.pistolCarry = sim.weapon === 'pistol' || sim.weapon === 'melee' ? 1 : 0;
+    morph.pistolCarry = sim.weapon === 'pistol' ? 1 : 0;
+    // ── THE BLADE (correction, 2026-07-24) ── the figure has ALWAYS carried
+    // the two-handed melee layer (figure.js: blade + slash, authored timing).
+    // Melee crew wear it for real: carry up, and the SWING phase-locks to the
+    // combo clock so the strike lands on the authored impact frame -- the
+    // one-source-of-truth sync figureSlashPhase exists for.
+    morph.bladeCarry = sim.weapon === 'melee' ? 1 : 0;
+    morph.slash = sim.weapon === 'melee' && sim.comboActive ? 1 : 0;
     morph.shoot = sim.shoot;
-    morph.t = this._t;
+    morph.t = sim.weapon === 'melee' && sim.comboActive ? sim.comboT : this._t;
 
     terrain.render(ctx, sim.camX + (sim.shakeX || 0), sim.camY, W, H);
     overlay.drawArena(ctx);

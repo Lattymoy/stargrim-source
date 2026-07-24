@@ -19,14 +19,18 @@ import {
   crewWeaponRange,
   CREW_WEAPON_CLASSES,
 } from '../grade/ladder.js';
+import { SLASH_RATE, SLASH_IMPACT_PH } from '../ui/figure.js';
 
-// Per-class rhythm (feel, not law): seconds per step, the rest beat after a
-// full string, the strike instant inside a step, the aim arc, and the knock.
+// Per-class rhythm: the guns' cadence is feel; MELEE's is NOT -- it is the
+// figure's AUTHORED blade swing (figure.js: figureSlashPhase). One step = one
+// full slash cycle and the strike lands exactly on the authored impact phase,
+// the one-source-of-truth those constants exist for, so pose and hit can
+// never drift apart.
 const FEEL = Object.freeze({
   melee: Object.freeze({
-    dur: 0.42,
-    rest: 0.5,
-    strikeAt: 0.5,
+    dur: 1 / SLASH_RATE,
+    rest: 0.2,
+    strikeAt: SLASH_IMPACT_PH,
     arc: 1.6,
     knock: 90,
     stepIn: 8,
