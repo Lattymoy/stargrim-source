@@ -58,6 +58,20 @@ duplicate loader draft briefly aliased the other's imports; caught by lint,
 repaired to their shape. **Proof: full parity 21/21, 89/89 bare-exit,
 check 0.** The in-situ shot lives beside the gallery.
 
+## Pre-S2 — the crew-scale gallery: SHIPPED 2026-07-24
+
+Mac's word: gallery first, and Mac asked whether the cave props were ever
+integrated — they were not (verified against the tree: the five interior
+kinds sit baked in cavern.png with no consumer). The gallery renders all
+five, three seeds each at yaw 0, across BARREN / ICE / SCORCHED, resolved
+exactly as the mouth resolves — and beside every cell stands a **crew figure
+silhouette at true scale** (PIXEL = 1.0; the rig's native figure ~17 world
+units), because the caverns are crew-only now and scale IS the judgment.
+The reads off the sheet: the column (64u) dwarfs the figure nearly 4:1;
+stalagmites run ~2.3× figure height; crystals ~1.7×; rubble is shin-height
+scatter. `public/visual-changes/surface/cavern-formations/` +
+tools/cavern-formations-gallery.mjs. S2 cuts on Mac's verdict.
+
 ## Staging (S2 next)
 
 - **S1 — the mouth replaces the sinkhole.** Wire the baked sprite into the
