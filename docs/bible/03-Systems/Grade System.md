@@ -248,7 +248,7 @@ Percent of current damage. Currents: greatsword 32, heavybolt 26.
 C restores current; the top runs hotter than the speed curves -- damage is the
 grind's payoff. S+: greatsword 44.8, heavybolt 36.4.
 
-### Workshop weapon enhancement: +0 to +15 (Mac, 2026-07-24 -- track locked, values OPEN)
+### Workshop weapon enhancement: +0 to +15 (LOCKED, Mac, 2026-07-24)
 
 On top of its grade, a morph weapon can be **upgraded at the WORKSHOP up to
 +15**. **LOCKED (Mac): each plus adds +2 percentage points** of the weapon's
@@ -257,6 +257,13 @@ plus) / 100. Pluses touch **Damage only**; Range stays pure grade. A maxed E
 (120%) lands between B and A: the forge carries a bad roll partway, a found S
 still beats a forged E. Ceiling S+ +15 = 170% (greatsword 54.4, heavybolt 44.2).
 **Material cost per plus: waits for the refining design.**
+
+**The forge ceiling rides the WORKSHOP's grade (LOCKED):** E +2, D +4, C +6,
+B +8, A +10, S +12, S+ +15.
+
+**The plus is persistent and carries across weapons (LOCKED, Mac):** the
+enhancement level is a player-side value, not bound to one weapon -- a newly
+found morph weapon inherits your current plus.
 
 ## Caverns are crew-only (LOCKED, Mac, 2026-07-24)
 
@@ -285,7 +292,7 @@ get tuned together against Mac's cavern balance target.
 | **SENSORS** | visible hop radius on the galaxy map, curve LOCKED (1 hop .. whole galaxy) | cosmetic; no fog exists yet |
 | **QUARTERS** | crew storage | cosmetic; crew spawn per work seat |
 | **GALLEY** | reduce crew cost and maintenance | cosmetic; no crew economy exists |
-| **WORKSHOP** (was MEDBAY) | material refining, morph/weapon upgrading, crafting | medbay interior, cosmetic |
+| **WORKSHOP** (was MEDBAY) | refining, upgrading, crafting; forge ceiling by grade LOCKED (E +2 .. S+ +15); the plus is persistent across weapons | medbay interior, cosmetic |
 | **CARGO** | distinct-slot cap on the hold, curve LOCKED (8..32) | cosmetic; the hold is unconstrained today |
 
 **One of each (LOCKED, Mac, 2026-07-24): every module can only be built once.**
