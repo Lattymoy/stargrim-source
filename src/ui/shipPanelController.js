@@ -12,6 +12,7 @@
 import { renderShipPanel } from './shipPanel.js';
 import { MODULES, moduleAt, placeValid, removeValid } from '../vessel/moduleModel.js';
 import { initCrew, stepCrew, stepCarry, crewAt, placeCrew, storeCrew } from './vesselCrew.js';
+import { crewPortrait } from './crewPortrait.js';
 import { renderHangarPanel } from './hangarPanel.js';
 import { equip, hangarCapacity } from '../game/morphRoster.js';
 import { hangarLevel } from '../vessel/moduleModel.js';
@@ -192,12 +193,26 @@ export class ShipPanelController {
     o.tab = this.tab;
     o.buildGhost = this.buildGhost;
     o.removeHint = this.removeHint;
-    o.portraits = this.crew.map((k) => ({
-      placed: !k.stored,
-      moduleName: k.stored ? null : MODULES[this.ship[k.home].type].name,
-      callsign: k.callsign,
-      img: null,
-    }));
+    // ── THE PORTRAITS ARE THE CREW (2026-07-24, Mac) ────────────────────────
+    // Three silent defects lived here: the key was `img` while shipPanel reads
+    // `entry.portrait` (so the real-portrait branch was unreachable), the value
+    // was always null, and `k.callsign` never existed on a crew record at all
+    // -- vesselCrew spawns positional records with no link to a starfarer, so
+    // every stored slot's label rendered as an empty string.
+    //
+    // The link is by index into the roster: the people walking your ship ARE
+    // your starfarers. Fewer starfarers than seats degrades to a silhouette,
+    // which is exactly what the slot painter already draws for a missing image.
+    const sfs = (this._game && this._game.crew && this._game.crew.starfarers) || [];
+    o.portraits = this.crew.map((k, i) => {
+      const sf = sfs[i] || null;
+      return {
+        placed: !k.stored,
+        moduleName: k.stored ? null : MODULES[this.ship[k.home].type].name,
+        callsign: (sf && (sf.callsign || sf.name)) || '',
+        portrait: crewPortrait(sf),
+      };
+    });
 
     renderShipPanel(ctx, W, H, cfg, this.ship, o);
     // the hangar view draws over the grid in the same chrome, and hands back its hit rects

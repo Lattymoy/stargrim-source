@@ -14,6 +14,7 @@
 import { Runtime } from './Runtime.js';
 import { createGameState, setLocation } from './gameState.js';
 import { loadFromStorage, saveToStorage, clearSave } from './saveGame.js';
+import { clearCrewPortraits } from '../ui/crewPortrait.js';
 import { gameClock } from '../space/gameClock.js';
 import { cavernDebugSeed, createCavernDebugGame } from './cavernDebug.js';
 import { selectDesign, DESIGNS } from '../vessel/vessel.js';
@@ -59,8 +60,12 @@ export function startRuntime(canvas, opts = {}) {
   // DEV HOOK (Persistence Arc S3, Mac: "dev hook for now"): ?newgame wipes the save and
   // boots fresh -- clearSave's ledgered caller, using the same URL-param pattern the
   // cavern-debug entry established. A menu is a future look call.
-  if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('newgame'))
+  if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('newgame')) {
     clearSave();
+    // portraits are cached by starfarer id, and a fresh game can reissue an id
+    // that the cache still holds a face for -- so the wipe clears them too
+    clearCrewPortraits();
+  }
   const game =
     opts.game ||
     (debugCavernSeed !== null

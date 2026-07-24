@@ -17,6 +17,7 @@ import {
   drawStationPortraitSlot,
   stationStripMetrics,
 } from './stationPanel.js';
+import { crewPortrait } from './crewPortrait.js';
 import { drawText, GLYPH_H } from './pixelText.js';
 import { generate } from '../starfarer/generator.js';
 import { recruit } from '../starfarer/roster.js';
@@ -445,7 +446,7 @@ export class StationPanelController {
         y + m.padY,
         m.iconW,
         m.iconH,
-        portraitFor(list[i].id),
+        portraitFor(list[i]),
         on,
         amber,
       );
@@ -599,8 +600,14 @@ let _portraits = null;
 export function setStationPortraits(list) {
   _portraits = list && list.length ? list : null;
 }
-function portraitFor(id) {
-  if (!_portraits) return null;
+function portraitFor(sfOrId) {
+  // 2026-07-24: setStationPortraits was exported and NEVER CALLED anywhere in
+  // src, so this returned null for every starfarer and the station drew empty
+  // recesses forever. A host-supplied set still wins when one is wired; with
+  // none, the portrait is GENERATED from the starfarer's own appearance, which
+  // is the same image the ship panel shows for the same person.
+  if (!_portraits) return crewPortrait(sfOrId);
+  const id = sfOrId && typeof sfOrId === 'object' ? sfOrId.id : sfOrId;
   let h = 2166136261;
   const key = String(id);
   for (let i = 0; i < key.length; i++) {
