@@ -4,6 +4,7 @@
 // resolves that opening to actual walkable floor and uses it for every entry-owned subsystem.
 
 import { Scene } from '../game/Scene.js';
+import { cavernTitle } from './cavernNames.js';
 import {
   SURFACE_HUD_CFG,
   renderSurfaceTopBar,
@@ -95,6 +96,17 @@ export class CavernScene extends Scene {
 
     const spec = (game && game.cavern) || null;
     if (!spec) return;
+    // the place's identity, computed once at entry: name + designation from the cavern seed,
+    // and the readout that replaces the dead hazard meter -- scale in pips, CLEARED when the
+    // ledger says this one is done, so a revisit reads as a revisit.
+    this._title = cavernTitle(spec.seed, spec.biome);
+    const chambers = (spec.instances || []).length;
+    const bodyId = String((game.location && game.location.bodyId) || 'body');
+    const done = game.caverns ? isCleared(game.caverns, bodyId, spec.seed) : false;
+    this._readout = {
+      level: Math.max(1, Math.min(5, Math.round(chambers / 6))),
+      label: done ? 'CLEARED' : `${chambers} CHAMBERS`,
+    };
     const station = spec.biome && spec.biome.type === 'STATION';
     const comp = bakeComposite(spec.instances, spec.connectors, FLOOR, station);
     const fallback = { x: spec.instances[0].x, y: spec.instances[0].y };
@@ -340,10 +352,16 @@ export class CavernScene extends Scene {
     const portrait = W < H;
     const cfg = portrait ? SURFACE_HUD_CFG.mobile : SURFACE_HUD_CFG.desktop;
     const biome = this._biome || {};
+    // THE CAVERN'S OWN NAME. It used to show the BIOME's name, so every cave under an ice
+    // world read "Frostbound" and the twentieth was indistinguishable from the first. The
+    // name is evocative and biome-flavoured; the designation beside the type is the seed
+    // itself, so two caves that happen to share a name are still told apart.
     this._barHit = renderSurfaceTopBar(ctx, W, H, cfg, {
-      name: biome.name || 'CAVERN',
-      type: `${biome.typeName || 'CAVERN'} — UNDERGROUND`,
-      hazard: null,
+      name: this._title ? this._title.name : biome.name || 'CAVERN',
+      type: `${biome.typeName || 'CAVERN'} — ${this._title ? this._title.designation : 'UNDERGROUND'}`,
+      // the right meter was a dead SAFE/0-pip hazard down here. It now reads the cavern's
+      // own scale, and says CLEARED once the ledger says so.
+      readout: this._readout || { level: 0, label: 'UNSURVEYED' },
     });
     if (this._touchId !== null) {
       const d = this._dpr || 1;

@@ -110,7 +110,9 @@ function cornerTick(ctx, x, y, len, sx, sy) {
  * @param {number} W
  * @param {number} H
  * @param {object} cfg one profile of SURFACE_HUD_CFG
- * @param {{ name?: string, type?: string, hazard?: { level: number, label: string } }} info
+ * @param {{ name?: string, type?: string, readout?: { level: number, label: string }, hazard?: { level: number, label: string } }} info
+ *   `readout` is the generic right-hand meter (pips + label); `hazard` is the surface's
+ *   legacy name for the same slot and is still accepted.
  * @returns {{ x: number, y: number, w: number, h: number }}
  */
 export function renderSurfaceTopBar(ctx, W, H, cfg, info) {
@@ -156,7 +158,11 @@ export function renderSurfaceTopBar(ctx, W, H, cfg, info) {
   // width, where a single centered line overflows a narrow mobile canvas.
   const name = (info && info.name) || 'UNKNOWN';
   const type = ((info && info.type) || '').toUpperCase();
-  const hz = (info && info.hazard) || { level: 0, label: HAZARD_LABELS[0] };
+  // The right group is a generic READOUT -- pips + label -- not a hazard meter. The surface
+  // fills it with hazard; the cavern fills it with its own state, and used to pass
+  // `hazard: null`, which rendered a meaningless SAFE/0-pip meter underground. One field,
+  // named for what it IS, so a second caller does not have to lie about hazard to use it.
+  const hz = (info && (info.readout || info.hazard)) || { level: 0, label: HAZARD_LABELS[0] };
   const pipW = cfg.pipW || 6;
   const pipH = cfg.pipH || 6;
   const pipGap = cfg.pipGap || 3;
@@ -192,7 +198,7 @@ export function renderSurfaceTopBar(ctx, W, H, cfg, info) {
     });
   }
 
-  // right group: hazard pips + LABEL, right-aligned to the right bracket inset
+  // right group: readout pips + LABEL, right-aligned to the right bracket inset
   const wLbl = measureText(hz.label, { scale: ts, tracking: trk }).w;
   const wPips = HAZARD_PIPS * pipW + (HAZARD_PIPS - 1) * pipGap;
   const gGap = Math.round(cap * 0.5);

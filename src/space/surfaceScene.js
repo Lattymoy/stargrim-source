@@ -832,7 +832,7 @@ export class SurfaceScene extends Scene {
         : String(body.planetType || '')
             .replace(/_/g, ' ')
             .toUpperCase();
-    const info = { name: body.name || 'UNKNOWN', type, hazard: deriveHazard(r.biome, r.hostile) };
+    const info = { name: body.name || 'UNKNOWN', type, readout: deriveHazard(r.biome, r.hostile) };
 
     this._barHit = renderSurfaceTopBar(ctx, W, H, cfg, info);
 
