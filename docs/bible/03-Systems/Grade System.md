@@ -265,6 +265,17 @@ B +8, A +10, S +12, S+ +15.
 enhancement level is a player-side value, not bound to one weapon -- a newly
 found morph weapon inherits your current plus.
 
+## The Proficiency bonus (LOCKED, Mac, 2026-07-24)
+
+A stationed crew member's Proficiency boosts their module. P1 grants nothing.
+
+- **Percent modules** (REACTOR free-jump, GALLEY discount): effect multiplied by
+  **+10% per Proficiency point above 1** -- P7 = x1.6 (an S+ REACTOR with a P7
+  hand: 80% free jumps).
+- **Integer modules** (SENSORS hops, HANGAR slots, QUARTERS cap, CARGO slots,
+  WORKSHOP forge ceiling): **+1 grade-step of effect at Proficiency 5+**,
+  nothing below.
+
 ## Caverns are crew-only (LOCKED, Mac, 2026-07-24)
 
 **In a cavern you are the crew, never the morph.** The piloted crew member on
