@@ -12,6 +12,7 @@ import { wreckForCell, WRECK_CELL } from '../../src/space/wreckSites.js';
 import { generateMorphSpec } from '../../src/morph/morphgen.js';
 import { MATERIAL_BY_TYPE } from '../../src/inventory/materials.js';
 import { getItem } from '../../src/inventory/items.js';
+import { WRECK_SPILL_UNITS } from '../../src/grade/ladder.js';
 import { harness, allOf } from '../lib/harness.mjs';
 
 const t = harness('wreck-interaction');
@@ -58,21 +59,22 @@ ok('a critical wreck is worth more than a husk', () => {
 // ── the spill is what makes Storage mean something ─────────────────────────
 // Q6 makes storage load-bearing; if the spill did not track it, the stat would be
 // decorative on exactly the object that is meant to showcase it.
-ok("the spill scales with the wrecked machine's Storage", () => {
-  const c = byState.CRITICAL.map((e) => ({ st: e.spec.stats.storage, sp: yieldOf(e).spill }));
-  const lo = c.filter((x) => x.st < 0.35);
-  const hi = c.filter((x) => x.st > 0.65);
-  if (lo.length < 5 || hi.length < 5) return false;
-  const mean = (a) => a.reduce((t, x) => t + x.sp, 0) / a.length;
-  return mean(hi) > mean(lo) * 1.8;
+// Re-anchored 2026-07-24 (Grade Arc S7): Storage is retired -- the wreck's
+// GRADE decides the spill, the locked 4..14 table exactly. A high-grade
+// wreck is worth crossing the map for whatever its class.
+ok("the spill IS the ladder's table by the wreck's grade, exactly", () => {
+  return byState.CRITICAL.every((e) => {
+    const y = yieldOf(e);
+    return y.materialId ? y.spill === WRECK_SPILL_UNITS[e.spec.grade || 'E'] : y.spill === 0;
+  });
 });
 
-ok('a downed Magnum is worth crossing the map for; a Bantam is not', () => {
-  const m = byState.CRITICAL.filter((e) => e.spec.cls === 'MAGNUM');
-  const b = byState.CRITICAL.filter((e) => e.spec.cls === 'BANTAM');
-  if (m.length < 5 || b.length < 5) return false;
+ok('a high-grade wreck outspills a low-grade one (the grade is the reward)', () => {
+  const hi = byState.CRITICAL.filter((e) => ['A', 'S', 'S+'].includes(e.spec.grade));
+  const lo = byState.CRITICAL.filter((e) => ['E', 'D'].includes(e.spec.grade));
+  if (!hi.length || !lo.length) return true; // seeded field may lack a band; the exact leg above still holds
   const mean = (a) => a.reduce((t, e) => t + yieldOf(e).spill, 0) / a.length;
-  return mean(m) > mean(b) * 1.5;
+  return mean(hi) > mean(lo);
 });
 
 // The body decides WHAT was in the hold, so a wreck cannot be a way around the

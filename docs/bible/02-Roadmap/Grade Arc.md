@@ -53,6 +53,25 @@ combat revisit), crafting (named future block).
 
 ## Log
 
+- **S7 SHIPPED 2026-07-24.** Injury + travel. `src/starfarer/injury.js` is
+  the zero-Hitpoints law with an INJECTABLE rng (both branches proven, never
+  sampled): grade-weighted survive-as-injured (E 50 .. S+ 90), the record
+  stamped { at: wage-clock }, and INJURED AT ZERO DIES WITH NO ROLL -- the
+  gate spies the rng to prove it never fires. The cavern sim asks a verdict
+  at the defeat beat (onPilotDown): respawn refills the pool, death freezes
+  the combatant (S.pilotDead) and the scene carries the body out through the
+  arrival opening, promotes a surviving pilot or leaves the roster empty
+  (isRunOver's state). The stash still drops either way. The heal clock
+  rides the arrival seam (healInjuries at advanceTravel, exactly
+  HEAL_SYSTEMS, boundary red-proven). The wreck spill re-keys onto the
+  wreck's GRADE -- the locked 4..14 table exactly, no jitter, Storage's last
+  consumer gone. Injured pips burn red underground; station rows read
+  INJURED; sanitize keeps a valid stamp and drops a corrupt one.
+  `wreck-interaction` re-anchored (grade-spill exactness replaces the
+  Storage-scaling legs). Gate `grade-injury.test.mjs` 9 assertions,
+  red-proven twice. The legacy blood-mark path (`rollDeathBloodMark` /
+  `handleDeath`) is now consumer-less -- retirement rides the mark re-fit.
+  105/105 fast.
 - **S6 SHIPPED 2026-07-24.** The WORKSHOP is open. The MEDBAY -> WORKSHOP
   rename finally lands in CODE at every seam (catalog, GRADED_TYPES, the
   room render key, and a legacy-medbay rename at the one load door). Five
@@ -100,6 +119,25 @@ combat revisit), crafting (named future block).
   the hit lands on the pose's impact frame by construction. Gate leg added,
   red-proven (an invented cadence fires). The error's root: trusting the
   On-Foot arc's prose over an exhaustive read of the pose keys.
+- **S7 SHIPPED 2026-07-24.** Injury + travel. `src/starfarer/injury.js` is
+  the zero-Hitpoints law with an INJECTABLE rng (both branches proven, never
+  sampled): grade-weighted survive-as-injured (E 50 .. S+ 90), the record
+  stamped { at: wage-clock }, and INJURED AT ZERO DIES WITH NO ROLL -- the
+  gate spies the rng to prove it never fires. The cavern sim asks a verdict
+  at the defeat beat (onPilotDown): respawn refills the pool, death freezes
+  the combatant (S.pilotDead) and the scene carries the body out through the
+  arrival opening, promotes a surviving pilot or leaves the roster empty
+  (isRunOver's state). The stash still drops either way. The heal clock
+  rides the arrival seam (healInjuries at advanceTravel, exactly
+  HEAL_SYSTEMS, boundary red-proven). The wreck spill re-keys onto the
+  wreck's GRADE -- the locked 4..14 table exactly, no jitter, Storage's last
+  consumer gone. Injured pips burn red underground; station rows read
+  INJURED; sanitize keeps a valid stamp and drops a corrupt one.
+  `wreck-interaction` re-anchored (grade-spill exactness replaces the
+  Storage-scaling legs). Gate `grade-injury.test.mjs` 9 assertions,
+  red-proven twice. The legacy blood-mark path (`rollDeathBloodMark` /
+  `handleDeath`) is now consumer-less -- retirement rides the mark re-fit.
+  105/105 fast.
 - **S6 SHIPPED 2026-07-24.** The WORKSHOP is open. The MEDBAY -> WORKSHOP
   rename finally lands in CODE at every seam (catalog, GRADED_TYPES, the
   room render key, and a legacy-medbay rename at the one load door). Five

@@ -510,6 +510,9 @@ export function sanitizeStarfarer(survivor) {
   if (!w || !CREW_WEAPON_CLASSES.includes(w.cls) || !LADDER.includes(w.grade)) {
     survivor.weapon = rollCrewWeapon(survivor.seed | 0);
   }
+  // The injury flag (Grade Arc S7): keep a valid { at } stamp, drop anything
+  // corrupt -- a malformed injury must not become an unearned death sentence.
+  if (survivor.injured && typeof survivor.injured.at !== 'number') delete survivor.injured;
 
   // Flags / identity
   if (typeof survivor.alive !== 'boolean') survivor.alive = true;

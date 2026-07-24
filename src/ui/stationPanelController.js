@@ -299,7 +299,12 @@ export class StationPanelController {
     const wpn = sf.weapon || {};
     drawText(
       ctx,
-      'ARM ' + String(wpn.cls || '?').toUpperCase() + ' [' + (wpn.grade || '?') + ']',
+      'ARM ' +
+        String(wpn.cls || '?').toUpperCase() +
+        ' [' +
+        (wpn.grade || '?') +
+        ']' +
+        (sf.injured ? '   INJURED' : ''),
       x,
       sy,
       {

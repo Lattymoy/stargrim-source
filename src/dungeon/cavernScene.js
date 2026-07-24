@@ -35,7 +35,8 @@ import { playUiTap, playUiOpen, playUiClose } from '../audio/uiAudio.js';
 import { isCleared, markCleared, leaveCavern } from './cavernProgress.js';
 import { todFor, sunElFor, dayAmtFor } from './cavernDay.js';
 import { comboAnim, ENEMY_R } from '../space/combatCore.js';
-import { getActive } from '../starfarer/roster.js';
+import { getActive, setActive } from '../starfarer/roster.js';
+import { resolveZeroHitpoints, isInjured } from '../starfarer/injury.js';
 import {
   distantTerrainLabel,
   getGraphicsSettings,
@@ -169,6 +170,28 @@ export class CavernScene extends Scene {
       onDowned: () => {
         if (this._game) this._game.surfaceInv = [];
       },
+      // ── THE ZERO-HITPOINTS LAW (Grade Arc S7) ── the injury roll replaces
+      // the interim respawn: grade-weighted survive-as-injured, else death;
+      // an already-injured pilot dies with NO roll. Death carries the run
+      // back to the surface -- the roster promotes a survivor, or the run
+      // is over when none stands.
+      onPilotDown: () => {
+        const g = this._game;
+        const sf = pilot;
+        if (!g || !sf) return { respawn: true };
+        const n = (g.progress && g.progress.systemsVisited) || 0;
+        const verdict = resolveZeroHitpoints(sf, n);
+        if (verdict === 'injured') return { respawn: true };
+        sf.alive = false;
+        sf.deployed = false;
+        if (g.crew && g.crew.activeId === sf.id) {
+          const next = (g.crew.starfarers || []).find((x) => x && x.alive);
+          if (next) setActive(g.crew, next.id);
+          else g.crew.activeId = null;
+        }
+        this._pilotLost = true;
+        return { respawn: false };
+      },
       onCleared: () => {
         const g = this._game;
         if (g && g.caverns && zone.allCleared()) markCleared(g.caverns, body, spec.seed >>> 0);
@@ -177,6 +200,7 @@ export class CavernScene extends Scene {
     sim.setWorld({ comp, nav, encRoll: roll, zone });
     sim.place(entry.x, entry.y);
 
+    this._pilotLost = false;
     this._entryKind = entry.kind;
     this._w = { comp, field, surface, terrain, overlay, rocks, bodies, morph, sim, zone, entry };
     this._biome = spec.biome;
@@ -305,6 +329,13 @@ export class CavernScene extends Scene {
     bodies.foes = sim.foes;
     bodies.shots = sim.shots;
     bodies.t = this._t;
+    // a lost pilot leaves the cavern the moment the defeat beat settles --
+    // through the arrival opening, the one exit every cavern owns
+    if (sim.pilotDead && !this._climbing) {
+      this._openingInReach =
+        this._openingInReach || (this._w.comp.openings && this._w.comp.openings[0]);
+      if (this._openingInReach) this._climbOut();
+    }
     morph.player = sim.player;
     morph.figPhase = sim.figPhase;
     morph.figMov = sim.figMov;
@@ -410,6 +441,7 @@ export class CavernScene extends Scene {
     // red on the hit flash. Top-left, clear of the coord pill line.
     {
       const { sim } = this._w || {};
+      const pilotInjured = this._w && isInjured(getActive((this._game || {}).crew));
       const px0 = 16,
         py0 = 54,
         pr = 5,
@@ -426,7 +458,8 @@ export class CavernScene extends Scene {
         ctx.closePath();
         const flash = sim && sim.hpFlash > 0;
         if (lit) {
-          ctx.fillStyle = flash ? '#ff5a4a' : '#f7b34d';
+          // an INJURED pilot's pips burn red: the next zero is death, no roll
+          ctx.fillStyle = flash || pilotInjured ? '#ff5a4a' : '#f7b34d';
           ctx.fill();
         } else {
           ctx.strokeStyle = 'rgba(247,179,77,0.45)';

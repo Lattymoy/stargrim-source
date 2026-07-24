@@ -15,6 +15,7 @@
 // ─────────────────────────────────────────────────────────────
 import { settlePayroll, applySettlement } from '../starfarer/wages.js';
 import { galleyDiscountFor } from '../vessel/moduleEffects.js';
+import { healInjuries } from '../starfarer/injury.js';
 import { markDiscovered } from './gameState.js';
 import { countStack, spendStack } from '../inventory/stacks.js';
 import { resetDangerOnGalaxy } from './danger.js';
@@ -43,6 +44,10 @@ export function advanceTravel(game, prevSystemSeed) {
   if (!game.progress) game.progress = { discovered: {}, missions: [], flags: {} };
   game.progress.systemsVisited = (game.progress.systemsVisited || 0) + 1;
   const n = game.progress.systemsVisited;
+
+  // ── THE HEAL CLOCK (Grade Arc S7) ── injuries heal after HEAL_SYSTEMS
+  // systems visited; healing takes travel, there is no treatment room.
+  if (game.crew && Array.isArray(game.crew.starfarers)) healInjuries(game.crew.starfarers, n);
 
   const crew = game.crew && Array.isArray(game.crew.starfarers) ? game.crew.starfarers : null;
   if (!crew || !crew.length) return { systemsVisited: n, paid: [], departed: [], spent: 0 };

@@ -16,7 +16,8 @@
 // The COMPOSITION carries the story rather than just the quantity. A husk gives scrap --
 // the stuff nobody bothered to strip. A critical wreck gives what a working machine had
 // aboard, which is better and includes what it had mined.
-import { DEPOSIT_BAND, MATERIAL_BY_TYPE } from '../inventory/materials.js';
+import { MATERIAL_BY_TYPE } from '../inventory/materials.js';
+import { WRECK_SPILL_UNITS } from '../grade/ladder.js';
 
 // A CRITICAL wreck spills what its hold was carrying. stats.storage runs 0..1, so this
 // is the unit ceiling a full Magnum hold represents. Sized against DEPOSIT_BAND (a body
@@ -76,15 +77,13 @@ export function wreckYield(site, spec, bodyType) {
   // ago, and a functional one leaves with you.
   let spill = 0;
   let materialId = null;
-  if (state === 'CRITICAL' && spec && spec.stats) {
+  if (state === 'CRITICAL' && spec) {
     materialId = MATERIAL_BY_TYPE[bodyType] || null;
     if (materialId) {
-      const band = DEPOSIT_BAND[materialId];
-      // storage decides the SIZE of the hold; the body decides what was in it. A rich
-      // world's wreck carries more of a richer material, which keeps the ladder's
-      // meaning intact instead of making wrecks a way around it.
-      const ceiling = Math.min(SPILL_MAX, band ? band[1] : SPILL_MAX);
-      spill = Math.round(spec.stats.storage * ceiling * (0.55 + 0.45 * rnd(seed, 202)));
+      // ── THE GRADE SPILL (Grade Arc S7) ── Storage is retired; the wreck's
+      // GRADE decides the size (4..14 units, the locked table -- the table IS
+      // the number, no jitter), the body still decides what was in it.
+      spill = WRECK_SPILL_UNITS[spec.grade || 'E'] ?? WRECK_SPILL_UNITS.E;
     }
   }
 

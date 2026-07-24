@@ -47,6 +47,10 @@ export function createCavernSim({
   onHint = (_text) => {},
   onCleared = () => {},
   onDowned = () => {},
+  // ── THE VERDICT (Grade Arc S7) ── called when the defeat beat elapses;
+  // the scene rolls the injury law against the pilot and answers whether
+  // the run continues down here. Default: the old respawn (headless rigs).
+  onPilotDown = () => ({ respawn: true }),
 }) {
   // ── THE PILOTED CREW (Grade Arc S4) ── caverns are crew-only: the sim's
   // combatant IS the active crew member. Hitpoints (1-7) are the pool -- one
@@ -75,6 +79,7 @@ export function createCavernSim({
     shakeX: 0,
     shoot: 0,
     hpFlash: 0,
+    pilotDead: false,
     camX: 0,
     camY: 0,
     t: 0,
@@ -347,11 +352,18 @@ export function createCavernSim({
         S.bolts.length = 0;
         S.shots.length = 0;
         S.comboActive = false;
-        S.hp = S.hpMax;
         S.downs++;
         setCombatActive(false);
         stopCombatMusic();
-        onDowned();
+        onDowned(); // the stash drops either way -- going down costs the pockets
+        const verdict = onPilotDown() || { respawn: true };
+        if (verdict.respawn) {
+          S.hp = S.hpMax;
+        } else {
+          // the pilot did not get up: the sim freezes its combatant and the
+          // scene carries the body out (the cave exit transition)
+          S.pilotDead = true;
+        }
       }
       return;
     }
