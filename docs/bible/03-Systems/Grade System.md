@@ -229,7 +229,7 @@ get tuned together against Mac's cavern balance target.
 
 | Module | Role | As built today |
 | --- | --- | --- |
-| **COMMAND** | Flight Speed, solar system | warp route-web visibility only |
+| **COMMAND** | Flight Speed, solar system -- module kept, role DEFERRED until in-system flight exists (Mac) | warp route-web visibility only; in-system moves are menu navigation, no flight mechanic |
 | **REACTOR** | Warp Core usage | cosmetic; warp cost is a flat 1 core |
 | **HANGAR** | Morph storage | live: capacity = installed hangar count, clamped 6 |
 | **ENGINE** | weights the grade rolls of world drops (weapons, morphs) and of crew candidates at space stations (LOCKED, Mac) | cosmetic |
