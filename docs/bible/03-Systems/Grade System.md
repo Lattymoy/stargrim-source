@@ -326,8 +326,9 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
    member reaching 0 Hitpoints **dies permanently** (no roll). No stat penalty
    while injured -- the injury IS the perma-death exposure. No treatment room:
    healing is passive. This supersedes the old blood-mark death roll per
-   precedence. Values pending (QJ): the per-grade injury chance and the heal
-   clock.
+   precedence. **Values LOCKED (Mac): injury chance by crew grade E 50 / D 55 /
+   C 60 / B 65 / A 70 / S 80 / S+ 90%; an injury heals after 3 systems visited**
+   (the wage clock -- healing takes travel, not waiting).
 5. **GUNNERY "Store and Remove"** -- DEFERRED (Mac, 2026-07-24): parked until
    space combat is revisited.
 6. **HANGAR capacity + multiples** -- RESOLVED: the grade drives capacity (curve
