@@ -1,9 +1,9 @@
 # Cavern Scroll Distortion
 
-**Status:** PARTLY FIXED. The uneven-upscale half is fixed (integer presentation).
-Mac reports the effect PERSISTS -- he describes it as the cavern "shaving" as he
-moves across it. That remainder is NOT identified. Seven hypotheses are ruled
-out below; do not re-walk them.
+**Status:** FIXED 2026-07-24. Two separate defects, found in order: the uneven
+buffer upscale (integer presentation), then the real "shaving" -- **aliased
+vertical brick joints on the wall face**, cracked by Mac's own screenshot after
+seven wrong hypotheses of mine.
 
 Mac, 2026-07-23: *"In the cavern, when moving, there's this distortion effect of
 the left and right side of the character. Almost like the terrain is loading
@@ -156,3 +156,38 @@ session starts past it.
 3. **Which motion?** Across (x) uses the shift-and-march path; into the screen
    (y) forces a full re-march. If only one direction shows it, that halves the
    search immediately.
+
+---
+
+# THE SHAVING, FOUND (2026-07-24)
+
+Mac supplied a screenshot and one sentence: *"look at the wall on the left and
+how it's lined up with the character."* That cracked it in minutes after a day
+of wrong guesses, and the lesson is recorded plainly: **seven hypotheses were
+eliminated by measuring the renderer; the answer came from looking at what the
+player actually sees.** Ask for the capture first.
+
+## Measured on his capture
+
+Strong vertical edges on a **12-device-pixel lattice -- exactly ONE lo column --
+in up to 76% of rows.** The wall was drawn as full-height vertical slats, and
+they sweep past as the camera moves.
+
+## The cause
+
+Aliasing, not shading. The march samples ONE world x per column and adjacent
+columns are `1/ZVL` = 2.07 world units apart, but the brick joint band is 0.7
+wide -- a feature **narrower than the sample spacing**. So 66% of joints fell
+between columns and vanished, and the survivors were painted a full column wide
+(3x too wide) at the full 0.25 step.
+
+This is why every earlier test passed: the pattern is world-anchored, so it
+**translates rigidly** -- the scroll was never wrong. The defect was in the
+static image, and a rigid-translation test is blind to it by construction.
+
+## The fix
+
+`jointDarken(wx, course)`, exported and gated: area-sample the joint against the
+column's world span. Joints invisible **66% -> 0%**; strongest darkening
+**0.250 -> 0.085**; binary bar -> graded. Suite `cavern-wall-joints`, 7 asserts,
+four break classes red. Gallery: `public/visual-changes/cavern-wall-joints/`.

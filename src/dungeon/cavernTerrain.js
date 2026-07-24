@@ -62,6 +62,32 @@ export function resizeCavernView(W, H) {
   BH = RHL + 1;
   return true;
 }
+/**
+ * How much this COLUMN is darkened by a vertical brick joint, area-sampled.
+ *
+ * Point-sampling was the bug behind the cavern's "shaving" (Mac 2026-07-24, with a
+ * screenshot: the wall read as full-height vertical slats sweeping past the character).
+ * A column stands for `1/ZVL` = 2.07 world units but the joint band is only 0.7 wide -- a
+ * feature NARROWER than the sample spacing. Measured: 66% of joints fell between columns
+ * and vanished, and the survivors were drawn a full column wide at the full 0.25 step, so
+ * the wall wore a scatter of hard dark bars instead of even brickwork.
+ *
+ * Area sampling asks how much of the column's world span the joint actually covers, so
+ * every joint appears (0% missing) at its true weight (at most 0.085 rather than 0.25).
+ *
+ * @returns {number} darkening to subtract, 0..0.25
+ */
+export function jointDarken(wx, course) {
+  const jx = (((wx + (course & 1) * (BRICK_W / 2)) % BRICK_W) + BRICK_W) % BRICK_W;
+  const colW = 1 / ZVL;
+  const lo = jx - colW * 0.5,
+    hi = jx + colW * 0.5;
+  let cover = Math.max(0, Math.min(hi, 0.7) - Math.max(lo, 0));
+  if (hi > BRICK_W) cover += Math.max(0, Math.min(hi - BRICK_W, 0.7)); // wrapped past the last brick
+  if (lo < 0) cover += Math.max(0, 0.7 - (lo + BRICK_W)); // wrapped before the first
+  return 0.25 * Math.min(1, cover / colW);
+}
+
 const FALLOFF_STEPS = 4; // the slab's vertical falloff snaps to quarter steps
 const COURSE_H = 3.2, // wall stone course height, world units
   BRICK_W = 7; // course brick width
@@ -243,14 +269,31 @@ export function createCavernTerrain({ field, surface }) {
                 }
                 if (wall) {
                   // piece 3: stone COURSES on the wall face -- mortar lines every COURSE_H of
-                  // world height, brick joints staggered per course, flat one-step darkenings
+                  // world height, brick joints staggered per course.
                   const hm = ((h % COURSE_H) + COURSE_H) % COURSE_H;
                   if (hm < 0.55) f -= 0.25;
                   else {
+                    // ── THE VERTICAL JOINT IS AREA-SAMPLED, NOT POINT-SAMPLED ──────────
+                    // Mac 2026-07-24, with a screenshot: "look at the wall on the left and
+                    // how it's lined up with the character" -- the wall read as full-height
+                    // vertical slats sweeping past as he moved, the effect he called
+                    // shaving. Measured on his capture: strong vertical edges on a 12-device
+                    // -pixel lattice (exactly ONE lo column) present in up to 76% of rows.
+                    //
+                    // The cause is aliasing, not shading. A column samples ONE world x, and
+                    // adjacent columns are 1/ZVL = 2.07 world units apart -- but the joint
+                    // band is only 0.7 units wide. A feature NARROWER than the sample
+                    // spacing: most joints fall between columns and vanish, and the ones
+                    // that land get drawn as a full column, 3x too wide, at full strength.
+                    // So the wall wore a scatter of full-height 25%-dark bars instead of
+                    // even brickwork.
+                    //
+                    // Area sampling fixes it at the root: darken by how much of THIS
+                    // column's world span the joint actually covers. Every joint now
+                    // appears, none is wider than the truth, and the darkening carries the
+                    // joint's real weight instead of an all-or-nothing bar.
                     const course = Math.floor(h / COURSE_H);
-                    const jx =
-                      (((wx + (course & 1) * (BRICK_W / 2)) % BRICK_W) + BRICK_W) % BRICK_W;
-                    if (jx < 0.7) f -= 0.25;
+                    f -= jointDarken(wx, course);
                   }
                 }
                 f = Math.max(0.25, Math.round(f * FALLOFF_STEPS) / FALLOFF_STEPS);

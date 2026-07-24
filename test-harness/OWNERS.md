@@ -40,6 +40,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | cavern-progress.test.mjs | CAVERN |
 | cavern-scene-contract.test.mjs | CAVERN |
 | cavern-view.test.mjs | CAVERN |
+| cavern-wall-joints.test.mjs | CAVERN |
 | celestial.test.mjs | SPACE |
 | cloud-motion.test.mjs | SURFACE |
 | cockpit-bays.test.mjs | UI |
