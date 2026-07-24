@@ -15,6 +15,11 @@ import { fileURLToPath } from 'node:url';
 import { FORMATION } from '../src/dungeon/cavernModels.js';
 import { paletteForVariant, resolveAtlas } from '../src/space/formationPalette.js';
 import { BIOME_VARIANTS } from '../src/space/biomePalettes.js';
+// THE YARDSTICK IS IMPORTED, NEVER TYPED. The first cut of this tool hardcoded
+// 17 -- the rig's native SPRITE height -- and the cavern renders that figure at
+// PLAYER_HEIGHT_U world units. Mac judged a shrink against a yardstick drawn at
+// half true size. One import is the whole cure.
+import { PLAYER_HEIGHT_U } from '../src/dungeon/cavernPlayer.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -22,7 +27,10 @@ const OUT = resolve(ROOT, 'public/visual-changes/surface/cavern-formations');
 mkdirSync(OUT, { recursive: true });
 
 const man = JSON.parse(
-  (await import('node:fs')).readFileSync(resolve(ROOT, 'public/foes/stargrim-sprites.json'), 'utf8'),
+  (await import('node:fs')).readFileSync(
+    resolve(ROOT, 'public/foes/stargrim-sprites.json'),
+    'utf8',
+  ),
 ).factions.cavern;
 const atlas = await loadImage(resolve(ROOT, 'public/foes/cavern.png'));
 const CELL_W = man.cellW,
@@ -32,7 +40,7 @@ const KINDS = ['stalagmite', 'stalactite', 'column', 'rubble', 'crystal'];
 const GRID_H = { stalagmite: 40, stalactite: 34, column: 64, rubble: 16, crystal: 30 };
 const SEEDS = [0, 2, 4];
 const UP = 4;
-const FIG_H = 17; // the rig's native figure height in world units == atlas px
+const FIG_H = PLAYER_HEIGHT_U; // the crew figure's TRUE cavern height in world units
 
 const BIOMES = ['BARREN', 'ICE', 'SCORCHED'];
 const hexToRgb = (h) => [
@@ -77,7 +85,17 @@ for (const biome of BIOMES) {
     SEEDS.forEach((sv, r) => {
       const dx = pad + k * colW;
       const dy = pad + r * (CELL_H * UP + pad);
-      g.drawImage(resolved, 0, (kindRow + sv) * CELL_H, CELL_W, CELL_H, dx, dy, CELL_W * UP, CELL_H * UP);
+      g.drawImage(
+        resolved,
+        0,
+        (kindRow + sv) * CELL_H,
+        CELL_W,
+        CELL_H,
+        dx,
+        dy,
+        CELL_W * UP,
+        CELL_H * UP,
+      );
       // the yardstick stands on the same foot plane
       drawFigure(g, dx + CELL_W * UP + 6, dy + ORIGIN_Y * UP, UP);
     });
@@ -88,7 +106,7 @@ for (const biome of BIOMES) {
   g.fillStyle = '#ccc';
   g.font = '13px sans-serif';
   g.fillText(
-    `${biome} [0] — three seeds per kind at yaw 0; the silhouette is the crew figure at true scale (17u)`,
+    `${biome} [0] — three seeds per kind at yaw 0; the silhouette is the crew figure at TRUE cavern scale (${FIG_H}u)`,
     pad,
     H - 34,
   );

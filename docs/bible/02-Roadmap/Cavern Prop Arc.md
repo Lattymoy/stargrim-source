@@ -72,6 +72,23 @@ stalagmites run ~2.3× figure height; crystals ~1.7×; rubble is shin-height
 scatter. `public/visual-changes/surface/cavern-formations/` +
 tools/cavern-formations-gallery.mjs. S2 cuts on Mac's verdict.
 
+### THE YARDSTICK WAS WRONG (2026-07-24) — the shrink was judged on bad information
+
+The crew-scale gallery drew its silhouette at **17 world units**: the rig's
+native SPRITE height. The cavern renders that same figure at
+`PLAYER_HEIGHT_U = 33`. Every scale claim made to Mac off those sheets was
+therefore ~2x too generous — the column read as "~4x the figure" when it was
+1.94x, stalagmites "~2.3x" when they were 1.21x — and Mac's "maybe slightly
+smaller" was decided against a person drawn at half true size.
+
+Cured at the root: the tool now IMPORTS `PLAYER_HEIGHT_U` instead of carrying
+a typed constant, so the yardstick cannot drift from the renderer again. The
+true ratios, post-shrink: stalagmite **1.03x** the figure, stalactite 0.88x,
+column **1.64x**, crystal 0.79x, rubble 0.42x. The formations are now
+roughly person-sized and the column is under two people tall. Whether that is
+the intent is Mac's call to re-make on corrected sheets; the pre-shrink set
+(1.21x / 1.94x) is one revert away.
+
 ### The shrink pass (2026-07-24, Mac: "maybe slightly smaller")
 
 The five grids down ~15% (the sculpts are normalized over w/h, so the
@@ -118,8 +135,14 @@ navmesh. 94/94 bare-exit.
 
 ## Staging (S2b, S2c)
 
-- **S2b — the depth-correct blit**: formations join `cavernBodies`' existing
-  sorted draw, resolved through `formationPalette` per cavern treatment.
+- **S2b — the depth-correct blit**: **CORRECTION (2026-07-24)** — an earlier
+  line here said formations would join "cavernBodies' existing sorted draw."
+  Verified against the code: **no depth sort exists anywhere in the cavern
+  render.** `cavernScene` draws terrain → arena → foes (array order) →
+  player (always last), and nothing sorts by world y. There is nothing to
+  join, so S2b must either introduce a sorted sprite pass across formations +
+  foes + player, or accept figures always drawing over rock. That is a design
+  fork for Mac, not an implementation detail.
 - **S2c — crystals as real light**: the term enters `bandF` in
   `cavernSurface`, the single luminance sum where everything that changes
   brightness is added in band units BEFORE the one cel snap.
