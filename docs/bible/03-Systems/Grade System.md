@@ -177,7 +177,7 @@ get tuned together against Mac's cavern balance target.
 | **REACTOR** | Warp Core usage | cosmetic; warp cost is a flat 1 core |
 | **HANGAR** | Morph storage | live: capacity = installed hangar count, clamped 6 |
 | **ENGINE** | increase chance of finding higher tier grades | cosmetic |
-| **GUNNERY** | store and remove (OPEN: of what -- Q7) | cosmetic |
+| **GUNNERY** | store and remove -- DEFERRED until the space-combat revisit (Mac) | cosmetic |
 | **SENSORS** | galaxy map; how far you can view other solar system bodies | cosmetic |
 | **QUARTERS** | crew storage | cosmetic; crew spawn per work seat |
 | **GALLEY** | reduce crew cost and maintenance | cosmetic; no crew economy exists |
@@ -277,7 +277,8 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
    the set.
 4. **Injury:** Hitpoints reach zero -> death / injury. What decides which, what
    does injury do, and where does treatment live with MEDBAY gone?
-5. **GUNNERY "Store and Remove":** of what, exactly?
+5. **GUNNERY "Store and Remove"** -- DEFERRED (Mac, 2026-07-24): parked until
+   space combat is revisited.
 6. **HANGAR capacity** -- RESOLVED by precedence: the grade drives it, curve to
    the cap of 6. Sub-question standing: may modules still be built in multiples
    at all, or one of each?
