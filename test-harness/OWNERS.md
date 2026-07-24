@@ -18,6 +18,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | cave-entry.test.mjs | CAVERN |
 | cave-mouths.test.mjs | CAVERN |
 | cave-transition.test.mjs | CAVERN |
+| cavern-formations.test.mjs | CAVERN |
 | cavern-contract-repair.test.mjs | CAVERN |
 | cavern-debug.test.mjs | CAVERN |
 | cavern-field.test.mjs | CAVERN |

@@ -84,7 +84,47 @@ manifest-driven (the bake owns the geometry; nothing hardcodes cells
 again). New reads: column ~3.2× the figure, stalagmites ~2×, crystals
 ~1.5×, rubble ankle-height. cave-mouths 56/56.
 
-## Staging (S2 next)
+## S2a — placement + terrain: SHIPPED 2026-07-24
+
+Mac locked both design calls: **formations block movement**, and **crystals
+are real light**. S2a answers the first.
+
+**Placement derives from the heightfield, not a scatter.** The composite
+already separates floor from wall in one continuous number, so one
+multi-source BFS from the wall cells gives every floor cell its distance to
+rock, and the five kinds read that band: stalactites and rubble at the wall
+(edge 1), stalagmites on the drip line (2-4), crystals in the mid band AND
+past the far half of the walk from the entry (glow belongs where the light
+you came in by has gone), columns on open floor (edge 5+) where a landmark
+reads and blocking bends the path into something worth walking. Pure and
+seed-driven like `layoutFromSeed`: same cavern, same rock, every visit and
+after every save, nothing stored.
+
+**Blocking is a heightfield write, not a new collider.** `stampFormations`
+raises hf to `WALK_T + 0.25` under the blockers' trunks, and it runs in the
+seam between `resolveCavernEntry` and `buildDungeonNav` — so the navmesh,
+player collision and every foe's pathing obey the rock from ONE write, none
+of them having to learn a new shape. The raise is deliberately small rather
+than ROCK, so the per-pixel shader does not paint a second stone pillar under
+the sprite that is already drawing one. Blockers are refused from arenas (the
+fight keeps its ground) and from the entry apron.
+
+Gate: `cavern-formations.test.mjs`, 14 asserts against a REAL baked cavern —
+and the first assert is the pool itself (252 formations, every kind present),
+because a placement gate over an empty set is the "probes that measure
+nothing" failure this codebase has burned twice. Proven red against two
+distinct break classes: a neutered stamp, and the stamp moved after the
+navmesh. 94/94 bare-exit.
+
+## Staging (S2b, S2c)
+
+- **S2b — the depth-correct blit**: formations join `cavernBodies`' existing
+  sorted draw, resolved through `formationPalette` per cavern treatment.
+- **S2c — crystals as real light**: the term enters `bandF` in
+  `cavernSurface`, the single luminance sum where everything that changes
+  brightness is added in band units BEFORE the one cel snap.
+
+## Staging (superseded)
 
 - **S1 — the mouth replaces the sinkhole.** Wire the baked sprite into the
   surface's mouth render (variant-resolved via formationPalette, cached per

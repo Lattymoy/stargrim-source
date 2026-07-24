@@ -16,6 +16,7 @@ import {
 import { bakeComposite, ROCK } from './composite.js';
 import { FLOOR } from './modules.js';
 import { buildDungeonNav } from './dungeonNav.js';
+import { placeFormations, stampFormations } from './cavernFormations.js';
 import { rollEncounters, DungeonZoneRuntime } from './encounters.js';
 import { resolveCavernEntry } from './cavernEntry.js';
 import { createCavernField } from './cavernField.js';
@@ -97,6 +98,11 @@ export class CavernScene extends Scene {
     const comp = bakeComposite(spec.instances, spec.connectors, FLOOR, station);
     const fallback = { x: spec.instances[0].x, y: spec.instances[0].y };
     const entry = resolveCavernEntry(comp, spec.entryKind, fallback);
+    // [[Cavern Prop Arc]] S2a: the rock grows BEFORE the navmesh reads the
+    // field. Blocking is a heightfield write, so nav, player collision and
+    // foe pathing all obey the formations from this one stamp.
+    const formations = placeFormations(comp, spec.seed >>> 0 || 1, { entry });
+    stampFormations(comp, formations);
     const nav = buildDungeonNav(comp, entry);
     const body = String((game && game.location && game.location.bodyId) || 'body');
     const cleared = !!(game && game.caverns && isCleared(game.caverns, body, spec.seed));

@@ -1,0 +1,152 @@
+// ── CAVERN FORMATIONS: placement + blocking ──────────────────────────────────
+// [[Cavern Prop Arc]] S2a. Mac locked it: formations BLOCK MOVEMENT. Blocking
+// is a heightfield write that lands BEFORE buildDungeonNav, so this gate has
+// to prove the write happens, lands where the rules say, and never seals the
+// door or the arena.
+//
+// THE FIRST ASSERT IS THE POOL ITSELF. A placement gate over an empty set is
+// the "probes that measure nothing always pass" failure twice burned before:
+// every law below is vacuously true on zero formations, so the pool's size is
+// asserted first and everything else runs against a REAL baked cavern.
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { stripCode } from '../lib/harness.mjs';
+import { layoutFromSeed } from '../../src/dungeon/cavernLayout.js';
+import { bakeComposite, CELL } from '../../src/dungeon/composite.js';
+import { FLOOR } from '../../src/dungeon/modules.js';
+import { WALK_T } from '../../src/dungeon/dungeonNav.js';
+import {
+  placeFormations,
+  stampFormations,
+  KIND_RULES,
+  BLOCK_H,
+} from '../../src/dungeon/cavernFormations.js';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const read = (p) => stripCode(readFileSync(join(root, p), 'utf8'));
+
+let pass = 0,
+  fail = 0;
+function ok(name, fn) {
+  let r = false;
+  try {
+    r = fn();
+  } catch {
+    r = false;
+  }
+  if (r) pass++;
+  else {
+    console.error('FAIL: ' + name);
+    fail++;
+  }
+}
+
+// ── a real cavern, baked the way the scene bakes it ──
+const SEED = 20260724;
+const spec = layoutFromSeed(SEED);
+const comp = bakeComposite(spec.instances, spec.connectors, FLOOR, false);
+const entry = { x: spec.instances[0].x, y: spec.instances[0].y };
+const forms = placeFormations(comp, SEED, { entry });
+
+ok('the pool is real: a baked cavern places formations of every kind', () => {
+  if (forms.length < 12) return false;
+  const kinds = new Set(forms.map((f) => f.kind));
+  return Object.keys(KIND_RULES).every((k) => kinds.has(k));
+});
+
+ok('placement is deterministic: same comp + seed, same rock', () => {
+  const again = placeFormations(comp, SEED, { entry });
+  return (
+    again.length === forms.length &&
+    again.every(
+      (f, i) =>
+        f.kind === forms[i].kind && f.x === forms[i].x && f.y === forms[i].y && f.v === forms[i].v,
+    )
+  );
+});
+
+ok('a different seed grows a different cavern', () => {
+  const other = placeFormations(comp, SEED + 1, { entry });
+  return other.length !== forms.length || other.some((f, i) => f.x !== forms[i].x);
+});
+
+ok('every formation stands on walkable floor', () => {
+  const { GW, WXMIN, WYMIN, hf } = comp;
+  return forms.every((f) => {
+    const gx = Math.floor((f.x - WXMIN) / CELL),
+      gy = Math.floor((f.y - WYMIN) / CELL);
+    return hf[gy * GW + gx] < WALK_T;
+  });
+});
+
+ok('no formation blocks the doorway you walked in through', () =>
+  forms.every((f) => Math.hypot(f.x - entry.x, f.y - entry.y) >= 46),
+);
+
+ok('no blocker stands in an arena: the fight keeps its ground', () => {
+  const { GW, WXMIN, WYMIN, combat } = comp;
+  if (!combat) return true;
+  return forms
+    .filter((f) => f.blocks)
+    .every((f) => {
+      const gx = Math.floor((f.x - WXMIN) / CELL),
+        gy = Math.floor((f.y - WYMIN) / CELL);
+      return !combat[gy * GW + gx];
+    });
+});
+
+ok('each kind keeps its own spacing', () =>
+  forms.every((a, i) =>
+    forms.every(
+      (b, j) =>
+        i === j ||
+        Math.hypot(a.x - b.x, a.y - b.y) >=
+          Math.min(KIND_RULES[a.kind].spacing, KIND_RULES[b.kind].spacing),
+    ),
+  ),
+);
+
+ok('only columns and stalagmites claim the rules that block', () =>
+  Object.entries(KIND_RULES).every(([k, r]) => r.blocks === (k === 'column' || k === 'stalagmite')),
+);
+
+// ── the stamp: the whole collision story in one write ──
+const before = Float32Array.from(comp.hf);
+const raised = stampFormations(comp, forms);
+
+ok('the stamp raises real ground (it is not a no-op)', () => raised > 0);
+
+ok('every raised cell is now refused by the walk threshold', () => {
+  for (let i = 0; i < comp.hf.length; i++)
+    if (comp.hf[i] !== before[i] && comp.hf[i] < WALK_T) return false;
+  return true;
+});
+
+ok('the raise sits just past the threshold, not at ROCK', () => BLOCK_H >= WALK_T && BLOCK_H < 0);
+
+ok('only blockers raise anything', () => {
+  const c2 = { ...comp, hf: Float32Array.from(before) };
+  const r2 = stampFormations(
+    c2,
+    forms.filter((f) => !f.blocks),
+  );
+  return r2 === 0;
+});
+
+ok('the stamp is idempotent: a second pass raises nothing new', () => {
+  const again = stampFormations(comp, forms);
+  return again === 0;
+});
+
+// ── the ordering law: the rock exists before the navmesh reads the field ──
+const scene = read('src/dungeon/cavernScene.js');
+ok('formations are placed and stamped BEFORE buildDungeonNav', () => {
+  const p = scene.indexOf('placeFormations(');
+  const s = scene.indexOf('stampFormations(');
+  const n = scene.indexOf('buildDungeonNav(');
+  return p > -1 && s > p && n > s;
+});
+
+console.log(`cavern-formations: ${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);
