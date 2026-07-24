@@ -184,7 +184,10 @@ get tuned together against Mac's cavern balance target.
 | **WORKSHOP** (was MEDBAY) | material refining, morph/weapon upgrading, crafting | medbay interior, cosmetic |
 | **CARGO** | increases vessel storage space | cosmetic capacity module |
 
-Structural pieces (CORRIDOR, LIFT): whether they grade is OPEN (Q14).
+**One of each (LOCKED, Mac, 2026-07-24): every module can only be built once.**
+The grade is the only growth path -- no stacking. Structural pieces (CORRIDOR,
+LIFT): whether they grade, and whether build-once binds them too, is OPEN (see
+the question board) -- a one-corridor ship cannot route.
 
 ## Caps (locked in the brief)
 
@@ -279,9 +282,9 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
    does injury do, and where does treatment live with MEDBAY gone?
 5. **GUNNERY "Store and Remove"** -- DEFERRED (Mac, 2026-07-24): parked until
    space combat is revisited.
-6. **HANGAR capacity** -- RESOLVED by precedence: the grade drives it, curve to
-   the cap of 6. Sub-question standing: may modules still be built in multiples
-   at all, or one of each?
+6. **HANGAR capacity + multiples** -- RESOLVED: the grade drives capacity (curve
+   to 6), and **all modules build once** (Mac, 2026-07-24). One of each, grades
+   the only growth.
 7. **QUARTERS:** does its grade curve set the crew cap up to 10? Where do crew
    come from (hiring)?
 8. **GALLEY economy:** crew cost and maintenance paid in what (glint?), on what
