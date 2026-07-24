@@ -185,9 +185,8 @@ get tuned together against Mac's cavern balance target.
 | **CARGO** | increases vessel storage space | cosmetic capacity module |
 
 **One of each (LOCKED, Mac, 2026-07-24): every module can only be built once.**
-The grade is the only growth path -- no stacking. Structural pieces (CORRIDOR,
-LIFT): whether they grade, and whether build-once binds them too, is OPEN (see
-the question board) -- a one-corridor ship cannot route.
+The grade is the only growth path -- no stacking. **Structural pieces (CORRIDOR,
+LIFT) are exempt (LOCKED): no grade, purely cosmetic, buildable in multiples.**
 
 ## Caps (locked in the brief)
 
@@ -290,8 +289,8 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
 8. **GALLEY economy:** crew cost and maintenance paid in what (glint?), on what
    cadence?
 9. **TRAINING** (bible-designed, never built): struck from the catalogue?
-10. **CORRIDOR / LIFT:** graded ("all modules start at E") or exempt as
-    structural?
+10. **CORRIDOR / LIFT** -- RESOLVED (Mac, 2026-07-24): no grade, purely
+    cosmetic, multiples allowed.
 11. **Upgrade path:** module upgrades done at the WORKSHOP, costing refined
     materials?
 
