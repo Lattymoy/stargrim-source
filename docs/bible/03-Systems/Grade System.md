@@ -265,6 +265,30 @@ B +8, A +10, S +12, S+ +15.
 enhancement level is a player-side value, not bound to one weapon -- a newly
 found morph weapon inherits your current plus.
 
+## Refining (LOCKED, Mac, 2026-07-24)
+
+The five materials tier by scarcity, deposit bands descending: **T1 mat2, T2
+iso14, T3 fo26, T4 dex38, T5 mint50.** Refining at the WORKSHOP turns raw into
+**refined stock**, one refined form per material (five new item ids).
+
+**WORKSHOP gating:** the grade gates the highest refinable tier, then improves
+the ratio. E -> T1 only, D -> T2, C -> T3, B -> T4, A -> T5, all at **5:1**
+raw-to-refined. S refines all tiers at **4:1**, S+ at **3:1**.
+
+**Plus costs (QH closed):** each plus consumes refined stock of a rising tier
+band. Materials only -- glint stays the crew economy.
+
+| Plus | Tier | Refined per plus |
+| --- | --- | --- |
+| +1..+3 | T1 | 2 |
+| +4..+6 | T2 | 3 |
+| +7..+9 | T3 | 4 |
+| +10..+12 | T4 | 5 |
+| +13..+15 | T5 | 6 |
+
+Full +15 = 60 refined (~300 raw at 5:1); the S / S+ ratios and grade-scaled
+wreck spills shorten the grind. Crafting remains a named future block.
+
 ## The Proficiency bonus (LOCKED, Mac, 2026-07-24)
 
 A stationed crew member's Proficiency boosts their module. P1 grants nothing.
@@ -383,8 +407,8 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
 - **QD. RESOLVED: Shield defined and curve locked** -- see Locked curves. Percent
   of the armor-graded max; non-regen; rolls with the morph; morph stats apply
   where the morph fights (surface arena today).
-- **QH. HALF-RESOLVED: +2 points per plus LOCKED, Damage only.** Standing: the
-  refining-material cost per plus (waits for the refining design).
+- **QH. RESOLVED whole:** +2 points per plus, Damage only; costs locked in the
+  Refining section.
 - **QI. RESOLVED (Mac): S+ rolls at 1%,** taken from C -- weights locked above.
 - **QE. RESOLVED (Mac, 2026-07-24): crew weapons roll at generation** (the
   shipped On-Foot model), **Melee joins the pool** alongside Rifle and Pistol
