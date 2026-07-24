@@ -334,6 +334,13 @@ A stationed crew member's Proficiency boosts their module. P1 grants nothing.
   WORKSHOP forge ceiling): **+1 grade-step of effect at Proficiency 5+**,
   nothing below.
 
+## Crew abilities -- DEFERRED (Mac, 2026-07-24)
+
+The on-foot smash is gone (the locked no-smash rule, enforced audit c). Crew
+abilities of their own -- likely per weapon class -- **might come later**;
+parked until Mac opens them. Until then the underground ring stays a state
+read.
+
 ## Caverns are crew-only (LOCKED, Mac, 2026-07-24)
 
 **In a cavern you are the crew, never the morph.** The piloted crew member on
