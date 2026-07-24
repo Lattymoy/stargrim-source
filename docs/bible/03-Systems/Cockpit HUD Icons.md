@@ -1,6 +1,6 @@
 # Cockpit HUD Icons
 
-**Status:** LOCKED visual pass, functions partially deferred. 2026-07-23.
+**Status:** LOCKED visual pass, functions partially deferred. Refined 2026-07-24.
 
 The cockpit side bays no longer render text tags. They render four authored
 pixel glyphs in the existing luminous amber console language:
@@ -20,16 +20,20 @@ pixel glyphs in the existing luminous amber console language:
   main silhouette and `edgeDim` / `accent` for internal material detail.
 - Existing active-bay wash, top tick, and rounded underline remain unchanged.
   The icon replaces only the text tag.
+- **Function precedes ornament.** Each glyph must be identifiable from its
+  common physical symbol before any Stargrim styling is considered.
 
 ## Glyph language
 
-- **Factions:** three distinct standards converging into one shared lower nexus.
-  It reads as competing identities and standing, not a map.
-- **Cargo:** a reinforced ribbed storage crate with a central lock structure.
-- **Ship:** a top-down vessel silhouette with a central spine, swept wings, and
-  engine tail.
-- **Discoveries:** a contained anomalous object inside scan brackets, distinct
-  from the old generic log/document symbol.
+- **Factions:** two opposing faction banners facing a shared central crest. The
+  long flagpoles prevent the icon from reading as crew portraits or a hierarchy.
+- **Cargo:** a front-facing reinforced shipping crate with visible straps, latch,
+  base and feet.
+- **Ship:** an unmistakable top-down vessel with pointed nose, cockpit, swept
+  wings, central spine and separated engine exhausts.
+- **Discoveries:** a magnifying lens scanning a marked anomaly, with an external
+  sparkle indicating something newly found. The diagonal handle is the primary
+  functional cue.
 
 ## Behavior contract
 
