@@ -13,10 +13,19 @@
 import { generateMorphSpec } from '../morph/morphgen.js';
 
 let _rollK = 0;
+let _landing = null;
 const _specs = new Map();
 
-/** Fix the session's tilt (the ENGINE + danger k) and drop last session's births. */
-export function setWreckSessionTilt(k) {
+/**
+ * Fix the session's tilt (the ENGINE + danger k) for a LANDING. The same
+ * landing key keeps BOTH the k and every spec already born -- a cavern round
+ * trip re-enters the surface scene, and without the key the re-fix would
+ * re-roll wrecks mid-landing as danger ratchets (audit f find). A new
+ * landing drops the last session whole.
+ */
+export function setWreckSessionTilt(k, landingKey = null) {
+  if (landingKey != null && landingKey === _landing) return;
+  _landing = landingKey;
   _rollK = k > 0 ? k : 0;
   _specs.clear();
 }

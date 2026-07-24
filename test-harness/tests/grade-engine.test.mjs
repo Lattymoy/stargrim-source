@@ -83,15 +83,25 @@ const stationSrc = stripCode(
   readFileSync(new URL('../../src/ui/stationPanelController.js', import.meta.url), 'utf8'),
 );
 ok('the surface fixes the session tilt at entry through the one spec seam', () => {
-  return sceneSrc.includes('setWreckSessionTilt(rollShiftK(game))');
+  return sceneSrc.includes('setWreckSessionTilt(rollShiftK(game),');
+});
+ok('the SAME landing keeps its tilt and its births across re-entry (the cavern round trip)', () => {
+  setWreckSessionTilt(2.5, 'L1');
+  const w = { key: 'gate:rt', morphSeed: 13579 };
+  const a = wreckSpecOf(w);
+  setWreckSessionTilt(0, 'L1'); // re-enter the SAME landing with a new k: ignored
+  const b = wreckSpecOf(w);
+  setWreckSessionTilt(0, 'L2'); // a NEW landing drops the session whole
+  const c = wreckSpecOf(w);
+  return a === b && c !== a;
 });
 ok('the spec seam births ONCE per key and honors a carried spec', () => {
-  setWreckSessionTilt(0);
+  setWreckSessionTilt(0, 'L3');
   const w = { key: 'gate:1', morphSeed: 987654 };
   const a = wreckSpecOf(w);
   const b = wreckSpecOf(w);
   const carried = { key: 'gate:2', morphSeed: 1, spec: { name: 'CARRIED' } };
-  setWreckSessionTilt(2.5);
+  setWreckSessionTilt(2.5, 'L4');
   const tilted = wreckSpecOf({ key: 'gate:1', morphSeed: 987654 });
   return a === b && wreckSpecOf(carried).name === 'CARRIED' && tilted !== a;
 });

@@ -1,5 +1,8 @@
 # Grade Arc
 
+> **COMPLETE 2026-07-24 -- eight stages, one day, 106/106.** Closed by
+> [[Codebase Audit 2026-07-24h]].
+
 **Status:** OPENED 2026-07-24. Builds the LOCKED [[Grade System]] into the game.
 The design doc is the contract; this arc is the construction order. Root-fix
 law for the whole arc (Mac): no guesswork, no band-aids -- every stage lands

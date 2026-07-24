@@ -262,12 +262,15 @@ Same discipline as the ship + celestial work: design -> build -> tune -> lock ->
    `{ starfarers, activeId }` slice (commits no save schema). Harness
    `test-harness/tests/starfarer-roster.test.mjs` (in `test:fast`). The logic layer the
    starter-select + recruitment + permadeath sit on.
-3. **Stat -> system wiring.** [BLOCKED - needs consumers] TOLERANCE -> exposure
-   bleed (needs the survival sim + gear rating); aptitudes -> their stations
-   (needs ship interior + ship combat). Each wires as its consumer lands - not
-   buildable yet without inventing the unbuilt systems.
+3. **Stat -> system wiring.** DONE where the model kept the stat: the three
+   Grade System stats are fully live (Grade Arc S1-S8). What remains rides
+   parked systems only: the exposure hook (Mac's future call) and the seat
+   Proficiency read (parked for the figure/record unification arc).
+   Aptitudes were RETIRED in the 2026-07-24 reconciliation.
 4. **Appearance.** Map the trait fields onto the crew rig.
-5. **Recruitment economy.** Where/how you find + recruit graded starfarers
+5. **Recruitment economy.** BUILT (stations: seeded books, hire fees under
+   the GALLEY discount, QUARTERS cap, pools frozen at first visit under the
+   S8 tilt). What remains is flavor breadth, not mechanism
    (stations? - [[Universe Objects]]). Lights up the empty seats. (Roster ops in
    #2 are the substrate; this is the world-side source + cost.)
 6. **Inspector / tuning surface.** A durable editor (`editors/`) that generates +

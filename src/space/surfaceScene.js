@@ -217,7 +217,8 @@ export class SurfaceScene extends Scene {
     // same world (wreckSpec.js owns the one birth). Danger ratcheting
     // mid-session moves the NEXT landing; an unclaimed wreck found again
     // after the galaxy hardened may roll higher -- the world moved on.
-    setWreckSessionTilt(rollShiftK(game));
+    const loc = (game && game.location) || {};
+    setWreckSessionTilt(rollShiftK(game), loc.galaxySeed + '/' + loc.systemSeed + '/' + loc.bodyId);
     this._t = 0;
     this._touchId = null;
     this._pointers.clear();

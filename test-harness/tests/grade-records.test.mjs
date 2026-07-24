@@ -5,6 +5,8 @@
 // moved a single existing seed (the displacement law), and a legacy save must
 // hydrate to exactly what a fresh roll of the same seed produces.
 import { generate, sanitizeStarfarer, rollCrewWeapon } from '../../src/starfarer/generator.js';
+import { serializeGame, restoreGame } from '../../src/game/saveGame.js';
+import { createGameState } from '../../src/game/gameState.js';
 import { rollStarterCandidates } from '../../src/starfarer/roster.js';
 import { GRADES } from '../../src/starfarer/data.js';
 import { generateMorphSpec, hydrateSpecGrade } from '../../src/morph/morphgen.js';
@@ -154,6 +156,20 @@ ok('a pooled weapon roll leaves the unpooled identity unmoved (stream discipline
   const free = rollCrewWeapon(9999);
   const pooled = rollCrewWeapon(9999, ['E']);
   return pooled.cls === free.cls && pooled.grade === 'E';
+});
+
+ok('restored station BOOKS ride the same shape hydration as the crew', () => {
+  try {
+    const g = createGameState(0x92);
+    const sf = generate(557);
+    delete sf.weapon; // simulate a pre-weapon record remembered in the books
+    g.stations = { st9: { taken: [], left: [], pool: [sf] } };
+    const back = restoreGame(serializeGame(g));
+    const p = back.stations.st9.pool[0];
+    return !!(p && p.weapon && CREW_WEAPON_CLASSES.includes(p.weapon.cls));
+  } catch {
+    return false;
+  }
 });
 
 t.done();

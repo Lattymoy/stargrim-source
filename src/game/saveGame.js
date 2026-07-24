@@ -58,6 +58,16 @@ export function restoreGame(json) {
   if (out.morphs && Array.isArray(out.morphs.slots))
     out.morphs.slots.forEach((sp) => sp && hydrateSpecGrade(sp));
   if (out.ship) hydrateModuleGrades(out.ship.modules); // placed modules gain the E floor (S5)
+  // The station BOOKS carry starfarer records too (the S8 pool freeze + the
+  // dismissed `left`): they ride the same shape hydration as the crew, or a
+  // shape change would rot every remembered recruit while the roster healed.
+  if (out.stations) {
+    for (const k of Object.keys(out.stations)) {
+      const b = out.stations[k];
+      if (b && Array.isArray(b.pool)) b.pool.forEach(sanitizeStarfarer);
+      if (b && Array.isArray(b.left)) b.left.forEach(sanitizeStarfarer);
+    }
+  }
   return out;
 }
 

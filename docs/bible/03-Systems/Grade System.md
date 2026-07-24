@@ -1,5 +1,13 @@
 # Grade System (Stargrim)
 
+> **THE ARC IS COMPLETE (2026-07-24, audit f).** Every law in this document is
+> LIVE: the ladder (S1), the records (S2), the surface curves (S3), crew-only
+> caverns (S4), the ten modules (S5, upgrades free per Q11), the workshop's
+> refining + forge (S6), the injury law + the grade spill (S7), and the
+> ENGINE + danger tilt (S8). Eight gates guard it; every displacement pin
+> stands. Parked by Mac's word: the exposure hook, COMMAND, GUNNERY,
+> crafting, the mark re-fit, crew abilities, the seat Proficiency read.
+
 **Status:** DESIGN (OPEN) -- Mac's baseline brief, 2026-07-24. Captured as given,
 nothing invented; the open questions below await his rulings before anything
 builds. Nothing here is live in code.
