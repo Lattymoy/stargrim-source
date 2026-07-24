@@ -1,6 +1,9 @@
 # Cavern Scroll Distortion
 
-**Status:** FIXED 2026-07-23 (integer presentation, Mac chose option 2)
+**Status:** PARTLY FIXED. The uneven-upscale half is fixed (integer presentation).
+Mac reports the effect PERSISTS -- he describes it as the cavern "shaving" as he
+moves across it. That remainder is NOT identified. Seven hypotheses are ruled
+out below; do not re-walk them.
 
 Mac, 2026-07-23: *"In the cavern, when moving, there's this distortion effect of
 the left and right side of the character. Almost like the terrain is loading
@@ -111,3 +114,45 @@ buffer smoothly 633 -> 585 -> 633 with `k` fixed at 4.
 **Not changed:** `fullRes` scenes (map/galaxy) still take the raw viewport, so
 they keep whatever ratio the device gives. They are not pixel-art-critical in
 the same way; if the shimmer ever shows there, this is the lever.
+
+---
+
+# The remainder (2026-07-24): still open, seven hypotheses dead
+
+Mac after the integer-presentation fix: *"that still doesn't address what I
+pointed out. It's like the cavern has this shaving effect when I move across
+the cavern."* So the uneven upscale was real and fixed, but it was not what he
+is seeing. What follows is what has been MEASURED and eliminated, so the next
+session starts past it.
+
+| # | hypothesis | how it died |
+|---|---|---|
+| 1 | the fractional sub-pixel slide (`offX`/`offY`) | rounding them produced **byte-identical frames** -- Chrome already snaps the destination |
+| 2 | the terrain column cache / shift-and-march | after aligning two moving frames by the camera delta, terrain rows measure **0.0% residual**: the scroll is rigid |
+| 3 | non-integer buffer→device scale | fixed; block widths went from 7px+8px mixed to a single 6px, and the effect remained |
+| 4 | stale lighting in cached columns (the day cycle runs on a 240s loop and the cache keys only on position) | forced a full re-march at the identical camera after walking: **72 pixels** differed. Nothing stale. |
+| 5 | terrain and overlay using different cameras (the terrain returns a display camera the scene DISCARDS) | wired them to one snapped camera: prop-band residual **2.30% → 2.31%**. No effect. Reverted rather than shipped. |
+| 6 | frame-time stutter while moving | **16.7ms mean, p95 17.5ms, worst 19ms**, identical still vs moving across vs moving in depth. No hitching. |
+| 7 | the terrain failing to track the camera | stepped the camera one buffer pixel at a time: terrain followed **exactly**, 2 device px per step, six steps running |
+
+## What is known to be TRUE of the renderer
+
+- The cavern draws terrain into a buffer at **1/3 resolution** (`PIX = 3`) by
+  column marching, then upscales nearest. So terrain carries 3-buffer-pixel
+  blocks while the character sprite and props are drawn at full resolution.
+  That is a design characteristic, not a defect, but it is the one structural
+  thing that makes the cavern different from the surface.
+- `PIX = 2` was measured as affordable on the dev machine (60fps held, mean
+  16.6ms) but with a worse tail while moving (worst 29.4ms vs 19.1ms). It is
+  NOT offered as a fix because nothing links it to the symptom.
+
+## What would actually narrow it
+
+1. **Does it happen on the planet SURFACE too?** Different renderer entirely.
+   Surface-too points at the shared presentation/HUD layer; cavern-only points
+   at the column-march renderer.
+2. **A capture from Mac's own device.** Every measurement here is Chrome on
+   Linux at synthetic DPRs; a real phone browser may composite differently.
+3. **Which motion?** Across (x) uses the shift-and-march path; into the screen
+   (y) forces a full re-march. If only one direction shows it, that halves the
+   search immediately.
