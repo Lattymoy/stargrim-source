@@ -279,7 +279,12 @@ The defect is LOCAL to the horizon, not a property of the renderer at large.
 
 - **The depth-sample lattice phase.** `STEP` = 2.0 against a 3.448-unit row is
   1.724 samples per row, so making them commensurate looked certain. Measured
-  WORSE, twice: 3.171 -> 4.568, and 1.406 -> 1.801 with shading removed.
+  WORSE three ways: 3.171 -> 4.568 with shading, 1.406 -> 1.801 without, and
+  1.801 again after replacing the walk's `Math.floor(camYs / STEP)` with
+  `Math.round`. That last was worth testing because floor genuinely DOES flap by
+  one on 5% of camera rows (`camYs / STEP` lands on exact integers and floating
+  point delivers 57.99999999999999) -- **a real latent defect, logged here, just
+  not the cause of this one.**
 - **`| 0` truncation vs `Math.floor`** on the slab top: byte-identical, 1.406%
   both ways.
 - **Starting the silhouette chain at `BH`** instead of `HL`: far worse (13.4%).

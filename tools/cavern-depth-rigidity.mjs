@@ -24,11 +24,16 @@
 //   near bands     0.00%  0.00%
 // So the defect is LOCAL to the horizon, not a global renderer property.
 //
-// RULED OUT by measurement, do not re-walk: the depth-sample lattice phase (STEP = Q/2 makes
-// the lattices commensurate and measured WORSE, twice: 3.171 -> 4.568, and 1.406 -> 1.801 with
-// shading removed); `| 0` truncation vs Math.floor on the slab top (byte-identical, 1.406%
-// both); starting the silhouette chain at BH instead of HL (far worse, 13.4% -- HL is
-// load-bearing for the layout, so the fix is not simply moving it).
+// RULED OUT by measurement, do not re-walk:
+//   - the depth-sample lattice phase. STEP = Q/2 makes the lattices commensurate, which looks
+//     certain on paper. Measured WORSE three ways: 3.171 -> 4.568 with shading, 1.406 -> 1.801
+//     without, and 1.801 again after replacing the walk's `Math.floor(camYs/STEP)` with
+//     `Math.round`. That last was worth testing because floor genuinely DOES flap by one on
+//     5% of camera rows here (camYs/STEP lands on exact integers and floating point delivers
+//     57.99999999999999) -- a real defect, just not this one.
+//   - `| 0` truncation vs Math.floor on the slab top: byte-identical, 1.406% both.
+//   - starting the silhouette chain at BH instead of HL: far worse, 13.4%. HL is load-bearing
+//     for the layout, so the fix is not simply moving it.
 //
 // THE LEAD. `let sil = HL` starts each column's silhouette chain at a FIXED SCREEN ROW while
 // the world translates under it, so the slab that meets the horizon has its extent clipped by
