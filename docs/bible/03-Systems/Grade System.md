@@ -265,6 +265,26 @@ B +8, A +10, S +12, S+ +15.
 enhancement level is a player-side value, not bound to one weapon -- a newly
 found morph weapon inherits your current plus.
 
+## Cavern balance (LOCKED, Mac, 2026-07-24)
+
+**One hit = one Hitpoint.** The piloted crew's pool IS their Hitpoints (1-7);
+any foe hit costs exactly 1. Foe DMG numbers (9-18) retire in caverns;
+knockback stays.
+
+**Weapon output rides the grade twice:** per-shot damage = grade x class
+factor; Ticks = grade (shots per combo); Range = class band stepped by grade.
+
+| Class | Dmg / shot | Range (tier 1 -> 7) | Feel |
+| --- | --- | --- | --- |
+| Melee | grade x 3 | 22 -> 40 | slow arcs, hardest hit |
+| Pistol | grade x 2 | 60 -> 120 | mid everything |
+| Rifle | grade x 1 | 130 -> 190 | current rifle base, fast cadence |
+
+**Foe HP rescaled to hit-count territory:** slammer 8, lancer 5, husk 8,
+ravager 5, idol 14, flicker 5. An E rifle plinks; E melee two-combos a lancer;
+S+ shreds -- that is the grind's payoff. Crew weapon Damage TBD: closed by this
+table.
+
 ## Refining (LOCKED, Mac, 2026-07-24)
 
 The five materials tier by scarcity, deposit bands descending: **T1 mat2, T2
