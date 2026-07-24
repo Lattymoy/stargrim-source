@@ -16,6 +16,9 @@ export const GROUPS = {
   ],
   ATMO: ['VERDANT+arrival', 'GAS/jovian'],
   QUALITY: ['QUALITY/classic', 'QUALITY/performance', 'QUALITY/low'],
+  // RS 2 coverage + the on-foot figure. Kept as their own group so a resolution
+  // change re-baselines here and never silently drags the RS 1 goldens with it.
+  RS2: ['FOOT/native', 'FOOT/classic', 'RS2/drive', 'RS2/combat', 'RS2/mouth'],
   DRIVE: ['ROVER/drive', 'ROVER/liquid', 'SCORCHED/drive'],
   COMBAT: ['COMBAT/sealed', 'COMBAT/greatsword', 'COMBAT/heavybolt'],
   // [[Cavern Prop Arc]] S1: the baked mouth's own surface, so a sculpt or

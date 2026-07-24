@@ -402,13 +402,108 @@ The instrument gained **LAW 2: RS changes RESOLUTION, not FRAMING**, comparing t
 two real panels' centre fractions. That is the measurement that would have caught
 this on day one, and it is now run by one command.
 
+## S1b — THE FIGURE, AND THE COVERAGE HOLE THAT HID IT: SHIPPED 2026-07-24
+
+Mac asked two questions in a row that the arc could not answer: *"does this work
+with any of the procedural morphs?"* and *"what about planet surfaces, the vessel,
+the player NPC, enemies?"* Both were right, and the honest answer to both was **it
+was never tested** -- every measurement in S0/S1/S1a is the AUTHORED STARTER, in
+BUGGY form, on VERDANT, at RS 1.
+
+### Finding 1 -- procedural morphs are safe, measured
+
+600 builds (200 rolled specs x buggy / walker / ship), extents swept across 32
+headings so the number is worst-case rather than a lucky angle:
+
+- **Zero builds threw.** `buildProcBuggy` took every rolled spec; walker and ship
+  took every `dims`/`topo`; the dims-less starter routes to `buildRover` as
+  [[Critical Rules]] requires.
+- **Zero overflow.** Worst procedural extent **58.5 x 37.4** in the fixed 96x84
+  buffer. The widest object in the game is a procedural ship.
+
+S1 and S1a are therefore form- and spec-agnostic: they changed the projection and
+the composite, and every morph goes through one `renderRoverSprite` and one
+`projX`/`projY`.
+
+**But it breaks the S2 plan.** At `ROVER_SCALE * ZVR`, with the landing squash
+widening x and the ship's bank rotating the sprite, the worst case at RS 1 is
+**129.2 x 85.2 against a 96x84 buffer -- overflowing both axes.** The widest
+procedural ship would lose its wingtips, on some seeds, in one form, during one
+transient. So sizing the buffer from the live extent is MANDATORY, not tidy-up,
+and it must come from the actual faces: 58.5 is a sample over 200 seeds and the
+generator can produce more.
+
+### Finding 2 -- THE FIGURE WAS BROKEN AT EVERY PRESET ABOVE NATIVE
+
+`renderRoverSprite(figureBuf, ..., { scale: FIG_PX / 16 })` -- a constant --
+blitted 1:1. No render scale anywhere. Before S1 that was correct: `FIG_PX = 20`
+canvas px in a canvas-resolution frame. After S1 the world halves at RS 2 and the
+figure did not, so after the present **the crew member rendered at twice his
+size.** `FIG_PX` is marked *locked with Mac* -- a look he tuned, silently broken.
+
+Fixed at the root: `figPx = FIG_PX / RS` feeds both the raster scale and the
+contact-shadow radius, holding the same ON-SCREEN size at any resolution while
+keeping RS 1 byte-identical.
+
+### Why nothing caught it, and what now does
+
+**No golden scenario had ever put the player on foot -- at any resolution.** And
+separately, **the only scenario ever rendered above RS 1 was a static VERDANT
+frame**: no enemies, no wrecks, no cave mouth, no driving, no figure had been drawn
+at the resolution this arc exists for.
+
+New **RS2 golden group** (its own group, so a resolution change re-baselines there
+and never silently drags the RS 1 goldens with it): `FOOT/native`, `FOOT/classic`,
+`RS2/drive`, `RS2/combat`, `RS2/mouth`. The harness learned `scn.onFoot`, which
+settles then calls the exported `exitMorph`.
+
+**Break-proofed against the exact defect:** with the fix reverted, `FOOT/classic`
+moved (1760b895 -> 143811f5) while **`FOOT/native` stayed byte-identical** and the
+other RS2 scenarios did not move -- red on precisely the scenario that should be
+red, green on the control, and the blast radius confined to the figure.
+
+**PARITY HELD 25/25.** `perf-budget` went red for the right reason -- golden,
+coverage and budgets share ONE partition, so a new group without a budget is a
+failure by design -- and RS2 was derived with `--derive --group`, which
+merge-writes per the DERIVE ORDER LAW.
+
+### The audit the questions forced
+
+Every sprite blit in the world path, checked for render-scale awareness:
+
+| blit | verdict |
+| --- | --- |
+| player machine | scales by ZVR (resample fidelity is S2's, size correct) |
+| **on-foot figure** | **WAS BROKEN -- fixed here** |
+| enemies | correct (`enemyBuf.width * V.ZVR`) |
+| departing machine | correct, and already the model S2 wants: rasterises at `ROVER_SCALE * V.ZVR`, blits 1:1 |
+| wrecks, extractor, cave mouths | scale off projected world quantities, so they follow |
+
+**Out of scope and unconverted:** the VESSEL view still draws at canvas resolution
+(Mac ruled it in scope; it is its own stage, and it carries crew figures through
+the same `renderRoverSprite`, so it will meet this same class). The cavern has its
+own `PIX = 3`; map, schematic and title are untouched.
+
 ## S2 — NEXT
 
 The machine is on the grid but is still relatively 2x large at RS 2, because
-`ROVER_SCALE * V.ZV` does not divide by RS. S2: rasterise the player morph directly
-at `ROVER_SCALE * ZV / RS` and blit 1:1, retiring the fixed 96x84 `roverBuf`
-resample (96 -> 120 at ZV 1.25) identified in the rulings. The `tiltBuf` rotation
-belongs here too.
+`ROVER_SCALE * V.ZV` does not divide by RS. **S2 is THREE changes, not one** -- each moves the machine's screen position if it
+is wrong, so they land as separate provable steps rather than one diff with a big
+golden move at the end:
+
+- **S2a** -- the parked morph gets its own faces and buffer. It currently reuses the
+  live `roverBuf` as-is, so the machine you see on foot is literally the player's
+  last raster, frozen in a shared buffer and rescaled at blit time. That only works
+  while the raster is at a FIXED scale; the moment S2c rasterises at `ROVER_SCALE *
+  ZVR` it double-scales, and the failure drifts as the lens eases. **Parity must not
+  move.**
+- **S2b** -- the buffer sized from the LIVE PROJECTED EXTENT of the actual faces,
+  anchor derived. Mandatory per the 129.2 x 85.2 overflow above, and it must gate
+  against rolled specs in all three forms, not the starter. **Parity must not move.**
+- **S2c** -- the switch to `ROVER_SCALE * ZVR` with squash and lean baked (the
+  foundation for that shipped and is proven inert), `tiltBuf` retired. **This one
+  moves pixels at RS 1 too**, so it gets a gallery and Mac's eye BEFORE any
+  re-baseline.
 
 ## OPEN — Mac's calls, not to be invented past
 

@@ -118,6 +118,74 @@ const SCENARIOS = [
     surfaceResolution: 'low',
   },
 
+  // ── ON FOOT: the crew figure, which no scenario covered until 2026-07-24.
+  // Both resolutions, because the defect it exists to catch is resolution-only.
+  {
+    name: 'FOOT/native',
+    biome: 'VERDANT',
+    vi: 0,
+    arrival: false,
+    time: 900,
+    drive: true,
+    onFoot: true,
+    ticks: 90,
+    joy: { x: 0.5, y: -0.6 },
+    seed: 4242,
+    surfaceResolution: 'native',
+  },
+  {
+    name: 'FOOT/classic',
+    biome: 'VERDANT',
+    vi: 0,
+    arrival: false,
+    time: 900,
+    drive: true,
+    onFoot: true,
+    ticks: 90,
+    joy: { x: 0.5, y: -0.6 },
+    seed: 4242,
+    surfaceResolution: 'classic',
+  },
+
+  // ── RS 2 COVERAGE. Before this, the ONLY scenario ever rendered above RS 1 was a
+  // static VERDANT frame: no enemies, no wrecks, no cave mouth, no driving, no
+  // figure had been drawn at the resolution this whole arc exists for.
+  {
+    name: 'RS2/drive',
+    biome: 'VERDANT',
+    vi: 0,
+    arrival: false,
+    time: 900,
+    drive: true,
+    ticks: 120,
+    joy: { x: 0.6, y: -0.9 },
+    seed: 4242,
+    surfaceResolution: 'classic',
+  },
+  {
+    name: 'RS2/combat',
+    biome: 'VERDANT',
+    vi: 0,
+    arrival: false,
+    time: 900,
+    drive: true,
+    ticks: 200,
+    joy: { x: 0.2, y: -0.4 },
+    wave: true,
+    seed: 4242,
+    surfaceResolution: 'classic',
+  },
+  {
+    name: 'RS2/mouth',
+    biome: 'BARREN',
+    vi: 0,
+    arrival: false,
+    time: 900,
+    findMouth: true,
+    seed: 4242,
+    surfaceResolution: 'classic',
+  },
+
   // ── DRIVEN: these tick the sim so updateMorph and the combat/flight branches of
   // renderMorph are actually exercised. Without them the golden guards 29% of
   // renderMorph and 0% of updateMorph, which is not a net worth refactoring behind.
@@ -213,7 +281,7 @@ const PAGE = `<!doctype html><meta charset="utf-8"><canvas id="c"></canvas>
 <script type="module">
 import {
   createSurface, renderSurface, updateMorph, resetMorphState, setPlayerWeapon,
-  cavernAtlasStatus, __placeForCapture,
+  cavernAtlasStatus, __placeForCapture, exitMorph,
 } from '/stargrim-source/src/space/surfaceWorld.js';
 import { extractorAtlasStatus } from '/stargrim-source/src/space/extractorRig.js';
 import { mouthsNear, MOUTH_CELL } from '/stargrim-source/src/space/caveMouths.js';
@@ -321,6 +389,14 @@ window.__capture = (scn) => {
     if (scn.wave && window.__forceWave) window.__forceWave();
     const dt = 1 / 60;
     const joy = scn.joy || { x: 0, y: 0 };
+    // ON FOOT. Until 2026-07-24 no scenario had EVER put the player out of the
+    // machine, at any resolution, so the on-foot figure was ungoverned -- which is
+    // how it kept its buffer-space height while the world halved and rendered at
+    // twice its size on every preset above native.
+    if (scn.onFoot) {
+      for (let i = 0; i < 40; i++) updateMorph(dt, { x: 0, y: 0 }); // settle, then dismount
+      exitMorph();
+    }
     for (let i = 0; i < scn.ticks; i++) updateMorph(dt, joy);
   }
   renderSurface(ctx, ${W}, ${H}, { time: scn.time });

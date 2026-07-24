@@ -1832,12 +1832,19 @@ function renderFigure() {
   const sx = projX(buggy.x),
     sy = projY(buggy.y, e);
   const N = figureBuf.width;
+  // FIG_PX IS A CANVAS-PX HEIGHT, deliberately fixed and locked with Mac -- unlike the
+  // machine it does NOT ride the camera lens. Since S1 the figure rasterises into the
+  // WORLD buffer, so holding the same on-screen size means dividing by RS. Without
+  // this the figure kept its buffer-space height while the world halved, and the crew
+  // member rendered at TWICE his size on every preset above native. Nothing caught it:
+  // no golden scenario has ever put the player on foot, at any resolution.
+  const figPx = FIG_PX / RS;
   const fc = figureBuf.getContext('2d');
   fc.clearRect(0, 0, N, N);
   const faces = buildFigure(FIG_PAL, { mov: V.figMov, phase: V.figPhase, run: V.figRun });
   renderRoverSprite(figureBuf, faces, FIG_PAL, {
     heading: buggy.heading - Math.PI / 2, // the figure model faces a quarter-turn off the rover's; align it to travel
-    scale: FIG_PX / 16,
+    scale: figPx / 16,
     sun: (SUN.az * 180) / Math.PI,
     bands: 4,
     anchorY: N * 0.92,
@@ -1845,7 +1852,7 @@ function renderFigure() {
   // soft contact shadow UNDER the figure: destination-over fills it in behind the
   // figure (renderRoverSprite's putImageData would erase a pre-drawn shadow), so the
   // single depthClipDraw below occludes the shadow together with the figure's feet.
-  const shR = FIG_PX * 0.42;
+  const shR = figPx * 0.42;
   const fx = N / 2,
     fy = N * 0.92; // feet anchor in buffer space (maps to sx, sy on screen)
   const sg = fc.createRadialGradient(fx, fy, 0, fx, fy, shR);
