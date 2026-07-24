@@ -133,5 +133,27 @@ ok('a husk floater names its salvage, not just SALVAGED', () => {
   );
 });
 
+// ── THE FLOATER KEY (2026-07-24, Mac: "shows undefined ... over the wreck") ──
+// drawFloater renders f.text. wreckFloater pushed `txt`, so EVERY wreck
+// floater -- CLAIMED, SALVAGED, the cargo tally, the new salvage line -- drew
+// the literal string "undefined". Both halves of the report were this one key:
+// the loot popup was firing, it just could not say anything.
+ok('every floater source writes the key drawFloater reads', () => {
+  const fl = read('src/space/combatFloaters.js');
+  const m = /f\.(text|txt)/.exec(fl);
+  if (!m) return false;
+  const key = m[1];
+  // no push into floaters may use the other spelling
+  const pushes = world.match(/floaters\.push\(\{[\s\S]*?\}\)/g) || [];
+  if (!pushes.length) return false;
+  return pushes.every((p) => new RegExp('(^|[^\\w.])' + key + ':').test(p) || /text: txt/.test(p));
+});
+
+ok('wreckFloater specifically writes text, not txt', () => {
+  const i = world.indexOf('export function wreckFloater');
+  const body = world.slice(i, i + 420);
+  return /text: txt,/.test(body) && !/\n\s*txt,/.test(body);
+});
+
 console.log(`morph-livery: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

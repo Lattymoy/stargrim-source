@@ -2643,7 +2643,13 @@ export function wreckFloater(site, txt, colour) {
     vy: -30,
     life: 1.1,
     age: 0,
-    txt,
+    // THE KEY IS `text` (2026-07-24, Mac: "shows undefined ... over the wreck").
+    // drawFloater renders f.text; this pushed `txt`, so every wreck floater --
+    // CLAIMED, SALVAGED, the cargo tally -- drew the literal string
+    // "undefined". Both halves of the report are this one line: the loot popup
+    // WAS firing, it just could not say anything. Same class as the portrait
+    // img/portrait mismatch: two sides of a seam, two spellings, no error.
+    text: txt,
     c: colour || '247,179,77',
   });
 }
