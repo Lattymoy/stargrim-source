@@ -148,5 +148,57 @@ ok('formations are placed and stamped BEFORE buildDungeonNav', () => {
   return p > -1 && s > p && n > s;
 });
 
+// ── S2b: the render contract ────────────────────────────────────────────────
+const bake = read('tools/cavern-spritebake.mjs');
+const terrain = read('src/dungeon/cavernTerrain.js');
+const render = read('src/dungeon/cavernFormationRender.js');
+const palette = read('src/space/formationPalette.js');
+
+ok('THE TILT DRIFT GUARD: the bake projects in the cavern camera exactly', () => {
+  // the sprite carries the projection, so if these ever part company every
+  // formation leans against the ground it stands on -- silently.
+  const dk = /DEPTH_K = ([\d.]+)/.exec(bake);
+  const hk = /HEIGHT_K = ([\d.]+)/.exec(bake);
+  const ct = /T_CT = ([\d.]+)/.exec(terrain);
+  const hs = /T_HS = ([\d.]+)/.exec(terrain);
+  return dk && hk && ct && hs && dk[1] === ct[1] && hk[1] === hs[1];
+});
+
+ok('the bake stays at one pixel per world unit', () => /PIXEL = 1\.0/.test(bake));
+
+ok('the render calibrates to the FIGURE, never a typed constant', () => {
+  // the yardstick error of 2026-07-24 was a typed 17; the cure is that the
+  // conversion is measured off a rendered figure against PLAYER_HEIGHT_U.
+  return (
+    /calibrateToFigure/.test(render) &&
+    /PLAYER_HEIGHT_U/.test(render) &&
+    !/const FIG_H = \d+/.test(render)
+  );
+});
+
+ok('the sprite takes a UNIFORM scale (no second foreshortening)', () => {
+  // dw and dh both come from the same s; a T_HS applied here would double-tilt
+  return /const dw = cellW \* s,\s*dh = cellH \* s;/.test(render) && !/dh[^\n]*T_HS/.test(render);
+});
+
+ok('the atlas is reused, not re-fetched: no second loader', () => {
+  return /SPRITES/.test(render) && !/new Image\(\)/.test(render) && !/fetch\(/.test(render);
+});
+
+ok('one palette law, two doors: paletteForVariant delegates to paletteForRGB', () => {
+  const m = /export function paletteForVariant\(variant\) \{([\s\S]*?)\n\}/.exec(palette);
+  return (
+    !!m && /return paletteForRGB\(/.test(m[1]) && /export function paletteForRGB/.test(palette)
+  );
+});
+
+ok('the scene splits the rock around the player, and says why', () => {
+  return (
+    /rocks\.jobs\(\)/.test(scene) &&
+    /rockJobs\[cut\]\.y < py/.test(scene) &&
+    scene.indexOf('bodies.draw(ctx)') > scene.indexOf('rockJobs[i].draw(ctx)')
+  );
+});
+
 console.log(`cavern-formations: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

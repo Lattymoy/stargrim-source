@@ -36,8 +36,21 @@ const scale = (c, k) => [
  * @returns {number[][][]} [slot][step] -> [r,g,b]
  */
 export function paletteForVariant(variant) {
-  const r = variant.ramp.map(hex);
-  const a = hex(variant.accent);
+  return paletteForRGB(variant.ramp.map(hex), hex(variant.accent));
+}
+
+/**
+ * The same law, entered with COLOURS instead of hex. Cavern biomes
+ * (cavernBiomes.js) parse their ramps at construction and carry [r,g,b]
+ * arrays, so the surface's hex entry cannot serve them -- and a second copy
+ * of this table is exactly how the two ends of a cave mouth would drift
+ * apart. One law, two doors: paletteForVariant parses and delegates here.
+ * @param {number[][]} ramp six [r,g,b] stops, dark -> light
+ * @param {number[]} accent the variant's own colour
+ */
+export function paletteForRGB(ramp, accent) {
+  const r = ramp;
+  const a = accent;
   return [
     // DARK — the ground's shadow end
     [r[0], r[0], r[1], r[1], r[2], r[2]],

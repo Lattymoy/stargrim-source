@@ -135,7 +135,47 @@ navmesh. 94/94 bare-exit.
 
 ## Staging (S2b, S2c)
 
-- **S2b — the depth-correct blit**: **CORRECTION (2026-07-24)** — an earlier
+### S2b — the formations draw: SHIPPED 2026-07-24
+
+Three facts, all measured rather than assumed, and each one would have been a
+wrong guess:
+
+1. **The atlas was already loaded.** `cavern-spritebake` writes
+   `factions.cavern` into the SAME manifest the foe bake writes, and
+   `loadFoeAtlas` walks every role in it -- so `SPRITES.img.cavern` lands for
+   free. A second loader would have re-fetched a file already in memory.
+2. **The bake is in this camera's own projection.** `DEPTH_K = 0.6` and
+   `HEIGHT_K = 0.86` are `T_CT` and `T_HS` exactly: the sprite already carries
+   the cavern's tilt and needs a UNIFORM scale, never a second
+   foreshortening. Both facts are now gated (see the tilt drift guard).
+3. **The scale calibrates to the FIGURE, not to ZV.** The terrain's world
+   scale is ZV, but the crew figure is deliberately blitted at PIX ("the
+   surface's size", Mac 2026-07-19) and does not obey ZV. Formations stand
+   next to figures and every scale judgement Mac has made is figure-relative,
+   so `calibrateToFigure()` renders one figure, measures its ink, and derives
+   screen-px-per-world-unit from its declared `PLAYER_HEIGHT_U`. **No typed
+   constant** -- that is exactly what caused the yardstick error the same day.
+
+`formationPalette` gained a second door: cavern biomes carry PARSED rgb and a
+nullable tint, so `paletteForRGB` is the law's RGB entry and
+`paletteForVariant` parses and delegates (MOUTH parity held, proving the
+surface's output is unchanged). A 'rock' cavern has no tint, so its crystals
+take the ramp's lightest stop as their accent: pale mineral glow, which is
+what calcite looks like. Underground has no sun, so the resolve dims every
+slot to 0.62 EXCEPT the EMIT band, which makes its own light.
+
+**The draw is honest about the renderer it lives in.** There is no
+depth-sorted sprite pass here, so rather than pretend, the rock splits by
+world y about the PLAYER -- the one body the camera is about -- and walking
+behind a column occludes you. Foes remain approximate against rock until a
+merged pass lands (S2c).
+
+Gate: 21 asserts, seven of them the render contract, including **the tilt
+drift guard** (bake constants vs camera constants -- proven red by moving
+HEIGHT_K), the uniform-scale law, the no-second-loader law, and the
+delegation law. 94/94 bare-exit.
+
+- **S2b (superseded by the above) — CORRECTION (2026-07-24)** — an earlier
   line here said formations would join "cavernBodies' existing sorted draw."
   Verified against the code: **no depth sort exists anywhere in the cavern
   render.** `cavernScene` draws terrain → arena → foes (array order) →

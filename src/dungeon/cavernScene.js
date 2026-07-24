@@ -17,6 +17,7 @@ import { bakeComposite, ROCK } from './composite.js';
 import { FLOOR } from './modules.js';
 import { buildDungeonNav } from './dungeonNav.js';
 import { placeFormations, stampFormations } from './cavernFormations.js';
+import { createFormationRender } from './cavernFormationRender.js';
 import { rollEncounters, DungeonZoneRuntime } from './encounters.js';
 import { resolveCavernEntry } from './cavernEntry.js';
 import { createCavernField } from './cavernField.js';
@@ -123,6 +124,12 @@ export class CavernScene extends Scene {
     const terrain = createCavernTerrain({ field, surface });
     terrain.setBackdrop(this._backdrop());
     const overlay = createCavernOverlay({ field });
+    const rocks = createFormationRender({
+      field,
+      view: overlay,
+      formations,
+      biome: spec.biome,
+    });
     const bodies = createFoeRender({ field, view: overlay });
     const morph = createPlayerRender({ field, view: overlay, combo: GREATSWORD_COMBO });
     const sim = createCavernSim({
@@ -141,7 +148,7 @@ export class CavernScene extends Scene {
     sim.place(entry.x, entry.y);
 
     this._entryKind = entry.kind;
-    this._w = { comp, field, surface, terrain, overlay, bodies, morph, sim, zone, entry };
+    this._w = { comp, field, surface, terrain, overlay, rocks, bodies, morph, sim, zone, entry };
     this._biome = spec.biome;
     this._built = true;
     this.W = W;
@@ -240,7 +247,7 @@ export class CavernScene extends Scene {
     if (!this._built) return;
     const { terrain } = this._w;
     if (terrain.resize(W, H)) terrain.setBackdrop(this._backdrop());
-    const { field, surface, overlay, bodies, morph, sim } = this._w;
+    const { field, surface, overlay, rocks, bodies, morph, sim } = this._w;
     const tod = todFor(this._t, this._tod);
     const el = sunElFor(tod),
       day = dayAmtFor(el);
@@ -282,8 +289,21 @@ export class CavernScene extends Scene {
 
     terrain.render(ctx, sim.camX + (sim.shakeX || 0), sim.camY, W, H);
     overlay.drawArena(ctx);
+    // ── THE FORMATIONS SPLIT AROUND THE PLAYER ([[Cavern Prop Arc]] S2b) ──
+    // There is no depth-sorted sprite pass in this renderer: bodies draw in
+    // array order and the player draws last, always on top. Rather than
+    // pretend otherwise, the rock is split by world y about the PLAYER --
+    // the one body the camera is actually about -- so walking behind a
+    // column occludes you and walking in front of it does not. Foes are
+    // approximate against the rock until a full merged pass lands (S2c).
+    const rockJobs = rocks.jobs().sort((a, b) => a.y - b.y);
+    const py = sim.player ? sim.player.y : 0;
+    let cut = 0;
+    while (cut < rockJobs.length && rockJobs[cut].y < py) cut++;
+    for (let i = 0; i < cut; i++) rockJobs[i].draw(ctx);
     bodies.draw(ctx);
     morph.draw(ctx);
+    for (let i = cut; i < rockJobs.length; i++) rockJobs[i].draw(ctx);
     if (sim.enc) {
       drawRing(ctx, this._ring, {
         cx: overlay.projX(sim.player.x),
