@@ -320,8 +320,14 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
    kept ungraded, or retired?
 3. ~~Proficiency vs aptitudes~~ -- RESOLVED by precedence: Proficiency replaces
    the set.
-4. **Injury:** Hitpoints reach zero -> death / injury. What decides which, what
-   does injury do, and where does treatment live with MEDBAY gone?
+4. **Injury -- SHAPE LOCKED (Mac, 2026-07-24):** at 0 Hitpoints the outcome is
+   **random: injury or death, with higher crew grade weighting toward injury.**
+   Injuries **heal over time**; injured crew stay fully usable; an injured crew
+   member reaching 0 Hitpoints **dies permanently** (no roll). No stat penalty
+   while injured -- the injury IS the perma-death exposure. No treatment room:
+   healing is passive. This supersedes the old blood-mark death roll per
+   precedence. Values pending (QJ): the per-grade injury chance and the heal
+   clock.
 5. **GUNNERY "Store and Remove"** -- DEFERRED (Mac, 2026-07-24): parked until
    space combat is revisited.
 6. **HANGAR capacity + multiples** -- RESOLVED: the grade drives capacity (curve
