@@ -129,12 +129,96 @@ claimed until measured.
 
 ---
 
+## RULINGS (2026-07-24)
+
+Mac took the first pass, then handed the rest over: *"You need to lead this. All
+of this and make the best possible choices. No band aids."* The delegated calls
+are marked; all are open to his veto.
+
+1. **World pixel size = RS 2. LOCKED (Mac).**
+2. **`ZV` easing SURVIVES. LOCKED (delegated).** The easing was never the defect
+   — the mechanism was. **There are two different morph blit paths in the same
+   file**: the departing/wreck machine rasterises directly at
+   `scale: ROVER_SCALE * V.ZV` into `depBuf` and blits **1:1**, while the PLAYER
+   machine rasterises into a fixed 96x84 `roverBuf` and is then blitted at
+   `Math.round(baseW * V.ZV)` — 96 -> 120 at ZV 1.25, **a fractional resample**,
+   which is what makes some source pixels one destination pixel and some two. The
+   machine on screen every frame takes the resampling path and the correct pattern
+   already exists ten lines away. So: rasterise the player morph directly at
+   `ROVER_SCALE * ZV / RS` and blit 1:1, and the fractional eased scale costs
+   nothing. Quantising `ZV` would have paid a real feel cost to fix a symptom of
+   the wrong mechanism. **Follow-on flagged, not fixed:** the ship's bank tilt
+   rotates `roverBuf` through `tiltBuf`, and a nearest rotation at an arbitrary
+   angle yields irregular pixel shapes regardless of scale — the comment claiming
+   *"the ship's own pixels do not move"* is true only of the margins.
+3. **HUD stays OUT of the buffer. LOCKED (Mac).** It composes with the census
+   below: every scene hit rect is already UI in canvas space, so input needs no
+   change at all.
+4. **The vessel view is IN SCOPE. LOCKED (Mac).** Its own stage — it has a
+   separate renderer (3D mothership, celestial sprites, asteroid textures) plus
+   crew figures through the same `renderRoverSprite`.
+5. **SMOOTH distant terrain is RETIRED. SHIPPED (delegated).** See below.
+
+## The S1 census (banked before any cut)
+
+- **ONE SEAM.** `V.gctx = ctx`, a single assignment at `surfaceWorld.js:1227`,
+  with **583 readers** across surfaceWorld / surfaceCombat / surfaceView /
+  extractorRig / wreckRender. [[SurfaceView Arc]] built exactly the object this
+  change needs.
+- **NO WORLD-SPACE HIT TESTS IN THE SCENE.** `_exitRect` and `_wreckRect` both
+  come from `renderExitConfirm(ctx, W, H)` — modal UI in canvas space, drawn
+  AFTER `renderSurface`. The only world-space hit test is sim-internal
+  (`surfaceWorld:3416`) and stays self-consistent. **Input therefore needs no
+  conversion**, given ruling 3.
+- **The shape:** `V.BW`/`V.BH` become the BUFFER's dimensions, so all 583 readers,
+  every projection and every sprite scale inherit the new space for free. One
+  nearest upscale of the composite at the end. At RS 1 the buffer is full size and
+  the blit is identity, so **the golden must not move** — that is S1's landing
+  condition and it pays down the whole "it moves the composite order of the
+  renderer" risk before a pixel is allowed to change.
+
+## SMOOTH retired — SHIPPED 2026-07-24
+
+The setting's own comment gave the verdict: it routed the far band through a
+half-resolution buffer and interpolated it back, and existed *"to make the choice
+visible even at Native RS 1."* That is the mode this arc leaves. Under a
+hard-nearest upscale it manufactures off-grid, off-palette pixels in exactly the
+region that should read as flat bands — and `QUALITY/smooth` was the only standing
+perf red on the board.
+
+It was **player-facing** (a live toggle in both the surface and cavern settings
+overlays), so this is a product change, not hygiene, and it is recorded as a
+delegated call rather than slipped in. Removed whole: the render branch,
+`SMOOTH_DISTANT_TERRAIN`, `HORIZON_SOFT_FRAC`, `terrainFarPresentationBuffer`,
+the `?smoothterrain` override, the `distantTerrain` axis in the settings store,
+the DISTANT TERRAIN row in the shared graphics panel, and both scenes' toggles.
+
+A persisted `stargrim.graphics.v1` blob may still carry `distantTerrain`;
+`normalizeGraphicsSettings` REBUILDS rather than merges, so the stale key is
+dropped on read — no migration, no version bump, and that is now a gate
+assertion rather than a claim.
+
+**Three retired assertions replaced by LAWS, not deletions** — every retired name
+is asserted absent, the store axis is asserted gone, and the present is asserted
+to be ONE nearest blit of the whole buffer with no `imageSmoothingQuality`
+anywhere. Break-proofed against three distinct classes (the flag creeping back
+into the renderer, the axis returning to the store, an interpolated present
+sneaking in), each proven red then restored green **by rewrite, not checkout**.
+
+**PARITY HELD 20/20.** One scenario removed (21 -> 20) and **zero pixels moved on
+the survivors** — `crisp` was the default, so the branch was dead on every other
+scenario, which is the proof the cut was surgical. The golden row, the shared
+partition and the harness scenario all moved in this one commit, per OWNERS.md.
+
 ## OPEN — Mac's calls, not to be invented past
 
-1. **What is the world pixel size?** The proof used RS 2. Is the target 2, or 3?
-   It changes the whole game's look and how much world fits on screen. Note
-   `integerPresentation()` (2026-07-23) already derives the canvas buffer from
-   the device — this arc has to compose with it, not fight it.
+**All five of the original opens are now RULED — see RULINGS above.** What
+remains open:
+
+1. **How RS 2 composes with `integerPresentation()`** (2026-07-23), which already
+   derives the canvas buffer from the device. Two quantisers in series need one
+   owner; this is S1's to resolve and is the one piece of the shape the census
+   did not settle.
 2. **Does `ZV` easing survive?** `ZV` eases per form (rover 1.25 / walker 1.45).
    A fractional, animating raster scale means the sprite's own pixels are not
    uniform with each other DURING a transform. Options: quantise `ZV` to integer

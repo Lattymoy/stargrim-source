@@ -23,7 +23,6 @@ assert(
   /surfaceResolution:\s*'native'/.test(settings),
   'native resolution is the persisted default',
 );
-assert(/distantTerrain:\s*'crisp'/.test(settings), 'distant terrain defaults to crisp');
 assert(
   /surfaceResolutionScale\(_surfaceGraphics\.surfaceResolution\)/.test(world),
   'renderer reads the player setting',
@@ -42,12 +41,37 @@ for (const forbidden of [
   assert(!forbidden[1].test(world), `no ${forbidden[0]} remains in the runtime`);
 }
 
-assert(/SMOOTH_DISTANT_TERRAIN/.test(world), 'distant smoothing is a named player choice');
+// SMOOTH IS RETIRED AND MAY NOT COME BACK ([[Morph Resolution Coherence Arc]],
+// 2026-07-24). It routed the far band through a half-resolution buffer and
+// interpolated it back -- a softening that exists to make the setting meaningful
+// at RS 1, and that manufactures off-grid, off-palette pixels the moment the
+// frame sits on a world pixel grid. It was also the only standing perf red.
+// These are LAWS, not spellings: any of these names reappearing means the mode
+// is being reintroduced.
+for (const [name, re] of [
+  ['SMOOTH_DISTANT_TERRAIN', /SMOOTH_DISTANT_TERRAIN/],
+  ['SMOOTH_TERRAIN', /const\s+SMOOTH_TERRAIN/],
+  ['terrainFarPresentationBuffer', /terrainFarPresentationBuffer/],
+  ['HORIZON_SOFT_FRAC', /HORIZON_SOFT_FRAC/],
+  ['the smoothterrain query override', /smoothterrain/],
+])
+  assert(!re.test(world), `the retired far-band smoothing is gone: ${name}`);
 assert(
-  /terrainFarPresentationBuffer/.test(world) && /Math\.ceil\(w \/ 2\)/.test(world),
-  'smooth has its own half-resolution presentation path at Native RS 1',
+  !/distantTerrain/.test(settings) && !/DISTANT_TERRAIN_MODES/.test(settings),
+  'the distantTerrain setting axis is gone from the store',
 );
-assert(!/const\s+SMOOTH_TERRAIN/.test(world), 'the old query-only smoothing flag is gone');
+// The present is ONE nearest blit of the whole terrain buffer. A second, smoothed
+// blit is exactly how the far band came back.
+assert(
+  /ctx\.imageSmoothingEnabled = false;\s*\n\s*ctx\.drawImage\(terBuf, 0, 0, terBuf\.width, terBuf\.height, 0, 0, w, h\)/.test(
+    world,
+  ),
+  'the terrain presents as one nearest blit of the whole buffer',
+);
+assert(
+  !/imageSmoothingQuality/.test(world),
+  'no interpolated present survives anywhere in the surface renderer',
+);
 assert(/renderGraphicsSettings/.test(hud), 'shared HUD renders the graphics panel');
 assert(
   /const dy = panelBot - botFull/.test(hud) && /y: y0 \+ dy/.test(hud),

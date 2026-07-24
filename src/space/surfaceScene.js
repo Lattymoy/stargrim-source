@@ -96,9 +96,7 @@ import { hangarSlotsFor, rollShiftK } from '../vessel/moduleEffects.js';
 import { setWreckSessionTilt, wreckSpecOf } from './wreckSpec.js';
 import { holdAdd } from '../inventory/hold.js';
 import {
-  distantTerrainLabel,
   getGraphicsSettings,
-  nextDistantTerrain,
   nextSurfaceResolution,
   setGraphicsSettings,
   surfaceResolutionLabel,
@@ -584,8 +582,6 @@ export class SurfaceScene extends Scene {
           setGraphicsSettings({
             surfaceResolution: nextSurfaceResolution(current.surfaceResolution),
           });
-        else if (hit.id === 'distant')
-          setGraphicsSettings({ distantTerrain: nextDistantTerrain(current.distantTerrain) });
         playUiTap();
       } else {
         this._graphicsOpen = false;
@@ -905,7 +901,6 @@ export class SurfaceScene extends Scene {
       const res = renderGraphicsSettings(ctx, W, H, cfg, {
         progress: this._graphicsProg,
         resolution: surfaceResolutionLabel(graphics.surfaceResolution),
-        distant: distantTerrainLabel(graphics.distantTerrain),
       });
       this._graphicsItems = res ? res.items : null;
     } else {

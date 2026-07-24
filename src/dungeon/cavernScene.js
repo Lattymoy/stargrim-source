@@ -39,9 +39,7 @@ import { getActive, setActive } from '../starfarer/roster.js';
 import { resolveZeroHitpoints, isInjured } from '../starfarer/injury.js';
 import { kill } from '../starfarer/generator.js';
 import {
-  distantTerrainLabel,
   getGraphicsSettings,
-  nextDistantTerrain,
   nextSurfaceResolution,
   setGraphicsSettings,
   surfaceResolutionLabel,
@@ -494,7 +492,6 @@ export class CavernScene extends Scene {
       const result = renderGraphicsSettings(ctx, W, H, cfg, {
         progress: this._graphicsProg,
         resolution: surfaceResolutionLabel(graphics.surfaceResolution),
-        distant: distantTerrainLabel(graphics.distantTerrain),
       });
       this._graphicsItems = result ? result.items : null;
     } else this._graphicsItems = null;
@@ -596,8 +593,6 @@ export class CavernScene extends Scene {
           setGraphicsSettings({
             surfaceResolution: nextSurfaceResolution(current.surfaceResolution),
           });
-        else if (row.id === 'distant')
-          setGraphicsSettings({ distantTerrain: nextDistantTerrain(current.distantTerrain) });
         playUiTap();
       } else {
         this._graphicsOpen = false;

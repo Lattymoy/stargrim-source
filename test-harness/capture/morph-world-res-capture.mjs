@@ -66,7 +66,7 @@ window.__panel = async (preset, w, h, ticks, seed, up = 1) => {
   c.width = w; c.height = h;
   const ctx = c.getContext('2d', { willReadFrequently: true });
   Math.random = mulberry32(seed);
-  setGraphicsSettings({ surfaceResolution: preset, distantTerrain: 'crisp' });
+  setGraphicsSettings({ surfaceResolution: preset});
   createSurface('VERDANT', BIOME_VARIANTS.VERDANT[0], false);
   const t0 = performance.now();
   while (!(cavernAtlasStatus() && extractorAtlasStatus()) && performance.now() - t0 < 4000)

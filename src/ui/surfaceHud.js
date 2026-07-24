@@ -765,7 +765,7 @@ export function renderSettingsMenu(ctx, W, H, cfg, opts = {}) {
  * Graphics settings dropdown. Quality is explicit and persistent: tapping a row
  * cycles its value, while tapping outside closes the panel. The caller owns state.
  *
- * @param {{ progress?: number, resolution?: string, distant?: string }} opts
+ * @param {{ progress?: number, resolution?: string }} opts
  */
 export function renderGraphicsSettings(ctx, W, H, cfg, opts = {}) {
   const prog = opts.progress != null ? opts.progress : 1;
@@ -785,7 +785,6 @@ export function renderGraphicsSettings(ctx, W, H, cfg, opts = {}) {
   const topY = pad + fl;
   const rows = [
     { id: 'resolution', label: 'SURFACE RESOLUTION', value: opts.resolution || 'NATIVE' },
-    { id: 'distant', label: 'DISTANT TERRAIN', value: opts.distant || 'CRISP' },
   ];
   const rowH = Math.max(28, Math.round(cap * 2.7));
   const fieldPadY = Math.round(cap * 0.5);

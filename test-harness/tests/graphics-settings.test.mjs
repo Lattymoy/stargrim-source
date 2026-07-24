@@ -2,8 +2,6 @@ import {
   DEFAULT_GRAPHICS_SETTINGS,
   GRAPHICS_STORAGE_KEY,
   createGraphicsSettings,
-  distantTerrainLabel,
-  nextDistantTerrain,
   nextSurfaceResolution,
   normalizeGraphicsSettings,
   surfaceResolutionLabel,
@@ -26,7 +24,6 @@ function memoryStorage(seed = null) {
 {
   const store = createGraphicsSettings(memoryStorage());
   assert(store.get().surfaceResolution === 'native', 'default surface resolution is native');
-  assert(store.get().distantTerrain === 'crisp', 'default distant terrain is crisp');
   assert(surfaceResolutionScale(store.get().surfaceResolution) === 1, 'native means RS 1');
 }
 
@@ -42,11 +39,9 @@ function memoryStorage(seed = null) {
   store.set({ surfaceResolution: 'performance' });
   assert(notified === 1, 'setting the same value does not notify again', notified);
   off();
-  store.set({ distantTerrain: 'smooth' });
   assert(notified === 1, 'unsubscribe stops notifications', notified);
   const saved = JSON.parse(storage.read());
   assert(saved.surfaceResolution === 'performance', 'resolution persists');
-  assert(saved.distantTerrain === 'smooth', 'distant mode persists');
 }
 
 {
@@ -55,7 +50,14 @@ function memoryStorage(seed = null) {
   );
   const store = createGraphicsSettings(storage);
   assert(store.get().surfaceResolution === 'classic', 'stored resolution loads');
-  assert(store.get().distantTerrain === 'smooth', 'stored distant mode loads');
+  // THE RETIRED KEY IS DROPPED, NOT CARRIED. A v1 blob written before SMOOTH was
+  // retired still holds distantTerrain; normalize REBUILDS rather than merges, so
+  // the stale key must not survive onto the live settings object.
+  assert(
+    store.get().distantTerrain === undefined,
+    'a stored distantTerrain from before the retirement is dropped on load',
+  );
+  assert(store.get().surfaceResolution === 'classic', 'the rest of a legacy blob still loads');
 }
 
 {
@@ -63,21 +65,16 @@ function memoryStorage(seed = null) {
   assert(badJson.get() === DEFAULT_GRAPHICS_SETTINGS, 'bad JSON fails closed to defaults');
   const badValues = normalizeGraphicsSettings({
     surfaceResolution: 'automatic',
-    distantTerrain: 'blur',
   });
   assert(
     badValues.surfaceResolution === 'native',
     'invalid resolution cannot enable automatic scaling',
   );
-  assert(badValues.distantTerrain === 'crisp', 'invalid distant mode falls back to crisp');
 }
 
 assert(nextSurfaceResolution('native') === 'classic', 'resolution cycles native -> classic');
 assert(nextSurfaceResolution('low') === 'native', 'resolution cycle wraps');
-assert(nextDistantTerrain('crisp') === 'smooth', 'distant mode cycles crisp -> smooth');
-assert(nextDistantTerrain('smooth') === 'crisp', 'distant mode cycle wraps');
 assert(surfaceResolutionLabel('native') === 'NATIVE', 'native label is player-facing');
-assert(distantTerrainLabel('smooth') === 'SMOOTH', 'distant label is player-facing');
 
 if (t.tally().fail) t.done();
 t.done();

@@ -411,9 +411,6 @@ function applyVariant(v) {
 // ── camera / view state (static establishing view; values match the prototype) ──
 const cam = { x: 0, y: 0 };
 
-// Optional far-band interpolation. This is a PLAYER setting, not a hidden
-// quality response: crisp is the default, smooth softens only the distant band.
-const HORIZON_SOFT_FRAC = 0.34;
 // gas-giant atmosphere flight: no terrain. renderGasSky paints the gas-gradient backdrop + core glow,
 // and the existing arrival cloud deck (renderArrivalAtmo) is reused -- gas-tinted, all decks persistent,
 // fade-out off -- as the atmosphere you fly inside. The morph is locked to the ship; there is no surface
@@ -829,17 +826,6 @@ function inDeepWater(x, y) {
   return tempAmt > 0 && roverGroundH(x, y) < WATER_LVL - MAX_WADE;
 }
 
-// ── offscreen terrain buffers (lazy; browser-only) ──
-let _terrainFarBuf = null;
-function terrainFarPresentationBuffer(w, h) {
-  if (typeof document === 'undefined') return null;
-  if (_terrainFarBuf === null) _terrainFarBuf = document.createElement('canvas');
-  if (_terrainFarBuf.width !== w || _terrainFarBuf.height !== h) {
-    _terrainFarBuf.width = w;
-    _terrainFarBuf.height = h;
-  }
-  return _terrainFarBuf;
-}
 // Surface resolution is PLAYER-OWNED. RS 1 is native and is the default. No
 // movement, combat load, frame-time spike or device heuristic may rewrite it.
 // Query overrides remain developer tools and deliberately do not persist.
@@ -848,29 +834,19 @@ const RS_OVERRIDE = (() => {
   const n = parseInt(new URLSearchParams(window.location.search).get('rs') || '', 10);
   return Number.isFinite(n) && n >= 1 && n <= 5 ? n : 0;
 })();
-const DISTANT_OVERRIDE = (() => {
-  if (typeof window === 'undefined' || !window.location) return null;
-  const v = new URLSearchParams(window.location.search).get('smoothterrain');
-  return v === '1' ? true : v === '0' ? false : null;
-})();
 let _surfaceGraphics = getGraphicsSettings();
 let RS = RS_OVERRIDE || surfaceResolutionScale(_surfaceGraphics.surfaceResolution);
-let SMOOTH_DISTANT_TERRAIN =
-  DISTANT_OVERRIDE !== null ? DISTANT_OVERRIDE : _surfaceGraphics.distantTerrain === 'smooth';
 let dtEMA = 16.7, // diagnostics only; never writes visual quality
   renderEMA = 10; // diagnostics only; never writes visual quality
 let _lastRenderTime = 0; // wall-clock of the previous renderSurface call (for the dt EMA)
 subscribeGraphicsSettings((next) => {
   _surfaceGraphics = next;
   const nextRS = RS_OVERRIDE || surfaceResolutionScale(next.surfaceResolution);
-  const nextSmooth =
-    DISTANT_OVERRIDE !== null ? DISTANT_OVERRIDE : next.distantTerrain === 'smooth';
   if (nextRS !== RS) {
     RS = nextRS;
     workerInvalidate();
     if (terBuf && V.BW > 0 && V.BH > 0) sizeBuffers(V.BW, V.BH);
   }
-  SMOOTH_DISTANT_TERRAIN = nextSmooth;
 });
 
 // gated per-pass render profiler. off by default -> zero production cost (a single branch
@@ -1264,43 +1240,14 @@ function renderSurface(ctx, w, h, opts) {
   // the frame. That makes the choice visible even at Native RS 1 instead of
   // relying on an upscale that does not exist. Terrain sampling itself is
   // unchanged, and the play area remains crisp.
-  const splitY = SMOOTH_DISTANT_TERRAIN
-    ? Math.min(h, Math.max(0, Math.round(V.HORIZON + (h - V.HORIZON) * HORIZON_SOFT_FRAC)))
-    : 0;
-  const srcSplit = splitY > 0 ? Math.round((splitY / h) * terBuf.height) : 0;
-  if (srcSplit > 0) {
-    const farW = Math.max(1, Math.ceil(w / 2));
-    const farH = Math.max(1, Math.ceil(splitY / 2));
-    const farBuf = terrainFarPresentationBuffer(farW, farH);
-    if (farBuf) {
-      const farCtx = farBuf.getContext('2d');
-      farCtx.setTransform(1, 0, 0, 1, 0, 0);
-      farCtx.clearRect(0, 0, farW, farH);
-      farCtx.imageSmoothingEnabled = true;
-      farCtx.imageSmoothingQuality = 'high';
-      farCtx.drawImage(terBuf, 0, 0, terBuf.width, srcSplit, 0, 0, farW, farH);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(farBuf, 0, 0, farW, farH, 0, 0, w, splitY);
-    } else {
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(terBuf, 0, 0, terBuf.width, srcSplit, 0, 0, w, splitY);
-    }
-  }
+  // ONE PRESENT, NEAREST, WHOLE FRAME. The SMOOTH far-band split was retired with
+  // the distantTerrain setting ([[Morph Resolution Coherence Arc]], 2026-07-24):
+  // it routed the far band through a half-resolution buffer and interpolated it
+  // back, which exists to soften a band at RS 1 and manufactures off-grid,
+  // off-palette pixels the moment the frame sits on a world pixel grid. It was
+  // also the only standing perf red (QUALITY/smooth).
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(
-    terBuf,
-    0,
-    srcSplit,
-    terBuf.width,
-    terBuf.height - srcSplit,
-    0,
-    splitY,
-    w,
-    h - splitY,
-  );
-  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(terBuf, 0, 0, terBuf.width, terBuf.height, 0, 0, w, h);
   const _ptBlit = _pp ? _now() : 0;
   renderArrivalAtmo(ctx, w, h); // cloud deck (under the ship so the ship reads through it)
   const _ptAtmo = _pp ? _now() : 0;
@@ -4119,8 +4066,6 @@ export function createSurface(biome, variant, arrival = true) {
   // diagnostics and buffers, not a quality decision.
   _surfaceGraphics = getGraphicsSettings();
   RS = RS_OVERRIDE || surfaceResolutionScale(_surfaceGraphics.surfaceResolution);
-  SMOOTH_DISTANT_TERRAIN =
-    DISTANT_OVERRIDE !== null ? DISTANT_OVERRIDE : _surfaceGraphics.distantTerrain === 'smooth';
   dtEMA = 16.7;
   renderEMA = 10;
   _lastRenderTime = 0;

@@ -100,7 +100,6 @@ const SCENARIOS = [
     arrival: false,
     time: 0,
     surfaceResolution: 'classic',
-    distantTerrain: 'crisp',
   },
   {
     name: 'QUALITY/performance',
@@ -109,7 +108,6 @@ const SCENARIOS = [
     arrival: false,
     time: 0,
     surfaceResolution: 'performance',
-    distantTerrain: 'crisp',
   },
   {
     name: 'QUALITY/low',
@@ -118,16 +116,6 @@ const SCENARIOS = [
     arrival: false,
     time: 0,
     surfaceResolution: 'low',
-    distantTerrain: 'crisp',
-  },
-  {
-    name: 'QUALITY/smooth',
-    biome: 'VERDANT',
-    vi: 0,
-    arrival: false,
-    time: 0,
-    surfaceResolution: 'native',
-    distantTerrain: 'smooth',
   },
 
   // ── DRIVEN: these tick the sim so updateMorph and the combat/flight branches of
@@ -279,7 +267,6 @@ window.__capture = (scn) => {
   const variant = vs[scn.vi] ?? vs[0] ?? null;
   setGraphicsSettings({
     surfaceResolution: scn.surfaceResolution || 'native',
-    distantTerrain: scn.distantTerrain || 'crisp',
   });
   createSurface(scn.biome, variant, scn.arrival);
   // ATLAS HONESTY ([[Cavern Prop Arc]] S1): the loaders fetch async, so a

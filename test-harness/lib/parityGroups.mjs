@@ -15,7 +15,7 @@ export const GROUPS = {
     'VERDANT@t2400',
   ],
   ATMO: ['VERDANT+arrival', 'GAS/jovian'],
-  QUALITY: ['QUALITY/classic', 'QUALITY/performance', 'QUALITY/low', 'QUALITY/smooth'],
+  QUALITY: ['QUALITY/classic', 'QUALITY/performance', 'QUALITY/low'],
   DRIVE: ['ROVER/drive', 'ROVER/liquid', 'SCORCHED/drive'],
   COMBAT: ['COMBAT/sealed', 'COMBAT/greatsword', 'COMBAT/heavybolt'],
   // [[Cavern Prop Arc]] S1: the baked mouth's own surface, so a sculpt or
