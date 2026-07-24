@@ -31,7 +31,7 @@ import {
   updateShot,
   killFoe,
 } from '../../src/dungeon/foes.js';
-import { MELEE_HIT_FLASH, GREATSWORD_COMBO, SMASH_PER_KILL } from '../../src/space/combatCore.js';
+import { MELEE_HIT_FLASH } from '../../src/space/combatCore.js';
 import { createCavernSim } from '../../src/dungeon/cavernSim.js';
 import { CAVERN_FOE_HP } from '../../src/grade/ladder.js';
 import { harness, allOf } from '../lib/harness.mjs';
@@ -747,42 +747,38 @@ if (t.tally().fail) t.done();
 // surface's three conditions: the button was pressed, the gauge is FULL, and no flash is
 // already running -- so a tap during hitstop is not lost and a held button cannot fire twice.
 {
+  // ── NO SMASH ON FOOT (On-Foot Starfarer Arc, LOCKED; enforced audit
+  // 2026-07-24c) ── caverns are crew-only since Grade Arc S4, so the coup
+  // does not exist underground. This block asserted the ABILITY; it now
+  // asserts its ABSENCE: a full gauge fires nothing, spends nothing, kills
+  // no one, and kills feed it nothing -- the ring upstairs is a state read.
   const mk = () => {
-    const s = createCavernSim({ field: { walkable: () => true, hfAt: () => -13 }, combo: GREATSWORD_COMBO });
-    s.setWorld({ comp: null, nav: null, encRoll: null, zone: { active: false, takeSpawn: () => null, waveI: 0 } });
+    const s = createCavernSim({ field: { walkable: () => true, hfAt: () => -13 } });
+    s.setWorld({
+      comp: null,
+      nav: null,
+      encRoll: null,
+      zone: { active: false, takeSpawn: () => null, waveI: 0 },
+    });
     s.place(0, 0);
     return s;
   };
   const s = mk();
-  assert(s.smash === 0, 'smash: the gauge starts empty');
-  s.requestSmash();
-  s.step(0.016, 0, 0);
-  assert(s.smashFlash === 0, 'smash: an empty gauge fires nothing');
-
+  assert(s.smash === 0, 'no-smash: the gauge is inert at zero');
   s.smash = 1;
   const f = makeFoe(40, 0, 'husk', 0);
   s.foes.push(f);
   s.requestSmash();
   s.step(0.016, 0, 0);
-  assert(s.smashFlash > 0, 'smash: a full gauge fires');
-  assert(s.smash === 0, 'smash: and spends it');
-  assert(f.dead, 'smash: everything standing goes down');
-  assert(Math.abs(Math.hypot(f.vx, f.vy) - 380) < 1, 'smash: launched at the surface speed', String(Math.hypot(f.vx, f.vy).toFixed(0)));
+  assert(s.smashFlash === 0, 'no-smash: a full gauge fires NOTHING on foot');
+  assert(s.smash === 1, 'no-smash: and spends nothing');
+  assert(!f.dead && f.hp === CAVERN_FOE_HP.husk, 'no-smash: no foe is touched by the tap');
 
-  // a second tap while the flash runs must not fire again
-  const before = s.smashFlash;
-  s.smash = 1;
-  s.requestSmash();
-  s.step(0.016, 0, 0);
-  assert(s.smash === 1, 'smash: it will not fire twice through one flash');
-  void before;
-
-  // the gauge charges on a kill, at the surface's rate
-  const t = mk();
+  const t2 = mk();
   const g = makeFoe(30, 0, 'husk', 0);
-  t.foes.push(g);
-  for (let i = 0; i < 300 && !g.dead; i++) t.step(0.016, 0, 0);
-  assert(g.dead, 'smash: the husk dies to the string');
-  assert(Math.abs(t.smash - SMASH_PER_KILL) < 1e-9, 'smash: one kill charges SMASH_PER_KILL', String(t.smash));
+  t2.foes.push(g);
+  for (let i = 0; i < 900 && !g.dead; i++) t2.step(0.016, 0, 0);
+  assert(g.dead, 'no-smash: the husk still dies to the string');
+  assert(t2.smash === 0, 'no-smash: a kill charges NOTHING on foot', String(t2.smash));
 }
 t.done();

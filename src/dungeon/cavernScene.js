@@ -426,7 +426,9 @@ export class CavernScene extends Scene {
     this._btnHit = { x: bx - tapR, y: by - tapR, w: tapR * 2, h: tapR * 2 };
     renderActionButton(ctx, cfg, bx, by, {
       mode: combat.inCombat ? 'combat' : 'idle',
-      charge: combat.smash,
+      // NO SMASH ON FOOT (locked; enforced audit 2026-07-24c): the ring is a
+      // state read only -- no charge, no ability, caverns are crew-only.
+      charge: 0,
       weapon: combat.weapon,
       onFoot: true,
       extract: null,

@@ -438,7 +438,9 @@ same day at the shipped numbers; the husk now rolls into the seeded waves
   **The skirmish spacing law** (traced same day): inside the band minimum it
   backs off toward the band, facing the player; a CORNERED husk (backpedal
   blocked by rock) ignites point-blank rather than face-hugging forever.
-- **Harness**: player HP 100 + hit flash + knock (wall/gate aware) + downs
+- **Harness**: ~~player HP 100~~ (superseded 2026-07-24: the piloted crew's
+  1-7 Hitpoints, one hit = one point -- [[Grade System]]) + hit flash + knock
+  (wall/gate aware) + downs
   counter; contact "hits" foes ONE per touch event (separate 12u to reset --
   the husk takes 3); the HUSK button spawns one near the player for
   solo-tuning. **OPEN QUESTION for Mac: the player's dungeon weapon** --
@@ -565,7 +567,8 @@ numbers; rolled into the seeded waves (FLICKER_CHANCE 0.12 -- mix now husk
   the blade strike: inside the circle = 12 dmg + 120 knock outward (the
   husk's traced dead-centre fallback carried over), outside = clean. Then
   it stands SOLID for 1.4s -- the ONLY time it can be touched, the punish
-  window that carries the kind (HP 2: two clean touches in windows kill).
+  window that carries the kind (~~HP 2~~ -> the ladder's rescale, flicker 5
+  since 2026-07-24: five clean touches in windows kill -- [[Grade System]]).
   Out of range at window end = it stays solid and waits.
 - **Suite** (71 total): the full cycle with the solid window measured, the
   circle stamped on the player + locked under a sprint, dodge = zero, eat =

@@ -72,6 +72,8 @@ ok(
     /cls:\s*'rifle',\s*grade:\s*'E'/.test(sim),
   );
   ok('the sim builds the crew string (makeCrewCombo)', /combo:\s*makeCrewCombo\(/.test(sim));
+  ok("ranged is the step's OWN gun flag (the pistol fires)", /ranged = !!strike\.gun/.test(sim));
+  ok('NO SMASH ON FOOT: the coup does not exist underground', !/hp -= 130/.test(sim));
   // ranged branch: rifle fires a round like the heavybolt (both spawnBolt)
   ok(
     'the rifle is treated as ranged and fires rounds',

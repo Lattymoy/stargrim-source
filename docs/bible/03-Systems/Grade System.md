@@ -269,7 +269,7 @@ B +8, A +10, S +12, S+ +15.
 enhancement level is a player-side value, not bound to one weapon -- a newly
 found morph weapon inherits your current plus.
 
-## Cavern balance (LOCKED, Mac, 2026-07-24)
+## Cavern balance (LOCKED, Mac, 2026-07-24 -- LIVE since Grade Arc S4)
 
 **One hit = one Hitpoint.** The piloted crew's pool IS their Hitpoints (1-7);
 any foe hit costs exactly 1. Foe DMG numbers (9-18) retire in caverns;

@@ -13,8 +13,6 @@ import {
   stepInAdvance,
   hitstopFor,
   bounceInArena,
-  addSmash,
-  SMASH_PER_KILL,
   spawnBolt,
   updateBolts,
   BOLT_SPEED,
@@ -24,16 +22,10 @@ import {
 } from '../space/combatCore.js';
 import { RW, ZV } from './cavernTerrain.js';
 import { confineToArena } from '../space/encounterZones.js';
-import {
-  enemyHit,
-  weaponSwing,
-  playerHit,
-  playerCoup,
-  setCombatActive,
-} from '../audio/combatAudio.js';
+import { enemyHit, weaponSwing, playerHit, setCombatActive } from '../audio/combatAudio.js';
 import { startCombatMusic, stopCombatMusic, setCombatIntensity } from '../audio/combatMusic.js';
 import { dropsForKill, updateDrops, startVacuum } from '../space/combatDrops.js';
-import { makeFloater, updateFloaters, HURT_COLOUR, CRIT_COLOUR } from '../space/combatFloaters.js';
+import { makeFloater, updateFloaters, HURT_COLOUR } from '../space/combatFloaters.js';
 import { componentAt } from './encounters.js';
 import { makeFoe, updateFoe, updateShot, hitFoe, killFoe } from './foes.js';
 import { makeCrewCombo } from './crewWeapons.js';
@@ -91,7 +83,9 @@ export function createCavernSim({
     wantSmash: false,
     smashFlash: 0,
     requestSmash() {
-      S.wantSmash = true;
+      // NO SMASH ON FOOT (On-Foot Starfarer Arc, Mac, LOCKED; enforced audit
+      // 2026-07-24c): caverns are crew-only, so the coup does not exist down
+      // here. The ring stays a state read; the ability is gone.
     },
     hitPlayer(dmg, knock = 0, nx = 0, ny = 0) {
       onPlayerHit(dmg, knock, nx, ny);
@@ -213,7 +207,10 @@ export function createCavernSim({
         }
 
         for (const strike of strikesInWindow(S.combo, S.comboPrevT, S.comboT)) {
-          const ranged = S.weapon === 'rifle' || S.weapon === 'heavybolt';
+          // The step's OWN gun flag decides the branch (audit 2026-07-24c):
+          // keying on weapon names sent the PISTOL down the melee branch --
+          // whoosh, cone-hit, no round ever fired. The string declares itself.
+          const ranged = !!strike.gun;
           if (!ranged) weaponSwing('melee', strike.heavy);
           if (ranged) {
             let mark = null,
@@ -260,7 +257,6 @@ export function createCavernSim({
               continue;
             const len = Math.hypot(ex, ey) || 1;
             if (hitFoe(foe, strike.dmg, ex / len, ey / len, strike.knock)) {
-              S.smash = addSmash(S.smash, SMASH_PER_KILL);
               for (const drop of dropsForKill(foe.x, foe.y)) S.drops.push(drop);
             }
             S.hitstopT = hitstopFor(strike);
@@ -284,29 +280,9 @@ export function createCavernSim({
     }
     for (const impact of boltOut.impacts)
       if (killFoe(impact.target)) {
-        S.smash = addSmash(S.smash, SMASH_PER_KILL);
         for (const drop of dropsForKill(impact.target.x, impact.target.y)) S.drops.push(drop);
       }
 
-    if (S.wantSmash && S.smash >= 1 && S.smashFlash <= 0) {
-      S.smash = 0;
-      S.smashFlash = 0.55;
-      S.hitstopT = 0.12;
-      S.shake = 4;
-      playerCoup();
-      for (const foe of S.foes) {
-        if (foe.dead || foe.phased) continue;
-        const ex = foe.x - S.player.x,
-          ey = foe.y - S.player.y;
-        const len = Math.hypot(ex, ey) || 1;
-        foe.hp -= 130;
-        foe.hitT = 0.3;
-        foe.vx += (ex / len) * 380;
-        foe.vy += (ey / len) * 380;
-        S.floaters.push(makeFloater(foe.x, foe.y, (foe.z || 0) + 16, 130, CRIT_COLOUR, true));
-        if (killFoe(foe)) for (const drop of dropsForKill(foe.x, foe.y)) S.drops.push(drop);
-      }
-    }
     if (S.smashFlash > 0) S.smashFlash -= dt;
     S.wantSmash = false;
 
