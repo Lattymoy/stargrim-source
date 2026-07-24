@@ -20,7 +20,6 @@
 
 import { Scene } from './Scene.js';
 import { rollStarterCandidates, createRoster } from '../starfarer/roster.js';
-import { getComputedStats } from '../starfarer/generator.js';
 import { appearanceFor } from '../starfarer/appearance.js';
 import {
   init as rigInit,
@@ -57,12 +56,19 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+// The three stats (Grade System, 2026-07-24) -- keys pre-shortened to the
+// card's three-glyph format so the existing line builder needs no change.
 function statsOf(c) {
-  try {
-    return getComputedStats(c);
-  } catch {
-    return c.baseStats || {};
-  }
+  return {
+    PRF: c.prof || 1,
+    HIT: c.hitpoints || 1,
+    SPD: (c.speedPct || 100) + '%',
+    ARM:
+      ((c.weapon && c.weapon.cls) || '?').toUpperCase() +
+      '[' +
+      ((c.weapon && c.weapon.grade) || '?') +
+      ']',
+  };
 }
 
 export class StargazeScene extends Scene {

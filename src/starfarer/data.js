@@ -15,6 +15,8 @@
 // ship combat). Do not treat any value here as locked.
 // ─────────────────────────────────────────────────────────────
 
+import { ROLL_WEIGHTS } from '../grade/ladder.js';
+
 // ── THE SIX STATS ──
 // Two universal (body), four aptitudes (one per ship seat; assigned, not innate).
 // Keys are the canonical identifiers used everywhere downstream.
@@ -70,6 +72,8 @@ export const UNIVERSAL_STATS = STAT_KEYS.filter((k) => STATS[k].kind === 'univer
 export const APTITUDE_STATS = STAT_KEYS.filter((k) => STATS[k].kind === 'aptitude'); // pilot, gun, eng, way
 
 // ── GRADES ──
+// Roll weights are SOURCED from src/grade/ladder.js (C gave a point to S+,
+// 2026-07-24) — the table here carries presentation + legacy fields only.
 // Set the base value (applied to ALL six stats, vestige-faithful: one base per
 // grade), the born-mark count range, and the unique-mark chance. The weighted
 // roll is the RECRUIT spread; a starting starfarer is hand-placed, not rolled.
@@ -78,11 +82,24 @@ export const APTITUDE_STATS = STAT_KEYS.filter((k) => STATS[k].kind === 'aptitud
 // split universal-vs-aptitude bases. Kept faithful-single for the port; the
 // aptitude spread is a tuning-pass question, not a port decision.
 export const GRADES = {
+  // S+ (Grade System, 2026-07-24): the seventh tier. `base` feeds only the
+  // LEGACY six-stat pipeline (superseded display model); bornMarks/uniqueChance
+  // mirror S until the mark re-fit. Weight comes from the ladder, the single
+  // source of truth for the roll table.
+  'S+': {
+    label: 'S+',
+    color: 0xffcc66,
+    textColor: '#ffcc66',
+    weight: ROLL_WEIGHTS['S+'],
+    base: 130,
+    bornMarks: [5, 6],
+    uniqueChance: 0.1,
+  },
   S: {
     label: 'S',
     color: 0xbb88dd,
     textColor: '#bb88dd',
-    weight: 3,
+    weight: ROLL_WEIGHTS['S'],
     base: 120,
     bornMarks: [5, 6],
     uniqueChance: 0.1,
@@ -91,7 +108,7 @@ export const GRADES = {
     label: 'A',
     color: 0xdd8888,
     textColor: '#dd8888',
-    weight: 12,
+    weight: ROLL_WEIGHTS['A'],
     base: 110,
     bornMarks: [4, 5],
     uniqueChance: 0.08,
@@ -100,7 +117,7 @@ export const GRADES = {
     label: 'B',
     color: 0xddcc88,
     textColor: '#ddcc88',
-    weight: 22,
+    weight: ROLL_WEIGHTS['B'],
     base: 105,
     bornMarks: [3, 4],
     uniqueChance: 0.06,
@@ -109,7 +126,7 @@ export const GRADES = {
     label: 'C',
     color: 0x88bbee,
     textColor: '#88bbee',
-    weight: 35,
+    weight: ROLL_WEIGHTS['C'],
     base: 100,
     bornMarks: [2, 3],
     uniqueChance: 0.04,
@@ -118,7 +135,7 @@ export const GRADES = {
     label: 'D',
     color: 0x88cc88,
     textColor: '#88cc88',
-    weight: 20,
+    weight: ROLL_WEIGHTS['D'],
     base: 90,
     bornMarks: [1, 2],
     uniqueChance: 0.02,
@@ -127,7 +144,7 @@ export const GRADES = {
     label: 'E',
     color: 0xaaaaaa,
     textColor: '#aaaaaa',
-    weight: 8,
+    weight: ROLL_WEIGHTS['E'],
     base: 80,
     bornMarks: [1, 1],
     uniqueChance: 0.01,

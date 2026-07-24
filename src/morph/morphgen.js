@@ -20,6 +20,13 @@
 // Face format (MIRROR rover.js builders): { p:[[x,y,z]x4], b:[r,g,b], n:[x,y,z], w:null }
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { LADDER, ROLL_WEIGHTS, isGrade } from '../grade/ladder.js';
+
+// The GRADE roll (Grade System, 2026-07-24): every generated morph carries a
+// grade on the seven-tier ladder, rolled on the shared recruit/drop weights.
+// Pairs shaped for wpick, built once from the single source of truth.
+const GRADE_ROLL = LADDER.map((g) => [g, ROLL_WEIGHTS[g]]);
+
 // ── seeded RNG (mulberry32) ──────────────────────────────────────────────────
 function mulberry(seed) {
   let a = seed >>> 0;
@@ -369,6 +376,10 @@ export function starterSpec() {
     // begins in, so it reads as AMALGAM: no tradeoff, mid storage. Giving it a class here
     // means nothing downstream has to special-case "the spec with no stats".
     cls: 'AMALGAM',
+    // The issued machine starts at the ladder's floor -- the Grade System's
+    // E-start rule (everything begins at E; the grind is finding better).
+    // Authored here, not rolled: the starter never drifts.
+    grade: 'E',
     stats: { integrity: 0.7, speed: 0.68, storage: 0.54 },
     theme: 'ALLIANCE',
     palette: null, // the consumer supplies makePalette('ALLIANCE') -- the authored theme
@@ -478,6 +489,15 @@ export function generateMorphSpec(seed, opts = {}) {
     speed: +rf(rc, CB.speed[0], CB.speed[1]).toFixed(3),
     storage: +rf(rc, CB.storage[0], CB.storage[1]).toFixed(3),
   };
+  // ── GRADE (Grade System, 2026-07-24) ── a THIRD salted stream. The stat
+  // block's lesson holds: a draw from a shared sequence displaces everything
+  // downstream, so the grade gets its own stream and the existing universe
+  // stays byte-identical. Drawn unconditionally, then overridden (the same
+  // rule as cls above, for the same reason).
+  const rg = mulberry((s ^ 0x6ade9) >>> 0);
+  const rolledGrade = wpick(rg, GRADE_ROLL);
+  const grade = opts.grade && isGrade(opts.grade) ? opts.grade : rolledGrade;
+
   const arch = opts.archetype
     ? ARCHETYPES.find((a) => a.id === opts.archetype) || pick(r, ARCHETYPES)
     : pick(r, ARCHETYPES);
@@ -944,6 +964,7 @@ export function generateMorphSpec(seed, opts = {}) {
     archetype: arch.id,
     tier,
     cls,
+    grade,
     stats,
     theme,
     palette: C,
@@ -1898,4 +1919,15 @@ export function specSummary(spec) {
 
 export function randomSeed() {
   return (Math.random() * 0xffffffff) >>> 0;
+}
+
+// ── hydration: a saved spec from before the Grade System gains its grade ──
+// Deterministic from the SAME salted stream generate() uses, so a legacy save
+// hydrates to exactly what a fresh generateMorphSpec(seed) would carry.
+export function hydrateSpecGrade(spec) {
+  if (!spec || typeof spec !== 'object') return spec;
+  if (isGrade(spec.grade)) return spec;
+  const rg = mulberry(((spec.seed >>> 0) ^ 0x6ade9) >>> 0);
+  spec.grade = wpick(rg, GRADE_ROLL);
+  return spec;
 }

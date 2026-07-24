@@ -16,6 +16,13 @@
 import { makeRng } from '../space/rng.js';
 import { codename } from './codename.js';
 import {
+  LADDER,
+  gradeValue,
+  ROLL_WEIGHTS,
+  CREW_SPEED_PCT,
+  CREW_WEAPON_CLASSES,
+} from '../grade/ladder.js';
+import {
   STAT_KEYS,
   GRADES,
   DEFAULT_GRADE,
@@ -50,6 +57,29 @@ function zeroStats() {
   const s = {};
   for (const k of STAT_KEYS) s[k] = 0;
   return s;
+}
+
+// ── THE CREW WEAPON (Grade System, 2026-07-24) ──
+// Rolled at generation, never swappable: class from the three (equal thirds),
+// the weapon's own grade rolled independently on the recruit weights. A SALTED
+// side-stream, NOT the main starfarer rng -- adding a draw to a shared
+// sequence displaces every roll after it, which would have made every existing
+// seed a different person (the displacement lesson morphgen's stat block and
+// the audio-rng audit both paid for). Exported so sanitize hydrates a legacy
+// record to exactly what generate() would have rolled.
+export function rollCrewWeapon(seed) {
+  const rw = makeRng(mixSeed((((seed | 0) >>> 0) ^ 0x7ea91) >>> 0));
+  const cls = CREW_WEAPON_CLASSES[(rw() * CREW_WEAPON_CLASSES.length) | 0];
+  let v = rw() * 100;
+  let grade = LADDER[0];
+  for (const g of LADDER) {
+    v -= ROLL_WEIGHTS[g];
+    if (v <= 0) {
+      grade = g;
+      break;
+    }
+  }
+  return { cls, grade };
 }
 
 // ── GENERATION ──
@@ -139,9 +169,10 @@ export function generate(seed, options = {}) {
   // rarity (weights 3/12/22/35/20/8), so the band is walked in that order rather
   // than derived from `base`, whose spread (120..80) is a stat floor and would
   // compress the price range into the top third.
-  const GRADE_ORDER = ['E', 'D', 'C', 'B', 'A', 'S'];
-  const gi = Math.max(0, GRADE_ORDER.indexOf(grade));
-  const lo = 15 + (gi / (GRADE_ORDER.length - 1)) * 60; // 15 -> 75 floor by grade
+  // Seven rungs since 2026-07-24 (S+ joined the ladder): floors E 15 .. S+ 75.
+  // S recalibrates 75 -> 65 -- the one seeded-price shift the new tier costs.
+  const gi = Math.max(0, LADDER.indexOf(grade));
+  const lo = 15 + (gi / (LADDER.length - 1)) * 60; // 15 -> 75 floor by grade
   const wage = Math.round((lo + r() * 25) / 5) * 5; // + spread, to the nearest 5
   const payEvery = ri(1, 4); // systems visited between payments
 
@@ -164,6 +195,15 @@ export function generate(seed, options = {}) {
     uniqueMark,
     bloodMark: null,
     baseStats,
+    // ── THE THREE STATS (Grade System, 2026-07-24) ──
+    // Proficiency and Hitpoints ARE the grade's integer value (E=1 .. S+=7);
+    // Speed is the crew curve's percent of the cavern foot 112. Derived from
+    // the grade, not rolled -- the grade is the identity. `hitpoints` is the
+    // MAX stat; a run's live pool is runtime state, never stored here.
+    prof: gradeValue(grade),
+    hitpoints: gradeValue(grade),
+    speedPct: CREW_SPEED_PCT[grade],
+    weapon: rollCrewWeapon(seed),
     // ── UPKEEP (Station Arc, Mac 2026-07-19) ──
     // Crew cost GLINT to keep. Miss their payment and they leave the vessel.
     // Two factors, because the same total cost feels different depending on its
@@ -455,6 +495,18 @@ export function sanitizeStarfarer(survivor) {
   // Grade
   if (!GRADES[survivor.grade]) survivor.grade = DEFAULT_GRADE;
   const gd = GRADES[survivor.grade];
+
+  // ── THE THREE STATS + THE WEAPON (Grade System, 2026-07-24) ──
+  // All derive from grade/seed, so a legacy record hydrates to exactly what a
+  // fresh generate() carries -- stamped unconditionally, idempotent by
+  // construction. `hitpoints` here is the MAX stat, never a live pool.
+  survivor.prof = gradeValue(survivor.grade);
+  survivor.hitpoints = gradeValue(survivor.grade);
+  survivor.speedPct = CREW_SPEED_PCT[survivor.grade];
+  const w = survivor.weapon;
+  if (!w || !CREW_WEAPON_CLASSES.includes(w.cls) || !LADDER.includes(w.grade)) {
+    survivor.weapon = rollCrewWeapon(survivor.seed | 0);
+  }
 
   // Flags / identity
   if (typeof survivor.alive !== 'boolean') survivor.alive = true;

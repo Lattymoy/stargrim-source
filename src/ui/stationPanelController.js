@@ -21,7 +21,6 @@ import { drawText, GLYPH_H } from './pixelText.js';
 import { generate } from '../starfarer/generator.js';
 import { recruit } from '../starfarer/roster.js';
 import { glintPerSystem } from '../starfarer/wages.js';
-import { STAT_KEYS } from '../starfarer/data.js';
 import { countStack, spendStack } from '../inventory/stacks.js';
 import { faces, DESIGNS, selectDesign, applyPaint, renderVesselInto } from '../vessel/vessel.js';
 
@@ -262,9 +261,18 @@ export class StationPanelController {
     let sy = gy + GLYPH_H + 9;
     const barX = x + 42;
     const barW = Math.min(150, w - 100);
-    for (const k of STAT_KEYS) {
-      const v = sf.baseStats[k] || 0;
-      drawText(ctx, k.toUpperCase(), x, sy, {
+    // The three stats (Grade System, 2026-07-24). Each bar normalizes to its
+    // own scale: 1..7 for PROF/HITS, the 95..125 crew band for SPD.
+    const rows = [
+      ['PROF', String(sf.prof || 1), ((sf.prof || 1) - 1) / 6],
+      ['HITS', String(sf.hitpoints || 1), ((sf.hitpoints || 1) - 1) / 6],
+      ['SPD', (sf.speedPct || 100) + '%', ((sf.speedPct || 100) - 95) / 30],
+    ];
+    for (const row of rows) {
+      const lbl = String(row[0]);
+      const v = String(row[1]);
+      const k01 = Number(row[2]);
+      drawText(ctx, lbl, x, sy, {
         scale: 1,
         color: P.label,
         baseline: 'top',
@@ -273,8 +281,8 @@ export class StationPanelController {
       ctx.fillStyle = 'rgba(150,108,58,0.22)';
       ctx.fillRect(barX, sy + 1, barW, GLYPH_H - 2);
       ctx.fillStyle = P.accent;
-      ctx.fillRect(barX, sy + 1, barW * clamp01((v - 70) / 60), GLYPH_H - 2);
-      drawText(ctx, String(v), barX + barW + 6, sy, {
+      ctx.fillRect(barX, sy + 1, barW * clamp01(k01), GLYPH_H - 2);
+      drawText(ctx, v, barX + barW + 6, sy, {
         scale: 1,
         color: P.label,
         baseline: 'top',
@@ -282,6 +290,21 @@ export class StationPanelController {
       });
       sy += GLYPH_H + 4;
     }
+    // The rolled arm: class + the weapon's own grade, fixed for life.
+    const wpn = sf.weapon || {};
+    drawText(
+      ctx,
+      'ARM ' + String(wpn.cls || '?').toUpperCase() + ' [' + (wpn.grade || '?') + ']',
+      x,
+      sy,
+      {
+        scale: 1,
+        color: P.label,
+        baseline: 'top',
+        tracking: 1,
+      },
+    );
+    sy += GLYPH_H + 4;
 
     // wage: the two shipped factors, plus the rate that makes them comparable
     const wy = y + h - GLYPH_H * 2 - 8;

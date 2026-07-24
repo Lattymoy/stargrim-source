@@ -15,6 +15,8 @@
 // version only moves when the merge rule itself can no longer bridge the shapes.
 import { createGameState } from './gameState.js';
 import { gameClock } from '../space/gameClock.js';
+import { sanitizeStarfarer } from '../starfarer/generator.js';
+import { hydrateSpecGrade } from '../morph/morphgen.js';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'stargrim-save-v1';
@@ -44,7 +46,17 @@ export function restoreGame(json) {
   const g = env.game;
   if (!g || typeof g.rootSeed !== 'number' || !g.morphs || !Array.isArray(g.morphs.slots))
     return null; // the spine of the tree must be present to call it a game
-  return merge(createGameState(g.rootSeed >>> 0), g);
+  const out = merge(createGameState(g.rootSeed >>> 0), g);
+  // ── GRADE HYDRATION (Grade Arc S2, 2026-07-24) ── a save from before the
+  // Grade System gains its grade fields HERE, the one load seam every path
+  // crosses. Both hydrations are deterministic from the record's own seed, so
+  // an old save comes up exactly as a fresh roll of the same seeds would --
+  // no version bump, the merge rule still bridges the shapes.
+  if (out.crew && Array.isArray(out.crew.starfarers))
+    out.crew.starfarers.forEach(sanitizeStarfarer);
+  if (out.morphs && Array.isArray(out.morphs.slots))
+    out.morphs.slots.forEach((sp) => sp && hydrateSpecGrade(sp));
+  return out;
 }
 
 const storage = () =>

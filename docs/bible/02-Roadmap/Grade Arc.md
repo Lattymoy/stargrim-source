@@ -53,6 +53,19 @@ combat revisit), crafting (named future block).
 
 ## Log
 
+- **S2 SHIPPED 2026-07-24.** Grade records on entities. Starfarers: S+ joins
+  GRADES (weights sourced from the ladder -- C 34, S+ 1), the wage walk rides
+  all seven rungs (S recalibrates 75 -> 65, the one seeded-price shift), the
+  three stats derive from the grade, and the crew weapon (class + independent
+  grade) rolls on a SALTED side-stream so every existing seed stays
+  byte-identical -- two pre-change identities are pinned in the gate as the
+  displacement guard. Morph specs roll a grade on a third salted stream; the
+  authored starter is graded E (the ladder's floor) so restore == fresh. One
+  load seam hydrates legacy saves (restoreGame: sanitize + hydrateSpecGrade),
+  no version bump. Station + stargaze cards show the three stats + the rolled
+  arm; the six-stat read path is retired. Gate `grade-records.test.mjs` (18
+  assertions), red-proven against a main-stream displacement and a weights
+  drift. 96/96 fast.
 - **S1 SHIPPED 2026-07-24.** `src/grade/ladder.js` -- the seven-tier ladder +
   seventeen locked tables as frozen data with pure lookups. Gate
   `grade-ladder.test.mjs` registered (OWNERS: GRADE), red-proven against two
