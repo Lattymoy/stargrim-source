@@ -1,5 +1,15 @@
 # SUITE OWNERS (Gate Housekeeping Arc S1)
 
+**THE GOLDENS ARE NOT IN `test:fast`** (added 2026-07-24, after a live
+incident). `surface-parity` and `rig-parity` are separate harnesses, so a
+deliberate behaviour change can land fully green on `test:fast` and leave the
+golden RED on main -- which is exactly what happened when Grade Arc S3 raised
+top speed by grade and added the combat barrier: three DRIVE scenarios and
+COMBAT/sealed moved, nobody re-baselined, and the red survived TWO subsequent
+audits before a third caught it. If your change can move a pixel, run
+`node test-harness/surface-parity.mjs --group <G>` for the groups you touched
+(about 40s each) and re-baseline deliberately, in the same commit, saying why.
+
 The law: **a suite you land red on main is yours to green before any other
 work** -- six recorded incidents of a session leaving a shared gate red, three
 in one day, are why this file exists. The owner label names the SUBSYSTEM a
