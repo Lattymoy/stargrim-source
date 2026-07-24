@@ -109,6 +109,24 @@ B restores today's driving / flight feel; S+ runs 25% over. On-Foot climbs
 gentler -- the walker's 54 is the combat-tuned form. Absolutes at S+: buggy
 187.5, ship 293.75, walker 70.2.
 
+### Crew Speed (LOCKED, Mac, 2026-07-24)
+
+Percent of the cavern foot speed 112 u/s (`CAVERN_FOOT_SPEED`). Same delta shape
+as the morph On-Foot curve, floored at E = 95%.
+
+| Grade | % | u/s |
+| --- | --- | --- |
+| E | 95 | 106.4 |
+| D | 99 | 110.9 |
+| C | 103 | 115.4 |
+| B | 108 | 121.0 |
+| A | 113 | 126.6 |
+| S | 119 | 133.3 |
+| S+ | 125 | 140.0 |
+
+C passes today's pace; S+ runs a quarter over. The vessel stroll is cosmetic,
+ungraded.
+
 ### Weapon Damage (LOCKED, Mac, 2026-07-24)
 
 Percent of current damage. Currents: greatsword 32, heavybolt 26.
@@ -211,7 +229,7 @@ Range is a **circle** (radius).
 | --- | --- | --- | --- |
 | Proficiency | 1-7 | E = 1 | affects the stationed module's extra stat performance |
 | Hitpoints | 1-7 | E = 1 | hits taken on foot until death / injury |
-| Speed | grade-stepped | E = 5% less than now | which "now" is OPEN (QB): vessel stroll 2.8 cells/s (`vesselCrew.js:27`) or the on-foot 32 u/s (`drive.js:22`) if crew deploy |
+| Speed | grade-stepped | E = 5% less than the cavern foot 112 u/s | LOCKED -- see Crew Speed curve below; the vessel stroll (2.8 cells/s) stays cosmetic and ungraded |
 
 ### Crew weapons
 
@@ -234,8 +252,8 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
 - **QA. RESOLVED (Mac, 2026-07-24): the integer stats run 1-7**, one value per
   grade -- E=1, D=2, C=3, B=4, A=5, S=6, S+=7. Applies to Proficiency, Hitpoints,
   Ticks, crew-weapon Range.
-- **QB. Crew Speed's "now":** the vessel stroll (2.8 cells/s) or the cavern
-  on-foot speed (32 u/s) if crew deploy? Both pinned above.
+- **QB. RESOLVED (Mac): crew Speed keys to the cavern foot 112** -- curve locked
+  above.
 - **QC. RESOLVED: all percent curves locked** (Armor, Shield, Speeds, weapon
   Damage -- see Locked curves).
 - **QD. RESOLVED: Shield defined and curve locked** -- see Locked curves. Percent
