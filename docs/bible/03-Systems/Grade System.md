@@ -313,7 +313,8 @@ wreck spills shorten the grind. Crafting remains a named future block.
 
 A stationed crew member's Proficiency boosts their module. P1 grants nothing.
 
-- **Percent modules** (REACTOR free-jump, GALLEY discount): effect multiplied by
+- **Percent modules** (REACTOR free-jump, GALLEY discount, **ENGINE's
+  roll-weighting strength** -- QM locked 2026-07-24): effect multiplied by
   **+10% per Proficiency point above 1** -- P7 = x1.6 (an S+ REACTOR with a P7
   hand: 80% free jumps).
 - **Integer modules** (SENSORS hops, HANGAR slots, QUARTERS cap, CARGO slots,
@@ -478,9 +479,9 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
     cosmetic, multiples allowed.
 11. **Upgrade path:** module upgrades done at the WORKSHOP, costing refined
     materials?
-12. **QM (audit 2026-07-24). ENGINE and Proficiency:** the locked bonus rule
-    covers percent and integer modules; ENGINE (a roll-weighting) sits in
-    neither bucket. What does a stationed hand's Proficiency do there?
+12. **QM -- RESOLVED (Mac, 2026-07-24): ENGINE is a percent module.** Its
+    grade sets the roll-weighting strength (S8); Proficiency multiplies it on
+    the one shared rule. No third bucket.
 13. **QN (audit 2026-07-24). The starter pool:** starter candidates are
     weight-rolled from the full table today (never hand-placed as designed),
     so a 1% S+ starter is possible. Cap the starter pool, or embrace the

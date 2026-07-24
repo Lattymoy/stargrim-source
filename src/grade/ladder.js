@@ -232,7 +232,8 @@ export const WORKSHOP_PLUS_CEILING = Object.freeze({
 
 // ── The Proficiency bonus ────────────────────────────────────
 // A stationed crew member's Proficiency (P, 1..7) boosts their module. P1
-// grants nothing. Percent modules (REACTOR, GALLEY): effect × (1 + 0.1×(P−1)).
+// grants nothing. Percent modules (REACTOR, GALLEY, ENGINE's weighting
+// strength): effect × (1 + 0.1×(P−1)).
 // Integer modules (SENSORS, HANGAR, QUARTERS, CARGO, WORKSHOP): +1 grade-step
 // of effect at P ≥ 5, nothing below.
 export const PROFICIENCY_PCT_PER_POINT = 0.1;
