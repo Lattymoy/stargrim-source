@@ -13,7 +13,7 @@
 
 import { Runtime } from './Runtime.js';
 import { createGameState, setLocation } from './gameState.js';
-import { loadFromStorage, saveToStorage } from './saveGame.js';
+import { loadFromStorage, saveToStorage, clearSave } from './saveGame.js';
 import { gameClock } from '../space/gameClock.js';
 import { cavernDebugSeed, createCavernDebugGame } from './cavernDebug.js';
 import { selectDesign, DESIGNS } from '../vessel/vessel.js';
@@ -56,6 +56,11 @@ export function startRuntime(canvas, opts = {}) {
   // CONTINUE IF A SAVE EXISTS (Persistence Arc S1). Precedence: an explicitly passed game
   // (tests, tools) beats the save; the save beats a fresh roll; the cavern-debug URL is a
   // dev entry and deliberately ignores the save so a debug session cannot eat a real run.
+  // DEV HOOK (Persistence Arc S3, Mac: "dev hook for now"): ?newgame wipes the save and
+  // boots fresh -- clearSave's ledgered caller, using the same URL-param pattern the
+  // cavern-debug entry established. A menu is a future look call.
+  if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('newgame'))
+    clearSave();
   const game =
     opts.game ||
     (debugCavernSeed !== null

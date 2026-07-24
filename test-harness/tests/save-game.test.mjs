@@ -197,4 +197,11 @@ t.ok('the clock actually TICKS: Runtime advances it every frame', () => {
   return ok && moved;
 });
 
+t.ok('?newgame wipes the save BEFORE the load, so the boot is truly fresh', () => {
+  const sr = stripCode(readFileSync('src/game/startRuntime.js', 'utf8'));
+  const clear = sr.indexOf('clearSave();');
+  const load = sr.indexOf('loadFromStorage() ||');
+  return clear > -1 && load > -1 && clear < load && sr.includes("has('newgame')");
+});
+
 t.done();
