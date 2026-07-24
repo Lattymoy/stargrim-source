@@ -70,6 +70,10 @@ silhouette is the union of them, outlined with a hull skin. You start small and
 
 ---
 
+> **2026-07-24:** a grade rework is briefed and OPEN -- every module graded E..S+
+> with a real mechanical role, MEDBAY becomes WORKSHOP, caps 10 crew / 6 morphs.
+> See [[Grade System]]. Nothing below is reconciled to it yet.
+
 ## Module catalog (design first; locking one-by-one)
 
 **LOCKED so far:** COMMAND, REACTOR, HANGAR, CARGO — full specs under *Module specs —
