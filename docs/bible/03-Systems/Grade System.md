@@ -127,6 +127,20 @@ as the morph On-Foot curve, floored at E = 95%.
 C passes today's pace; S+ runs a quarter over. The vessel stroll is cosmetic,
 ungraded.
 
+### QUARTERS crew cap (LOCKED, Mac, 2026-07-24)
+
+| Grade | Crew cap |
+| --- | --- |
+| E | 2 |
+| D | 3 |
+| C | 4 |
+| B | 5 |
+| A | 6 |
+| S | 8 |
+| S+ | 10 |
+
+Crew are hired at space stations; their grade rolls weight by the ENGINE.
+
 ### Weapon Damage (LOCKED, Mac, 2026-07-24)
 
 Percent of current damage. Currents: greatsword 32, heavybolt 26.
@@ -286,8 +300,9 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
 6. **HANGAR capacity + multiples** -- RESOLVED: the grade drives capacity (curve
    to 6), and **all modules build once** (Mac, 2026-07-24). One of each, grades
    the only growth.
-7. **QUARTERS:** does its grade curve set the crew cap up to 10? Where do crew
-   come from (hiring)?
+7. **QUARTERS** -- RESOLVED (Mac, 2026-07-24): the grade sets the crew cap,
+   locked 2/3/4/5/6/8/10 E->S+. Crew hired at space stations (per the ENGINE
+   ruling).
 8. **GALLEY economy:** crew cost and maintenance paid in what (glint?), on what
    cadence?
 9. **TRAINING** (bible-designed, never built): struck from the catalogue?
