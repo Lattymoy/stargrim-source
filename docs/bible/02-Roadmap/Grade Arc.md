@@ -53,6 +53,31 @@ combat revisit), crafting (named future block).
 
 ## Log
 
+- **S8 SHIPPED 2026-07-24 -- THE ARC IS COMPLETE.** The tilt: `tiltWeights`
+  in the ladder (geometric by LADDER index, k = 0 the identity, nothing
+  zeroed -- QO's shift-never-cap made mechanism), ENGINE_ROLL_SHIFT +
+  DANGER_ROLL_SHIFT authored (flagged), composed by
+  `engineShiftK`/`rollShiftK` in moduleEffects (percent bucket, x stationed
+  multiplier, danger band added). Wired: `generate` + `rollCrewWeapon`
+  (stream-safe: the same single draw remapped, every displacement pin
+  byte-identical at k = 0) + `generateMorphSpec` (opts.rollK;
+  `hydrateSpecGrade` deliberately untouched -- the legacy replay stays k = 0
+  faithful). Station pools FREEZE into the books at first visit (a recruit
+  never changes grade between visits); wreck specs are born ONCE per session
+  through the new `wreckSpec.js` seam, the tilt fixed at surface entry --
+  which also closed a reroll hole the tilt would have opened between the
+  render's fallback and the claim (the claim suite re-anchored on the seam).
+  Gate `grade-engine.test.mjs` 10 assertions; red-proven twice (a BACKWARDS
+  tilt -- the exact class the first live probe caught when GRADES' display
+  order fed the tilt S+-first, now a permanent leg -- and a dropped danger
+  stack). THE BALANCE SWEEP (numbers reviewed, nothing silently changed):
+  E melee 2.03 dps vs E rifle 1.67 at range -- and E melee two-combos a
+  lancer, exactly the design quote; foe HP 5-14 sits right against grade x
+  class damage; the E-hold squeeze stands as designed cap pressure (8 slots:
+  glint + cores + five raws leaves ONE refined slot); E galley 0% and E
+  injury survival 50% keep the early knife's edge Mac leaned into. FOR MAC'S
+  EYE: the two S8 curves, the books-freeze law, and the
+  world-moved-on wreck re-roll across sessions. 106/106 fast.
 - **S7 SHIPPED 2026-07-24.** Injury + travel. `src/starfarer/injury.js` is
   the zero-Hitpoints law with an INJECTABLE rng (both branches proven, never
   sampled): grade-weighted survive-as-injured (E 50 .. S+ 90), the record
@@ -119,6 +144,31 @@ combat revisit), crafting (named future block).
   the hit lands on the pose's impact frame by construction. Gate leg added,
   red-proven (an invented cadence fires). The error's root: trusting the
   On-Foot arc's prose over an exhaustive read of the pose keys.
+- **S8 SHIPPED 2026-07-24 -- THE ARC IS COMPLETE.** The tilt: `tiltWeights`
+  in the ladder (geometric by LADDER index, k = 0 the identity, nothing
+  zeroed -- QO's shift-never-cap made mechanism), ENGINE_ROLL_SHIFT +
+  DANGER_ROLL_SHIFT authored (flagged), composed by
+  `engineShiftK`/`rollShiftK` in moduleEffects (percent bucket, x stationed
+  multiplier, danger band added). Wired: `generate` + `rollCrewWeapon`
+  (stream-safe: the same single draw remapped, every displacement pin
+  byte-identical at k = 0) + `generateMorphSpec` (opts.rollK;
+  `hydrateSpecGrade` deliberately untouched -- the legacy replay stays k = 0
+  faithful). Station pools FREEZE into the books at first visit (a recruit
+  never changes grade between visits); wreck specs are born ONCE per session
+  through the new `wreckSpec.js` seam, the tilt fixed at surface entry --
+  which also closed a reroll hole the tilt would have opened between the
+  render's fallback and the claim (the claim suite re-anchored on the seam).
+  Gate `grade-engine.test.mjs` 10 assertions; red-proven twice (a BACKWARDS
+  tilt -- the exact class the first live probe caught when GRADES' display
+  order fed the tilt S+-first, now a permanent leg -- and a dropped danger
+  stack). THE BALANCE SWEEP (numbers reviewed, nothing silently changed):
+  E melee 2.03 dps vs E rifle 1.67 at range -- and E melee two-combos a
+  lancer, exactly the design quote; foe HP 5-14 sits right against grade x
+  class damage; the E-hold squeeze stands as designed cap pressure (8 slots:
+  glint + cores + five raws leaves ONE refined slot); E galley 0% and E
+  injury survival 50% keep the early knife's edge Mac leaned into. FOR MAC'S
+  EYE: the two S8 curves, the books-freeze law, and the
+  world-moved-on wreck re-roll across sessions. 106/106 fast.
 - **S7 SHIPPED 2026-07-24.** Injury + travel. `src/starfarer/injury.js` is
   the zero-Hitpoints law with an INJECTABLE rng (both branches proven, never
   sampled): grade-weighted survive-as-injured (E 50 .. S+ 90), the record

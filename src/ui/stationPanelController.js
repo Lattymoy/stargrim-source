@@ -22,7 +22,7 @@ import { drawText, GLYPH_H } from './pixelText.js';
 import { generate } from '../starfarer/generator.js';
 import { recruit } from '../starfarer/roster.js';
 import { glintPerSystem, discountedWage } from '../starfarer/wages.js';
-import { galleyDiscountFor, quartersCapFor } from '../vessel/moduleEffects.js';
+import { galleyDiscountFor, quartersCapFor, rollShiftK } from '../vessel/moduleEffects.js';
 import { countStack, spendStack } from '../inventory/stacks.js';
 import { faces, DESIGNS, selectDesign, applyPaint, renderVesselInto } from '../vessel/vessel.js';
 
@@ -148,8 +148,12 @@ export class StationPanelController {
     if (stationId != null && stationId !== this._stationId) {
       this._stationId = stationId;
       const b = this._books();
+      // ── THE BOOKS FREEZE (Grade Arc S8) ── the pool is rolled ONCE per
+      // station, tilted by the ENGINE + danger of that first visit, then
+      // stored -- so the same recruit never changes grade between visits.
+      if (!b.pool) b.pool = buildPool(stationId, rollShiftK(this.game));
       const taken = new Set(b.taken);
-      this.pool = buildPool(stationId).filter((s) => !taken.has(s.id));
+      this.pool = b.pool.filter((s) => !taken.has(s.id));
       for (const sf of b.left) if (!this.pool.some((s) => s.id === sf.id)) this.pool.push(sf);
       this.picked = 0;
       this.scroll = 0;
@@ -602,7 +606,7 @@ export class StationPanelController {
 }
 
 /** A station's books, deterministic from its id. */
-function buildPool(stationId) {
+function buildPool(stationId, rollK = 0) {
   let h = 2166136261;
   const key = String(stationId);
   for (let i = 0; i < key.length; i++) {
@@ -612,7 +616,7 @@ function buildPool(stationId) {
   const base = h >>> 0;
   const out = [];
   const n = 7 + (base % 6); // 7..12 on the books
-  for (let i = 0; i < n; i++) out.push(generate((base + i * 37) >>> 0));
+  for (let i = 0; i < n; i++) out.push(generate((base + i * 37) >>> 0, { rollK }));
   return out;
 }
 

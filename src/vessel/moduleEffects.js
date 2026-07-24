@@ -12,6 +12,7 @@
 // built — every effect below is fully grade-live and Proficiency-ready.
 // ─────────────────────────────────────────────────────────────
 
+import { dangerBand } from '../game/danger.js';
 import {
   LADDER,
   isGrade,
@@ -25,6 +26,8 @@ import {
   GALLEY_DISCOUNT_PCT,
   proficiencyMul,
   proficiencyStepGrade,
+  ENGINE_ROLL_SHIFT,
+  DANGER_ROLL_SHIFT,
 } from '../grade/ladder.js';
 
 /** The ten graded types; CORRIDOR and LIFT are exempt (no grade, multiples fine). */
@@ -65,6 +68,23 @@ export function stationedProf(_modules, _type) {
 }
 
 /** Build-once law: a graded type can be placed only while absent. */
+/** The ENGINE's upward roll shift: its grade curve x the stationed hand. */
+export function engineShiftK(modules) {
+  const k = ENGINE_ROLL_SHIFT[moduleGrade(modules, 'engine')] ?? 0;
+  return k * proficiencyMul(stationedProf(modules, 'engine'));
+}
+
+/**
+ * The whole tilt for a game's grade rolls (Grade Arc S8): the ENGINE's shift
+ * PLUS the galaxy's danger band, stacked additively before the tilt --
+ * QO's law: danger shifts, never caps.
+ */
+export function rollShiftK(game) {
+  const mods = game && game.ship && game.ship.modules;
+  const band = dangerBand(game || {});
+  return engineShiftK(mods) + (DANGER_ROLL_SHIFT[band.id] ?? 0);
+}
+
 export function canPlace(modules, type) {
   if (!GRADED_TYPES.includes(type)) return true; // structural: multiples fine
   return !findModule(modules, type);

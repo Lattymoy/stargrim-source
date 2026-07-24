@@ -14,8 +14,8 @@
 //   - V (surfaceView.js): every per-frame view name reads the shared object
 //     directly since [[SurfaceView Arc]] V1 retired the sync mirrors
 import { wrecksNear, isBurning, WRECK_CELL } from './wreckSites.js';
+import { wreckSpecOf } from './wreckSpec.js';
 import { prepareWreck } from '../morph/wreck.js';
-import { generateMorphSpec } from '../morph/morphgen.js';
 import { buildProcBuggy } from '../morph/morphbody.js';
 import {
   makePalette,
@@ -116,8 +116,9 @@ function wreckFaces(w) {
   let rec = wreckCache.get(w.key);
   if (rec) return rec;
   if (!WRECK_PAL) WRECK_PAL = makePalette('DESERT');
-  // A dynamic site CARRIES its machine -- a forfeited starter has no seed that rerolls it.
-  const spec = w.spec || generateMorphSpec(w.morphSeed);
+  // A dynamic site CARRIES its machine; a procedural one is born ONCE at the
+  // session seam (wreckSpec.js) so render and claim always see the same roll.
+  const spec = wreckSpecOf(w);
   // A FUNCTIONAL machine is not a corpse: it wears the livery the spec owns
   // (Mac's order -- wreckage keeps its own colour, never the default or the
   // rust). The dead keep WRECK_PAL.

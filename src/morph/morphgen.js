@@ -20,7 +20,7 @@
 // Face format (MIRROR rover.js builders): { p:[[x,y,z]x4], b:[r,g,b], n:[x,y,z], w:null }
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { LADDER, ROLL_WEIGHTS, isGrade } from '../grade/ladder.js';
+import { LADDER, ROLL_WEIGHTS, isGrade, tiltWeights } from '../grade/ladder.js';
 
 // The GRADE roll (Grade System, 2026-07-24): every generated morph carries a
 // grade on the seven-tier ladder, rolled on the shared recruit/drop weights.
@@ -495,7 +495,9 @@ export function generateMorphSpec(seed, opts = {}) {
   // stays byte-identical. Drawn unconditionally, then overridden (the same
   // rule as cls above, for the same reason).
   const rg = mulberry((s ^ 0x6ade9) >>> 0);
-  const rolledGrade = wpick(rg, GRADE_ROLL);
+  // The S8 tilt (opts.rollK): the same single draw mapped through tilted
+  // weights -- k = 0 is the identity, so every displacement pin stands.
+  const rolledGrade = wpick(rg, tiltWeights(GRADE_ROLL, opts.rollK || 0));
   const grade = opts.grade && isGrade(opts.grade) ? opts.grade : rolledGrade;
 
   const arch = opts.archetype

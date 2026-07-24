@@ -310,11 +310,16 @@ t.ok('the CONFIRM path leaves the wreck before entering; the FREE path never doe
   );
 });
 
-t.ok('a wreck that carries a spec renders and claims AS that spec, never a reroll', () => {
+t.ok('render and claim birth the machine through the ONE spec seam, never a reroll', () => {
+  // Re-anchored (Grade Arc S8): wreckSpec.js owns the single birth -- a
+  // carried spec returns as-is, a procedural one is cached per key under the
+  // session tilt, so the two sides can never roll different machines.
   const wr = stripCode(readFileSync('src/space/wreckRender.js', 'utf8'));
+  const ws = stripCode(readFileSync('src/space/wreckSpec.js', 'utf8'));
   return (
-    wr.includes('w.spec || generateMorphSpec(w.morphSeed)') &&
-    sceneSrc.includes('site.spec || generateMorphSpec(site.morphSeed)')
+    wr.includes('wreckSpecOf(w)') &&
+    sceneSrc.includes('wreckSpecOf(site)') &&
+    ws.includes('if (w.spec) return w.spec;')
   );
 });
 

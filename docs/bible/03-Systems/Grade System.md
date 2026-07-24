@@ -507,11 +507,19 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
 12. **QM -- RESOLVED (Mac, 2026-07-24): ENGINE is a percent module.** Its
     grade sets the roll-weighting strength (S8); Proficiency multiplies it on
     the one shared rule. No third bucket.
-13. **QO -- RESOLVED (Mac, 2026-07-24): danger SHIFTS, never caps.** Any
-    world can drop any grade; a body's authored danger scalar reweights the
-    roll upward, stacking with the ENGINE's weighting. Odds are the reward
-    for risk, never permission. Exact reweight strength: tuned in S8 with
-    the ENGINE.
+13. **QO -- RESOLVED (Mac, 2026-07-24): danger SHIFTS, never caps. LIVE
+    since Grade Arc S8.** The mechanism: one knob `k` tilts the recruit/drop
+    weights geometrically -- weight_i x (1+k)^i over the ladder -- so k = 0
+    is the identity, no rung is ever zeroed or walled, and rising k slides
+    the whole distribution upward. The ENGINE's grade curve (E 0 .. S+ 0.50,
+    x the stationed multiplier) and the galaxy's DANGER BAND (quiet 0 ..
+    overrun 0.38) STACK additively into k. Both curves are AUTHORED (flagged:
+    Fable, S8) -- one word retunes them. Where it bites: station recruit
+    pools (frozen into the books at first visit so a recruit never changes
+    grade between visits), wreck morph specs (born once per session at the
+    wreckSpec seam, the tilt fixed at surface entry -- an unclaimed wreck
+    found after the galaxy hardened may roll higher; the world moved on),
+    and crew weapon rolls (the same single draw, remapped).
 14. **QN -- RESOLVED and BROADENED (Mac, 2026-07-24): everything starts at E
     on a new game.** Starter crew, their weapons, the starter morph, every
     starting module -- the ladder's floor, no exceptions. See The E start.

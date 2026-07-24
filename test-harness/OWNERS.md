@@ -65,6 +65,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | galaxy-field.test.mjs | SPACE |
 | game-state.test.mjs | SPINE |
 | grade-cavern.test.mjs | GRADE |
+| grade-engine.test.mjs | GRADE |
 | grade-injury.test.mjs | GRADE |
 | grade-ladder.test.mjs | GRADE |
 | grade-modules.test.mjs | GRADE |

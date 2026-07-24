@@ -299,3 +299,39 @@ export function plusCost(plus) {
 // A downed machine spills the local body's material scaled by the WRECK's
 // grade — units, cap 14.
 export const WRECK_SPILL_UNITS = Object.freeze({ E: 4, D: 6, C: 8, B: 10, A: 12, S: 13, 'S+': 14 });
+
+// ── THE ROLL TILT (Grade Arc S8) ─────────────────────────────────────────────
+// QO's lock made law: danger and the ENGINE SHIFT the grade roll upward,
+// never cap it. One knob `k` tilts the recruit/drop weights geometrically --
+// weight_i x (1 + k)^i over the ladder index -- so k = 0 is the identity,
+// every rung keeps mass (nothing is ever zeroed or walled), and rising k
+// slides the distribution up the ladder smoothly. ENGINE and danger STACK by
+// adding their k values before the tilt.
+//
+// The two curves below are AUTHORED HERE (flagged: mine, S8) inside the
+// percent-module family's feel; one word from Mac retunes them.
+export const ENGINE_ROLL_SHIFT = Object.freeze({
+  E: 0,
+  D: 0.05,
+  C: 0.1,
+  B: 0.16,
+  A: 0.24,
+  S: 0.34,
+  'S+': 0.5,
+});
+export const DANGER_ROLL_SHIFT = Object.freeze({
+  quiet: 0,
+  roused: 0.06,
+  hunting: 0.14,
+  swarming: 0.24,
+  overrun: 0.38,
+});
+
+/**
+ * Tilt weighted pairs upward: [[item, w]] -> [[item, w x (1+k)^i]].
+ * Pure; k <= 0 returns the pairs untouched (the identity).
+ */
+export function tiltWeights(pairs, k) {
+  if (!(k > 0)) return pairs;
+  return pairs.map(([item, w], i) => [item, w * Math.pow(1 + k, i)]);
+}

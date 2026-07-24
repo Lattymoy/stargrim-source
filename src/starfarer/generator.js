@@ -19,6 +19,7 @@ import {
   LADDER,
   gradeValue,
   ROLL_WEIGHTS,
+  tiltWeights,
   CREW_SPEED_PCT,
   CREW_WEAPON_CLASSES,
 } from '../grade/ladder.js';
@@ -67,15 +68,23 @@ function zeroStats() {
 // seed a different person (the displacement lesson morphgen's stat block and
 // the audio-rng audit both paid for). Exported so sanitize hydrates a legacy
 // record to exactly what generate() would have rolled.
-export function rollCrewWeapon(seed, gradePool = null) {
+export function rollCrewWeapon(seed, gradePool = null, rollK = 0) {
   const rw = makeRng(mixSeed((((seed | 0) >>> 0) ^ 0x7ea91) >>> 0));
   const cls = CREW_WEAPON_CLASSES[(rw() * CREW_WEAPON_CLASSES.length) | 0];
   // Drawn unconditionally, then overridden (the house displacement rule): a
   // pooled roll must not shift the stream a full roll would have walked.
-  let v = rw() * 100;
+  // The S8 tilt reweights the MAPPING of the same single draw -- one rw()
+  // either way, so k = 0 is byte-identical to the pre-tilt stream.
+  const pairs = tiltWeights(
+    LADDER.map((g) => [g, ROLL_WEIGHTS[g]]),
+    rollK || 0,
+  );
+  let tot = 0;
+  for (const p of pairs) tot += p[1];
+  let v = rw() * tot;
   let grade = LADDER[0];
-  for (const g of LADDER) {
-    v -= ROLL_WEIGHTS[g];
+  for (const [g, w] of pairs) {
+    v -= w;
     if (v <= 0) {
       grade = g;
       break;
@@ -100,22 +109,33 @@ export function generate(seed, options = {}) {
   const pick = (arr) => arr[Math.floor(r() * arr.length)];
   const ri = (a, b) => Math.floor(r() * (b - a + 1)) + a;
 
-  // Grade — from a forced pool, or the weighted recruit roll.
+  // Grade — from a forced pool, or the weighted recruit roll, TILTED by
+  // options.rollK (Grade Arc S8: the ENGINE + danger shift; 0 = the identity,
+  // so every pre-S8 displacement pin stands byte-identical).
   let grade = null;
   const gradePool = options.gradePool || null;
   if (gradePool && gradePool.length) {
     grade = pick(gradePool);
   } else {
-    const roll = r() * 100;
+    // LADDER order (E first) -- GRADES declares S+ first for display, and the
+    // tilt boosts by INDEX, so the pairs must climb the ladder or the shift
+    // would run backwards (caught by the first live probe, S8).
+    const pairs = tiltWeights(
+      LADDER.map((g) => [g, GRADES[g].weight]),
+      options.rollK || 0,
+    );
+    let tot = 0;
+    for (const p of pairs) tot += p[1];
+    const roll = r() * tot;
     let cum = 0;
-    for (const [key, val] of Object.entries(GRADES)) {
-      cum += val.weight;
+    for (const [key, w] of pairs) {
+      cum += w;
       if (roll < cum) {
         grade = key;
         break;
       }
     }
-    if (!grade) grade = DEFAULT_GRADE; // numeric safety if weights ever < 100
+    if (!grade) grade = DEFAULT_GRADE; // numeric safety
   }
   const gradeDef = GRADES[grade];
 
@@ -206,7 +226,7 @@ export function generate(seed, options = {}) {
     prof: gradeValue(grade),
     hitpoints: gradeValue(grade),
     speedPct: CREW_SPEED_PCT[grade],
-    weapon: rollCrewWeapon(seed, options.weaponGradePool || null),
+    weapon: rollCrewWeapon(seed, options.weaponGradePool || null, options.rollK || 0),
     // ── UPKEEP (Station Arc, Mac 2026-07-19) ──
     // Crew cost GLINT to keep. Miss their payment and they leave the vessel.
     // Two factors, because the same total cost feels different depending on its

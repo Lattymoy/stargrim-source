@@ -92,9 +92,9 @@ import {
   playUiClose,
 } from '../audio/uiAudio.js';
 import { createRoster, claimOutcome, claim, equippedSpec } from '../game/morphRoster.js';
-import { hangarSlotsFor } from '../vessel/moduleEffects.js';
+import { hangarSlotsFor, rollShiftK } from '../vessel/moduleEffects.js';
+import { setWreckSessionTilt, wreckSpecOf } from './wreckSpec.js';
 import { holdAdd } from '../inventory/hold.js';
-import { generateMorphSpec } from '../morph/morphgen.js';
 import {
   distantTerrainLabel,
   getGraphicsSettings,
@@ -214,6 +214,12 @@ export class SurfaceScene extends Scene {
   enter(game, ctx, W, H) {
     this._ctx = ctx;
     this._game = game;
+    // ── THE SESSION'S TILT (Grade Arc S8) ── the ENGINE + danger shift is
+    // fixed at ENTRY: every wreck spec born this surface session rolls the
+    // same world (wreckSpec.js owns the one birth). Danger ratcheting
+    // mid-session moves the NEXT landing; an unclaimed wreck found again
+    // after the galaxy hardened may roll higher -- the world moved on.
+    setWreckSessionTilt(rollShiftK(game));
     this._t = 0;
     this._touchId = null;
     this._pointers.clear();
@@ -389,7 +395,9 @@ export class SurfaceScene extends Scene {
   _actOnWreck() {
     const site = this._wreckInReach;
     if (!site || !this._game) return false;
-    const spec = site.spec || generateMorphSpec(site.morphSeed);
+    // Born ONCE per site at the session seam (Grade Arc S8) so render, claim
+    // and confirm all see the same machine under the same tilt.
+    const spec = wreckSpecOf(site);
 
     // ── FUNCTIONAL: you take the MACHINE ────────────────────────────────────
     if (site.state === 'FUNCTIONAL') {
