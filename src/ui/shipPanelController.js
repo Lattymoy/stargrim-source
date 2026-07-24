@@ -14,6 +14,8 @@ import { MODULES, moduleAt, placeValid, removeValid } from '../vessel/moduleMode
 import { initCrew, stepCrew, stepCarry, crewAt, placeCrew, storeCrew } from './vesselCrew.js';
 import { crewPortrait } from './crewPortrait.js';
 import { renderHangarPanel } from './hangarPanel.js';
+import { renderWorkshopPanel } from './workshopPanel.js';
+import { refineOnce, forgePlus } from '../inventory/refining.js';
 import { equip } from '../game/morphRoster.js';
 import {
   hangarSlotsFor,
@@ -101,6 +103,9 @@ export class ShipPanelController {
     // `_hangarRects` the last-frame hit rects. Closed by BACK, tab switch, or panel close.
     this.hangar = false;
     this._hangarRects = null;
+    // ── WORKSHOP VIEW (S6): the second feature panel, the hangar's sibling.
+    this.workshop = false;
+    this._workshopRects = null;
   }
 
   // A crew member STATIONED at any hangar module. The gate on every hangar action: an
@@ -124,6 +129,49 @@ export class ShipPanelController {
     return r;
   }
 
+  workshopCrewed() {
+    return this.crew.some(
+      (k) => !k.stored && this.ship[k.home] && this.ship[k.home].type === 'workshop',
+    );
+  }
+
+  openWorkshop() {
+    if (this.workshop) return;
+    this.workshop = true;
+    playUiOpen();
+  }
+
+  closeWorkshop() {
+    if (!this.workshop) return;
+    this.workshop = false;
+    this._workshopRects = null;
+    playUiTap();
+  }
+
+  /** Refine one unit of a raw material -- pure action, headlessly testable. */
+  workshopRefine(rawId) {
+    if (!this.workshopCrewed()) {
+      playUiError();
+      return { ok: false, reason: 'unmanned' };
+    }
+    const r = refineOnce(this._game, rawId);
+    if (r.ok) playUiConfirm();
+    else playUiError();
+    return r;
+  }
+
+  /** Climb the forge one plus -- pure action, headlessly testable. */
+  workshopForge() {
+    if (!this.workshopCrewed()) {
+      playUiError();
+      return { ok: false, reason: 'unmanned' };
+    }
+    const r = forgePlus(this._game);
+    if (r.ok) playUiConfirm();
+    else playUiError();
+    return r;
+  }
+
   openHangar() {
     if (this.hangar) return;
     this.hangar = true;
@@ -133,6 +181,9 @@ export class ShipPanelController {
     if (!this.hangar) return;
     this.hangar = false;
     this._hangarRects = null;
+    // ── WORKSHOP VIEW (S6): the second feature panel, the hangar's sibling.
+    this.workshop = false;
+    this._workshopRects = null;
     playUiClose();
   }
 
@@ -172,6 +223,9 @@ export class ShipPanelController {
     this._open = false;
     this.hangar = false;
     this._hangarRects = null;
+    // ── WORKSHOP VIEW (S6): the second feature panel, the hangar's sibling.
+    this.workshop = false;
+    this._workshopRects = null;
     playUiClose();
   }
   toggle() {
@@ -243,6 +297,14 @@ export class ShipPanelController {
     }));
 
     renderShipPanel(ctx, W, H, cfg, this.ship, o);
+    if (this.workshop && this.tab === 'CREW') {
+      this._workshopRects = renderWorkshopPanel(ctx, W, H, cfg, {
+        progress: this._progress,
+        t: o.t,
+        game: this._game,
+        crewed: this.workshopCrewed(),
+      });
+    }
     // the hangar view draws over the grid in the same chrome, and hands back its hit rects
     if (this.hangar && this.tab === 'CREW') {
       this._hangarRects = renderHangarPanel(ctx, W, H, cfg, {
@@ -337,6 +399,8 @@ export class ShipPanelController {
       this.tab = tg;
       this.hangar = false; // the focused room does not survive a tab change
       this._hangarRects = null;
+      this.workshop = false;
+      this._workshopRects = null;
       this.buildDrag = this.buildGhost = this.palettePending = this.paletteDrag = null;
       this.removeHint = false;
       this.carry = -1;
@@ -365,6 +429,19 @@ export class ShipPanelController {
         }
       }
       this.drag = { x: bx, y: by, vx: this.view.x, vy: this.view.y, moved: false };
+      return true;
+    }
+
+    // WORKSHOP VIEW open: it owns every tap, exactly as the hangar's does.
+    if (this.workshop) {
+      const r = this._workshopRects;
+      const hit = (a) => a && bx >= a.x && bx <= a.x + a.w && by >= a.y && by <= a.y + a.h;
+      if (r && hit(r.back)) this.closeWorkshop();
+      else if (r && r.rows) {
+        const i = r.rows.findIndex((a) => hit(a));
+        if (i >= 0) this.workshopRefine(['mat2', 'iso14', 'fo26', 'dex38', 'mint50'][i]);
+        else if (r.forge && hit(r.forge)) this.workshopForge();
+      }
       return true;
     }
 
@@ -404,6 +481,10 @@ export class ShipPanelController {
       const mi = moduleAt(this.ship, Math.floor(c.col), Math.floor(c.row));
       if (mi >= 0 && this.ship[mi].type === 'hangar') {
         this.openHangar();
+        return true;
+      }
+      if (mi >= 0 && this.ship[mi].type === 'workshop') {
+        this.openWorkshop();
         return true;
       }
     }

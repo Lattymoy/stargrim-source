@@ -883,7 +883,7 @@ const ROOMS = {
   gunnery: rGunnery,
   sensors: rSensors,
   galley: rGalley,
-  medbay: rMedbay,
+  workshop: rMedbay, // the room render survives the rename (S6)
   cargo: rCargo,
   hangar: rHangar,
   corridor: rCorridor,

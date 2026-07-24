@@ -53,6 +53,20 @@ combat revisit), crafting (named future block).
 
 ## Log
 
+- **S6 SHIPPED 2026-07-24.** The WORKSHOP is open. The MEDBAY -> WORKSHOP
+  rename finally lands in CODE at every seam (catalog, GRADED_TYPES, the
+  room render key, and a legacy-medbay rename at the one load door). Five
+  refined item ids registered (mat2r..mint50r -- naming mine, flagged).
+  `src/inventory/refining.js` is the pure law: tier gating by workshop
+  grade (E T1 .. A+ T5), ratios 5:1/4:1/3:1, refineOnce all-or-nothing
+  THROUGH the CARGO-capped hold door (banks the refined before spending the
+  raw so a full hold refuses untouched); the FORGE walks the plus bands
+  (+1 2xT1 .. +15 6xT5), ceilinged by the workshop grade, materials only.
+  The workshop VIEW is the hangar's sibling panel: tap the room, stationed-
+  hand gate (Mac's hangar law applied), refine rows with live counts +
+  LOCKED tiers, the forge block with the next cost. Gate
+  `grade-workshop.test.mjs` 14 assertions, red-proven twice (ratio
+  inverted; ceiling ignored). 104/104 fast.
 - **S5 SHIPPED 2026-07-24.** Modules are LIVE. New pure seam
   `src/vessel/moduleEffects.js` (grades E-default, build-once for the ten
   graded types, structural exempt, the upgrade ACTION with the S+ cap -- its
@@ -86,6 +100,20 @@ combat revisit), crafting (named future block).
   the hit lands on the pose's impact frame by construction. Gate leg added,
   red-proven (an invented cadence fires). The error's root: trusting the
   On-Foot arc's prose over an exhaustive read of the pose keys.
+- **S6 SHIPPED 2026-07-24.** The WORKSHOP is open. The MEDBAY -> WORKSHOP
+  rename finally lands in CODE at every seam (catalog, GRADED_TYPES, the
+  room render key, and a legacy-medbay rename at the one load door). Five
+  refined item ids registered (mat2r..mint50r -- naming mine, flagged).
+  `src/inventory/refining.js` is the pure law: tier gating by workshop
+  grade (E T1 .. A+ T5), ratios 5:1/4:1/3:1, refineOnce all-or-nothing
+  THROUGH the CARGO-capped hold door (banks the refined before spending the
+  raw so a full hold refuses untouched); the FORGE walks the plus bands
+  (+1 2xT1 .. +15 6xT5), ceilinged by the workshop grade, materials only.
+  The workshop VIEW is the hangar's sibling panel: tap the room, stationed-
+  hand gate (Mac's hangar law applied), refine rows with live counts +
+  LOCKED tiers, the forge block with the next cost. Gate
+  `grade-workshop.test.mjs` 14 assertions, red-proven twice (ratio
+  inverted; ceiling ignored). 104/104 fast.
 - **S5 SHIPPED 2026-07-24.** Modules are LIVE. New pure seam
   `src/vessel/moduleEffects.js` (grades E-default, build-once for the ten
   graded types, structural exempt, the upgrade ACTION with the S+ cap -- its

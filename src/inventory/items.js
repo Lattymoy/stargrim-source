@@ -116,6 +116,61 @@ const LIST = [
     stack: 9999,
     value: 0,
   },
+  // Refined Mat-2 (Grade Arc S6): the WORKSHOP's output -- what the forge
+  // spends. Raw:refined ratio rides the workshop's grade.
+  {
+    id: 'mat2r',
+    name: 'Refined Mat-2',
+    kind: 'material',
+    w: 1,
+    h: 1,
+    stack: 9999,
+    value: 0,
+  },
+  // Refined Iso-14 (Grade Arc S6): the WORKSHOP's output -- what the forge
+  // spends. Raw:refined ratio rides the workshop's grade.
+  {
+    id: 'iso14r',
+    name: 'Refined Iso-14',
+    kind: 'material',
+    w: 1,
+    h: 1,
+    stack: 9999,
+    value: 0,
+  },
+  // Refined Fo-26 (Grade Arc S6): the WORKSHOP's output -- what the forge
+  // spends. Raw:refined ratio rides the workshop's grade.
+  {
+    id: 'fo26r',
+    name: 'Refined Fo-26',
+    kind: 'material',
+    w: 1,
+    h: 1,
+    stack: 9999,
+    value: 0,
+  },
+  // Refined Dex-38 (Grade Arc S6): the WORKSHOP's output -- what the forge
+  // spends. Raw:refined ratio rides the workshop's grade.
+  {
+    id: 'dex38r',
+    name: 'Refined Dex-38',
+    kind: 'material',
+    w: 1,
+    h: 1,
+    stack: 9999,
+    value: 0,
+  },
+  // Refined Mint-50 (Grade Arc S6): the WORKSHOP's output -- what the forge
+  // spends. Raw:refined ratio rides the workshop's grade.
+  {
+    id: 'mint50r',
+    name: 'Refined Mint-50',
+    kind: 'material',
+    w: 1,
+    h: 1,
+    stack: 9999,
+    value: 0,
+  },
 
   // ── consumables ──
   {

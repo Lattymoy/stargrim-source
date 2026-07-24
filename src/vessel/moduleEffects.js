@@ -36,7 +36,7 @@ export const GRADED_TYPES = Object.freeze([
   'sensors',
   'quarters',
   'galley',
-  'medbay',
+  'workshop',
   'cargo',
   'hangar',
 ]);
@@ -90,6 +90,7 @@ export function upgradeModule(modules, type) {
 export function hydrateModuleGrades(modules) {
   if (!Array.isArray(modules)) return modules;
   for (const m of modules) {
+    if (m && m.type === 'medbay') m.type = 'workshop'; // the S6 rename, at the one load door
     if (m && GRADED_TYPES.includes(m.type) && !isGrade(m.grade)) m.grade = 'E';
   }
   return modules;

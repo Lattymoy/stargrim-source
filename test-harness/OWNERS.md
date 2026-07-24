@@ -69,6 +69,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | grade-modules.test.mjs | GRADE |
 | grade-records.test.mjs | GRADE |
 | grade-surface.test.mjs | GRADE |
+| grade-workshop.test.mjs | GRADE |
 | graphics-settings.test.mjs | SURFACE |
 | hangar-panel.test.mjs | VESSEL |
 | integer-presentation.test.mjs | CORE |
