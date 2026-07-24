@@ -209,6 +209,22 @@ never-built "Piloting reveals the route web" prose.
 | S | 6 |
 | S+ | whole galaxy |
 
+### CARGO hold slots (LOCKED, Mac, 2026-07-24)
+
+The hold today has no constraint (unlimited slots, stacks capped 9999). CARGO
+introduces one: **the hold carries at most N distinct item types**, and the
+grade raises N. Stacks stay capped at 9999.
+
+| Grade | Hold slots |
+| --- | --- |
+| E | 8 |
+| D | 10 |
+| C | 12 |
+| B | 16 |
+| A | 20 |
+| S | 26 |
+| S+ | 32 |
+
 **Crew roll weights (LOCKED, Mac, 2026-07-24):** E 8 / D 20 / C 34 / B 22 /
 A 12 / S 3 / **S+ 1** -- the point for S+ comes out of C; the ENGINE's weighting
 shifts mass upward from this base. The shipped grade-base stats (80..120 +
@@ -270,7 +286,7 @@ get tuned together against Mac's cavern balance target.
 | **QUARTERS** | crew storage | cosmetic; crew spawn per work seat |
 | **GALLEY** | reduce crew cost and maintenance | cosmetic; no crew economy exists |
 | **WORKSHOP** (was MEDBAY) | material refining, morph/weapon upgrading, crafting | medbay interior, cosmetic |
-| **CARGO** | increases vessel storage space | cosmetic capacity module |
+| **CARGO** | distinct-slot cap on the hold, curve LOCKED (8..32) | cosmetic; the hold is unconstrained today |
 
 **One of each (LOCKED, Mac, 2026-07-24): every module can only be built once.**
 The grade is the only growth path -- no stacking. **Structural pieces (CORRIDOR,
