@@ -177,7 +177,10 @@ export class MapScene extends Scene {
     const game = this._game;
     const g = this.map && this.map.galaxy;
     if (!game || !g || !g.adj || !g.nodes) return null;
-    const radius = sensorsRadiusFor(game.ship && game.ship.modules);
+    const radius = sensorsRadiusFor(
+      game.ship && game.ship.modules,
+      game.crew && game.crew.starfarers,
+    );
     if (!(radius < Infinity)) return null; // whole-galaxy sight: no fog at all
     const curId = this._vessel ? this._vessel.bodyId : this._currentSystemIdx(game);
     const cur = typeof curId === 'number' ? curId : this._currentSystemIdx(game);

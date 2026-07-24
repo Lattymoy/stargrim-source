@@ -27,7 +27,8 @@ export function holdAdd(game, id, qty) {
   const cargo = game && game.ship && game.ship.cargo;
   if (!Array.isArray(cargo)) return false;
   const exists = cargo.some((s) => s && s.id === id && (s.qty | 0) > 0);
-  if (!exists && holdSlotsUsed(cargo) >= cargoSlotsFor(game.ship.modules)) return false;
+  const crew = game.crew && game.crew.starfarers;
+  if (!exists && holdSlotsUsed(cargo) >= cargoSlotsFor(game.ship.modules, crew)) return false;
   addStack(cargo, id, qty);
   return true;
 }

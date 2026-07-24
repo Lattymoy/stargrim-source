@@ -398,9 +398,10 @@ bake pipeline + the "add a portrait" workflow are specced in [[Crew Portraits]].
   six roles are live (HANGAR slots, QUARTERS cap, REACTOR free-jump, SENSORS
   fog, CARGO hold cap, GALLEY discount) plus the WORKSHOP's refining + forge;
   upgrades are free-for-now at the BUILD chip (Q11). The stationed-hand
-  Proficiency READ is the one gap left -- `stationedProf` floors at P1 until
-  the seat->starfarer mapping exists. **PARKED (Mac, 2026-07-24): waits for
-  the figure/record unification arc; no shortcut mapping before it.**
+  Proficiency READ is **LIVE since the [[Figure Record Unification Arc]]**
+  (2026-07-24): the ship crew ARE the starfarers, the record owns its seat by
+  module TYPE, and a seated hand's Proficiency multiplies the percent modules
+  and adds the P5+ step to the integer ones.
   The figure/Starfarer relationship (which record the crew here come from, how
   appearance flows in) ties into the [[Starfarers]] "appearance not persisted"
   gap and the [[NPC Figures]] runtime-wiring open item.

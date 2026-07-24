@@ -407,7 +407,10 @@ export class SurfaceScene extends Scene {
       // capacity derives from the vessel's installed HANGAR modules. ship.hangarLevel --
       // the field this used to read -- was written NOWHERE, so capacity was permanently the
       // base and the module in the catalog bought nothing.
-      const cap = hangarSlotsFor(this._game.ship && this._game.ship.modules);
+      const cap = hangarSlotsFor(
+        this._game.ship && this._game.ship.modules,
+        this._game.crew && this._game.crew.starfarers,
+      );
       const outcome = claimOutcome(roster, cap);
       if (outcome.needsConfirm) {
         // A FULL ROSTER DOES NOT BLOCK THE CLAIM, IT PRICES IT -- and the price is the

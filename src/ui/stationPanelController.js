@@ -534,14 +534,24 @@ export class StationPanelController {
     return this.glint >= hireFee(sf, this._discount());
   }
 
+  /** The vessel's placed modules, or an empty layout. */
+  _modules() {
+    return (this.game && this.game.ship && this.game.ship.modules) || [];
+  }
+
+  /** The roster whose stationed hands lend their Proficiency (Unification S2). */
+  _crew() {
+    return (this.game && this.game.crew && this.game.crew.starfarers) || [];
+  }
+
   /** The GALLEY's live discount on all crew glint costs (Grade Arc S5). */
   _discount() {
-    return galleyDiscountFor(this.game && this.game.ship && this.game.ship.modules);
+    return galleyDiscountFor(this._modules(), this._crew());
   }
 
   /** The QUARTERS cap: hires stop at the bunk count (Grade Arc S5). */
   _underCap() {
-    const cap = quartersCapFor(this.game && this.game.ship && this.game.ship.modules);
+    const cap = quartersCapFor(this._modules(), this._crew());
     const living = (this.roster.starfarers || []).filter((s) => s && s.alive).length;
     return living < cap;
   }

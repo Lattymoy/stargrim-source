@@ -46,11 +46,24 @@ module already performs on every figure's `home`.
   it. Both legs were inverted in place with the full reasoning kept, rather
   than quietly deleted: the record is the person now.
 
-- **S2 -- Proficiency goes live.** `stationedProf(modules, type, crew)` reads
-  the seated record's `prof`; thread the roster through the effect functions
-  (optional param, P1 default, so nothing breaks before it is wired) and their
-  call sites. This is the payoff: every percent module and every P5+ integer
-  step stops being decoration.
+- **S2 SHIPPED 2026-07-24 -- Proficiency is LIVE.** `stationedProf(modules,
+  type, crew)` is a straight lookup now: whoever is seated at that module type
+  lends their Proficiency. An INJURED hand still works their post (injured crew
+  are fully usable, [[Starfarers]]); a DEAD one does not -- the roster drops
+  them and the seat empties. The roster threads through all seven effect
+  functions and **every one of the eight call sites** (ship panel, station
+  panel x2, travel clock, hold, surface scene, warp cores, map scene);
+  `rollShiftK` picks the roster off the game itself, so the S8 tilt gained a
+  stationed ENGINE hand without a single caller changing. The `crew` parameter
+  is optional and absent means P1 -- exactly the pre-arc behaviour -- so no
+  seam could break silently while being wired.
+
+  What this turns on, after being decoration since the Grade System locked:
+  the GALLEY discount and REACTOR free-jump multiply by up to x1.6 at S+;
+  HANGAR / QUARTERS / SENSORS / CARGO take a full +1 GRADE step at P5+ (a
+  stationed A-grade hand or better); the ENGINE's roll tilt widens with its
+  operator. Gate grew to 17 assertions, red-proven twice (the lookup severed
+  back to the floor; a dead hand still counted). 108/108.
 
 - **S3 -- the surfaces and the laws.** `hangarCrewed`/`workshopCrewed` already
   read figures, so they inherit the change; QUARTERS cap ties to roster size at

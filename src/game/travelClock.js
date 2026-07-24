@@ -55,7 +55,7 @@ export function advanceTravel(game, prevSystemSeed) {
   const hold = game.ship && Array.isArray(game.ship.cargo) ? game.ship.cargo : [];
   const purse = countStack(hold, 'glint');
   // The GALLEY's grade discounts every crew glint cost (Grade Arc S5).
-  const discount = galleyDiscountFor(game.ship && game.ship.modules);
+  const discount = galleyDiscountFor(game.ship && game.ship.modules, crew.starfarers);
   const settlement = settlePayroll(crew, n, purse, discount);
 
   // Spend first, and only what settlePayroll actually committed to. It pays

@@ -335,7 +335,7 @@ export class ShipPanelController {
         progress: this._progress,
         t: o.t,
         roster: (this._game && this._game.morphs) || { slots: [], equipped: -1 },
-        cap: hangarSlotsFor(this.ship),
+        cap: hangarSlotsFor(this.ship, this._roster()),
         crewed: this.hangarCrewed(),
       });
     } else {

@@ -59,19 +59,29 @@ export function moduleGrade(modules, type) {
 }
 
 /**
- * The stationed hand's Proficiency for a module. THE SEAT GAP: no
- * seat→starfarer mapping exists yet, so this is the P1 floor for every
- * module until that wiring lands.
+ * The stationed hand's Proficiency for a module (Figure/Record Unification
+ * Arc S2). The RECORD owns its seat, keyed by module TYPE, so this is a
+ * straight lookup: whoever is seated here lends their Proficiency.
+ *
+ * An INJURED hand still works their post -- injured crew are fully usable
+ * ([[Starfarers]]); the injury is the permadeath exposure, not a demotion.
+ * A dead one does not: the roster drops them and their seat empties.
+ *
+ * `crew` absent (a caller with no roster to hand) is the documented P1 floor,
+ * which is exactly what every effect returned before this arc.
+ * @param {Array|null} crew the starfarer roster
  */
-export function stationedProf(_modules, _type) {
-  return 1;
+export function stationedProf(modules, type, crew) {
+  if (!Array.isArray(crew)) return 1;
+  const hand = crew.find((sf) => sf && sf.alive && sf.seat === type);
+  return hand && hand.prof > 0 ? hand.prof : 1;
 }
 
 /** Build-once law: a graded type can be placed only while absent. */
 /** The ENGINE's upward roll shift: its grade curve x the stationed hand. */
-export function engineShiftK(modules) {
+export function engineShiftK(modules, crew) {
   const k = ENGINE_ROLL_SHIFT[moduleGrade(modules, 'engine')] ?? 0;
-  return k * proficiencyMul(stationedProf(modules, 'engine'));
+  return k * proficiencyMul(stationedProf(modules, 'engine', crew));
 }
 
 /**
@@ -81,8 +91,9 @@ export function engineShiftK(modules) {
  */
 export function rollShiftK(game) {
   const mods = game && game.ship && game.ship.modules;
+  const crew = game && game.crew && game.crew.starfarers;
   const band = dangerBand(game || {});
-  return engineShiftK(mods) + (DANGER_ROLL_SHIFT[band.id] ?? 0);
+  return engineShiftK(mods, crew) + (DANGER_ROLL_SHIFT[band.id] ?? 0);
 }
 
 export function canPlace(modules, type) {
@@ -120,47 +131,47 @@ export function hydrateModuleGrades(modules) {
 // Integer modules act at (grade + the P5 step); percent modules multiply by
 // the Proficiency curve. Missing module = the documented floor per effect.
 
-function stepped(modules, type) {
+function stepped(modules, type, crew) {
   const g = moduleGrade(modules, type);
   if (g === null) return null;
-  return proficiencyStepGrade(g, stationedProf(modules, type));
+  return proficiencyStepGrade(g, stationedProf(modules, type, crew));
 }
 
 /** Morph slots: the HANGAR's grade curve; hangarless holds exactly one. */
-export function hangarSlotsFor(modules) {
-  const g = stepped(modules, 'hangar');
+export function hangarSlotsFor(modules, crew) {
+  const g = stepped(modules, 'hangar', crew);
   return g === null ? HANGARLESS_SLOTS : HANGAR_SLOTS[g];
 }
 
 /** Crew cap: the QUARTERS grade curve; quarterless floors at the E cap. */
-export function quartersCapFor(modules) {
-  const g = stepped(modules, 'quarters');
+export function quartersCapFor(modules, crew) {
+  const g = stepped(modules, 'quarters', crew);
   return g === null ? QUARTERS_CREW_CAP.E : QUARTERS_CREW_CAP[g];
 }
 
 /** The chance (0..100) a jump consumes no core: the REACTOR's percent effect. */
-export function reactorFreeJumpPctFor(modules) {
+export function reactorFreeJumpPctFor(modules, crew) {
   const g = moduleGrade(modules, 'reactor');
   if (g === null) return 0;
-  return REACTOR_FREE_JUMP_PCT[g] * proficiencyMul(stationedProf(modules, 'reactor'));
+  return REACTOR_FREE_JUMP_PCT[g] * proficiencyMul(stationedProf(modules, 'reactor', crew));
 }
 
 /** The fog-of-war hop radius: the SENSORS grade curve (Infinity = the galaxy). */
-export function sensorsRadiusFor(modules) {
-  const g = stepped(modules, 'sensors');
+export function sensorsRadiusFor(modules, crew) {
+  const g = stepped(modules, 'sensors', crew);
   return g === null ? SENSORS_HOP_RADIUS.E : SENSORS_HOP_RADIUS[g];
 }
 
 /** Distinct-slot cap on the hold: the CARGO grade curve. */
-export function cargoSlotsFor(modules) {
-  const g = stepped(modules, 'cargo');
+export function cargoSlotsFor(modules, crew) {
+  const g = stepped(modules, 'cargo', crew);
   return g === null ? CARGO_HOLD_SLOTS.E : CARGO_HOLD_SLOTS[g];
 }
 
 /** The discount (0..1) on all crew glint costs: the GALLEY's percent effect. */
-export function galleyDiscountFor(modules) {
+export function galleyDiscountFor(modules, crew) {
   const g = moduleGrade(modules, 'galley');
   if (g === null) return 0;
-  const pct = GALLEY_DISCOUNT_PCT[g] * proficiencyMul(stationedProf(modules, 'galley'));
+  const pct = GALLEY_DISCOUNT_PCT[g] * proficiencyMul(stationedProf(modules, 'galley', crew));
   return Math.min(0.9, pct / 100);
 }

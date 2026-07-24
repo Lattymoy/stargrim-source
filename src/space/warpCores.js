@@ -64,7 +64,10 @@ export function spendCores(game, cost = CORES_PER_HOP) {
   // Math.random by design: a live run event, not seeded identity -- the same
   // house rule the death and injury rolls follow. Rolled BEFORE the purse
   // check so a free jump can carry an empty purse through.
-  const freePct = reactorFreeJumpPctFor(game && game.ship && game.ship.modules);
+  const freePct = reactorFreeJumpPctFor(
+    game && game.ship && game.ship.modules,
+    game && game.crew && game.crew.starfarers,
+  );
   if (freePct > 0 && Math.random() * 100 < freePct) return true;
   if (!canAffordWarp(game, cost)) return false;
   const cargo = game.ship.cargo;

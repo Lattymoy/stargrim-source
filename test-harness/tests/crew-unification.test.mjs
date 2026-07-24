@@ -9,6 +9,15 @@ import { ShipPanelController } from '../../src/ui/shipPanelController.js';
 import { syncCrewToRoster, makeCrewFigure } from '../../src/ui/vesselCrew.js';
 import { createGameState } from '../../src/game/gameState.js';
 import { generate } from '../../src/starfarer/generator.js';
+import {
+  stationedProf,
+  galleyDiscountFor,
+  reactorFreeJumpPctFor,
+  hangarSlotsFor,
+  engineShiftK,
+  rollShiftK,
+} from '../../src/vessel/moduleEffects.js';
+import { gradeValue } from '../../src/grade/ladder.js';
 import { harness } from '../lib/harness.mjs';
 
 const t = harness('crew-unification');
@@ -87,6 +96,72 @@ ok('sync is idempotent: the same figures come back, not copies', () => {
   const before = c.crew.slice();
   const after = syncCrewToRoster(c.crew, c.ship, g.crew.starfarers);
   return after.length === 2 && after[0] === before[0] && after[1] === before[1];
+});
+
+// ── S2: PROFICIENCY IS LIVE ───────────────────────────────────────────────
+// The payoff of the unification: a seated record's Proficiency multiplies the
+// percent modules and adds the P5+ step to the integer ones. Before this arc
+// every one of these read the P1 floor no matter who stood where.
+const seat = (grade, type) => {
+  const sf = generate(7777);
+  sf.grade = grade;
+  sf.prof = gradeValue(grade);
+  sf.alive = true;
+  sf.seat = type;
+  return sf;
+};
+
+ok('an empty seat is the P1 floor; a seated hand lends their Proficiency', () => {
+  const mods = [{ type: 'galley', grade: 'A' }];
+  return (
+    stationedProf(mods, 'galley', []) === 1 &&
+    stationedProf(mods, 'galley', [seat('S+', 'galley')]) === 7 &&
+    // somebody at a DIFFERENT post lends nothing here
+    stationedProf(mods, 'galley', [seat('S+', 'reactor')]) === 1
+  );
+});
+
+ok('an INJURED hand still works their post; a DEAD one does not', () => {
+  const mods = [{ type: 'galley', grade: 'A' }];
+  const hurt = seat('S', 'galley');
+  hurt.injured = { at: 3 };
+  const gone = seat('S', 'galley');
+  gone.alive = false;
+  return stationedProf(mods, 'galley', [hurt]) === 6 && stationedProf(mods, 'galley', [gone]) === 1;
+});
+
+ok('a PERCENT module multiplies: the galley discount rises with the hand', () => {
+  const mods = [{ type: 'galley', grade: 'A' }];
+  const bare = galleyDiscountFor(mods, []);
+  const rich = galleyDiscountFor(mods, [seat('S+', 'galley')]);
+  return Math.abs(bare - 0.2) < 1e-9 && Math.abs(rich - 0.2 * 1.6) < 1e-9 && rich > bare;
+});
+
+ok('the REACTOR free-jump chance rides the hand too', () => {
+  const mods = [{ type: 'reactor', grade: 'B' }];
+  return reactorFreeJumpPctFor(mods, [seat('S+', 'reactor')]) > reactorFreeJumpPctFor(mods, []);
+});
+
+ok('an INTEGER module takes the P5+ STEP, and only at P5+', () => {
+  const mods = [{ type: 'hangar', grade: 'C' }]; // C = 2 slots
+  const p4 = hangarSlotsFor(mods, [seat('B', 'hangar')]); // prof 4: no step
+  const p5 = hangarSlotsFor(mods, [seat('A', 'hangar')]); // prof 5: +1 grade
+  return hangarSlotsFor(mods, []) === 2 && p4 === 2 && p5 === 3;
+});
+
+ok('the ENGINE tilt is a percent effect: a stationed hand widens the roll', () => {
+  const mods = [{ type: 'engine', grade: 'B' }];
+  return engineShiftK(mods, [seat('S+', 'engine')]) > engineShiftK(mods, []);
+});
+
+ok('rollShiftK feeds the roster through without the caller lifting a finger', () => {
+  const { g } = rig(1);
+  g.ship.modules.find((m) => m.type === 'engine').grade = 'S+';
+  const bare = rollShiftK(g);
+  g.crew.starfarers[0].grade = 'S+';
+  g.crew.starfarers[0].prof = 7;
+  g.crew.starfarers[0].seat = 'engine';
+  return rollShiftK(g) > bare;
 });
 
 t.done();
