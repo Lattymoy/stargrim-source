@@ -67,6 +67,30 @@ Three classes: **Melee, Pistol, Rifle.**
 | Ticks |
 | Range |
 
+## Locked curves
+
+### Armor + Shield (LOCKED, Mac, 2026-07-24)
+
+**Armor IS the morph's health pool** -- the grade raises max health. Base pool:
+the surface `arenaPlayerHP` 100 (`surfaceWorld.js:715`). **Shield** is an
+additive, non-regenerating barrier on top, sized as a percent **of the
+armor-graded max health**; it rolls with the morph and an E roll grants nothing.
+The cavern on-foot pool (100, `cavernSim.js`) is separate and untouched by morph
+stats -- these apply wherever the morph itself takes damage (the surface arena
+today).
+
+| Grade | Armor (max health, % of base) | Shield (barrier, % of max health) |
+| --- | --- | --- |
+| E | 100 | 0 |
+| D | 110 | 5 |
+| C | 120 | 15 |
+| B | 135 | 30 |
+| A | 150 | 50 |
+| S | 170 | 75 |
+| S+ | 200 | 100 |
+
+At double-S+: 200 health + 200 barrier.
+
 ## Module roles (Mac's brief)
 
 | Module | Role | As built today |
@@ -152,14 +176,11 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
   Ticks, crew-weapon Range.
 - **QB. Crew Speed's "now":** the vessel stroll (2.8 cells/s) or the cavern
   on-foot speed (32 u/s) if crew deploy? Both pinned above.
-- **QC. Per-grade steps for the percent stats:** E bases are locked; what does
-  each grade above E add (linear per step? values per grade)?
-- **QD. PARTIALLY RESOLVED (Mac, 2026-07-24): Shield is an additive health
-  barrier** on top of the morph's health -- it does NOT regenerate, and it rolls
-  with the morph (an E roll grants no benefit). Sketch curve, exact values TBD:
-  D "something like 5%", stepping to S+ "something like 100%". Standing: what the
-  percent is OF (base max health?), and whether the barrier applies on the
-  surface, in caverns, or both.
+- **QC. Per-grade steps for the percent stats:** Armor + Shield LOCKED (above).
+  Still open: Driving / Flight / On-Foot speed curves and weapon Damage curve.
+- **QD. RESOLVED: Shield defined and curve locked** -- see Locked curves. Percent
+  of the armor-graded max; non-regen; rolls with the morph; morph stats apply
+  where the morph fights (surface arena today).
 - **QE. Crew weapon rolls:** rolled when -- at hire, as loot? One weapon per crew?
 - **QF. Crew in caverns:** do they run alongside the player (squad size?), or
   garrison / defend elsewhere?
