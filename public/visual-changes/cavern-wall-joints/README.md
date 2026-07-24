@@ -42,3 +42,21 @@ face than his; the decisive numbers are the ones above.
 choice that predates this, and it is now rendered evenly rather than as random
 bars. If the brick read is unwanted underground, that is a separate call and a
 one-line gate on `wall`.
+
+## 3-formations-restored.png (audit find, 2026-07-24)
+
+The audit after the joint fix found something bigger: **every cavern had been
+rendering with ZERO rock formations since this morning.** 148-325 stalagmites,
+columns and crystals placed per cave, none drawn.
+
+`loadFoeAtlas` is the only thing that populates the sprite atlas, and it was
+parked as dead earlier today with the verdict *"dungeon bodies became
+buildFigure figures, so nothing draws from the baked atlas."* The foes had
+indeed gone procedural -- but the **rock formations never did**, and
+`cavernFormationRender` reads that same atlas. So `ensureResolved()` returned
+null, `jobs()` returned `[]`, and the caves quietly emptied. Nothing failed,
+nothing logged.
+
+Fixed by loading the atlas at cavern entry: **309 placed, 309 drawn.** This
+shot is a cavern with its rocks back. It is also worth Mac's eye simply because
+the caves have not looked like this all day.

@@ -78,4 +78,19 @@ t.ok('the march consumes the shared function rather than re-deriving the joint',
   return src.includes('f -= jointDarken(wx, course);') && !src.includes('if (jx < 0.7)');
 });
 
+// ── THE FORMATION ATLAS MUST BE LOADED ([[Codebase Audit]] 2026-07-24) ───────────────────
+// loadFoeAtlas is the only thing that populates SPRITES, and it was parked as dead on the
+// reasoning that foes had gone procedural. True -- but the ROCK FORMATIONS still read
+// SPRITES.img.cavern, so every cavern rendered with ZERO rocks (148-325 props per cave)
+// silently, because ensureResolved() returns null and jobs() returns []. Nothing failed.
+t.ok('the cavern scene loads the sprite atlas its formations depend on', () => {
+  const scene = stripCode(readFileSync('src/dungeon/cavernScene.js', 'utf8'));
+  return scene.includes('loadFoeAtlas(') && scene.includes("from './cavernBodies.js'");
+});
+
+t.ok('the formation renderer still sources its atlas from SPRITES, so the link is real', () => {
+  const fr = stripCode(readFileSync('src/dungeon/cavernFormationRender.js', 'utf8'));
+  return fr.includes('SPRITES.img') && fr.includes('SPRITES.manifest');
+});
+
 t.done();

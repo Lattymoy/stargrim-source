@@ -21,10 +21,6 @@ export const KNOWN_DEAD = {
     buildingFootprint:
       "the Settlement Arc's placement metric (does this type fit the lot?); arc SHELVED 2026-07-23 on branch shelf/settlements-2026-07-23 -- revives with it",
   },
-  'src/dungeon/cavernBodies.js': {
-    loadFoeAtlas:
-      'parked 2026-07-23: dungeon bodies became buildFigure figures (Mac), so nothing draws from the baked voxlight atlases. The loader and SPRITES are kept whole and the atlases stay committed under public/foes/ -- re-wiring the billboard path is one call. Adopt or delete.',
-  },
   'src/ui/stationPanelController.js': {
     setStationPortraits:
       'host-wiring API, documented in place: portraits are supplied by the app bundle, null degrades to frames',

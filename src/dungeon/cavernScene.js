@@ -5,6 +5,7 @@
 
 import { Scene } from '../game/Scene.js';
 import { cavernTitle } from './cavernNames.js';
+import { loadFoeAtlas } from './cavernBodies.js';
 import {
   SURFACE_HUD_CFG,
   renderSurfaceTopBar,
@@ -97,6 +98,16 @@ export class CavernScene extends Scene {
 
     const spec = (game && game.cavern) || null;
     if (!spec) return;
+    // ── THE FORMATION ATLAS ([[Codebase Audit]] 2026-07-24) ──────────────────────────
+    // loadFoeAtlas is the ONLY thing that populates SPRITES, and it was parked as dead on
+    // 2026-07-23 with the verdict "dungeon bodies became buildFigure figures, so nothing
+    // draws from the baked atlas". The foes had indeed gone procedural -- but the ROCK
+    // FORMATIONS never did: cavernFormationRender reads SPRITES.img.cavern for its atlas.
+    // So from that commit every cavern rendered with ZERO rocks, 148-325 props per cave,
+    // silently, because ensureResolved() just returns null and jobs() returns [].
+    // Fired here, once per entry; it is idempotent and the renderers degrade to nothing
+    // until it lands, which is exactly what they did for the whole outage.
+    loadFoeAtlas(['foes', './foes', '../public/foes']);
     // the place's identity, computed once at entry: name + designation from the cavern seed,
     // and the readout that replaces the dead hazard meter -- scale in pips, CLEARED when the
     // ledger says this one is done, so a revisit reads as a revisit.
