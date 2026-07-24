@@ -257,7 +257,10 @@ export function blitFigure(ctx, faces, heading, fx, fy, z, pix = 2, pal = CREW_P
 // with an additive bloom halo and scanlines. To keep it cheap, finished sprites
 // are cached by pose + heading + a quantised animation frame (idle/working crew
 // barely change, so it's near-100% cache hits) — no per-frame pixel work.
-const CRT_AMBER = {
+// exported so the SHIP menu's portraits render the same person in the same
+// phosphor as the crew walking the rooms -- one palette, no second copy to
+// drift out of sync
+export const CRT_AMBER = {
   suit: [182, 150, 92],
   suitD: [150, 123, 74],
   gear: [159, 130, 79],

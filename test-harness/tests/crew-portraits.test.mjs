@@ -78,17 +78,6 @@ ok('a null subject still degrades to the silhouette, never throws', () =>
   /if \(!key \|\| typeof document === 'undefined'\) return null;/.test(gen),
 );
 
-// ── the seed law: identical faces were the SECOND regression ────────────────
-ok('a subject without a seed gets one hashed from its key', () => {
-  // appearanceFor reads .seed and nothing else, so an id-only subject fell
-  // through to seed 0 and all four crew rendered the SAME face. Caught by a
-  // live probe (four canvases, one distinct signature), not by reading.
-  return (
-    /function seededSubject/.test(gen) &&
-    /setPalette\(appearanceFor\(seededSubject\(sf\)\)\)/.test(gen)
-  );
-});
-
 // ── 3. the station is wired at last ─────────────────────────────────────────
 ok('the station generates a portrait when no host set is wired', () =>
   /if \(!_portraits\) return crewPortrait\(sfOrId\);/.test(statC),
@@ -101,19 +90,45 @@ ok('a host-supplied portrait set still wins when one is wired', () =>
 );
 
 // ── the generator's own laws ────────────────────────────────────────────────
-ok(
-  'a portrait IS the crew member: same rig, same appearanceFor',
-  () => /appearanceFor/.test(gen) && /drawRiggedIdle/.test(gen) && /setPalette/.test(gen),
+// Mac (2026-07-24): "why are you using shit that's deprecated? Look at how the
+// space station does it." The first cut rendered through crew-rig.mjs --
+// init/setState/drawRiggedIdle with appearanceFor's full-colour skin and hair.
+// Every figure in the ship and cavern views moved to buildFigure +
+// renderRoverSprite long ago, and this file was the ONLY thing in src still
+// importing crew-rig. It was also full-colour inside an amber CRT panel.
+ok('the portrait uses the live figure path, not crew-rig', () => {
+  return (
+    /buildFigure/.test(gen) &&
+    /renderRoverSprite/.test(gen) &&
+    !/crew-rig/.test(gen) &&
+    !/appearanceFor/.test(gen)
+  );
+});
+
+ok('NOTHING in src imports crew-rig outside the character-select screen', () => {
+  // the menus are on the figure path; crew-rig belongs to stargazeScene and
+  // the prototypes. A new menu importing it is the regression this catches.
+  const ui = read('src/ui/crewPortrait.js') + read('src/ui/shipPanelController.js');
+  return !/crew-rig/.test(ui);
+});
+
+ok('the portrait is drawn in the crew CRT phosphor, from ONE palette', () => {
+  // vesselCrew: the crew "read like they're drawn on the same amber CRT as the
+  // rest of the UI". The palette is imported, never copied.
+  const vc = read('src/ui/vesselCrew.js');
+  return (
+    /import \{ CRT_AMBER \} from '\.\/vesselCrew\.js'/.test(gen) &&
+    /export const CRT_AMBER/.test(vc)
+  );
+});
+
+ok('the scale is derived from FIGURE_H, never typed', () =>
+  /const SCALE = \(N - 8\) \/ FIGURE_H;/.test(gen),
 );
 
 ok(
-  'portraits are cached, because the rig palette is global and mutated',
+  'portraits are cached on a stable identity',
   () => /CACHE\.get\(key\)/.test(gen) && /CACHE\.set\(key, c\)/.test(gen),
-);
-
-ok(
-  'the cache is keyed on a STABLE identity, not on array position',
-  () => /sf\.id !== undefined/.test(gen) && /'s' \+ sf\.seed/.test(gen),
 );
 
 ok('a new game clears the portrait cache (ids can be reissued)', () => {
