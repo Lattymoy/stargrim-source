@@ -161,10 +161,11 @@ fees -- keeping the 5-glint grain:
 
 E starts useless like Shield; S+ nearly halves upkeep without erasing it.
 
-**Reconciliation standing (QI):** the shipped crew ladder is six tiers (E..S,
-weights E 8 / D 20 / C 35 / B 22 / A 12 / S 3) -- S+ needs a place in the roll
-table. The shipped grade-base stats (80..120 + personality + marks) are
-superseded by Proficiency / Hitpoints / Speed per precedence.
+**Crew roll weights (LOCKED, Mac, 2026-07-24):** E 8 / D 20 / C 34 / B 22 /
+A 12 / S 3 / **S+ 1** -- the point for S+ comes out of C; the ENGINE's weighting
+shifts mass upward from this base. The shipped grade-base stats (80..120 +
+personality + marks) are superseded by Proficiency / Hitpoints / Speed per
+precedence.
 
 ### Weapon Damage (LOCKED, Mac, 2026-07-24)
 
@@ -302,8 +303,7 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
   where the morph fights (surface arena today).
 - **QH. HALF-RESOLVED: +2 points per plus LOCKED, Damage only.** Standing: the
   refining-material cost per plus (waits for the refining design).
-- **QI. S+ in the crew roll table:** the shipped station ladder stops at S
-  (weights above). What rarity does S+ take, and do the others reweight?
+- **QI. RESOLVED (Mac): S+ rolls at 1%,** taken from C -- weights locked above.
 - **QE. Crew weapon rolls:** rolled when -- at hire, as loot? One weapon per crew?
 - **QF. RESOLVED (Mac): caverns are crew-only** -- see the locked section. The
   morph never enters; you pilot one crew member on foot.
