@@ -1,6 +1,7 @@
 # Cavern Scroll Distortion
 
-**Status:** OPEN (reported and reproduced 2026-07-23; cause not found)
+**Status:** DIAGNOSED 2026-07-23, fix is Mac's call (it is a display-architecture
+trade, not a cavern bug)
 
 Mac, 2026-07-23: *"In the cavern, when moving, there's this distortion effect of
 the left and right side of the character. Almost like the terrain is loading
@@ -34,21 +35,51 @@ The probe is `tools/cavern-scroll-probe.mjs`.
   Reproducing the artifact needed the real viewport and dpr 2, so whatever this
   is, it is scale-dependent.
 
-## Not yet isolated
+## THE CAUSE (confirmed by measurement)
 
-The residual is spread across every row band at dpr 2, which argues against a
-single edge or seam and for something in the upscale/placement path. One
-unresolved observation: a camera step of exactly one lo block appeared to move
-the image ~7 device px where the geometry predicts 6 -- but that measurement is
-NOT trustworthy, because writing `sim.camX` directly does not move the view by
-exactly one block: the sim re-derives the camera from the player and adds a
-look-ahead pan. A trustworthy controlled test must defeat the pan first, or
-read back the camera the TERRAIN was handed rather than the one the sim holds.
+The terrain's pixel grid is **perfect in buffer space** -- one lo pixel is
+exactly `PIX` = 3 buffer pixels, and the scroll is rigid there (the dpr-1
+harness measured 0.0% residual over the terrain body). The artifact is
+introduced *after* the scene draws, by the display architecture:
 
-## For whoever picks this up
+`Runtime.resize()` sizes the canvas BACKING STORE to a fixed
+`VIRTUAL_H = 568` and then lets **CSS stretch it to the viewport**
+(`canvas.style.height = vh + 'px'`), with `image-rendering: pixelated`.
 
-Start by making the controlled step honest (above). Then the open question is
-whether one lo pixel occupies exactly `PIX` device pixels at dpr 2 -- a
-non-integer upscale ratio would produce exactly this symptom: pixel blocks of
-uneven width whose boundaries move as the image scrolls, which reads as the
-terrain "breathing" next to a player sprite drawn at true resolution.
+At 390x700 with dpr 2 the canvas is 1400 device pixels tall and the buffer is
+568, so the browser scales by **1400 / 568 = 2.4648 device px per buffer px** --
+not a whole number. One lo block therefore wants 3 x 2.4648 = **7.39 device
+pixels**, and nearest-neighbour has to give some blocks 7 and others 8.
+
+Measured on a live frame, run lengths across the terrain:
+
+| block width | count |
+|---|---|
+| **7 px** | 1,427 |
+| **8 px** | 865 |
+| 14 px | 105 |
+| 15 px | 652 |
+
+Two widths where an integral scale would produce one. **As the world scrolls,
+the phase moves, so a block that was 7 device pixels becomes 8 and back** --
+the pixel grid breathes. That is the distortion, and it reads worst beside the
+player because he is the crisp high-contrast reference standing in it.
+
+It is stationary-invisible (the phase is fixed when you are still), which
+matches the report exactly, and it is not a cavern bug at all: every pixel-art
+scene drawn through the virtual buffer has it.
+
+## The options, with their costs (Mac's call)
+
+1. **Leave it.** It is subtle at rest and only shows in motion. Zero risk.
+2. **Snap `VIRTUAL_H` per device** so the device height divides it evenly
+   (1400 -> 700, i.e. `VH = deviceH / round(deviceH / 568)`). Perfect pixel
+   grid; but the virtual height changes by up to ~23%, so the world gets
+   visibly smaller or larger on some screens and the framing every scene was
+   tuned against moves with it.
+3. **Integer-multiple canvas with letterboxing:** keep 568, present it at the
+   largest whole multiple that fits (2x = 1136 of 1400 device px) and letterbox
+   the remaining 264. Perfect grid, unchanged framing, black bars.
+
+There is no free version: a fixed virtual buffer and an arbitrary device height
+cannot both be honoured at an integer ratio.

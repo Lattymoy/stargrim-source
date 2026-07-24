@@ -11,7 +11,12 @@
 //   stationary pair : 88 px differ  (0.01%)  -- the scene is still when you are
 //   moving pair     : 445,912 px    (43.04%) -- after the best-fit rigid shift
 // and in a controlled single-lo-block step, 3.13% still differed at the BEST integer shift.
-// So the scroll is genuinely not rigid; the cause was not found on the day.
+//
+// CAUSE FOUND (same day, see [[Cavern Scroll Distortion]]): the terrain's grid is perfect in
+// BUFFER space; Runtime sizes the canvas backing store to a fixed VIRTUAL_H=568 and lets CSS
+// stretch it to the viewport, so at dpr 2 on a 700px-tall window the scale is 1400/568 =
+// 2.4648 device px per buffer px. One lo block wants 7.39 device px, so blocks land as 7 or 8
+// and the phase moves as the world scrolls. Measured run lengths: 7px x1427, 8px x865.
 //
 // RULED OUT by measurement, so the next session does not re-walk them:
 //   - the fractional sub-pixel slide (offX/offY). Rounding them to whole pixels produced
