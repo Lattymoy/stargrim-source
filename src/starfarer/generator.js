@@ -31,7 +31,6 @@ import {
   PERSONALITIES,
   MARKS_BORN,
   MARKS_UNIQUE,
-  MARKS_BLOOD,
   MARK_CAP,
 } from './data.js';
 
@@ -216,7 +215,6 @@ export function generate(seed, options = {}) {
     },
     marks,
     uniqueMark,
-    bloodMark: null,
     baseStats,
     // ── THE THREE STATS (Grade System, 2026-07-24) ──
     // Proficiency and Hitpoints ARE the grade's integer value (E=1 .. S+=7);
@@ -245,7 +243,6 @@ export function generate(seed, options = {}) {
     missionsCompleted: 0,
     missionsFailed: 0,
     kills: 0,
-    bloodMarksRecovered: 0,
     // recruitedAt is stamped by the roster at the recruitment moment (createRoster
     // / recruit), NOT here — generate() must stay purely seeded + deterministic.
     // deferred: equipment, appearance — see Starfarers.md (left behind in Piece 1)
@@ -271,16 +268,13 @@ function addEffects(acc, effects) {
 export function getMarkEffects(survivor) {
   const acc = zeroStats();
   if (!survivor) return acc;
-  const disId = survivor.bloodMark ? survivor.bloodMark.disabledMarkId : null;
   if (Array.isArray(survivor.marks)) {
     for (const m of survivor.marks) {
-      if (!m || m.id === disId) continue;
+      if (!m) continue;
       addEffects(acc, m.effects);
     }
   }
-  if (survivor.uniqueMark && survivor.uniqueMark.id !== disId)
-    addEffects(acc, survivor.uniqueMark.effects);
-  if (survivor.bloodMark && survivor.bloodMark.effects) addEffects(acc, survivor.bloodMark.effects);
+  if (survivor.uniqueMark) addEffects(acc, survivor.uniqueMark.effects);
   return acc;
 }
 
@@ -293,12 +287,10 @@ export function getMarkEffects(survivor) {
 export function getMarkFlags(survivor) {
   const result = { lootFind: 0, backpackBonus: 0, movementTickPenalty: 0 };
   if (!survivor) return result;
-  const disId = survivor.bloodMark ? survivor.bloodMark.disabledMarkId : null;
   const all = [...(survivor.marks || [])];
   if (survivor.uniqueMark) all.push(survivor.uniqueMark);
-  if (survivor.bloodMark) all.push(survivor.bloodMark);
   for (const m of all) {
-    if (!m || !m.flags || m.id === disId) continue;
+    if (!m || !m.flags) continue;
     for (const [k, v] of Object.entries(m.flags)) {
       if (typeof v === 'number') result[k] = (result[k] || 0) + v;
       else result[k] = v; // structured flags (e.g. inventoryPersist) pass through
@@ -339,11 +331,10 @@ export function getSquadBonuses(saveData) {
   if (!saveData || !Array.isArray(saveData.starfarers)) return result;
   for (const s of saveData.starfarers) {
     if (!s || !s.alive) continue;
-    const disId = s.bloodMark ? s.bloodMark.disabledMarkId : null;
     const all = [...(s.marks || [])];
     if (s.uniqueMark) all.push(s.uniqueMark);
     for (const m of all) {
-      if (!m || !m.flags || m.id === disId) continue;
+      if (!m || !m.flags) continue;
       if (typeof m.flags.squadAll === 'number') {
         for (const k of STAT_KEYS) result[k] += m.flags.squadAll;
       }
@@ -369,95 +360,6 @@ export function addMark(survivor, mark) {
   return true;
 }
 
-// ── DEATH / INJURY (runtime rolls — Math.random by design) ──
-
-/**
- * Apply a blood mark. It disables one random existing born mark (or the unique
- * mark if no born marks), tanking the starfarer further. Single slot.
- */
-export function applyBloodMark(survivor, type, bodyPart) {
-  if (!survivor || !survivor.alive) return null;
-  const def = MARKS_BLOOD[type];
-  if (!def) return null;
-  if (def.parts.length > 0 && !def.parts.includes(bodyPart)) return null;
-  let disabledMarkId = null;
-  const born = (survivor.marks || []).filter((m) => m.origin === 'born');
-  if (born.length > 0) disabledMarkId = born[Math.floor(Math.random() * born.length)].id;
-  else if (survivor.uniqueMark) disabledMarkId = survivor.uniqueMark.id;
-  survivor.bloodMark = {
-    type,
-    bodyPart,
-    ...def,
-    disabledMarkId,
-    appliedAt: Date.now(),
-    recoveredAt: null,
-  };
-  return survivor.bloodMark;
-}
-
-/**
- * Roll a blood mark on death. Returns 'permadeath' (killed), 'blood_mark'
- * (saved with an injury), or null on error. Already carrying a blood mark =
- * permadeath. Otherwise the tier is HLTH-gated — the permadeath spiral.
- */
-export function rollDeathBloodMark(survivor) {
-  if (!survivor || !survivor.alive) return null;
-  if (survivor.bloodMark) return 'permadeath'; // the void doesn't forgive twice
-
-  const hlth = getComputedStats(survivor).hlth || 0;
-  const roll = Math.random();
-  let type;
-  if (hlth >= 100) {
-    type = roll < 0.9 ? 'sprained' : 'broken';
-  } else if (hlth >= 70) {
-    type = roll < 0.6 ? 'sprained' : roll < 0.9 ? 'broken' : 'amputated';
-  } else if (hlth >= 40) {
-    if (roll < 0.3) type = 'sprained';
-    else if (roll < 0.6) type = 'broken';
-    else if (roll < 0.9) type = 'amputated';
-    else return 'permadeath';
-  } else {
-    if (roll < 0.1) type = 'sprained';
-    else if (roll < 0.3) type = 'broken';
-    else if (roll < 0.6) type = 'amputated';
-    else return 'permadeath';
-  }
-
-  const def = MARKS_BLOOD[type];
-  if (!def) return 'permadeath';
-  const bodyPart =
-    def.parts.length > 0 ? def.parts[Math.floor(Math.random() * def.parts.length)] : null;
-  applyBloodMark(survivor, type, bodyPart);
-  return 'blood_mark';
-}
-
-/**
- * Lighter blood mark for a low-HP return from an expedition (not a death).
- * Only sprained/broken, no amputated, no permadeath. hpRatio in (0, 0.25).
- */
-export function rollLowHPBloodMark(survivor, hpRatio) {
-  if (!survivor || !survivor.alive || survivor.bloodMark) return null;
-  if (hpRatio >= 0.25 || hpRatio <= 0) return null;
-  const roll = Math.random();
-  const type = hpRatio < 0.1 && roll < 0.4 ? 'broken' : 'sprained';
-  const def = MARKS_BLOOD[type];
-  if (!def) return null;
-  const bodyPart =
-    def.parts.length > 0 ? def.parts[Math.floor(Math.random() * def.parts.length)] : null;
-  return applyBloodMark(survivor, type, bodyPart);
-}
-
-/** Clear a blood mark with the right consumable (in the safehouse/ship). */
-export function clearBloodMarkWithConsumable(survivor, consumableId) {
-  if (!survivor || !survivor.bloodMark) return false;
-  const bm = survivor.bloodMark;
-  if (!bm.recovery || !bm.recovery.consumable) return false; // amputated = permanent
-  if (consumableId !== bm.recovery.consumable) return false;
-  survivor.bloodMarksRecovered = (survivor.bloodMarksRecovered || 0) + 1;
-  survivor.bloodMark = null;
-  return true;
-}
-
 /** Mark a starfarer dead, recording death context. */
 export function kill(survivor, deathContext) {
   if (!survivor) return;
@@ -473,25 +375,7 @@ export function kill(survivor, deathContext) {
 
 // ── UI HELPERS ──
 
-export function getBloodMarkLabel(survivor) {
-  if (!survivor || !survivor.bloodMark) return null;
-  const bm = survivor.bloodMark;
-  const partLabel = bm.bodyPart ? bm.bodyPart.replace(/_/g, ' ') : '';
-  return `${bm.name} ${partLabel}`.trim();
-}
-
-export function getBloodMarkRecoveryStatus(survivor) {
-  if (!survivor || !survivor.bloodMark) return null;
-  const bm = survivor.bloodMark;
-  if (!bm.recovery) return 'Permanent';
-  const names = { medpack: 'MEDPACK' };
-  const name = names[bm.recovery.consumable] || bm.recovery.consumable || '?';
-  return `Requires ${name}`;
-}
-
-// ── ROSTER ──
-
-/** Blood marks never block deployment — they apply stat penalties instead. */
+/** Deployment needs only a living record (the injury law owns the rest). */
 export function isDeployable(survivor) {
   return !!(survivor && survivor.alive);
 }
@@ -593,35 +477,10 @@ export function sanitizeStarfarer(survivor) {
     survivor.uniqueMark = null;
   }
 
-  // Blood mark — keep only if valid; re-derive its disabledMarkId target only
-  // if it points at a mark the starfarer no longer has (else preserve it).
-  if (survivor.bloodMark) {
-    const bm = survivor.bloodMark;
-    if (MARKS_BLOOD[bm.type]) {
-      const def = MARKS_BLOOD[bm.type];
-      const part =
-        def.parts.length === 0 || def.parts.includes(bm.bodyPart)
-          ? bm.bodyPart
-          : def.parts[0] || null;
-      let disabledMarkId = bm.disabledMarkId;
-      const stillHas =
-        (survivor.marks || []).some((m) => m.id === disabledMarkId) ||
-        (survivor.uniqueMark && survivor.uniqueMark.id === disabledMarkId);
-      if (disabledMarkId && !stillHas) disabledMarkId = null;
-      survivor.bloodMark = {
-        type: bm.type,
-        bodyPart: part,
-        ...def,
-        disabledMarkId,
-        appliedAt: bm.appliedAt || Date.now(),
-        recoveredAt: bm.recoveredAt || null,
-      };
-    } else {
-      survivor.bloodMark = null;
-    }
-  } else {
-    survivor.bloodMark = null;
-  }
+  // The BLOOD MARK is retired (Vestige Retirement Arc S1): the [[Grade System]]
+  // injury law replaced the spiral, so a legacy record simply sheds the field.
+  if (survivor.bloodMark) delete survivor.bloodMark;
+  if (survivor.bloodMarksRecovered != null) delete survivor.bloodMarksRecovered;
 
   // baseStats — always a full six-key block from grade + personality.
   const ps = survivor.personality.stats || {};
@@ -630,7 +489,7 @@ export function sanitizeStarfarer(survivor) {
   survivor.baseStats = base;
 
   // Counters
-  for (const c of ['missionsCompleted', 'missionsFailed', 'kills', 'bloodMarksRecovered']) {
+  for (const c of ['missionsCompleted', 'missionsFailed', 'kills']) {
     if (typeof survivor[c] !== 'number') survivor[c] = 0;
   }
 

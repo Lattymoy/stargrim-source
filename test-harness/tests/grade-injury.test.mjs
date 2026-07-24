@@ -12,7 +12,8 @@ import { createGameState } from '../../src/game/gameState.js';
 import { createCavernSim } from '../../src/dungeon/cavernSim.js';
 import { wreckYield } from '../../src/space/wreckYield.js';
 import { generateMorphSpec } from '../../src/morph/morphgen.js';
-import { harness } from '../lib/harness.mjs';
+import { readFileSync } from 'node:fs';
+import { harness, stripCode } from '../lib/harness.mjs';
 
 const t = harness('grade-injury');
 const ok = t.ok;
@@ -130,6 +131,25 @@ ok('a dead pilot walking out is never sealed into a fresh encounter', () => {
     sim.step(0.016, 1, 0); // the carry-out walks
   }
   return sim.pilotDead === true && sealed === sealsAtDeath;
+});
+
+// ── the promotion law (re-anchored from the retired handleDeath legs, S1) ──
+// The old blood-mark handleDeath carried these: a death reassigns the active
+// pointer to a living member, and an empty roster leaves activeId null (the
+// run-over state). The law is LIVE in the cavern's death branch -- these legs
+// follow it there rather than dying with its old implementation.
+const cavernSrc = stripCode(
+  readFileSync(new URL('../../src/dungeon/cavernScene.js', import.meta.url), 'utf8'),
+);
+ok('a cavern death kills through the record primitive, never by hand', () => {
+  return cavernSrc.includes("kill(sf, { cause: 'cavern-hitpoints' })") && !cavernSrc.includes('sf.alive = false');
+});
+ok('a cavern death promotes a living survivor, or nulls the active pointer', () => {
+  return (
+    cavernSrc.includes('.find((x) => x && x.alive)') &&
+    cavernSrc.includes('setActive(g.crew, next.id)') &&
+    cavernSrc.includes('g.crew.activeId = null')
+  );
 });
 
 // ── the grade spill ──

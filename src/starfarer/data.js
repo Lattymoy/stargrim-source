@@ -431,37 +431,4 @@ export const MARKS_UNIQUE = {
   },
 };
 
-// ── BLOOD MARKS ──
-// The injury / permadeath off-ramp. Single slot (survivor.bloodMark); one active
-// at a time; dying WITH one = permadeath. The HLTH-bracket death roll (below) is
-// the hardcore-survival spine, kept whole. amputated's stat hit is repointed off
-// the dropped stlh/prof onto eng/pilot (a lost limb wrecks the hands-on jobs).
-export const MARKS_BLOOD = {
-  sprained: {
-    name: 'Sprained',
-    tier: 'low',
-    parts: ['right_arm', 'left_arm', 'right_leg', 'left_leg', 'torso'],
-    effects: { hlth: -20 },
-    recovery: { consumable: 'medpack' },
-  },
-  broken: {
-    name: 'Broken',
-    tier: 'medium',
-    parts: ['right_arm', 'left_arm', 'right_leg', 'left_leg', 'torso'],
-    effects: { hlth: -30 },
-    recovery: { consumable: 'medpack' },
-  },
-  amputated: {
-    name: 'Amputated',
-    tier: 'high',
-    parts: ['right_arm', 'left_arm', 'right_leg', 'left_leg'],
-    effects: { hlth: -20, eng: -10, pilot: -5 },
-    recovery: null,
-    flags: { movementTickPenalty: 1 },
-  },
-};
-
-export const BODY_PARTS = ['right_arm', 'left_arm', 'right_leg', 'left_leg', 'torso'];
-
-// Max marks a starfarer can hold (born + acquired), ported from vestige's cap.
 export const MARK_CAP = 8;

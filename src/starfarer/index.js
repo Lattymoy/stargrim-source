@@ -20,8 +20,6 @@ export {
   PERSONALITIES,
   MARKS_BORN,
   MARKS_UNIQUE,
-  MARKS_BLOOD,
-  BODY_PARTS,
   MARK_CAP,
 } from './data.js';
 
@@ -33,13 +31,7 @@ export {
   getSquadBonuses,
   isAtCap,
   addMark,
-  applyBloodMark,
-  rollDeathBloodMark,
-  rollLowHPBloodMark,
-  clearBloodMarkWithConsumable,
   kill,
-  getBloodMarkLabel,
-  getBloodMarkRecoveryStatus,
   isDeployable,
   getDeployedSurvivor,
   sanitizeStarfarer,
@@ -53,5 +45,4 @@ export {
   recruit,
   livingCount,
   isRunOver,
-  handleDeath,
 } from './roster.js';

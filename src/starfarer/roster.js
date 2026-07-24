@@ -10,10 +10,11 @@
 // Pure logic over a minimal roster slice { starfarers: [], activeId }. The
 // caller owns persistence (save shape is still SPEC DRAFT — this commits no
 // schema beyond the starfarer array + active pointer). generate() is seeded
-// + deterministic; death resolution uses the runtime rollDeathBloodMark.
+// + deterministic; death resolution is the [[Grade System]] injury law
+// (src/starfarer/injury.js), which the cavern scene owns.
 // ─────────────────────────────────────────────────────────────
 
-import { generate, kill, rollDeathBloodMark, isDeployable } from './generator.js';
+import { generate, isDeployable } from './generator.js';
 
 // Spread starter-candidate seeds so neighbouring picks diverge. generate()
 // avalanche-mixes again internally, so this just keeps the inputs distinct.
@@ -63,16 +64,6 @@ export function getActive(roster) {
   return a || null;
 }
 
-/** First living member in roster order, or null. */
-function firstLiving(roster) {
-  return (roster.starfarers || []).find((s) => s && s.alive) || null;
-}
-
-/**
- * Switch the active/deployed starfarer. Only a living roster member can be
- * made active. Keeps the per-starfarer `deployed` flag in sync with activeId
- * (so getDeployedSurvivor stays consistent). Returns true if switched.
- */
 export function setActive(roster, id) {
   if (!roster || !Array.isArray(roster.starfarers)) return false;
   const target = roster.starfarers.find((s) => s && s.id === id);
@@ -105,38 +96,4 @@ export function livingCount(roster) {
 /** The run is over when no starfarer is left alive. */
 export function isRunOver(roster) {
   return livingCount(roster) === 0;
-}
-
-/**
- * Resolve a starfarer's death. Runs the blood-mark spiral:
- *  - 'blood_mark' -> the starfarer survives with an injury, stays in the roster
- *    (and stays active if they were).
- *  - 'permadeath' -> the starfarer is killed (kept in the roster as a dead
- *    record, like vestige) and, if they were active, the active pointer
- *    reassigns to the first living member (or null -> run over).
- * Death rolls are runtime (Math.random), so the outcome is not seeded.
- * @returns {{ outcome: 'blood_mark'|'permadeath'|null, activeId: string|null }}
- */
-export function handleDeath(roster, id, deathContext) {
-  const result = { outcome: null, activeId: roster ? roster.activeId : null };
-  if (!roster || !Array.isArray(roster.starfarers)) return result;
-  const member = roster.starfarers.find((s) => s && s.id === id);
-  if (!member || !member.alive) return result;
-
-  const wasActive = roster.activeId === id;
-  const outcome = rollDeathBloodMark(member);
-  result.outcome = outcome;
-
-  if (outcome === 'permadeath') {
-    kill(member, deathContext);
-    if (wasActive) {
-      const next = firstLiving(roster);
-      if (next) setActive(roster, next.id);
-      else roster.activeId = null;
-    }
-  }
-  // 'blood_mark' (or null/error): member survives, roster + active unchanged.
-
-  result.activeId = roster.activeId;
-  return result;
 }

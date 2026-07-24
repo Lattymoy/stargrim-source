@@ -12,10 +12,8 @@ import {
   recruit,
   livingCount,
   isRunOver,
-  handleDeath,
   getDeployedSurvivor,
   generate,
-  MARKS_BLOOD,
 } from '../../src/starfarer/index.js';
 import { harness, allOf } from '../lib/harness.mjs';
 
@@ -29,24 +27,9 @@ const makeSurvivor = (seed) => {
   s.personality = { id: s.personality.id, label: s.personality.label, stats: {}, randomStat: null };
   s.marks = [];
   s.uniqueMark = null;
-  s.bloodMark = null;
   s.alive = true;
   return s;
 };
-// helper: a guaranteed-permadeath member (already carries a blood mark)
-const makeDoomed = (seed) => {
-  const s = makeSurvivor(seed);
-  s.bloodMark = {
-    type: 'sprained',
-    bodyPart: 'torso',
-    ...MARKS_BLOOD.sprained,
-    disabledMarkId: null,
-    appliedAt: 1,
-    recoveredAt: null,
-  };
-  return s;
-};
-
 // ── starter candidates ──
 ok('rollStarterCandidates: count + distinct + alive', () => {
   const c = rollStarterCandidates(123, 3);
@@ -124,52 +107,6 @@ ok('livingCount + isRunOver', () => {
 });
 
 // ── death: blood_mark path (survives, stays active) ──
-ok('handleDeath blood_mark: survives + stays active', () => {
-  const a = makeSurvivor(40); // hlth 100 -> never permadeath
-  const r = createRoster(a);
-  const res = handleDeath(r, a.id, { cause: 'test' });
-  return (
-    res.outcome === 'blood_mark' && a.alive === true && r.activeId === a.id && a.bloodMark != null
-  );
-});
-
 // ── death: permadeath reassigns active ──
-ok('handleDeath permadeath: active reassigns to next living', () => {
-  const doomed = makeDoomed(50); // already blood-marked -> permadeath
-  const backup = makeSurvivor(51);
-  const r = createRoster(doomed);
-  recruit(r, backup);
-  const res = handleDeath(r, doomed.id, { cause: 'test' });
-  return (
-    res.outcome === 'permadeath' &&
-    doomed.alive === false &&
-    r.activeId === backup.id &&
-    backup.deployed === true
-  );
-});
-
-ok('handleDeath permadeath of last member: activeId null + run over', () => {
-  const doomed = makeDoomed(60);
-  const r = createRoster(doomed);
-  const res = handleDeath(r, doomed.id, { cause: 'test' });
-  return res.outcome === 'permadeath' && r.activeId === null && isRunOver(r);
-});
-
-ok('handleDeath of non-active permadeath keeps active', () => {
-  const active = makeSurvivor(70);
-  const other = makeDoomed(71);
-  const r = createRoster(active);
-  recruit(r, other);
-  const res = handleDeath(r, other.id, { cause: 'test' });
-  return res.outcome === 'permadeath' && other.alive === false && r.activeId === active.id;
-});
-
-ok('handleDeath of unknown/dead id is a no-op', () => {
-  const a = makeSurvivor(80);
-  const r = createRoster(a);
-  const res = handleDeath(r, 'sf_nope', {});
-  return res.outcome === null && r.activeId === a.id && a.alive === true;
-});
-
 // ── report ──
 t.done();
