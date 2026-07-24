@@ -1,7 +1,6 @@
 # Cavern Scroll Distortion
 
-**Status:** DIAGNOSED 2026-07-23, fix is Mac's call (it is a display-architecture
-trade, not a cavern bug)
+**Status:** FIXED 2026-07-23 (integer presentation, Mac chose option 2)
 
 Mac, 2026-07-23: *"In the cavern, when moving, there's this distortion effect of
 the left and right side of the character. Almost like the terrain is loading
@@ -69,17 +68,31 @@ It is stationary-invisible (the phase is fixed when you are still), which
 matches the report exactly, and it is not a cavern bug at all: every pixel-art
 scene drawn through the virtual buffer has it.
 
-## The options, with their costs (Mac's call)
+## THE FIX (option 2, Mac's call, shipped 2026-07-23)
 
-1. **Leave it.** It is subtle at rest and only shows in motion. Zero risk.
-2. **Snap `VIRTUAL_H` per device** so the device height divides it evenly
-   (1400 -> 700, i.e. `VH = deviceH / round(deviceH / 568)`). Perfect pixel
-   grid; but the virtual height changes by up to ~23%, so the world gets
-   visibly smaller or larger on some screens and the framing every scene was
-   tuned against moves with it.
-3. **Integer-multiple canvas with letterboxing:** keep 568, present it at the
-   largest whole multiple that fits (2x = 1136 of 1400 device px) and letterbox
-   the remaining 264. Perfect grid, unchanged framing, black bars.
+`integerPresentation(vw, vh, dpr)` in Runtime -- pure, so it is gated without a
+DOM. The buffer derives from the device: `k = round(deviceH / VIRTUAL_H)` whole
+device pixels per buffer pixel, buffer `= floor(device / k)` on both axes, and
+the canvas is presented at exactly `buffer * k`. FLOOR rather than round,
+because rounding up presents the canvas larger than the viewport (the gate
+caught that on a 2.625-dpr profile).
 
-There is no free version: a fixed virtual buffer and an arbitrary device height
-cannot both be honoured at an integer ratio.
+| | before | after |
+|---|---|---|
+| block widths in one frame | 7px x1427 AND 8px x865 | **6px x2363**, one width |
+| rigid-scroll residual, moving | 4.96% | **2.60%** |
+
+Ratios are exactly whole on every profile tested (k=2 phone, k=4 iPhone 14, k=4
+Pixel 7 at dpr 2.625, k=3 laptop, k=2 1080p, k=3 1440p). `_dpr()` now measures
+against the CANVAS rather than `window.innerWidth`, since the two can differ by
+a sub-pixel.
+
+**The cost, as accepted:** vertical framing varies with the screen (700 buffer
+rows on a phone, 600 on a laptop, against the 568 design point). Fixed per
+device, so no player sees it change. The HUD keeps its on-screen size for free
+-- `hudScale = H / VIRTUAL_H` was already written for a buffer that is not
+VIRTUAL_H. Gallery: `public/visual-changes/integer-presentation/`.
+
+**Not changed:** `fullRes` scenes (map/galaxy) still take the raw viewport, so
+they keep whatever ratio the device gives. They are not pixel-art-critical in
+the same way; if the shimmer ever shows there, this is the lever.

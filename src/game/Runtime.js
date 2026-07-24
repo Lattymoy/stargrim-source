@@ -63,6 +63,35 @@ export const RUNTIME_TUNING = {
   WARP_MS: 620, // galaxy-expand duration for effect:'warp' (the gate opening)
 };
 
+/**
+ * THE PRESENTATION GEOMETRY ([[Cavern Scroll Distortion]], 2026-07-23). Pure, so it can be
+ * driven by a gate without a DOM.
+ *
+ * The buffer used to be pinned to VIRTUAL_H and stretched to the viewport by CSS, which put
+ * a fractional number of device pixels on every buffer pixel (1400/568 = 2.4648 on a common
+ * phone) -- so a 3-pixel terrain block landed as 7 device pixels or 8 depending on phase, and
+ * the phase moved when the world scrolled. That was the distortion.
+ *
+ * Now the buffer DERIVES from the device: take the whole number of device pixels per buffer
+ * pixel that lands nearest the design height, and present at exactly that. The canvas ends a
+ * sub-pixel short of the viewport where k cannot divide the device height; the black page
+ * behind absorbs it.
+ *
+ * @returns {{W:number,H:number,cssW:number,cssH:number,k:number}}
+ */
+export function integerPresentation(vw, vh, dpr = 1) {
+  const d = dpr > 0 ? dpr : 1;
+  const devH = Math.max(1, Math.round(vh * d));
+  const devW = Math.max(1, Math.round(vw * d));
+  const k = Math.max(1, Math.round(devH / RUNTIME_TUNING.VIRTUAL_H));
+  // FLOOR, not round: rounding up makes W * k exceed the device width and the canvas is
+  // then presented larger than the viewport it sits in (caught by the gate on a 2.625-dpr
+  // profile, where 1082/4 rounded to 271 and presented 412.95 css px into 412).
+  const H = Math.max(1, Math.floor(devH / k));
+  const W = Math.max(RUNTIME_TUNING.MIN_W, Math.floor(devW / k));
+  return { W, H, k, cssW: (W * k) / d, cssH: (H * k) / d };
+}
+
 export class Runtime {
   /**
    * @param {HTMLCanvasElement} canvas
@@ -100,7 +129,11 @@ export class Runtime {
 
   /** buffer px per client px (delta scaling for scene input) */
   _dpr() {
-    return this.canvas.width / Math.max(1, window.innerWidth);
+    // AGAINST THE CANVAS, not the window. Integer presentation (see resize) makes the
+    // canvas a sub-pixel narrower than the viewport on devices whose height the scale
+    // cannot divide, and dividing by innerWidth there would skew every touch delta.
+    const cssW = this.canvas.clientWidth || parseFloat(this.canvas.style.width) || 0;
+    return this.canvas.width / Math.max(1, cssW || window.innerWidth);
   }
 
   // ── scene registry ──
@@ -315,14 +348,32 @@ export class Runtime {
     if (this.active && this.active.fullRes) {
       this.W = vw;
       this.H = vh;
+      this.canvas.width = this.W;
+      this.canvas.height = this.H;
+      this.canvas.style.width = vw + 'px';
+      this.canvas.style.height = vh + 'px';
     } else {
-      this.H = RUNTIME_TUNING.VIRTUAL_H;
-      this.W = Math.max(RUNTIME_TUNING.MIN_W, Math.round(this.H * (vw / vh)));
+      // ── INTEGER PRESENTATION ([[Cavern Scroll Distortion]], Mac 2026-07-23) ──────────
+      // The buffer used to be pinned to VIRTUAL_H and STRETCHED to the viewport by CSS.
+      // At 390x700 dpr 2 that is 1400 device pixels over a 568 buffer = 2.4648 per buffer
+      // pixel, so a 3-pixel terrain block landed as 7 device pixels or as 8 depending on
+      // phase -- and the phase moves when the world scrolls, which is the distortion Mac
+      // reported in the cavern. Measured before: 7px x1427 and 8px x865 in one frame.
+      //
+      // So the buffer now DERIVES from the device instead of being pinned: pick the whole
+      // number of device pixels per buffer pixel that lands closest to the design height,
+      // and present at EXACTLY that. The canvas is then a sub-pixel shorter than the
+      // viewport (the remainder k cannot divide), which the black page behind it absorbs.
+      // The HUD keeps its on-screen size for free -- `hudScale = H / VIRTUAL_H` was
+      // already written for a buffer that is not VIRTUAL_H.
+      const g = integerPresentation(vw, vh, window.devicePixelRatio || 1);
+      this.H = g.H;
+      this.W = g.W;
+      this.canvas.width = this.W;
+      this.canvas.height = this.H;
+      this.canvas.style.width = g.cssW + 'px';
+      this.canvas.style.height = g.cssH + 'px';
     }
-    this.canvas.width = this.W;
-    this.canvas.height = this.H;
-    this.canvas.style.width = vw + 'px';
-    this.canvas.style.height = vh + 'px';
     this.ctx.imageSmoothingEnabled = false;
   }
 
