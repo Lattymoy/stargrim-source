@@ -125,9 +125,9 @@ Range is a **circle** (radius).
 
 | Stat | Scale | E base (Mac) | Notes |
 | --- | --- | --- | --- |
-| Proficiency | 1-5 | E = 1 | affects the stationed module's extra stat performance |
-| Hitpoints | 1-5 | E = 1 | hits taken on foot until death / injury |
-| Speed | -- | 5% less than now | which "now" is OPEN (QB): vessel stroll 2.8 cells/s (`vesselCrew.js:27`) or the on-foot 32 u/s (`drive.js:22`) if crew deploy |
+| Proficiency | 1-7 | E = 1 | affects the stationed module's extra stat performance |
+| Hitpoints | 1-7 | E = 1 | hits taken on foot until death / injury |
+| Speed | grade-stepped | E = 5% less than now | which "now" is OPEN (QB): vessel stroll 2.8 cells/s (`vesselCrew.js:27`) or the on-foot 32 u/s (`drive.js:22`) if crew deploy |
 
 ### Crew weapons
 
@@ -137,8 +137,8 @@ between enemies and player (crew fight in the caverns -- settles old Q12).
 | Stat | Scale | E base (Mac) |
 | --- | --- | --- |
 | Damage | -- | TBD |
-| Ticks | 1-5 | how many shots in a combo |
-| Range | 1-5 | circle radius; base is current |
+| Ticks | 1-7 | how many shots in a combo |
+| Range | 1-7 | circle radius; base is current |
 
 ## Open questions (Mac's rulings pending)
 
@@ -147,10 +147,9 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
 
 **New, raised by the bases:**
 
-- **QA. The 1-5 scales vs the seven-tier ladder:** Proficiency, Hitpoints, Ticks
-  and crew-weapon Range run 1-5 with E = 1. Seven grades, five values -- do S and
-  S+ exist for these (values 6-7?), do two grades share a value, or do these cap
-  at 5?
+- **QA. RESOLVED (Mac, 2026-07-24): the integer stats run 1-7**, one value per
+  grade -- E=1, D=2, C=3, B=4, A=5, S=6, S+=7. Applies to Proficiency, Hitpoints,
+  Ticks, crew-weapon Range.
 - **QB. Crew Speed's "now":** the vessel stroll (2.8 cells/s) or the cavern
   on-foot speed (32 u/s) if crew deploy? Both pinned above.
 - **QC. Per-grade steps for the percent stats:** E bases are locked; what does
