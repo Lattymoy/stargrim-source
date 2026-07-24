@@ -91,14 +91,9 @@ import {
   playUiOpen,
   playUiClose,
 } from '../audio/uiAudio.js';
-import {
-  createRoster,
-  hangarCapacity,
-  claimOutcome,
-  claim,
-  equippedSpec,
-} from '../game/morphRoster.js';
-import { hangarLevel } from '../vessel/moduleModel.js';
+import { createRoster, claimOutcome, claim, equippedSpec } from '../game/morphRoster.js';
+import { hangarSlotsFor } from '../vessel/moduleEffects.js';
+import { holdAdd } from '../inventory/hold.js';
 import { generateMorphSpec } from '../morph/morphgen.js';
 import {
   distantTerrainLabel,
@@ -405,7 +400,7 @@ export class SurfaceScene extends Scene {
       // capacity derives from the vessel's installed HANGAR modules. ship.hangarLevel --
       // the field this used to read -- was written NOWHERE, so capacity was permanently the
       // base and the module in the catalog bought nothing.
-      const cap = hangarCapacity(hangarLevel(this._game.ship && this._game.ship.modules));
+      const cap = hangarSlotsFor(this._game.ship && this._game.ship.modules);
       const outcome = claimOutcome(roster, cap);
       if (outcome.needsConfirm) {
         // A FULL ROSTER DOES NOT BLOCK THE CLAIM, IT PRICES IT -- and the price is the
@@ -512,10 +507,13 @@ export class SurfaceScene extends Scene {
     const exiting = isExiting();
     if (this._wasExiting && !exiting) {
       // returned to the vessel: stow the on-person stash into the ship cargo
+      // through the HOLD DOOR (Grade Arc S5) -- the CARGO grade caps distinct
+      // slots; whatever the hold refuses stays on-person, still droppable on
+      // a down, so a small hold is a real constraint rather than a silent
+      // eat.
       const g = this._game;
       if (g && g.surfaceInv && g.surfaceInv.length && g.ship && g.ship.cargo) {
-        for (const s of g.surfaceInv) addStack(g.ship.cargo, s.id, s.qty);
-        g.surfaceInv = [];
+        g.surfaceInv = g.surfaceInv.filter((s) => !holdAdd(g, s.id, s.qty));
       }
       this.requestTransition({
         to: 'flight',

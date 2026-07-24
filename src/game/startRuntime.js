@@ -14,6 +14,7 @@
 import { Runtime } from './Runtime.js';
 import { createGameState, setLocation } from './gameState.js';
 import { loadFromStorage, saveToStorage, clearSave } from './saveGame.js';
+import { markDiscovered } from './gameState.js';
 import { clearCrewPortraits } from '../ui/crewPortrait.js';
 import { gameClock } from '../space/gameClock.js';
 import { cavernDebugSeed, createCavernDebugGame } from './cavernDebug.js';
@@ -72,6 +73,13 @@ export function startRuntime(canvas, opts = {}) {
       ? createCavernDebugGame(debugCavernSeed)
       : loadFromStorage() || createGameState());
   gameClock.setElapsed((game && game.clock) || 0); // the ledgered restore hook, finally wired (S2)
+
+  // ── THE FOG KNOWS HOME (Grade Arc S5) ── the system you stand in is always
+  // discovered; without this a fresh game's own sky reads as fog. Idempotent,
+  // so a loaded save re-marking its current system costs nothing.
+  if (game && game.location && game.location.systemSeed != null) {
+    markDiscovered(game, game.location.galaxySeed + '/' + game.location.systemSeed);
+  }
 
   // Player hull: one of the three designs, picked from the save's root seed --
   // random per new game, stable for a given save. Sets the shared vessel

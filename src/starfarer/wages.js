@@ -41,6 +41,20 @@ export function isDue(sf, systemsVisited) {
  * Who is owed, and how much, at this systems count.
  * @returns {{ owed: Array, total: number }}
  */
+/**
+ * A crew glint cost under the GALLEY's discount (Grade Arc S5): kept on the
+ * 5-glint grain the wage walk speaks, floored at 5 so a discount never zeroes
+ * a wage. Zero cost stays zero.
+ * @param {number} cost
+ * @param {number} discount 0..1
+ */
+export function discountedWage(cost, discount = 0) {
+  const c = Math.max(0, cost | 0);
+  if (c === 0) return 0;
+  const d = Math.max(0, Math.min(1, discount || 0));
+  return Math.max(5, Math.round((c * (1 - d)) / 5) * 5);
+}
+
 export function payrollDue(starfarers, systemsVisited) {
   const owed = [];
   let total = 0;
@@ -66,7 +80,7 @@ export function payrollDue(starfarers, systemsVisited) {
  *
  * @returns {{paid: Array, departed: Array, spent: number, shortfall: number}}
  */
-export function settlePayroll(starfarers, systemsVisited, glintAvailable) {
+export function settlePayroll(starfarers, systemsVisited, glintAvailable, discount = 0) {
   const { owed } = payrollDue(starfarers, systemsVisited);
   const queue = [...owed].sort((a, b) => (a.wageGlint || 0) - (b.wageGlint || 0));
   const paid = [];
@@ -75,7 +89,7 @@ export function settlePayroll(starfarers, systemsVisited, glintAvailable) {
   let spent = 0;
   let shortfall = 0;
   for (const sf of queue) {
-    const cost = sf.wageGlint || 0;
+    const cost = discountedWage(sf.wageGlint || 0, discount);
     if (cost <= purse) {
       purse -= cost;
       spent += cost;
@@ -109,11 +123,11 @@ export function applySettlement(slice, settlement, systemsVisited) {
  * the player can compare a dear-but-rare hand against a cheap-but-frequent one --
  * the two factors are not comparable until they are collapsed onto one rate.
  */
-export function glintPerSystem(starfarers) {
+export function glintPerSystem(starfarers, discount = 0) {
   let r = 0;
   for (const sf of starfarers || []) {
     if (!sf || !sf.alive) continue;
-    r += (sf.wageGlint || 0) / (sf.payEvery > 0 ? sf.payEvery : 1);
+    r += discountedWage(sf.wageGlint || 0, discount) / (sf.payEvery > 0 ? sf.payEvery : 1);
   }
   return r;
 }

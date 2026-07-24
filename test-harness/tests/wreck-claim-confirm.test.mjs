@@ -17,7 +17,8 @@ import { readFileSync } from 'node:fs';
 import { harness, stripCode } from '../lib/harness.mjs';
 import { SurfaceScene } from '../../src/space/surfaceScene.js';
 import { createGameState } from '../../src/game/gameState.js';
-import { claimOutcome, hangarCapacity, equippedSpec } from '../../src/game/morphRoster.js';
+import { claimOutcome, equippedSpec } from '../../src/game/morphRoster.js';
+import { hangarSlotsFor, upgradeModule } from '../../src/vessel/moduleEffects.js';
 import { hangarLevel, startingShip } from '../../src/vessel/moduleModel.js';
 import { wrecksNear, WRECK_CELL } from '../../src/space/wreckSites.js';
 import { starterSpec } from '../../src/morph/morphgen.js';
@@ -43,7 +44,7 @@ const freshSite = (key) => {
 // ── the blocker, stated as a fact rather than a memory ────────────────────────────────────
 t.ok('a fresh run is a FULL roster, so the first claim is priced', () => {
   const g = createGameState(0x1234);
-  const cap = hangarCapacity((g.ship && g.ship.hangarLevel) || 0);
+  const cap = hangarSlotsFor(g.ship.modules); // the grade seam (S5): hangarless = 1
   const out = claimOutcome(g.morphs, cap);
   return (
     out.needsConfirm &&
@@ -181,18 +182,23 @@ t.ok('a fresh vessel is the starting strip with no hangar: capacity 1', () => {
   return (
     g.ship.modules.map((m) => m.type).join(',') === 'engine,reactor,quarters,command' &&
     hangarLevel(g.ship.modules) === 0 &&
-    hangarCapacity(hangarLevel(g.ship.modules)) === 1
+    hangarSlotsFor(g.ship.modules) === 1
   );
 });
 
-t.ok('installing a HANGAR turns the priced first claim into a free-slot claim', () => {
+t.ok('a C-GRADE hangar turns the priced first claim into a free-slot claim', () => {
+  // Re-anchored (Grade Arc S5): capacity is the HANGAR's GRADE, and an E
+  // hangar grants nothing over hangarless BY LAW -- the second slot arrives
+  // at C. Install at the floor, climb the ladder, watch the claim go free.
   const g = createGameState(0x1234);
-  const capBefore = hangarCapacity(hangarLevel(g.ship.modules));
-  const before = claimOutcome(g.morphs, capBefore);
-  g.ship.modules.push({ type: 'hangar', col: 0, row: 0, w: 6, h: 6 });
-  const capAfter = hangarCapacity(hangarLevel(g.ship.modules));
-  const after = claimOutcome(g.morphs, capAfter);
-  return before.needsConfirm === true && capAfter === 2 && after.needsConfirm === false;
+  const before = claimOutcome(g.morphs, hangarSlotsFor(g.ship.modules));
+  g.ship.modules.push({ type: 'hangar', col: 0, row: 0, w: 6, h: 6, grade: 'E' });
+  const capE = hangarSlotsFor(g.ship.modules);
+  upgradeModule(g.ship.modules, 'hangar'); // E -> D
+  upgradeModule(g.ship.modules, 'hangar'); // D -> C
+  const capC = hangarSlotsFor(g.ship.modules);
+  const after = claimOutcome(g.morphs, capC);
+  return before.needsConfirm === true && capE === 1 && capC === 2 && after.needsConfirm === false;
 });
 
 t.ok('the BUILD tab writes RUN STATE: a controller push lands on game.ship.modules', () => {
@@ -204,7 +210,9 @@ t.ok('the BUILD tab writes RUN STATE: a controller push lands on game.ship.modul
 
 t.ok(
   'the scene derives capacity from the modules, not the phantom hangarLevel field',
-  () => sceneSrc.includes('hangarCapacity(hangarLevel(') && !sceneSrc.includes('.hangarLevel)'),
+  // Re-anchored 2026-07-24 (Grade Arc S5): capacity is the HANGAR's GRADE
+  // curve through the one module seam -- the count model is retired.
+  () => sceneSrc.includes('hangarSlotsFor(') && !sceneSrc.includes('.hangarLevel)'),
 );
 
 // ── S4b: THE MACHINE YOU LEAVE FLIES ITSELF OFF ──────────────────────────────────────────

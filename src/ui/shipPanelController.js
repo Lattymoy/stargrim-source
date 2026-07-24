@@ -14,8 +14,8 @@ import { MODULES, moduleAt, placeValid, removeValid } from '../vessel/moduleMode
 import { initCrew, stepCrew, stepCarry, crewAt, placeCrew, storeCrew } from './vesselCrew.js';
 import { crewPortrait } from './crewPortrait.js';
 import { renderHangarPanel } from './hangarPanel.js';
-import { equip, hangarCapacity } from '../game/morphRoster.js';
-import { hangarLevel } from '../vessel/moduleModel.js';
+import { equip } from '../game/morphRoster.js';
+import { hangarSlotsFor } from '../vessel/moduleEffects.js';
 import {
   playUiOpen,
   playUiClose,
@@ -224,7 +224,7 @@ export class ShipPanelController {
         progress: this._progress,
         t: o.t,
         roster: (this._game && this._game.morphs) || { slots: [], equipped: -1 },
-        cap: hangarCapacity(hangarLevel(this.ship)),
+        cap: hangarSlotsFor(this.ship),
         crewed: this.hangarCrewed(),
       });
     } else {

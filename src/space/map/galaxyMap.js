@@ -87,6 +87,11 @@ export class GalaxyMap {
     // map binds is overlaid through it, so the ONLY neutron stars drawn (and the
     // only ones galaxyField reads for regional influence) are real gates.
     this.gatesOf = opts.gatesOf || (() => null);
+    // ── THE FOG HOOK (Grade Arc S5) ── the host supplies the visible node-
+    // index set (SENSORS radius + everything discovered), or null for no fog.
+    // Hidden nodes are not drawn, their lanes are not drawn, and a tap cannot
+    // select them: sight gates where you can go.
+    this.visibleOf = opts.visibleOf || (() => null);
 
     this.seed = 0x51a2b;
     this.typeIdx = -1;
@@ -376,10 +381,13 @@ export class GalaxyMap {
 
   _selectAt(px, py) {
     if (!this.galaxy) return;
+    const vis = this.visibleOf();
     const [gx, gy] = this.unproject(px, py);
     let best = null;
     let bestD = 1e9;
-    for (const n of this.galaxy.nodes) {
+    for (let i = 0; i < this.galaxy.nodes.length; i++) {
+      if (vis && !vis.has(i)) continue; // fogged: sight gates where you can go
+      const n = this.galaxy.nodes[i];
       const d = Math.hypot(n.x - gx, n.y - gy);
       if (d < bestD) {
         bestD = d;
@@ -449,12 +457,16 @@ export class GalaxyMap {
     ctx.imageSmoothingEnabled = false;
     // route links (the warp graph): a faint continuous lane with crisp pixel
     // "travel" pips marching along it — a star-chart hyperlane, not a plain line.
+    const vis = this.visibleOf();
     if (this.galaxy.edges) {
       ctx.globalCompositeOperation = 'lighter';
       const gnodes = this.galaxy.nodes;
       const PIP_GAP = 6; // px between pips
       for (let e = 0; e < this.galaxy.edges.length; e++) {
         const ed = this.galaxy.edges[e];
+        // a lane into the fog is not shown -- you can only warp along links
+        // you can see (Warp & Travel, re-keyed to SENSORS)
+        if (vis && (!vis.has(ed[0]) || !vis.has(ed[1]))) continue;
         const a = gnodes[ed[0]];
         const b = gnodes[ed[1]];
         const [ax, ay] = this.project(a.x, a.y);
@@ -483,7 +495,9 @@ export class GalaxyMap {
     ctx.globalCompositeOperation = 'lighter';
     const baseGlow = Math.max(3, Math.round(2 + this.cam.zoom * 1.5));
     const coreNode = this.galaxy.hasBlackHole ? this.galaxy.nodes[0] : null;
-    for (const n of this.galaxy.nodes) {
+    for (let ni = 0; ni < this.galaxy.nodes.length; ni++) {
+      const n = this.galaxy.nodes[ni];
+      if (vis && !vis.has(ni)) continue; // fogged systems do not exist to the eye
       if (n === coreNode) continue; // the core renders as its black hole, drawn below
       const [px, py] = this.project(n.x, n.y);
       // neutron-star systems render as a large prominent sprite (the redesigned render),

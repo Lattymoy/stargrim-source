@@ -242,3 +242,35 @@ export function shortestPath(adj, nodes, from, to) {
   path.reverse();
   return path;
 }
+
+/**
+ * The fog-of-war reach (Grade Arc S5): every node within `radius` hops of
+ * `from` over the adjacency lists. Infinity = the whole graph. Pure BFS —
+ * a shortest path to any node inside the set stays inside the set, so a
+ * visible target is always reachable through visible links.
+ * @param {number[][]} adj neighbour-index lists per node
+ * @param {number} from starting node index
+ * @param {number} radius hop budget (>= 0, or Infinity)
+ * @returns {Set<number>} reachable node indices, `from` included
+ */
+export function hopsWithin(adj, from, radius) {
+  const seen = new Set();
+  if (!Array.isArray(adj) || from == null || from < 0 || from >= adj.length) return seen;
+  seen.add(from);
+  if (!(radius > 0)) return seen;
+  let frontier = [from];
+  let hops = 0;
+  while (frontier.length && hops < radius) {
+    const next = [];
+    for (const i of frontier) {
+      for (const j of adj[i] || []) {
+        if (seen.has(j)) continue;
+        seen.add(j);
+        next.push(j);
+      }
+    }
+    frontier = next;
+    hops++;
+  }
+  return seen;
+}

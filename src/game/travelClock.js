@@ -14,6 +14,8 @@
 // when you go down, which is why banking before a payroll tick matters.
 // ─────────────────────────────────────────────────────────────
 import { settlePayroll, applySettlement } from '../starfarer/wages.js';
+import { galleyDiscountFor } from '../vessel/moduleEffects.js';
+import { markDiscovered } from './gameState.js';
 import { countStack, spendStack } from '../inventory/stacks.js';
 import { resetDangerOnGalaxy } from './danger.js';
 
@@ -33,6 +35,11 @@ export function advanceTravel(game, prevSystemSeed) {
   const now = game.location.systemSeed;
   if (now == null || now === prevSystemSeed) return null;
 
+  // ── DISCOVERY (Grade Arc S5) ── visited systems stay revealed forever;
+  // this arrival seam is the one place a new system is committed, so it is
+  // the one place the fog learns.
+  markDiscovered(game, game.location.galaxySeed + '/' + now);
+
   if (!game.progress) game.progress = { discovered: {}, missions: [], flags: {} };
   game.progress.systemsVisited = (game.progress.systemsVisited || 0) + 1;
   const n = game.progress.systemsVisited;
@@ -42,7 +49,9 @@ export function advanceTravel(game, prevSystemSeed) {
 
   const hold = game.ship && Array.isArray(game.ship.cargo) ? game.ship.cargo : [];
   const purse = countStack(hold, 'glint');
-  const settlement = settlePayroll(crew, n, purse);
+  // The GALLEY's grade discounts every crew glint cost (Grade Arc S5).
+  const discount = galleyDiscountFor(game.ship && game.ship.modules);
+  const settlement = settlePayroll(crew, n, purse, discount);
 
   // Spend first, and only what settlePayroll actually committed to. It pays
   // cheapest-first and stops when the purse runs out, so `spent` is already

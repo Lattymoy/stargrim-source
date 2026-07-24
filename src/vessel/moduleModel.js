@@ -75,11 +75,13 @@ export const HANGAR_COST_STUB = 0;
 // middle, command (forward). A flat block, no taper.
 export function startingShip() {
   const r = 3; // top row of the strip (vertically centred in the 8-row grid)
+  // THE E START (Grade Arc S5): every starting module begins at the ladder's
+  // floor; the grade is the only growth path from here.
   return [
-    { type: 'engine', col: 3, row: r, w: 2, h: 2 },
-    { type: 'reactor', col: 5, row: r, w: 2, h: 2 },
-    { type: 'quarters', col: 7, row: r, w: 2, h: 2 },
-    { type: 'command', col: 9, row: r, w: 2, h: 2 },
+    { type: 'engine', col: 3, row: r, w: 2, h: 2, grade: 'E' },
+    { type: 'reactor', col: 5, row: r, w: 2, h: 2, grade: 'E' },
+    { type: 'quarters', col: 7, row: r, w: 2, h: 2, grade: 'E' },
+    { type: 'command', col: 9, row: r, w: 2, h: 2, grade: 'E' },
   ];
 }
 

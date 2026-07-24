@@ -53,6 +53,28 @@ combat revisit), crafting (named future block).
 
 ## Log
 
+- **S5 SHIPPED 2026-07-24.** Modules are LIVE. New pure seam
+  `src/vessel/moduleEffects.js` (grades E-default, build-once for the ten
+  graded types, structural exempt, the upgrade ACTION with the S+ cap -- its
+  COST is Q11, posed to Mac; the SEAT GAP flagged: stationedProf floors at 1
+  until the seat->starfarer mapping exists). Wired whole: HANGAR slots
+  through the grade curve at both capacity call sites (the count model
+  retired; E grants nothing over hangarless BY LAW); QUARTERS cap blocks a
+  full-bunk hire from even being a tap target; REACTOR free-jump rolls
+  inside spendCores, the one spend seam, before the purse check so a free
+  hop can carry an empty purse; SENSORS fog is real -- pure `hopsWithin`
+  BFS in linkGraph, visible = radius-set UNION everything ever discovered,
+  discovery marked at the travelClock arrival seam + home marked at boot,
+  galaxyMap render + targeting gated, S+ = no fog at all; CARGO's
+  distinct-slot cap on the hold (overflow stays in surfaceInv, still
+  droppable); GALLEY discounts every crew glint cost (wages + hire fee) on
+  the 5-grain with the 5 floor. startingShip seeds every module E; legacy
+  saves hydrate at restoreGame. Gate `grade-modules.test.mjs` 19
+  assertions, red-proven twice (a discount inverted to a surcharge fired
+  three; a BFS off-by-one fired the radius walk -- the first break attempt
+  missed the real loop and was redone against it, recorded here).
+  `wreck-claim-confirm` re-anchored on the seam (its hangar leg now climbs
+  E->C to earn the free slot, honoring E-grants-nothing). 102/102 fast.
 - **S4 CORRECTION 2026-07-24 (Mac caught it):** the "melee pose is an
   authoring need" claim was WRONG -- figure.js has always carried the
   two-handed blade (`blade` carry + `slash` swing, figureSlashPhase's
@@ -64,6 +86,28 @@ combat revisit), crafting (named future block).
   the hit lands on the pose's impact frame by construction. Gate leg added,
   red-proven (an invented cadence fires). The error's root: trusting the
   On-Foot arc's prose over an exhaustive read of the pose keys.
+- **S5 SHIPPED 2026-07-24.** Modules are LIVE. New pure seam
+  `src/vessel/moduleEffects.js` (grades E-default, build-once for the ten
+  graded types, structural exempt, the upgrade ACTION with the S+ cap -- its
+  COST is Q11, posed to Mac; the SEAT GAP flagged: stationedProf floors at 1
+  until the seat->starfarer mapping exists). Wired whole: HANGAR slots
+  through the grade curve at both capacity call sites (the count model
+  retired; E grants nothing over hangarless BY LAW); QUARTERS cap blocks a
+  full-bunk hire from even being a tap target; REACTOR free-jump rolls
+  inside spendCores, the one spend seam, before the purse check so a free
+  hop can carry an empty purse; SENSORS fog is real -- pure `hopsWithin`
+  BFS in linkGraph, visible = radius-set UNION everything ever discovered,
+  discovery marked at the travelClock arrival seam + home marked at boot,
+  galaxyMap render + targeting gated, S+ = no fog at all; CARGO's
+  distinct-slot cap on the hold (overflow stays in surfaceInv, still
+  droppable); GALLEY discounts every crew glint cost (wages + hire fee) on
+  the 5-grain with the 5 floor. startingShip seeds every module E; legacy
+  saves hydrate at restoreGame. Gate `grade-modules.test.mjs` 19
+  assertions, red-proven twice (a discount inverted to a surcharge fired
+  three; a BFS off-by-one fired the radius walk -- the first break attempt
+  missed the real loop and was redone against it, recorded here).
+  `wreck-claim-confirm` re-anchored on the seam (its hangar leg now climbs
+  E->C to earn the free slot, honoring E-grants-nothing). 102/102 fast.
 - **S4 CORRECTION 2026-07-24 (Mac caught it):** the "melee pose is an
   authoring need" claim was WRONG -- figure.js has always carried the
   two-handed blade (`blade` carry + `slash` swing, figureSlashPhase's

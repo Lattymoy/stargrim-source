@@ -20,6 +20,8 @@
 // What COSTS:
 //   - Every system->system hop in the galaxy. That is the whole of it.
 
+import { reactorFreeJumpPctFor } from '../vessel/moduleEffects.js';
+
 export const WARP_CORE_ID = 'warpcore';
 /** Cores burned per hop. Flat — the locked MVP defers hop-scaling. */
 export const CORES_PER_HOP = 1;
@@ -57,6 +59,13 @@ export function canAffordWarp(game, cost = CORES_PER_HOP) {
  */
 export function spendCores(game, cost = CORES_PER_HOP) {
   if (cost <= 0) return true;
+  // ── THE REACTOR'S FREE JUMP (Grade Arc S5) ── each hop rolls the module's
+  // grade-set chance to consume no core (0..50%, Proficiency-multiplied).
+  // Math.random by design: a live run event, not seeded identity -- the same
+  // house rule the death and injury rolls follow. Rolled BEFORE the purse
+  // check so a free jump can carry an empty purse through.
+  const freePct = reactorFreeJumpPctFor(game && game.ship && game.ship.modules);
+  if (freePct > 0 && Math.random() * 100 < freePct) return true;
   if (!canAffordWarp(game, cost)) return false;
   const cargo = game.ship.cargo;
   let left = cost;

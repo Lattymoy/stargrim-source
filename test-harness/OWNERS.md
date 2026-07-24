@@ -65,6 +65,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | game-state.test.mjs | SPINE |
 | grade-cavern.test.mjs | GRADE |
 | grade-ladder.test.mjs | GRADE |
+| grade-modules.test.mjs | GRADE |
 | grade-records.test.mjs | GRADE |
 | grade-surface.test.mjs | GRADE |
 | graphics-settings.test.mjs | SURFACE |

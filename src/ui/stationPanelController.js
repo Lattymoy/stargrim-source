@@ -21,7 +21,8 @@ import { crewPortrait } from './crewPortrait.js';
 import { drawText, GLYPH_H } from './pixelText.js';
 import { generate } from '../starfarer/generator.js';
 import { recruit } from '../starfarer/roster.js';
-import { glintPerSystem } from '../starfarer/wages.js';
+import { glintPerSystem, discountedWage } from '../starfarer/wages.js';
+import { galleyDiscountFor, quartersCapFor } from '../vessel/moduleEffects.js';
 import { countStack, spendStack } from '../inventory/stacks.js';
 import { faces, DESIGNS, selectDesign, applyPaint, renderVesselInto } from '../vessel/vessel.js';
 
@@ -40,10 +41,13 @@ const PAINT_SEEDS = [0, 7, 23, 41, 88, 137, 219, 404, 777];
  * Six systems of upkeep up front: enough that a full roster is a real decision,
  * cheap enough that one hire is not a run-ending commitment.
  */
-export function hireFee(sf) {
+export function hireFee(sf, discount = 0) {
   if (!sf) return 0;
   const perSystem = (sf.wageGlint || 0) / (sf.payEvery > 0 ? sf.payEvery : 1);
-  return Math.max(5, Math.round((perSystem * 6) / 5) * 5);
+  const raw = Math.max(5, Math.round((perSystem * 6) / 5) * 5);
+  // The GALLEY discounts ALL crew glint costs (Grade Arc S5) -- the signing
+  // fee included, on the same grain and floor as a wage.
+  return discountedWage(raw, discount);
 }
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -196,7 +200,7 @@ export class StationPanelController {
     if (this.sel === 'hire' || this.sel === 'crew') {
       let hh = h;
       if (this.sel === 'crew') {
-        const rate = glintPerSystem(this.roster.starfarers);
+        const rate = glintPerSystem(this.roster.starfarers, this._discount());
         drawText(ctx, 'UPKEEP', x, y + h - GLYPH_H, {
           scale: 1,
           color: P.label,
@@ -332,8 +336,10 @@ export class StationPanelController {
 
     // action
     const aboard = this.sel === 'crew';
-    const fee = hireFee(sf);
-    const afford = aboard || this.glint >= fee;
+    const fee = hireFee(sf, this._discount());
+    // A blocked hire is not a target: unaffordable OR the bunks are full
+    // (QUARTERS cap, Grade Arc S5) -- the tap does nothing either way.
+    const afford = aboard || (this.glint >= fee && this._underCap());
     const bw = 96,
       bh = GLYPH_H + 12;
     const bx = x + w - bw,
@@ -516,7 +522,19 @@ export class StationPanelController {
   // ── roster moves ─────────────────────────────────────────────────────────
   /** Can the hold cover this hire? */
   canAfford(sf) {
-    return this.glint >= hireFee(sf);
+    return this.glint >= hireFee(sf, this._discount());
+  }
+
+  /** The GALLEY's live discount on all crew glint costs (Grade Arc S5). */
+  _discount() {
+    return galleyDiscountFor(this.game && this.game.ship && this.game.ship.modules);
+  }
+
+  /** The QUARTERS cap: hires stop at the bunk count (Grade Arc S5). */
+  _underCap() {
+    const cap = quartersCapFor(this.game && this.game.ship && this.game.ship.modules);
+    const living = (this.roster.starfarers || []).filter((s) => s && s.alive).length;
+    return living < cap;
   }
 
   hire(id) {
@@ -525,7 +543,8 @@ export class StationPanelController {
     const sf = this.pool[i];
     // ALL OR NOTHING. spendStack refuses a short purse outright, so there is no
     // path where the fee is taken and the hire does not happen.
-    if (!spendStack(this.purse, 'glint', hireFee(sf))) return false;
+    if (!this._underCap()) return false; // the bunks are the wall (QUARTERS cap)
+    if (!spendStack(this.purse, 'glint', hireFee(sf, this._discount()))) return false;
     this.pool.splice(i, 1);
     // STAMP THE PAY CLOCK. wages.js says lastPaidAt is run state set by the
     // caller, and this is that caller. Left null, systemsSincePaid() counts from

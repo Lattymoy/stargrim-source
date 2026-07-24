@@ -24,6 +24,9 @@ import { GalaxyMap } from './galaxyMap.js';
 import { isCoreSystem } from './galaxyGen.js';
 import { gateKindAt, resolveGateWarp } from '../neutronGates.js';
 import { spendCores, canAffordWarp } from '../warpCores.js';
+import { hopsWithin } from './linkGraph.js';
+import { sensorsRadiusFor } from '../../vessel/moduleEffects.js';
+import { isDiscovered } from '../../game/gameState.js';
 import {
   startCollapse,
   tickCollapse,
@@ -122,7 +125,13 @@ export class MapScene extends Scene {
     // target + button from the orbit state every frame, and DESCEND calls
     // requestTransition directly. GalaxyMap's own tap-select still fires but is
     // overridden each frame, so it has no visible effect.
-    this.map = new GalaxyMap({ gatesOf: () => (this._game ? this._game.gates : null) });
+    this.map = new GalaxyMap({
+      gatesOf: () => (this._game ? this._game.gates : null),
+      // ── THE FOG (Grade Arc S5) ── SENSORS hop radius from the vessel's own
+      // position, union everything ever discovered. null = no fog (an S+
+      // sensors array sees the whole galaxy).
+      visibleOf: () => this._visibleSet(),
+    });
     this.map.setViewport(W, H, this._dpr);
     // bind to the galaxy the player is in, if the location carries one
     if (game.location && game.location.galaxySeed != null) {
@@ -163,6 +172,29 @@ export class MapScene extends Scene {
     return n ? { x: n.x, y: n.y, r: 0 } : { x: 0, y: 0, r: 0 };
   }
   // the node the player is currently at (by systemSeed), else the one nearest centre
+  /** The fog's visible node set for the CURRENT galaxy, cached per state. */
+  _visibleSet() {
+    const game = this._game;
+    const g = this.map && this.map.galaxy;
+    if (!game || !g || !g.adj || !g.nodes) return null;
+    const radius = sensorsRadiusFor(game.ship && game.ship.modules);
+    if (!(radius < Infinity)) return null; // whole-galaxy sight: no fog at all
+    const curId = this._vessel ? this._vessel.bodyId : this._currentSystemIdx(game);
+    const cur = typeof curId === 'number' ? curId : this._currentSystemIdx(game);
+    const nDisc = game.progress ? Object.keys(game.progress.discovered || {}).length : 0;
+    const key =
+      (game.location && game.location.galaxySeed) + ':' + cur + ':' + radius + ':' + nDisc;
+    if (this._visCache && this._visCache.key === key) return this._visCache.set;
+    const set = hopsWithin(g.adj, cur, radius);
+    const gal = game.location && game.location.galaxySeed;
+    for (let i = 0; i < g.nodes.length; i++) {
+      if (set.has(i)) continue;
+      if (isDiscovered(game, gal + '/' + g.nodes[i].systemSeed)) set.add(i);
+    }
+    this._visCache = { key, set };
+    return set;
+  }
+
   _currentSystemIdx(game) {
     const ns = this.map && this.map.galaxy ? this.map.galaxy.nodes : null;
     if (!ns || !ns.length) return 0;
@@ -801,7 +833,9 @@ export class MapScene extends Scene {
     const [wx, wy] = this.map.unproject(cx * (this._dpr || 1), cy * (this._dpr || 1));
     let best = -1;
     let bestD = 1e9;
+    const visTap = this._visibleSet();
     for (let i = 0; i < ns.length; i++) {
+      if (visTap && !visTap.has(i)) continue; // the fog is not a target (S5)
       const d = Math.hypot(ns[i].x - wx, ns[i].y - wy);
       if (d < bestD) {
         bestD = d;
@@ -823,6 +857,11 @@ export class MapScene extends Scene {
     const g = this.map.galaxy;
     if (target < 0 || target === cur || !g || !g.adj || !g.nodes) {
       this._plan = null;
+      return;
+    }
+    const vis = this._visibleSet();
+    if (vis && !vis.has(target)) {
+      this._plan = null; // sight gates where you can go (S5)
       return;
     }
     const path = shortestPath(g.adj, g.nodes, cur, target);

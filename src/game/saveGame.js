@@ -17,6 +17,7 @@ import { createGameState } from './gameState.js';
 import { gameClock } from '../space/gameClock.js';
 import { sanitizeStarfarer } from '../starfarer/generator.js';
 import { hydrateSpecGrade } from '../morph/morphgen.js';
+import { hydrateModuleGrades } from '../vessel/moduleEffects.js';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'stargrim-save-v1';
@@ -56,6 +57,7 @@ export function restoreGame(json) {
     out.crew.starfarers.forEach(sanitizeStarfarer);
   if (out.morphs && Array.isArray(out.morphs.slots))
     out.morphs.slots.forEach((sp) => sp && hydrateSpecGrade(sp));
+  if (out.ship) hydrateModuleGrades(out.ship.modules); // placed modules gain the E floor (S5)
   return out;
 }
 
