@@ -313,7 +313,8 @@ t.ok('a wreck that carries a spec renders and claims AS that spec, never a rerol
 t.ok('a dims-less forfeited buggy routes to the authored builder, not the throwing one', () => {
   const wr = stripCode(readFileSync('src/space/wreckRender.js', 'utf8'));
   const i = wr.indexOf('spec.body.buggy.family');
-  return i > -1 && wr.slice(i, i + 220).includes('buildRover(WRECK_PAL)');
+  // the routing law is the assert; the palette is the spec's own since morph-livery
+  return i > -1 && wr.slice(i, i + 260).includes('buildRover(PAL)');
 });
 
 t.ok('a surface reset clears the machines left behind', () => {

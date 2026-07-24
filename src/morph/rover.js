@@ -60,10 +60,69 @@ const PRESETS = {
     frameD: [54, 58, 66],
     light: [255, 236, 170],
   },
+  // ── the SWITCH liveries ([[Codebase Audit 2026-07-23e]], Mac's order: a
+  //    machine you switch to has ITS OWN colour -- never the default scheme).
+  //    Painted surfaces re-hued; the hardware (metal, tire, frame) stays
+  //    shared fleet stock, in each preset's own key.
+  VERDE: {
+    hull: [178, 196, 168],
+    accent: [58, 124, 74],
+    trim: [30, 66, 42],
+    metal: [98, 104, 108],
+    metalD: [50, 54, 56],
+    glass: [140, 196, 160],
+    tire: [28, 30, 28],
+    hub: [138, 146, 138],
+    rim: [90, 96, 90],
+    frame: [116, 124, 118],
+    frameD: [52, 58, 54],
+    light: [236, 255, 190],
+  },
+  MIDNIGHT: {
+    hull: [52, 56, 78],
+    accent: [96, 108, 190],
+    trim: [28, 30, 52],
+    metal: [92, 96, 108],
+    metalD: [46, 48, 58],
+    glass: [140, 160, 230],
+    tire: [24, 24, 30],
+    hub: [116, 120, 134],
+    rim: [76, 80, 94],
+    frame: [84, 88, 106],
+    frameD: [42, 44, 56],
+    light: [200, 220, 255],
+  },
+  ROSEGOLD: {
+    hull: [214, 186, 178],
+    accent: [178, 108, 96],
+    trim: [96, 50, 44],
+    metal: [118, 108, 106],
+    metalD: [58, 52, 52],
+    glass: [230, 170, 160],
+    tire: [30, 28, 28],
+    hub: [150, 138, 134],
+    rim: [100, 90, 88],
+    frame: [128, 116, 114],
+    frameD: [60, 54, 54],
+    light: [255, 224, 200],
+  },
 };
 
 // wheel layout (model units) so the physics layer can place/sample each wheel.
 export const ROVER = { WX: [8, 0, -8], TY: 6.0, R: 2.7, CZ: 2.7, EXT: 13.0 };
+
+// The livery a spec OWNS. Deterministic off the spec's existing v roll (no
+// schema change; v snapshots with the wreck, so a forfeited machine keeps its
+// coat through persistence and back into your hands). The AUTHORED issued
+// machine (no proc body) is the one machine whose own colour IS the default.
+const LIVERY_ORDER = ['DESERT', 'SPECTRE', 'CERBERUS', 'VERDE', 'MIDNIGHT', 'ROSEGOLD'];
+export function liveryFor(spec) {
+  if (!spec || !spec.body || !spec.body.buggy || !spec.body.buggy.family)
+    return makePalette('ALLIANCE');
+  const v = typeof spec.v === 'number' ? spec.v : 0;
+  const idx = Math.min(LIVERY_ORDER.length - 1, Math.floor(v * LIVERY_ORDER.length));
+  return makePalette(LIVERY_ORDER[idx]);
+}
 
 export function makePalette(themeName = 'ALLIANCE') {
   const THEME = { ...PRESETS[themeName] };

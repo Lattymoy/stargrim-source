@@ -57,6 +57,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | loot-payout.test.mjs | ECONOMY |
 | model-floor.test.mjs | META |
 | materials.test.mjs | ECONOMY |
+| morph-livery.test.mjs | MORPH |
 | morph-attack.test.mjs | MORPH |
 | morph-fold.test.mjs | MORPH |
 | morph-icon.test.mjs | VESSEL |

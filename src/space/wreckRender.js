@@ -24,6 +24,7 @@ import {
   buildShip,
   renderRoverSprite,
   renderRoverShadow,
+  liveryFor,
 } from '../morph/rover.js';
 import { elevAt, roverGroundH, tempAmt, SUN, WATER_LVL, WATER_FLOOR } from './terrainKernel.js';
 import { RENDER_FEATURES } from './renderFeatures.js';
@@ -117,17 +118,21 @@ function wreckFaces(w) {
   if (!WRECK_PAL) WRECK_PAL = makePalette('DESERT');
   // A dynamic site CARRIES its machine -- a forfeited starter has no seed that rerolls it.
   const spec = w.spec || generateMorphSpec(w.morphSeed);
+  // A FUNCTIONAL machine is not a corpse: it wears the livery the spec owns
+  // (Mac's order -- wreckage keeps its own colour, never the default or the
+  // rust). The dead keep WRECK_PAL.
+  const PAL = w.state === 'FUNCTIONAL' ? liveryFor(spec) : WRECK_PAL;
   let base;
   if (w.form === 'bot')
     base = buildWalker(
-      WRECK_PAL,
+      PAL,
       { phase: 0, mov: 0, m: 1, t: 0 },
       spec.body.bot.dims,
       spec.body.bot.topo,
     );
   else if (w.form === 'ship')
     base = buildShip(
-      WRECK_PAL,
+      PAL,
       { s: 1, t: 0, gear: 1, thrust: 0 },
       spec.body.ship.dims,
       spec.body.ship.topo,
@@ -142,9 +147,8 @@ function wreckFaces(w) {
   // the dims-less routing ([[Critical Rules]]): a spec with no buggy geometry is the
   // AUTHORED machine, and buildProcBuggy throws in sectionRing without dims. The starter is
   // exactly that spec, and a forfeited starter is now a wreck this function must draw.
-  else if (spec.body && spec.body.buggy && spec.body.buggy.family)
-    base = buildProcBuggy(WRECK_PAL, spec);
-  else base = buildRover(WRECK_PAL);
+  else if (spec.body && spec.body.buggy && spec.body.buggy.family) base = buildProcBuggy(PAL, spec);
+  else base = buildRover(PAL);
   // prepare ONCE: breaches, scorch, lights, buckling and settling are fixed for
   // this site forever, and only the fire reads phase. Repainting through the full
   // pass spent 90% of every repaint recomputing a hull that could not change --

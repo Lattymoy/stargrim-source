@@ -26,6 +26,7 @@ import {
   renderRoverShadow,
   roverRotate,
   ROVER,
+  liveryFor,
 } from '../morph/rover.js';
 
 import { driveFoot } from '../morph/drive.js';
@@ -1690,7 +1691,9 @@ function sizeMorphBuffers() {
   // there a spec" but "does the spec carry a body to build" -- and for the starter the honest
   // answer is buildRover, which is the machine that spec describes.
   const procBuggy = !!(playerSpec && playerSpec.body && playerSpec.body.buggy.family);
-  roverFaces = procBuggy ? buildProcBuggy(RC, playerSpec) : buildRover(RC);
+  // A claimed machine wears ITS OWN livery (Mac: never the default scheme on a
+  // switch); the issued authored machine is the one whose own colour is ALLIANCE.
+  roverFaces = procBuggy ? buildProcBuggy(liveryFor(playerSpec), playerSpec) : buildRover(RC);
   // enemy bodies are rover-class: they SHARE the player buffer geometry (deriving from roverBuf
   // kills the anchor-desync class). ENEMY_PAL = ALLIANCE with the blue identity channels swapped
   // for a hostile crimson, so enemies light + shade correctly like any build. (proto 490-519)

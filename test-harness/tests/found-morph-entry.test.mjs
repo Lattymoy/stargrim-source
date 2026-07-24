@@ -178,7 +178,8 @@ t.ok(
   'the render routes on geometry, not on the mere presence of a spec',
   () =>
     worldSrc.includes('playerSpec.body.buggy.family') &&
-    worldSrc.includes('procBuggy ? buildProcBuggy(RC, playerSpec) : buildRover(RC)'),
+    // [[morph-livery]] moved the proc palette to the spec's own coat; the routing law is unchanged.
+    worldSrc.includes('procBuggy ? buildProcBuggy(liveryFor(playerSpec), playerSpec) : buildRover(RC)'),
 );
 
 t.ok('wheelOffsets survives a spec with no wheels', () => {
