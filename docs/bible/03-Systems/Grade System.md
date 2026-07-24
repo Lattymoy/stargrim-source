@@ -176,7 +176,7 @@ get tuned together against Mac's cavern balance target.
 | **COMMAND** | Flight Speed, solar system | warp route-web visibility only |
 | **REACTOR** | Warp Core usage | cosmetic; warp cost is a flat 1 core |
 | **HANGAR** | Morph storage | live: capacity = installed hangar count, clamped 6 |
-| **ENGINE** | increase chance of finding higher tier grades | cosmetic |
+| **ENGINE** | weights the grade rolls of world drops (weapons, morphs) and of crew candidates at space stations (LOCKED, Mac) | cosmetic |
 | **GUNNERY** | store and remove -- DEFERRED until the space-combat revisit (Mac) | cosmetic |
 | **SENSORS** | galaxy map; how far you can view other solar system bodies | cosmetic |
 | **QUARTERS** | crew storage | cosmetic; crew spawn per work seat |
@@ -271,8 +271,10 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
 
 **Still open from the first pass:**
 
-1. **ENGINE's find-chance:** higher tiers of what -- found morphs, weapons,
-   materials, all drops?
+1. **ENGINE's find-chance** -- RESOLVED (Mac, 2026-07-24): world drops (weapons,
+   morphs) and **crew at space stations** roll grades weighted by the ENGINE.
+   Materials excluded -- they do not roll grades. This also names the hiring
+   venue: crew come from space stations.
 2. **Morph Storage stat:** today it scales the CRITICAL wreck spill. Graded too,
    kept ungraded, or retired?
 3. ~~Proficiency vs aptitudes~~ -- RESOLVED by precedence: Proficiency replaces
