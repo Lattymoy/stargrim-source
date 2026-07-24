@@ -3,7 +3,7 @@
 **Status:** RECONCILED 2026-06-16 to the as-built model; the CARGO panel was WIRED into the runtime 2026-06-19 -- the weapon swap is live (see the changelog). The earlier
 extraction-grid + Starfarer-gear design (DRAFT 2026-06-04) is SUPERSEDED by the
 morph-combat pivot — see *Superseded model* at the foot. Companion to [[Weapons]]
-(the armament axis), [[Morph Design]] (the Storage stat + the combat unit),
+(the armament axis), [[Morph Design]] (the combat unit),
 [[Vessel Management]] (the Cargo Hold module), and [[Surface Survival]]
 (Survivability).
 
@@ -38,14 +38,14 @@ The **same view represents the surface** (Mac):
 > slot view above is the design target; the dropdown is the current surface
 > representation.
 
-- **On a run, carry = the morph's `Storage` stat** ([[Morph Design]]). The slot
-  count you can haul IS the morph's Storage; extracting a loaded morph is how a
-  haul comes home, so a bigger-Storage morph carries more and risks more.
+- **On a run, carry is unlimited** (Storage RETIRED 2026-07-24, [[Grade System]]).
 - **The persistent safe stash = the CARGO HOLD module** on the ship
-  ([[Vessel Management]]); a bigger Cargo Hold module = more stash slots. This is
-  the old "ship hold" idea, now a physical module you build.
-- **Risk = morph destroyed → its Storage spills as a field pickup → recover it or
-  lose it** ([[Morph Design]] Q7). The ship hold stays safe.
+  ([[Vessel Management]]); its **grade** caps the hold at 8..32 distinct item
+  slots (stacks stay 9999). This is the old "ship hold" idea, now a physical
+  graded module.
+- **Risk = morph destroyed → a grade-keyed material spill (4..14) as a field
+  pickup → recover it or lose it** ([[Morph Design]] Q7). The ship hold stays
+  safe.
 
 ### Settled rules
 
@@ -67,8 +67,8 @@ the taxonomy is **PARKED** at Mac's call — revisit later, not the immediate ne
 step. The as-built panel tiers items by `kind`; entailed cleanups so far:
 
 - **Retired (deleted from the catalog 2026-07-19):** `ammo` (no ammo), `suit`
-  (Survivability is a stat), `backpack` (its carry-expander role is replaced by the
-  morph Storage stat).
+  (Survivability is a stat), `backpack` (carry is unlimited on the ground since
+  2026-07-24; the hold is the constrained container).
 - **`melee` folds into `weapon`** — melee is a weapon *type* now (Greatsword), not
   a separate kind. Also deleted 2026-07-19.
 - **As-built, pending the kinds pass:** `weapon`, `consumable`, `material`,
@@ -87,8 +87,9 @@ footprints `w`×`h`, rotation, stack-merge), a Starfarer carry split (pockets +
 suit grid + backpack), five equipped gear slots
 (Primary/Sidearm/Melee/Suit/Backpack), itemized ammo, and a weapon schema with
 `damage/fireRate/ammoType/magSize`. The morph-combat pivot replaced all of it:
-combat is fought in the morph, carry is the morph's Storage stat, weapons own
-their power via [[Weapons]], and survival is a pilot stat.
+combat is fought in the morph on the surface and by the crew in caverns, ground
+carry is unlimited, weapons own their power via [[Weapons]], and survival is
+the crew's Hitpoints ([[Grade System]]).
 
 **Built code from that model still exists** (flag for housekeeping). Orphaned:
 `src/inventory/grid.js` (the Tetris grid) and `prototypes/inventory-prototype.html`.

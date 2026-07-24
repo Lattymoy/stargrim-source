@@ -4,8 +4,9 @@
 the doc records twelve parked items and one deferred. Header added 2026-07-21 from the
 doc's own build sequence.
 
-Exit the morph and become the piloted starfarer on foot: a fragile, one-hit-kill
-figure that drives, auto-shoots, and can dive back into the morph at any time. In
+Exit the morph and become the piloted starfarer on foot: a fragile figure (their
+Hitpoints 1-7 are the pool since 2026-07-24) that drives, auto-shoots, and can
+dive back into the morph at any time. In
 the future you pick the starfarer to pilot before landing; this arc builds the
 on-foot mode itself.
 
@@ -16,20 +17,22 @@ on-foot mode itself.
   renders at any heading through `renderRoverSprite` (the surface's own renderer).
 - **Weapons come from the figure's pose layers**, not `src/starfarer/weapons.js`
   (DEPRECATED). On foot the weapon is the editor's `shoot` (two-handed rifle) or
-  `pistol` (handgun) pose, nothing else. **Each starfarer rolls a random weapon
-  (rifle or pistol) at generation** (a field on the starfarer record, added to
-  the generator); the on-foot figure uses the piloted starfarer's roll. Until
+  `pistol` (handgun) pose, nothing else on foot today. **Each starfarer rolls a
+  random weapon at generation** -- since 2026-07-24 the pool is **Melee, Pistol
+  or Rifle** (equal thirds), never swappable, the weapon's grade rolled
+  independently ([[Grade System]]); the on-foot figure uses the piloted
+  starfarer's roll (a melee pose is a needed addition). Until
   pick-a-starfarer exists, a stand-in starfarer's roll is used.
 - **Combat is auto-shoot, same as the morph.** The figure fires automatically
   when an enemy comes into range, mirroring the morph's auto-combo trigger. No
   tap-to-fire.
 - **No smash on foot.** The action button keeps its combat ring as a state read,
   but there is no smash ability behind it on foot.
-- **One-hit-kill.** Any enemy hit drops the starfarer. With the morph you have an
-  HP buffer; on foot you spend real risk. This aligns with the [[Starfarers]]
-  permadeath spine (the death roll / blood marks); that system is not yet coded,
-  so the on-foot death starts as an **interim** (drop + respawn / back in the
-  morph) and gets wired to the real death roll when [[Starfarers]] lands.
+- **Hitpoints (reconciled 2026-07-24; supersedes the one-hit-kill rule).** The
+  starfarer's Hitpoints (1-7 by grade) are the on-foot pool -- any enemy hit costs
+  exactly 1. At zero: the [[Grade System]] injury roll (grade-weighted injury vs
+  death; injured crew perma-die at zero). Until that lands, the interim (drop +
+  back in the morph) stands.
 - **No mode change during combat.** The morph / foot toggle is the action
   button's OUT-OF-COMBAT job: morph + no combat = exit-suit, on foot + no combat =
   enter-morph. In combat you are committed to your current mode (morph + combat =
@@ -92,10 +95,10 @@ deliberate portrait-vs-gameplay-sprite split.
    enemy render currently live inside `updateMorph` / `renderMorph`, both skipped
    on foot, so the figure needs its OWN in-range trigger + render path in the
    on-foot branch (see Audit follow-ups).
-5. **One-hit-kill + death.** Any enemy hit drops the figure (`dead` pose) and ends
-   the on-foot life. Interim consequence until the [[Starfarers]] death roll
-   exists (a down + back-in-morph, or a simple respawn). Diving back into the
-   morph is the safety.
+5. **Hitpoints + the injury roll (reconciled 2026-07-24).** Hits drain the 1-7
+   pool one per hit; zero triggers the [[Grade System]] injury roll (interim: a
+   down + back-in-morph until that lands). Diving back into the morph is the
+   safety.
 6. **Wear the starfarer.** Map a starfarer's palette onto `figure.js` so the
    on-foot body shows that pilot's colors. Can start from the generic look and
    layer this in.

@@ -158,8 +158,12 @@ locked surface combat.
 - No changes to surface combat, the two live morphs, or the locked feel layer.
 - No port of project-final's FPS grammar: no free-fire projectiles at the
   player, no re-tracking aim, no suppression, no player-side changes at all.
-- No new player weapons or loadout work (the greatsword/heavybolt strings are
-  the player kit here too).
+- ~~No new player weapons or loadout work (the greatsword/heavybolt strings are
+  the player kit here too).~~ **SUPERSEDED 2026-07-24 ([[Grade System]]):
+  caverns are CREW-ONLY -- the morph never enters. The cavern kit is the crew
+  weapon classes (Melee / Pistol / Rifle) on the crew-weapon balance table; foe
+  HP rescales to hit-counts (slammer 8, lancer 5, husk 8, ravager 5, idol 14,
+  flicker 5); one foe hit costs the piloted crew exactly 1 Hitpoint.**
 - The assembler's generation levers (loops, recipe constraints) stay in the
   [[Dungeon Assembler Arc]]; this arc consumes its output.
 

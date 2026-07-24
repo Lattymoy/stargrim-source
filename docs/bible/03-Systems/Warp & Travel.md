@@ -59,9 +59,11 @@ linked to, and can **see** (fog of war, below).
   `generateGalaxy` carries it, `galaxyMap` draws it. **Look (LOCKED 2026-06-16):**
   a **pixel hyperlane** — a faint lane with crisp travel-pips marching along it (a
   star-chart, not plain lines), Mac-approved.
-- **Fog of war (LOCKED):** the network is **fogged** — you do not see the whole web.
-  **Piloting** lifts it (below). You can only warp along links you can see, so sight
-  gates where you can go.
+- **Fog of war (LOCKED; re-keyed 2026-07-24):** the network is **fogged** — you do
+  not see the whole web. The **SENSORS module's grade** lifts it: visible hop radius
+  1..whole-galaxy ([[Grade System]]), visited systems stay revealed forever. You can
+  only warp along links you can see, so sight gates where you can go. (The old
+  Piloting reveal is retired with the aptitude set.)
 
 ---
 
@@ -124,19 +126,16 @@ counted or spent):
 
 ---
 
-## Stat ties (per [[Vessel Management]]; into the parked stat model)
+## Stat ties (reconciled to [[Grade System]], 2026-07-24)
 
-Warp wires into two of the four Starfarer **aptitudes** (assigned per-seat stats —
-[[Starfarers]]). The module specifics are locked in [[Vessel Management]] (COMMAND +
-REACTOR, 2026-06-16); the full stat model is still parked (Q4, [[Morph Design]]).
+The aptitude set is retired; module grades carry the warp roles, boosted by the
+stationed crew member's Proficiency:
 
-- **Piloting → sight (COMMAND seat).** Higher Piloting extends how far the
-  **branching warp pathways** on the map are visible — more lookahead into the route
-  tree. This **is** the fog-of-war reveal. Piloting **no longer sets ship speed**
-  (that COMMAND role was retired 2026-06-16; travel is warp, not a speed/time cross).
-- **Engineering → cost (REACTOR seat).** Warp between systems is **powered by the
-  REACTOR** module; each jump consumes Warp Cores, and the REACTOR Starfarer's
-  **Engineering** sets the cost — higher Engineering → cheaper warp (fewer cores).
+- **SENSORS → sight.** The SENSORS grade sets the fog-of-war hop radius
+  (1..whole galaxy); Proficiency at P5+ adds a step.
+- **REACTOR → cost.** A jump costs one core flat; the REACTOR grade is the
+  chance a jump **consumes no core** (0..50%), multiplied x1.1 per Proficiency
+  point above 1.
 
 Clean split: **Piloting (COMMAND) = how much of the route web you can read;
 Engineering (REACTOR) = how cheaply you can cross it** — where you *can* go vs the

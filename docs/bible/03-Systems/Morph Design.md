@@ -147,10 +147,10 @@ A morph has **three stats** — still lean:
 - **Integrity** — the machine's durability / HP. Magnum high, Bantam low.
 - **Speed / Mobility** — movement (rover + chassis now; starship flight later).
   Bantam high, Magnum low.
-- **Storage** — inventory capacity the morph carries. (Added at Q6: morphs carry
-  inventory, and extracting a *loaded* morph is how a haul comes home — so storage
-  is a real stat with risk/reward weight. How class weights it is open; a natural
-  fit is Magnum high / Bantam low, but TBD.)
+- **Storage — RETIRED (2026-07-24, [[Grade System]]).** On-ground inventory is
+  unlimited; the CRITICAL wreck spill re-keys to the wrecked morph's **grade**
+  (4..14 units). The five graded morph stats are Armor, Shield, Driving / Flight /
+  On-Foot Speed.
 
 **Power is NOT a morph stat — it lives on WEAPONS.** The morph is the chassis
 (toughness + speed + carry); the weapon is the damage. This cleanly separates the machine
@@ -288,8 +288,8 @@ morph"). Instead:
 - **It generalizes the field loop:** devices let you claim **extra** functional
   morphs found in a run, gated by how many you carry. Extracted morphs land in the
   capacity-limited hangar; husks stay loot popups. Destroyed/critical morphs are
-  NOT device-extractable — the chassis is gone, you only recover the Storage spill
-  (Q7).
+  NOT device-extractable — the chassis is gone, you only recover the grade-keyed
+  spill (4..14 by the wreck's grade; Storage retired 2026-07-24).
 - The device is a one-use item carried in inventory ([[Inventory]]; the item-kinds
   taxonomy is parked, but it slots in like any consumable regardless).
 
@@ -388,8 +388,8 @@ passed.
 ### Permanent destruction (Q7 — core SETTLED, degradation parked)
 The destruction sequence (morph Integrity → critical):
 1. **Morph goes CRITICAL** — a state, not an instant delete.
-2. **The Starfarer EJECTS** — survives, now **on foot** (one-hit-fragile, the Q6
-   risk window). Morph-destruction and Starfarer-death stay DISTINCT: you lose the
+2. **The Starfarer EJECTS** — survives, now **on foot** (their Hitpoints 1-7 are
+   the pool, one hit = one point; [[Grade System]]). Morph-destruction and Starfarer-death stay DISTINCT: you lose the
    *machine* here; you lose the *person* only if the on-foot escape then fails. The
    on-foot fragility from Q6 is exactly what this state runs against.
 3. **The morph's STORAGE spills as a PICKUP** — its cargo survives as a

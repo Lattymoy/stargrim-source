@@ -312,21 +312,15 @@ in an audit. Recorded so it is a decision rather than a silent divergence.
 
 ---
 
-## The haul, and its prerequisite
+## The haul (reconciled 2026-07-24)
 
-The haul step is already designed, in [[Morph Design]] Q6:
-
-> **Storage** — inventory capacity the morph carries. Morphs carry inventory, and
-> **extracting a loaded morph is how a haul comes home**.
-
-So extraction needs no new haul mechanic — it ends where the wreck loop ends, and losing
-the machine loses the cargo. That is also what gives the CRITICAL wreck state its meaning:
-*"you only recover the Storage spill."*
-
-**But Storage is not implemented.** `generateMorphSpec` rolls no stats at all — the spec is
-`seed, name, archetype, tier, theme, palette, fx, shape, details, body`. There is no
-`stats` block, so there is no capacity for anything to be limited by. **This is the
-prerequisite for the extraction loop.**
+**Storage is RETIRED** ([[Grade System]]): on-ground carry is unlimited, so the
+haul needs no capacity mechanic at all -- what you pick up, you keep, and
+extraction ends where the wreck loop ends. The CRITICAL wreck state keeps its
+meaning through the **grade-keyed spill**: a downed machine spills the local
+body's material scaled by the wreck's grade, 4..14 units. The old prerequisite
+("morphs need a stats block for Storage") dissolves; the grade field morphs now
+need serves the whole [[Grade System]] instead.
 
 It is also where the procedural body would finally have a gameplay consequence rather than
 a silhouette: [[Buggy Audit 2026-07-19]] measured MULE and LONGHAUL as the two longest
