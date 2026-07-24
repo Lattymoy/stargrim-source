@@ -26,3 +26,29 @@ what is on screen, measure the screen.
 
 Instrumentation is opt-in (`window.__wreckWatch`), because `renderWreckSites` runs every
 frame and an always-on counter allocates per frame for nothing.
+
+## `morph-world-res-capture.mjs` — is the morph on the world's pixel grid?
+
+**Why it exists.** [[Morph Resolution Coherence Arc]] S0. Two reverted ancestors
+argued about this from screenshots; this turns it into a number. Run-lengths of
+identical colour, measured on the MACHINE REGION: a world on a strict N-pixel
+grid yields runs that are multiples of N, so **a world-anchored sprite has zero
+odd-length runs**. Anything else is sub-grid detail — the "high-res sprite pasted
+on a pixel-art world" look.
+
+It renders three panels (today `native`; `classic` RS2 as it ships; the whole
+composite at 1/2 nearest-upscaled once) and reports ink pixels, 1px runs and odd
+runs for each, plus the gallery at `public/visual-changes/morph-world-res/`.
+
+**Two traps it is built against, both of which it fell into first.** It measures
+the PRESENTED frame, never the pre-upscale buffer (at 1/N every sprite pixel is
+trivially 1px and the ruler reads a false red — 906 of them). And its measurement
+window snaps to the pixel lattice, because edges falling mid-block clip runs to
+arbitrary lengths and the ruler then reports odd runs it created itself (61).
+
+**It refuses rather than lies.** The machine is located by the morph post-pass's
+own silhouette inks, not a typed screen box, and a frame without one reports `NO
+MACHINE IN FRAME` — the first cut of this capture measured grass and looked
+entirely healthy. Break-proofed by planting impossible ink values.
+
+Run: `node test-harness/capture/morph-world-res-capture.mjs`
