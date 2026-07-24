@@ -181,8 +181,8 @@ advance after. **Moving between bodies inside one system is not travel** and doe
 not tick, so landing and taking off are free.
 
 **This is what closes the loop.** Cores buy distance; wages charge for it. And
-per [[Starfarers]] crew are not labour but LIVES -- the blood-mark spiral means a
-roster is how many deaths you can absorb -- so running dry on glint does not just
+per [[Starfarers]] crew are not labour but LIVES -- the injury / perma-death model
+means a roster is how many bad rolls you can absorb -- so running dry on glint does not just
 cost money, it costs the buffer between you and the end of the run. When the last
 starfarer walks out, `isRunOver()` is true.
 

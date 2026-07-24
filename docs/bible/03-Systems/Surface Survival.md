@@ -1,6 +1,11 @@
 # Surface Survival (Stargrim)
 
-**Status:** DESIGN, started 2026-06-02 (model LOCKED). The exposure layer: why
+**Status:** DESIGN, started 2026-06-02 (model LOCKED). **Reconciliation
+banner (2026-07-24):** the stat side of this model (`Survivability` /
+TOLERANCE) was RETIRED with the six-stat set ([[Grade System]] /
+[[Starfarers]]). The environmental model below stands as design; its stat
+hook is OPEN -- Mac's call whether the bleed pressure returns in another
+shape. The exposure layer: why
 you can't just walk onto any world. Connects the already-CANON **ecosystem
 gradient** (see [[Universe Objects]] — scorched/temperate/ice by orbital band) to
 the player. One internal **hostility** value per world drives survival, shown to

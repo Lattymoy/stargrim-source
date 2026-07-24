@@ -181,7 +181,8 @@ One stat block per machine (not per form); each form expresses the stats it uses
 **The morph is its own thing.** Morph and Starfarer are **separate lanes** — the
 morph performs purely on its OWN stats (Integrity, Speed/Mobility + its weapon).
 The deployed Starfarer does **not** cross-feed the morph's combat/traversal
-performance (no pilot-aptitude → morph-stat buffs). Clean lanes; dodges the
+performance (no crew-stat → morph-stat buffs; the crew's Proficiency boosts
+MODULES, never the machine -- [[Grade System]]). Clean lanes; dodges the
 pilot × machine balancing trap.
 
 The Starfarer is its own layer: a pilot with **weighted specialization stats**.
@@ -505,9 +506,10 @@ later as an additive flavor twist, never a teardown.
 5. ✅ Enemy Starfarers + morphs (same 3 classes; 4 color-coded factions; player
    not a faction; Amalgam = elite) — settled. Difficulty/danger model LOCKED
    (see above): one authored danger scalar per body, all else derived.
-6. ✅ Found + claimed morphs (field props; functional → on-foot swap at one-hit
-   risk; husk → loot; ownership = extract with it; morphs carry inventory via the
-   Storage stat) — core settled; deeper ideas parked.
+6. ✅ Found + claimed morphs (field props; functional → on-foot swap at the
+   Hitpoints risk window; husk → loot; ownership = extract with it; the Storage
+   stat is RETIRED 2026-07-24, carry is unlimited) — core settled; deeper ideas
+   parked.
 7. ✅ Permanent destruction (morph critical → NPC ejects on foot → storage spills
    as pickup → recover field morph or call one in from vessel) — core settled;
    degradation parked.

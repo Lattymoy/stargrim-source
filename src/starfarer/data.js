@@ -9,10 +9,11 @@
 // Pure data only — no RNG, no generation logic (that lives in generator.js),
 // no Phaser / CONFIG / equipment coupling (deliberately left behind).
 //
-// ALL NUMBERS ARE PROPOSED. The mechanism is a faithful port; the balance
-// (grade spread, personality offsets, mark magnitudes, blood-mark brackets)
-// is tuned later, once the consumers exist (exposure sim, ship interior,
-// ship combat). Do not treat any value here as locked.
+// The GRADE ROLL WEIGHTS are LOCKED (sourced from src/grade/ladder.js,
+// 2026-07-24) and the seven-tier ladder is law. The REST of the numbers here
+// (grade base stats, personality offsets, mark magnitudes, blood-mark
+// brackets) are LEGACY of the superseded six-stat model -- kept functioning
+// until the mark re-fit, not to be treated as live design.
 // ─────────────────────────────────────────────────────────────
 
 import { ROLL_WEIGHTS } from '../grade/ladder.js';

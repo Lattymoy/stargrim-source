@@ -44,8 +44,9 @@ modules, your Warp Cores. It is **not a roguelike reset-to-zero** on each jump.
 - The endurance run **ends on ATTRITION, not a reset.** A full **crew wipe** ends the run; lost
   morphs and dead crew are **permanent costs paid along the way**, not setbacks that undo themselves.
 - **Permadeath is already the across-the-board attrition spine**, so this arc does NOT add a new
-  reset mechanic — it leans on what exists as the run-ender: the [[Starfarers]] blood-mark permadeath
-  spiral ("your first death is the whole run"; recruiting is your resilience buffer) and
+  reset mechanic — it leans on what exists as the run-ender: the [[Starfarers]] injury /
+  perma-death model (reconciled 2026-07-24: grade-weighted survival roll at zero; an injured
+  crew member at zero dies for good; recruiting is your resilience buffer) and
   [[Morph Design]] destructible, hangar-stored morphs (extract-or-lose).
 - **Why keep, grounded:** it fits "survival RPG" + an endurance fantasy, **reuses every built
   system**, and matches Mac's lean. The game also has **no seam for a roguelike meta-layer today**

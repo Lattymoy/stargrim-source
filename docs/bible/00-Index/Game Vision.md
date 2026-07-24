@@ -32,9 +32,10 @@ There is no manual space flight. In a solar system the morph travels by **auto-l
 select a body (or the hub) on the system map, and the starship form traverses to it as an
 authored sequence. Consequences, by design:
 
-- The space-flight-sim scope is dead. Piloting is now a **ship-crew aptitude** — the
-  **COMMAND seat**, governing **warp route-web visibility** ([[Warp & Travel]] /
-  [[Vessel Management]]).
+- The space-flight-sim scope is dead. (Reconciled 2026-07-24: the aptitude set is
+  retired -- the route-web fog is the **SENSORS module's grade** and COMMAND's
+  in-system role is deferred; [[Grade System]] / [[Warp & Travel]] /
+  [[Vessel Management]].)
 - Transit gates are resources and unlocks (range, fuel, clearance), never stick skill.
 - The [[System Schematic Arc]] (already shipped as an Elite-style selection schematic) and
   [[Space Map Arc]] (top-down tiers) are the correct shape and remain the map layer.
