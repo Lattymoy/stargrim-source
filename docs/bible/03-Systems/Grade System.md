@@ -192,6 +192,23 @@ consumes no core**.
 | S | 35% |
 | S+ | 50% |
 
+### SENSORS visible hop radius (LOCKED, Mac, 2026-07-24)
+
+Fog of war lands on the galaxy map: only systems within the SENSORS' hop radius
+of your position are shown. Systems you have visited stay revealed forever (the
+dormant `discovered` flags in gameState become the consumer). This replaces the
+never-built "Piloting reveals the route web" prose.
+
+| Grade | Visible radius |
+| --- | --- |
+| E | 1 hop |
+| D | 2 |
+| C | 3 |
+| B | 4 |
+| A | 5 |
+| S | 6 |
+| S+ | whole galaxy |
+
 **Crew roll weights (LOCKED, Mac, 2026-07-24):** E 8 / D 20 / C 34 / B 22 /
 A 12 / S 3 / **S+ 1** -- the point for S+ comes out of C; the ENGINE's weighting
 shifts mass upward from this base. The shipped grade-base stats (80..120 +
@@ -249,7 +266,7 @@ get tuned together against Mac's cavern balance target.
 | **HANGAR** | Morph storage | live: capacity = installed hangar count, clamped 6 |
 | **ENGINE** | weights the grade rolls of world drops (weapons, morphs) and of crew candidates at space stations (LOCKED, Mac) | cosmetic |
 | **GUNNERY** | store and remove -- DEFERRED until the space-combat revisit (Mac) | cosmetic |
-| **SENSORS** | galaxy map; how far you can view other solar system bodies | cosmetic |
+| **SENSORS** | visible hop radius on the galaxy map, curve LOCKED (1 hop .. whole galaxy) | cosmetic; no fog exists yet |
 | **QUARTERS** | crew storage | cosmetic; crew spawn per work seat |
 | **GALLEY** | reduce crew cost and maintenance | cosmetic; no crew economy exists |
 | **WORKSHOP** (was MEDBAY) | material refining, morph/weapon upgrading, crafting | medbay interior, cosmetic |
