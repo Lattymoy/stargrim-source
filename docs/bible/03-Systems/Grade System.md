@@ -177,6 +177,21 @@ Total morph slots, cap 6. A hangarless vessel holds only the 1 active morph.
 
 E grants nothing over hangarless -- the E-useless pattern (Shield, GALLEY).
 
+### REACTOR free-jump chance (LOCKED, Mac, 2026-07-24)
+
+Warp cost stays one core per jump; the REACTOR's grade is the **chance a jump
+consumes no core**.
+
+| Grade | Free-jump chance |
+| --- | --- |
+| E | 0% |
+| D | 5% |
+| C | 10% |
+| B | 15% |
+| A | 25% |
+| S | 35% |
+| S+ | 50% |
+
 **Crew roll weights (LOCKED, Mac, 2026-07-24):** E 8 / D 20 / C 34 / B 22 /
 A 12 / S 3 / **S+ 1** -- the point for S+ comes out of C; the ENGINE's weighting
 shifts mass upward from this base. The shipped grade-base stats (80..120 +
@@ -230,7 +245,7 @@ get tuned together against Mac's cavern balance target.
 | Module | Role | As built today |
 | --- | --- | --- |
 | **COMMAND** | Flight Speed, solar system -- module kept, role DEFERRED until in-system flight exists (Mac) | warp route-web visibility only; in-system moves are menu navigation, no flight mechanic |
-| **REACTOR** | Warp Core usage | cosmetic; warp cost is a flat 1 core |
+| **REACTOR** | free-jump chance, curve LOCKED (0..50%) | cosmetic; warp cost is a flat 1 core |
 | **HANGAR** | Morph storage | live: capacity = installed hangar count, clamped 6 |
 | **ENGINE** | weights the grade rolls of world drops (weapons, morphs) and of crew candidates at space stations (LOCKED, Mac) | cosmetic |
 | **GUNNERY** | store and remove -- DEFERRED until the space-combat revisit (Mac) | cosmetic |
