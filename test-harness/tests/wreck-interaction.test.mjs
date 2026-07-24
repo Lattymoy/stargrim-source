@@ -7,7 +7,7 @@
 //   FUNCTIONAL   you take the MACHINE. Nothing to loot.
 //   CRITICAL     the chassis is gone, so you recover what it was CARRYING.
 //   HUSK         picked over. Salvage only, and the least of it.
-import { wreckYield, isLootable, SPILL_MAX } from '../../src/space/wreckYield.js';
+import { wreckYield, isLootable } from '../../src/space/wreckYield.js';
 import { wreckForCell, WRECK_CELL } from '../../src/space/wreckSites.js';
 import { generateMorphSpec } from '../../src/morph/morphgen.js';
 import { MATERIAL_BY_TYPE } from '../../src/inventory/materials.js';
@@ -94,7 +94,7 @@ ok('a body type with no material spills nothing', () =>
 );
 
 ok('the spill respects its ceiling', () =>
-  allOf(byState.CRITICAL, (e) => yieldOf(e).spill <= SPILL_MAX),
+  allOf(byState.CRITICAL, (e) => yieldOf(e).spill <= Math.max(...Object.values(WRECK_SPILL_UNITS))),
 );
 
 // ── everything dropped must be a real item ─────────────────────────────────

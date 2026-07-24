@@ -235,12 +235,6 @@ export function isDeployable(survivor) {
   return !!(survivor && survivor.alive);
 }
 
-/** The currently deployed (active) living starfarer, or the first living one. */
-export function getDeployedSurvivor(saveData) {
-  const list = (saveData && saveData.starfarers) || [];
-  return list.find((s) => s && s.deployed && s.alive) || list.find((s) => s && s.alive) || null;
-}
-
 // ── SANITIZE / MIGRATE (idempotent — see harness) ──
 
 /**

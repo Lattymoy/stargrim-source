@@ -7,16 +7,12 @@
 // REAL controller against the REAL game constructor, per the Gate Laws entry this session
 // wrote: an assertion that builds its own subject proves the constructor, not the system.
 import { readFileSync } from 'node:fs';
+import { hangarSlotsFor } from '../../src/vessel/moduleEffects.js';
 import { harness, stripCode, allOf } from '../lib/harness.mjs';
 import { ShipPanelController } from '../../src/ui/shipPanelController.js';
 import { createGameState } from '../../src/game/gameState.js';
 import { placeCrew } from '../../src/ui/vesselCrew.js';
-import {
-  claim,
-  hangarCapacity,
-  HANGAR_SLOT_MAX,
-  HANGAR_BASE_SLOTS,
-} from '../../src/game/morphRoster.js';
+import { claim, HANGAR_SLOT_MAX, HANGAR_BASE_SLOTS } from '../../src/game/morphRoster.js';
 import { generateMorphSpec } from '../../src/morph/morphgen.js';
 
 const t = harness('hangar-panel');
@@ -28,13 +24,16 @@ const rig = () => {
   return { g, c, hi: c.ship.findIndex((m) => m.type === 'hangar') };
 };
 
+// Re-anchored (Vestige Retirement Arc S3): the COUNT model is gone, so the
+// ceiling law rides the GRADE seam -- S+ tops out at the interface's six rows,
+// and a hangarless ship still holds exactly the starter.
 t.ok(
-  'the interface ceiling is six, and capacity clamps to it',
+  'the interface ceiling is six, and the grade curve clamps to it',
   () =>
     HANGAR_SLOT_MAX === 6 &&
-    hangarCapacity(99) === 6 &&
-    hangarCapacity(0) === HANGAR_BASE_SLOTS &&
-    hangarCapacity(NaN) === HANGAR_BASE_SLOTS,
+    hangarSlotsFor([{ type: 'hangar', grade: 'S+' }]) === 6 &&
+    hangarSlotsFor([]) === HANGAR_BASE_SLOTS &&
+    hangarSlotsFor(null) === HANGAR_BASE_SLOTS,
 );
 
 t.ok('crew start STORED: an unstationed bay is a room, not a service', () => {
@@ -129,7 +128,7 @@ t.ok('every slot row is a returned hit rect', () => {
 t.ok('the six-slot shape a fresh run renders: one filled+equipped, five locked', () => {
   const { g } = rig(); // capacity 2 with the pushed hangar; base run is 1
   const base = createGameState(0x5678);
-  const cap = hangarCapacity(0);
+  const cap = hangarSlotsFor([]); // hangarless: exactly the starter
   const filled = base.morphs.slots.length;
   return (
     filled === 1 && base.morphs.equipped === 0 && cap === 1 && HANGAR_SLOT_MAX - cap === 5 && !!g

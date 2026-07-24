@@ -10,7 +10,6 @@
 // only checks the happy path.
 import {
   HANGAR_BASE_SLOTS,
-  hangarCapacity,
   createRoster,
   equippedSpec,
   claimOutcome,
@@ -18,6 +17,7 @@ import {
   equip,
   loseMorph,
 } from '../../src/game/morphRoster.js';
+import { hangarSlotsFor } from '../../src/vessel/moduleEffects.js';
 import { harness } from '../lib/harness.mjs';
 
 const t = harness('morph-roster');
@@ -31,7 +31,7 @@ const D = { id: 'D' };
 // ── capacity ───────────────────────────────────────────────────────────────
 // ONE slot now (Mac 2026-07-23), and the starter occupies it, so a fresh run is FULL and the
 // first field swap is priced. Capacity is what the hangar module buys.
-ok('a run starts with one slot', () => HANGAR_BASE_SLOTS === 1 && hangarCapacity(0) === 1);
+ok('a run starts with one slot', () => HANGAR_BASE_SLOTS === 1 && hangarSlotsFor([]) === 1);
 ok('a seeded roster starts full, equipped, and holding the starter', () => {
   const starter = { seed: 0, name: 'MORPHER' };
   const r = createRoster(starter);
@@ -39,7 +39,7 @@ ok('a seeded roster starts full, equipped, and holding the starter', () => {
     r.slots.length === 1 &&
     r.equipped === 0 &&
     equippedSpec(r) === starter &&
-    r.slots.length === hangarCapacity(0)
+    r.slots.length === hangarSlotsFor([])
   );
 });
 ok('an unseeded roster is still the old empty one', () => {
@@ -50,11 +50,15 @@ ok('an unseeded roster is still the old empty one', () => {
 // hardcodes today's number goes red on a retune that broke nothing
 ok(
   'the hangar upgrade adds a slot per level',
-  () => hangarCapacity(1) === HANGAR_BASE_SLOTS + 1 && hangarCapacity(3) === HANGAR_BASE_SLOTS + 3,
+  // Re-anchored (Vestige Retirement Arc S3): capacity climbs by GRADE now, not
+  // by a count of installed hangars -- E grants nothing, C is the second slot.
+  () =>
+    hangarSlotsFor([{ type: 'hangar', grade: 'E' }]) === HANGAR_BASE_SLOTS &&
+    hangarSlotsFor([{ type: 'hangar', grade: 'C' }]) === HANGAR_BASE_SLOTS + 1,
 );
 ok(
   'a negative or junk level cannot shrink below the base',
-  () => hangarCapacity(-5) === HANGAR_BASE_SLOTS,
+  () => hangarSlotsFor(null) === HANGAR_BASE_SLOTS,
 );
 
 // ── filling the first two ──────────────────────────────────────────────────

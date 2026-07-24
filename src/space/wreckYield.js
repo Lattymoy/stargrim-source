@@ -19,11 +19,9 @@
 import { MATERIAL_BY_TYPE } from '../inventory/materials.js';
 import { WRECK_SPILL_UNITS } from '../grade/ladder.js';
 
-// A CRITICAL wreck spills what its hold was carrying. stats.storage runs 0..1, so this
-// is the unit ceiling a full Magnum hold represents. Sized against DEPOSIT_BAND (a body
-// yields 2-18 per extraction) so a good wreck is worth roughly a seam, not a shipment:
-// finding one should feel like a windfall, not like skipping the loop that earns it.
-export const SPILL_MAX = 14;
+// A CRITICAL wreck spills what its hold was carrying -- the exact units come from
+// WRECK_SPILL_UNITS by the wreck's GRADE (Grade Arc S7). The old SPILL_MAX ceiling
+// was Storage-era scaffolding and left with the Vestige Retirement Arc S3 sweep.
 
 // Salvage by state. A husk has been stripped; a critical wreck is fresher and still
 // carries its working parts.

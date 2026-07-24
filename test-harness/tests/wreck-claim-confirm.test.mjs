@@ -19,7 +19,7 @@ import { SurfaceScene } from '../../src/space/surfaceScene.js';
 import { createGameState } from '../../src/game/gameState.js';
 import { claimOutcome, equippedSpec } from '../../src/game/morphRoster.js';
 import { hangarSlotsFor, upgradeModule } from '../../src/vessel/moduleEffects.js';
-import { hangarLevel, startingShip } from '../../src/vessel/moduleModel.js';
+import { startingShip } from '../../src/vessel/moduleModel.js';
 import { wrecksNear, WRECK_CELL } from '../../src/space/wreckSites.js';
 import { starterSpec } from '../../src/morph/morphgen.js';
 import { ShipPanelController } from '../../src/ui/shipPanelController.js';
@@ -176,12 +176,13 @@ t.ok(
 // ── S3: THE HANGAR MODULE BUYS THE SLOTS ─────────────────────────────────────────────────
 // ship.hangarLevel was read in one place and written NOWHERE, so capacity was permanently the
 // base and the HANGAR in the module catalog bought nothing. Capacity now derives from the
-// installed modules, which live on game.ship rather than dying with the panel's session.
+// installed modules' GRADE (Grade Arc S5); the count model's last limb `hangarLevel` left
+// with the Vestige Retirement Arc S3 sweep, so these legs read the live seam.
 t.ok('a fresh vessel is the starting strip with no hangar: capacity 1', () => {
   const g = createGameState(0x1234);
   return (
     g.ship.modules.map((m) => m.type).join(',') === 'engine,reactor,quarters,command' &&
-    hangarLevel(g.ship.modules) === 0 &&
+    g.ship.modules.every((m) => m.type !== 'hangar') &&
     hangarSlotsFor(g.ship.modules) === 1
   );
 });
@@ -205,7 +206,10 @@ t.ok('the BUILD tab writes RUN STATE: a controller push lands on game.ship.modul
   const g = createGameState(0x1234);
   const c = new ShipPanelController(g);
   c.ship.push({ type: 'hangar', col: 6, row: 0, w: 6, h: 6 });
-  return hangarLevel(g.ship.modules) === 1 && new ShipPanelController().ship.length === 0;
+  return (
+    g.ship.modules.filter((m) => m.type === 'hangar').length === 1 &&
+    new ShipPanelController().ship.length === 0
+  );
 });
 
 t.ok(

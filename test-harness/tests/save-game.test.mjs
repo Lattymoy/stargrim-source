@@ -8,7 +8,7 @@ import { serializeGame, restoreGame, SAVE_VERSION } from '../../src/game/saveGam
 import { createGameState } from '../../src/game/gameState.js';
 import { claim, equippedSpec } from '../../src/game/morphRoster.js';
 import { generateMorphSpec, starterSpec } from '../../src/morph/morphgen.js';
-import { hangarLevel } from '../../src/vessel/moduleModel.js';
+import { hangarSlotsFor } from '../../src/vessel/moduleEffects.js';
 import {
   surfaceKey,
   loadSurfaceVerdicts,
@@ -37,7 +37,7 @@ t.ok('a played game round-trips whole: roster, modules, weapon, discovery, clock
     r.morphs.slots.length === 2 &&
     r.morphs.equipped === 1 &&
     equippedSpec(r.morphs).name === 'MK-88 JUGGERNAUT' &&
-    hangarLevel(r.ship.modules) === 1 &&
+    hangarSlotsFor(r.ship.modules) === 1 && // an E hangar grants nothing over hangarless, BY LAW
     r.ship.weapon === 'heavybolt' &&
     r.progress.discovered['1/7'] === true &&
     r.progress.systemsVisited === 3

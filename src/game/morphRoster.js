@@ -28,12 +28,6 @@ export const HANGAR_BASE_SLOTS = 1; // what a run starts with
 // promise of what the module buys; the ceiling keeps that promise finite.
 export const HANGAR_SLOT_MAX = 6;
 
-// Slots by hangar upgrade level. Level 0 is the starting vessel.
-export function hangarCapacity(level = 0) {
-  const lv = Number.isFinite(level) ? Math.max(0, Math.floor(level)) : 0;
-  return Math.min(HANGAR_SLOT_MAX, HANGAR_BASE_SLOTS + lv);
-}
-
 // `starter` is the machine the run begins in. Passed rather than imported so the roster
 // stays a pure container -- gameState decides what a new game starts with, this only holds
 // it. Called with nothing (the defensive fallbacks) you get the old empty roster.

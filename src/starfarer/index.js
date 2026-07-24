@@ -12,13 +12,7 @@
 
 export { GRADES, DEFAULT_GRADE, PERSONALITIES } from './data.js';
 
-export {
-  generate,
-  kill,
-  isDeployable,
-  getDeployedSurvivor,
-  sanitizeStarfarer,
-} from './generator.js';
+export { generate, kill, isDeployable, sanitizeStarfarer } from './generator.js';
 
 export {
   rollStarterCandidates,

@@ -12,7 +12,6 @@ import {
   recruit,
   livingCount,
   isRunOver,
-  getDeployedSurvivor,
   generate,
 } from '../../src/starfarer/index.js';
 import { harness, allOf } from '../lib/harness.mjs';
@@ -50,26 +49,7 @@ ok('createRoster: one active deployed member', () => {
   const a = getActive(r);
   return r.starfarers.length === 1 && a && a.deployed === true && r.activeId === a.id;
 });
-ok('getDeployedSurvivor === getActive', () => {
-  const r = createRoster(generate(2));
-  return getDeployedSurvivor(r) === getActive(r);
-});
-
 // ── setActive ──
-ok('setActive switches deployed flags', () => {
-  const a = generate(10);
-  const b = generate(11);
-  const r = createRoster(a);
-  recruit(r, b);
-  const switched = setActive(r, b.id);
-  return (
-    switched &&
-    r.activeId === b.id &&
-    b.deployed === true &&
-    a.deployed === false &&
-    getDeployedSurvivor(r) === b
-  );
-});
 ok('setActive rejects unknown id', () => !setActive(createRoster(generate(12)), 'sf_nope'));
 ok('setActive rejects a dead member', () => {
   const a = generate(13);

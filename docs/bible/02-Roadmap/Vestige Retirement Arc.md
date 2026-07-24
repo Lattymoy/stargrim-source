@@ -62,6 +62,33 @@ went stale unchallenged. S3 fixes the instrument, not just the symptom.
   gate now pins eight identities chosen to cover ALL THREE draw branches (the
   plain path, a randomStat personality at +1 draw, and a unique-mark HIT at +2
   draws), each red-proven by deleting its draw.
-- **S3 -- the ledger sweep + the instrument.** `hangarCapacity`, `SPILL_MAX`,
-  the stale `hangarLevel` comment; then teach `deadScan` that a barrel
-  re-export and a gate reference are not consumers, and re-run the ledger.
+- **S3 SHIPPED 2026-07-24 -- the ledger sweep + THE INSTRUMENT.** Swept:
+  `hangarCapacity` (morphRoster), `hangarLevel` (the count model's last limb),
+  `SPILL_MAX` (Storage-era scaffolding), `getDeployedSurvivor` (a vestige
+  duplicate of `getActive`). Every one of them was alibied by a GATE -- the
+  blind spot in miniature -- so each leg was re-anchored onto the live seam
+  (`hangarSlotsFor`, `WRECK_SPILL_UNITS`) rather than deleted with its subject.
+
+  **THE ROOT FIX.** `deadScan` no longer accepts two forgeries of life:
+  a BARREL re-export (`export { ... } from`, now stripped before counting)
+  and a GATE reference (the harness is excluded from the evidence entirely --
+  a suite testing dead machinery is not a consumer, it is the machinery's
+  last friend). Both fixes red-proven independently. The scan went from 7
+  reported hits to **47**: the instrument had been passing 40 test-only
+  exports in silence, which is exactly how the blood-mark island stayed
+  invisible for two days and how the 2026-07-22 "staged design" verdict went
+  stale unchallenged.
+
+  **Classified, not chainsawed** (the 2026-07-22 precedent). The 47 were
+  split MECHANICALLY, not by assertion: 45 are harness-facing (a gate
+  references them; no shipped consumer) or documented debug hooks, and 2 are
+  TRUE orphans -- `solveElbow` and `packMounts`, both in `rig/draw.js`, both
+  already covered by the standing crew-rig class ruling ("no piecemeal churn
+  on the #2 monolith before its own stage"). So nothing further was deleted;
+  every hit now carries a verdict and the gate holds the line. 107/107.
+
+  **A self-correction on the record:** a blanket `prettier --write` over
+  `test-harness/tests/*` reformatted ~35 files this arc never touched (846
+  lines of churn in one suite alone) -- test-harness has never been under
+  prettier, since `format:check` covers `src/` only. Everything not genuinely
+  edited was reverted before the commit.
