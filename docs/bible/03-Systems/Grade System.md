@@ -104,7 +104,7 @@ The E grade is the floor every element starts at. "Current" pinned from live cod
 | Stat | E base (Mac) | Current in code | E absolute |
 | --- | --- | --- | --- |
 | Armor | 100% | damage taken as-is (no armor stat exists) | unchanged |
-| Shield | 0% | no shield exists | none |
+| Shield | 0% | no shield exists | none (E rolls grant no barrier) |
 | Driving Speed | 15% less than current | buggy MAX 150 u/s (`surfaceDrive.js:379`) | 127.5 |
 | Flight Speed | 15% less than current | ship MAX 235 u/s (same line) | 199.75 |
 | On-Foot Speed | current | walker `WALKER_DRIVE.MAX` 54 u/s (`drive.js:200`) | 54 |
@@ -154,8 +154,12 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
   on-foot speed (32 u/s) if crew deploy? Both pinned above.
 - **QC. Per-grade steps for the percent stats:** E bases are locked; what does
   each grade above E add (linear per step? values per grade)?
-- **QD. Shield mechanics:** none exists today. A layer absorbed before Armor?
-  Regenerating? Applies on the surface, in caverns, both?
+- **QD. PARTIALLY RESOLVED (Mac, 2026-07-24): Shield is an additive health
+  barrier** on top of the morph's health -- it does NOT regenerate, and it rolls
+  with the morph (an E roll grants no benefit). Sketch curve, exact values TBD:
+  D "something like 5%", stepping to S+ "something like 100%". Standing: what the
+  percent is OF (base max health?), and whether the barrier applies on the
+  surface, in caverns, or both.
 - **QE. Crew weapon rolls:** rolled when -- at hire, as loot? One weapon per crew?
 - **QF. Crew in caverns:** do they run alongside the player (squad size?), or
   garrison / defend elsewhere?
