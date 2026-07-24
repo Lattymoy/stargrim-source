@@ -17,9 +17,6 @@ import {
   SMASH_PER_KILL,
   spawnBolt,
   updateBolts,
-  GREATSWORD_COMBO,
-  HEAVYBOLT_COMBO,
-  RIFLE_COMBO,
   BOLT_SPEED,
   BOLT_HITSTOP,
   STOP_SPEED,
@@ -39,6 +36,7 @@ import { dropsForKill, updateDrops, startVacuum } from '../space/combatDrops.js'
 import { makeFloater, updateFloaters, HURT_COLOUR, CRIT_COLOUR } from '../space/combatFloaters.js';
 import { componentAt } from './encounters.js';
 import { makeFoe, updateFoe, updateShot, hitFoe, killFoe } from './foes.js';
+import { makeCrewCombo } from './crewWeapons.js';
 import { findDungeonPath, dungeonNavWalkable, WALK_T } from './dungeonNav.js';
 
 export const CAM_BACK = 0;
@@ -53,12 +51,20 @@ export const PLAYER_REACH_SCALE = 0.8;
 
 export function createCavernSim({
   field,
-  combo,
+  crew = null,
   onHint = (_text) => {},
   onCleared = () => {},
   onDowned = () => {},
 }) {
-  void combo;
+  // ── THE PILOTED CREW (Grade Arc S4) ── caverns are crew-only: the sim's
+  // combatant IS the active crew member. Hitpoints (1-7) are the pool -- one
+  // foe hit costs exactly 1, whatever the foe's DMG says. Speed rides the
+  // crew curve over the 112 base. The weapon is the fixed-for-life roll:
+  // class + its own grade, turned into a live string by makeCrewCombo. A
+  // missing record reads as the E floor -- the law, not a convenience.
+  const cw = (crew && crew.weapon) || { cls: 'rifle', grade: 'E' };
+  const crewHpMax = Math.max(1, (crew && crew.hitpoints) | 0 || 1);
+  const crewSpeed = (CAVERN_FOOT_SPEED * ((crew && crew.speedPct) || 95)) / 100;
   const W = { comp: null, nav: null, encRoll: null, zone: null };
   const panFor = (wx) => Math.max(-1, Math.min(1, (wx - S.camX) / (RW / ZV / 2)));
   const S = {
@@ -67,7 +73,8 @@ export function createCavernSim({
     shots: [],
     enc: null,
     gateFade: 0,
-    hp: 100,
+    hp: crewHpMax,
+    hpMax: crewHpMax,
     downs: 0,
     defeatT: 0,
     defeatFlash: 0,
@@ -86,20 +93,16 @@ export function createCavernSim({
     requestSmash() {
       S.wantSmash = true;
     },
-    weapon: 'rifle',
-    combo: RIFLE_COMBO,
+    hitPlayer(dmg, knock = 0, nx = 0, ny = 0) {
+      onPlayerHit(dmg, knock, nx, ny);
+    },
+    weapon: cw.cls,
+    weaponGrade: cw.grade,
+    combo: makeCrewCombo(cw.cls, cw.grade),
     bolts: [],
     floaters: [],
     drops: [],
     banked: [],
-    setWeapon(w) {
-      if (S.weapon === w) return;
-      S.weapon = w;
-      S.combo =
-        w === 'rifle' ? RIFLE_COMBO : w === 'heavybolt' ? HEAVYBOLT_COMBO : GREATSWORD_COMBO;
-      S.comboActive = false;
-      S.comboT = 0;
-    },
     comboActive: false,
     comboT: 0,
     comboPrevT: 0,
@@ -148,7 +151,7 @@ export function createCavernSim({
       my,
       dt,
       (x, y) => field.walkable(x, y),
-      CAVERN_FOOT_SPEED,
+      crewSpeed,
       CAVERN_GAIT_SCALE,
     );
     if (S.enc && S.enc.arena) {
@@ -330,11 +333,14 @@ export function createCavernSim({
   }
 
   function onPlayerHit(dmg, knock, nx, ny) {
-    S.hp -= dmg;
+    // ONE HIT = ONE HITPOINT (Grade System, cavern balance): the foe's DMG
+    // number retires down here -- any hit costs exactly 1 of the 1-7 pool.
+    void dmg;
+    S.hp = Math.max(0, S.hp - 1);
     S.hpFlash = 1;
     S.shake = Math.min(4, S.shake + 0.8);
     playerHit();
-    S.floaters.push(makeFloater(S.player.x, S.player.y, 22, dmg, HURT_COLOUR));
+    S.floaters.push(makeFloater(S.player.x, S.player.y, 22, 1, HURT_COLOUR));
     const kx = S.player.x + nx * knock * 0.08,
       ky = S.player.y + ny * knock * 0.08;
     if (field.walkable(kx, S.player.y)) S.player.x = kx;
@@ -365,7 +371,7 @@ export function createCavernSim({
         S.bolts.length = 0;
         S.shots.length = 0;
         S.comboActive = false;
-        S.hp = 100;
+        S.hp = S.hpMax;
         S.downs++;
         setCombatActive(false);
         stopCombatMusic();

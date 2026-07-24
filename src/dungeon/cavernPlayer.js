@@ -27,7 +27,7 @@ const BUF_W = 64,
   FIG_SCALE = 20 / 16,
   FIG_ANCHOR_FRAC = 0.92;
 
-export function createPlayerRender({ field, view, combo }) {
+export function createPlayerRender({ field, view, combo = null }) {
   let figBuf = null,
     FC = null,
     FIG_ANCHOR = 0;
@@ -44,8 +44,9 @@ export function createPlayerRender({ field, view, combo }) {
     figHeading: 0,
     comboActive: false,
     comboT: 0,
-    weapon: 'rifle', // on foot the player carries the rifle (pistol deferred)
+    weapon: 'rifle', // the crew's rolled class: 'melee' | 'pistol' | 'rifle' (S4)
     rifleCarry: 1, // two-handed low-ready hold, including while sprinting
+    pistolCarry: 0, // handgun carry; melee borrows it INTERIM until its pose is authored
     shoot: 0, // combat aim, 0..1: low-ready out of a fight, raised and firing in one
     t: 0,
     draw(vctx) {
@@ -65,13 +66,14 @@ export function createPlayerRender({ field, view, combo }) {
       // into combat and lowers it after, the way the surface machine raises its cannon.
       // The rifle's own fire cadence lives inside the figure (firePh); the SIM fires the
       // rounds on the combo's strike steps, so pose and projectile stay in step.
-      void combo; // the rifle string is fixed; the figure poses from `shoot` alone
+      void combo; // the string lives in the SIM; the figure poses from carry + `shoot`
       const faces = buildFigure(FC, {
         phase: P.figPhase,
         mov: P.figMov,
         t: P.t,
         run: P.figRun,
         rifle: P.rifleCarry,
+        pistol: P.pistolCarry,
         shoot: P.shoot,
       });
       const bc = figBuf.getContext('2d');

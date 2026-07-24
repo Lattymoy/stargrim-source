@@ -3,6 +3,7 @@
 // Rendering consumes the state produced here; this module owns no DOM or canvas work.
 
 import { applyHit, MELEE_HIT_FLASH } from '../space/combatCore.js';
+import { CAVERN_FOE_HP } from '../grade/ladder.js';
 
 // Surface baseline translated directly into the dungeon's figure roster.
 export const SLAMMER = {
@@ -89,13 +90,17 @@ const CORPSE_DRAG = 6.5;
 export const CORPSE_FADE_S = 0.4;
 export const FLINCH_S = MELEE_HIT_FLASH;
 
+// ── THE RESCALE (Grade Arc S4) ── foe pools come from the LADDER's cavern
+// balance table, not the archetype specs: crew damage runs 1..21 per shot, so
+// hit-count HP is finally real (an E rifle plinks, an S+ shreds). The specs'
+// own .HP fields stay as the pre-rescale record; nothing reads them here.
 const HP_FOR_KIND = {
-  slammer: SLAMMER.HP,
-  lancer: LANCER.HP,
-  husk: HUSK.HP,
-  ravager: RAVAGER.HP,
-  idol: IDOL.HP,
-  flicker: FLICKER.HP,
+  slammer: CAVERN_FOE_HP.slammer,
+  lancer: CAVERN_FOE_HP.lancer,
+  husk: CAVERN_FOE_HP.husk,
+  ravager: CAVERN_FOE_HP.ravager,
+  idol: CAVERN_FOE_HP.idol,
+  flicker: CAVERN_FOE_HP.flicker,
 };
 
 export function makeFoe(x, y, kind, waveI) {

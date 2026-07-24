@@ -33,6 +33,7 @@ import {
 } from '../../src/dungeon/foes.js';
 import { MELEE_HIT_FLASH, GREATSWORD_COMBO, SMASH_PER_KILL } from '../../src/space/combatCore.js';
 import { createCavernSim } from '../../src/dungeon/cavernSim.js';
+import { CAVERN_FOE_HP } from '../../src/grade/ladder.js';
 import { harness, allOf } from '../lib/harness.mjs';
 
 const t = harness('dungeon-foes');
@@ -204,7 +205,7 @@ const mkCtx = (player, dt, onPlayerHit) => ({
   updateFoe(f, ctx); // ignite
   while (f.atk !== 'flight') updateFoe(f, ctx);
   assert(hitFoe(f, 1) === false && f.hitT === FLINCH_S, 'lifecycle: a non-lethal hit flinches');
-  const killed = hitFoe(f, HUSK.HP); // finish it mid-flight
+  const killed = hitFoe(f, f.hp); // finish it mid-flight (the pool is the ladder's, S4)
   assert(
     killed && f.dead && f.tele === null,
     'lifecycle: the killing blow drops the telegraph with the body',
@@ -437,7 +438,7 @@ const mkRavCtx = (player, dt, over = {}) => {
   const f = makeFoe(0, 0, 'ravager', 0);
   const { ctx } = mkRavCtx(P, 1 / 60);
   while (f.atk !== 'root') updateFoe(f, ctx);
-  hitFoe(f, RAVAGER.HP);
+  hitFoe(f, f.hp); // the killing blow spends the ladder pool (S4)
   assert(f.dead && f.tele === null, 'kill: a mid-charge death drops the locked lane');
 
   const run = (fps) => {
@@ -559,7 +560,7 @@ const mkRavCtx = (player, dt, over = {}) => {
   const f = makeFoe(0, 0, 'idol', 0);
   const { ctx } = mkRavCtx(P, 1 / 60);
   while (f.atk !== 'root') updateFoe(f, ctx);
-  hitFoe(f, IDOL.HP);
+  hitFoe(f, f.hp); // the killing blow spends the ladder pool (S4)
   assert(f.dead && f.tele === null, 'idol: a mid-charge kill drops the lane');
 
   const wallUpCtx = mkRavCtx({ x: 200, y: 0 }, 1 / 60, { shotBlocked: (x) => x >= 90 && x <= 96 });
@@ -635,7 +636,7 @@ const mkRavCtx = (player, dt, over = {}) => {
   const { ctx, hits } = mkRavCtx(P, 1 / 60);
   // while SOLID it can be hurt
   assert(
-    hitFoe(f, 1) === false && f.hp === FLICKER.HP - 1,
+    hitFoe(f, 1) === false && f.hp === CAVERN_FOE_HP.flicker - 1,
     'flicker: solid = touchable (flinch, damage)',
   );
   while (f.atk !== 'phase') updateFoe(f, ctx);
@@ -655,7 +656,7 @@ const mkRavCtx = (player, dt, over = {}) => {
     'flicker: standing on the circle eats the strike once, unit knock',
   );
   // now SOLID: kill it in the window
-  assert(hitFoe(f, FLICKER.HP) === true && f.dead, 'flicker: the solid window is the kill');
+  assert(hitFoe(f, f.hp) === true && f.dead, 'flicker: the solid window is the kill');
 }
 
 // ── F3. range gate + frame honesty ──

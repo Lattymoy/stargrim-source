@@ -53,6 +53,23 @@ combat revisit), crafting (named future block).
 
 ## Log
 
+- **S4 SHIPPED 2026-07-24.** Crew-only caverns are REAL. `crewWeapons.js`
+  turns the fixed-for-life roll into a live combatCore string (damage = grade
+  x class factor, steps = Ticks, range = the class band; rhythm is feel);
+  `cavernSim` mounts the ACTIVE crew whole -- Hitpoints pool with the one-hit
+  law (foe DMG retires underground), the crew speed curve, the rolled class,
+  E-floor when no record exists; the scene plumbs `getActive`, drops the
+  morph strings from entry, borrows the pistol carry for melee INTERIM (the
+  melee pose stays Mac's npc-editor authoring need), and draws 1-7 hitpoint
+  pips; `foes.js` HP rides the ladder's rescale. TWO gate repairs the stage
+  forced, both re-anchored on the law rather than magic numbers:
+  `dungeon-foes` (its spec-HP kill blows under-killed the rescaled pools and
+  hung a fade-wait forever -- blows now spend the foe's own pool) and
+  `cavern-onfoot` (the 2026-07-22 rifle-hardcode contract superseded by the
+  crew roll; the figure + descent legs stand). Gate
+  `grade-cavern.test.mjs` (11 assertions incl. a real generated starfarer
+  driving a live sim), red-proven against a broken one-hit law and an
+  unwired rescale. 99/99 fast.
 - **S3 SHIPPED 2026-07-24.** The curves go live on the surface. New pure seam
   `src/morph/loadout.js` (morphLoadout / drainPool / weaponDmgMulFor) between
   the ladder and the scene. setPlayerMorph stamps grade + pool + barrier

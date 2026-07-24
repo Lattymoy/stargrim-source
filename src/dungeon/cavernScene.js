@@ -33,7 +33,8 @@ import { stepRing, drawRing, makeRing } from '../space/combatRing.js';
 import { playUiTap, playUiOpen, playUiClose } from '../audio/uiAudio.js';
 import { isCleared, markCleared, leaveCavern } from './cavernProgress.js';
 import { todFor, sunElFor, dayAmtFor } from './cavernDay.js';
-import { GREATSWORD_COMBO, comboAnim, ENEMY_R } from '../space/combatCore.js';
+import { comboAnim, ENEMY_R } from '../space/combatCore.js';
+import { getActive } from '../starfarer/roster.js';
 import {
   distantTerrainLabel,
   getGraphicsSettings,
@@ -145,10 +146,15 @@ export class CavernScene extends Scene {
       biome: spec.biome,
     });
     const bodies = createFoeRender({ field, view: overlay });
-    const morph = createPlayerRender({ field, view: overlay, combo: GREATSWORD_COMBO });
+    // ── CREW-ONLY CAVERNS (Grade Arc S4) ── the combatant is the ACTIVE crew
+    // member: their Hitpoints, their speed curve, their fixed-for-life weapon
+    // roll. The render keeps its historical `morph` binding name; it draws
+    // the FIGURE and always has.
+    const pilot = this._game && this._game.crew ? getActive(this._game.crew) : null;
+    const morph = createPlayerRender({ field, view: overlay });
     const sim = createCavernSim({
       field,
-      combo: GREATSWORD_COMBO,
+      crew: pilot,
       onDowned: () => {
         if (this._game) this._game.surfaceInv = [];
       },
@@ -158,7 +164,6 @@ export class CavernScene extends Scene {
       },
     });
     sim.setWorld({ comp, nav, encRoll: roll, zone });
-    sim.setWeapon('rifle');
     sim.place(entry.x, entry.y);
 
     this._entryKind = entry.kind;
@@ -211,7 +216,7 @@ export class CavernScene extends Scene {
       anim,
       ENEMY_R,
       s,
-      sim.weapon === 'heavybolt' ? 1 : PLAYER_REACH_SCALE,
+      sim.weapon === 'melee' ? PLAYER_REACH_SCALE : 1,
     );
 
     const target = this._menuOpen ? 1 : 0;
@@ -298,6 +303,10 @@ export class CavernScene extends Scene {
     morph.comboT = sim.comboT;
     morph.weapon = sim.weapon;
     morph.rifleCarry = sim.weapon === 'rifle' ? 1 : 0;
+    // Melee's own swing pose is an AUTHORING NEED (Mac's npc-editor); until it
+    // exists the melee class borrows the pistol's close-quarters carry so the
+    // figure reads armed. Pistol uses its true pose.
+    morph.pistolCarry = sim.weapon === 'pistol' || sim.weapon === 'melee' ? 1 : 0;
     morph.shoot = sim.shoot;
     morph.t = this._t;
 
@@ -381,6 +390,36 @@ export class CavernScene extends Scene {
       renderFloatingStick(ctx, cfg, this._jx0 * d, this._jy0 * d, this._joy.x, this._joy.y);
     }
     const combat = this.combatHud();
+    // ── HITPOINT PIPS (Grade Arc S4) ── a 1-7 pool is pips, not a bar: one
+    // diamond per point, lit amber, spent ones hollow; the whole row pulses
+    // red on the hit flash. Top-left, clear of the coord pill line.
+    {
+      const { sim } = this._w || {};
+      const px0 = 16,
+        py0 = 54,
+        pr = 5,
+        gap = 16;
+      for (let i = 0; i < combat.hpMax; i++) {
+        const lit = i < combat.hp;
+        const cx = px0 + pr + i * gap,
+          cy = py0 + pr;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - pr);
+        ctx.lineTo(cx + pr, cy);
+        ctx.lineTo(cx, cy + pr);
+        ctx.lineTo(cx - pr, cy);
+        ctx.closePath();
+        const flash = sim && sim.hpFlash > 0;
+        if (lit) {
+          ctx.fillStyle = flash ? '#ff5a4a' : '#f7b34d';
+          ctx.fill();
+        } else {
+          ctx.strokeStyle = 'rgba(247,179,77,0.45)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+    }
     const bx = W - (portrait ? 58 : 74);
     const by = H - (portrait ? 96 : 88);
     const tapR = cfg.btnR + 8;
@@ -469,9 +508,15 @@ export class CavernScene extends Scene {
   }
 
   combatHud() {
-    if (!this._built) return { inCombat: false, hp: 100, smash: 0, weapon: 'greatsword' };
+    if (!this._built) return { inCombat: false, hp: 1, hpMax: 1, smash: 0, weapon: 'rifle' };
     const { sim } = this._w;
-    return { inCombat: !!sim.enc, hp: sim.hp, smash: sim.smash, weapon: sim.weapon };
+    return {
+      inCombat: !!sim.enc,
+      hp: sim.hp,
+      hpMax: sim.hpMax,
+      smash: sim.smash,
+      weapon: sim.weapon,
+    };
   }
 
   setSceneDpr(dpr) {
