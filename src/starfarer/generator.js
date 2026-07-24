@@ -67,9 +67,11 @@ function zeroStats() {
 // seed a different person (the displacement lesson morphgen's stat block and
 // the audio-rng audit both paid for). Exported so sanitize hydrates a legacy
 // record to exactly what generate() would have rolled.
-export function rollCrewWeapon(seed) {
+export function rollCrewWeapon(seed, gradePool = null) {
   const rw = makeRng(mixSeed((((seed | 0) >>> 0) ^ 0x7ea91) >>> 0));
   const cls = CREW_WEAPON_CLASSES[(rw() * CREW_WEAPON_CLASSES.length) | 0];
+  // Drawn unconditionally, then overridden (the house displacement rule): a
+  // pooled roll must not shift the stream a full roll would have walked.
   let v = rw() * 100;
   let grade = LADDER[0];
   for (const g of LADDER) {
@@ -79,6 +81,7 @@ export function rollCrewWeapon(seed) {
       break;
     }
   }
+  if (gradePool && gradePool.length) grade = gradePool[(rw() * gradePool.length) | 0];
   return { cls, grade };
 }
 
@@ -203,7 +206,7 @@ export function generate(seed, options = {}) {
     prof: gradeValue(grade),
     hitpoints: gradeValue(grade),
     speedPct: CREW_SPEED_PCT[grade],
-    weapon: rollCrewWeapon(seed),
+    weapon: rollCrewWeapon(seed, options.weaponGradePool || null),
     // ── UPKEEP (Station Arc, Mac 2026-07-19) ──
     // Crew cost GLINT to keep. Miss their payment and they leave the vessel.
     // Two factors, because the same total cost feels different depending on its

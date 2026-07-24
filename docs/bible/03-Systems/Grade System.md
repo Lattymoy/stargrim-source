@@ -309,6 +309,14 @@ band. Materials only -- glint stays the crew economy.
 Full +15 = 60 refined (~300 raw at 5:1); the S / S+ ratios and grade-scaled
 wreck spills shorten the grind. Crafting remains a named future block.
 
+## The E start (LOCKED, Mac, 2026-07-24)
+
+**Everything begins at E on a new game.** The starter morph is authored E, the
+starter crew candidates roll E with E weapons (the law lives in
+`rollStarterCandidates`, not at a call site), and every starting module is E.
+The world rolls the full weight table from the first station and drop onward --
+the whole game is the climb off the floor.
+
 ## The Proficiency bonus (LOCKED, Mac, 2026-07-24)
 
 A stationed crew member's Proficiency boosts their module. P1 grants nothing.
@@ -482,10 +490,9 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
 12. **QM -- RESOLVED (Mac, 2026-07-24): ENGINE is a percent module.** Its
     grade sets the roll-weighting strength (S8); Proficiency multiplies it on
     the one shared rule. No third bucket.
-13. **QN (audit 2026-07-24). The starter pool:** starter candidates are
-    weight-rolled from the full table today (never hand-placed as designed),
-    so a 1% S+ starter is possible. Cap the starter pool, or embrace the
-    roll?
+13. **QN -- RESOLVED and BROADENED (Mac, 2026-07-24): everything starts at E
+    on a new game.** Starter crew, their weapons, the starter morph, every
+    starting module -- the ladder's floor, no exceptions. See The E start.
 
 ## Pointers
 

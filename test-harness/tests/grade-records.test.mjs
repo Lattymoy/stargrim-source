@@ -5,6 +5,7 @@
 // moved a single existing seed (the displacement law), and a legacy save must
 // hydrate to exactly what a fresh roll of the same seed produces.
 import { generate, sanitizeStarfarer, rollCrewWeapon } from '../../src/starfarer/generator.js';
+import { rollStarterCandidates } from '../../src/starfarer/roster.js';
 import { GRADES } from '../../src/starfarer/data.js';
 import { generateMorphSpec, hydrateSpecGrade } from '../../src/morph/morphgen.js';
 import {
@@ -130,6 +131,29 @@ ok('hydrateSpecGrade fills a legacy spec to the fresh roll and respects a real o
   hydrateSpecGrade(legacy);
   const kept = hydrateSpecGrade({ seed: 2024, grade: 'E' });
   return legacy.grade === fresh.grade && kept.grade === 'E';
+});
+
+// ── THE E START (Mac, 2026-07-24): everything begins at E on a new game ──
+ok('starter candidates floor at E: crew grade, prof/hitpoints 1, weapon grade E', () => {
+  const cands = rollStarterCandidates(0x42, 3);
+  return cands.every(
+    (c) => c.grade === 'E' && c.prof === 1 && c.hitpoints === 1 && c.weapon.grade === 'E',
+  );
+});
+ok('the E start does not kill class variety across seeds', () => {
+  const seen = new Set();
+  for (let s = 0; s < 40; s++)
+    for (const c of rollStarterCandidates(s * 7919, 3)) seen.add(c.weapon.cls);
+  return CREW_WEAPON_CLASSES.every((c) => seen.has(c));
+});
+ok('an explicit pool still overrides the starter floor', () => {
+  const cands = rollStarterCandidates(0x42, 3, ['B']);
+  return cands.every((c) => c.grade === 'B' && c.weapon.grade === 'B');
+});
+ok('a pooled weapon roll leaves the unpooled identity unmoved (stream discipline)', () => {
+  const free = rollCrewWeapon(9999);
+  const pooled = rollCrewWeapon(9999, ['E']);
+  return pooled.cls === free.cls && pooled.grade === 'E';
 });
 
 t.done();

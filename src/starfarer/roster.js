@@ -29,11 +29,16 @@ const STARTER_STRIDE = 0x9e3779b1; // golden-ratio odd constant (full-period str
  * @returns {object[]} distinct candidate starfarers (not yet in a roster)
  */
 export function rollStarterCandidates(seed, count = 3, gradePool = null) {
+  // THE E START (Mac, 2026-07-24): everything begins at E on a new game --
+  // the starter crew AND their weapons floor at the ladder's bottom. The law
+  // lives HERE, not at the call site, so no caller can forget it; a caller
+  // may still pass an explicit pool to override.
+  const pool = gradePool && gradePool.length ? gradePool : ['E'];
   const out = [];
   const base = (seed | 0) >>> 0;
   for (let i = 0; i < count; i++) {
     const s = (base + Math.imul(i, STARTER_STRIDE)) >>> 0;
-    out.push(generate(s, gradePool ? { gradePool } : {}));
+    out.push(generate(s, { gradePool: pool, weaponGradePool: pool }));
   }
   return out;
 }
