@@ -209,3 +209,42 @@ export function stampFormations(comp, formations) {
   }
   return raised;
 }
+
+// ── CRYSTAL LIGHT ────────────────────────────────────────────────────────────
+// Mac locked it: the crystals are REAL LIGHT, not bright sprites. The shading
+// is per PIXEL and a cavern carries ~25 crystals, so asking every pixel to
+// walk every crystal is not affordable. Instead the light is baked ONCE onto
+// the composite's own grid and sampled bilinearly at draw time -- exactly the
+// shape `hfAt` already has, for exactly the same reason.
+//
+// No occlusion term: a shadow-casting pass is a different order of work, and
+// the radius is deliberately short enough (about two rooms' wall thickness)
+// that bleed into a neighbouring space stays rare rather than wrong-looking.
+export const LIGHT_R = 72; // world units a crystal reaches
+
+/**
+ * Bake the crystal light field over the composite grid.
+ * @returns {Float32Array} 0..1 per cell, GW * GH
+ */
+export function buildCrystalLight(comp, formations) {
+  const { GW, GH, WXMIN, WYMIN } = comp;
+  const light = new Float32Array(GW * GH);
+  const lit = formations.filter((f) => f.kind === 'crystal');
+  if (!lit.length) return light;
+  const rc = Math.ceil(LIGHT_R / CELL);
+  for (const f of lit) {
+    const cgx = Math.floor((f.x - WXMIN) / CELL),
+      cgy = Math.floor((f.y - WYMIN) / CELL);
+    for (let gy = Math.max(0, cgy - rc); gy <= Math.min(GH - 1, cgy + rc); gy++) {
+      for (let gx = Math.max(0, cgx - rc); gx <= Math.min(GW - 1, cgx + rc); gx++) {
+        const d = Math.hypot(WXMIN + gx * CELL - f.x, WYMIN + gy * CELL - f.y);
+        if (d >= LIGHT_R) continue;
+        // squared falloff: a bright core that fades honestly, not a flat disc
+        const k = 1 - d / LIGHT_R;
+        light[gy * GW + gx] += k * k;
+      }
+    }
+  }
+  for (let i = 0; i < light.length; i++) if (light[i] > 1) light[i] = 1;
+  return light;
+}

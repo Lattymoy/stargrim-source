@@ -21,7 +21,10 @@ import {
   stampFormations,
   KIND_RULES,
   BLOCK_H,
+  buildCrystalLight,
+  LIGHT_R,
 } from '../../src/dungeon/cavernFormations.js';
+import { createCavernField } from '../../src/dungeon/cavernField.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => stripCode(readFileSync(join(root, p), 'utf8'));
@@ -197,6 +200,70 @@ ok('the scene splits the rock around the player, and says why', () => {
     /rocks\.jobs\(\)/.test(scene) &&
     /rockJobs\[cut\]\.y < py/.test(scene) &&
     scene.indexOf('bodies.draw(ctx)') > scene.indexOf('rockJobs[i].draw(ctx)')
+  );
+});
+
+// ── S2c: the crystals are real light ────────────────────────────────────────
+const light = buildCrystalLight(comp, forms);
+const crystals = forms.filter((f) => f.kind === 'crystal');
+
+ok('the light field is REAL: crystals actually light the grid', () => {
+  if (!crystals.length) return false;
+  let lit = 0,
+    peak = 0;
+  for (let i = 0; i < light.length; i++) {
+    if (light[i] > 0) lit++;
+    if (light[i] > peak) peak = light[i];
+  }
+  return lit > 50 && peak > 0.5;
+});
+
+ok('a cavern with no crystals is wholly dark (the term costs nothing)', () => {
+  const none = buildCrystalLight(
+    comp,
+    forms.filter((f) => f.kind !== 'crystal'),
+  );
+  return none.every((v) => v === 0);
+});
+
+ok('light never exceeds one, however crystals overlap', () => light.every((v) => v <= 1));
+
+ok('light falls off: a cell beyond the radius of every crystal is dark', () => {
+  const { GW, WXMIN, WYMIN } = comp;
+  for (let i = 0; i < light.length; i++) {
+    if (light[i] === 0) continue;
+    const wx = WXMIN + (i % GW) * 6,
+      wy = WYMIN + ((i / GW) | 0) * 6;
+    if (!crystals.some((c) => Math.hypot(c.x - wx, c.y - wy) < LIGHT_R)) return false;
+  }
+  return true;
+});
+
+ok('the field samples the light bilinearly, and zero without one', () => {
+  const f = createCavernField();
+  f.setComposite(comp);
+  if (f.lightAt(0, 0) !== 0) return false; // no light set yet
+  f.setLight(light);
+  let best = 0;
+  for (const c of crystals) best = Math.max(best, f.lightAt(c.x, c.y));
+  return best > 0.4;
+});
+
+const surfSrc = read('src/dungeon/cavernSurface.js');
+ok('the light enters the ONE luminance sum, before the cel snap', () => {
+  const i = surfSrc.indexOf('deps.lightAt(wx, wy) * LIGHT_BANDS');
+  const snap = surfSrc.indexOf('bandF', i);
+  return i > -1 && surfSrc.slice(0, i).includes('let bandF =') && snap > i;
+});
+
+ok('the light term is authored in 9-band units, so it skips BAND_SCALE', () =>
+  /deps\.lightAt\(wx, wy\) \* LIGHT_BANDS;/.test(surfSrc),
+);
+
+ok('the scene bakes the light and hands it to the shading', () => {
+  return (
+    /field\.setLight\(buildCrystalLight\(comp, formations\)\)/.test(scene) &&
+    /lightAt: \(x, y\) => field\.lightAt\(x, y\)/.test(scene)
   );
 });
 

@@ -16,7 +16,7 @@ import {
 import { bakeComposite, ROCK } from './composite.js';
 import { FLOOR } from './modules.js';
 import { buildDungeonNav } from './dungeonNav.js';
-import { placeFormations, stampFormations } from './cavernFormations.js';
+import { placeFormations, stampFormations, buildCrystalLight } from './cavernFormations.js';
 import { createFormationRender } from './cavernFormationRender.js';
 import { rollEncounters, DungeonZoneRuntime } from './encounters.js';
 import { resolveCavernEntry } from './cavernEntry.js';
@@ -115,9 +115,13 @@ export class CavernScene extends Scene {
 
     const field = createCavernField();
     field.setComposite(comp);
+    // the crystals' light is baked once onto the composite grid ([[Cavern
+    // Prop Arc]] S2c) and sampled bilinearly by the per-pixel march
+    field.setLight(buildCrystalLight(comp, formations));
     const surface = createCavernSurface({
       elev: (x, y) => field.elev(x, y),
       combatAt: (x, y) => field.combatAt(x, y),
+      lightAt: (x, y) => field.lightAt(x, y),
       bounds: field,
       showZones: false,
     });

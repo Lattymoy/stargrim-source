@@ -29,6 +29,8 @@ const AMB = 0.32,
 // stopped needing them when the pipeline moved), but the band count is the first dial a scene
 // or a tuner reaches for, and it should not be re-derived when one does.
 export const SHADE_BANDS = 9;
+// how many cel bands a crystal lifts the rock at its brightest
+export const LIGHT_BANDS = 2.4;
 export const BAND_SCALE = (SHADE_BANDS - 1) / 4; // TEX deltas were tuned against a 5-band ramp
 const FAR_FACE = 1.15; // bands of tonal spread on the mass beyond the map
 const SHAFT_LIP = 8; // the shaft starts a little outside the mouth, so the sill is lit too
@@ -264,6 +266,14 @@ export function createCavernSurface(deps) {
     // drift off its steps.
     let bandF = Math.max(0, Math.min(1, u0)) * (SHADE_BANDS - 1);
     bandF += treatBand(S.biome.treat, wx, wy, z, sh, lam, S.biome.tint, S.biome.glow) * BAND_SCALE;
+    // ── CRYSTAL LIGHT ([[Cavern Prop Arc]] S2c, Mac: the crystals are real
+    // light) ────────────────────────────────────────────────────────────────
+    // It enters HERE, in the one luminance sum, before the single cel snap --
+    // so a lit pool lands ON the ramp's own steps instead of floating above
+    // them as a blended overlay would. Authored directly in 9-band units, so
+    // it does NOT take BAND_SCALE (which exists to rescale the TEX deltas
+    // that were tuned against a 5-band ramp).
+    if (deps.lightAt) bandF += deps.lightAt(wx, wy) * LIGHT_BANDS;
     // ── THE MASS BEYOND THE PLAY SPACE GETS A FACE ──────────────────────────────────
     // Off the grid hfAt answers a flat ROCK, so the rock closing the view was ONE constant
     // height and therefore one constant tone: 26 straight rows of identical luminance in a

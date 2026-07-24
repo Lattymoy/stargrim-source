@@ -164,6 +164,10 @@ take the ramp's lightest stop as their accent: pale mineral glow, which is
 what calcite looks like. Underground has no sun, so the resolve dims every
 slot to 0.62 EXCEPT the EMIT band, which makes its own light.
 
+**Still open after S2c:** the merged depth pass. Foes remain approximate
+against rock (the player is correct). That is the last honesty gap in the
+arc.
+
 **The draw is honest about the renderer it lives in.** There is no
 depth-sorted sprite pass here, so rather than pretend, the rock splits by
 world y about the PLAYER -- the one body the camera is about -- and walking
@@ -183,7 +187,36 @@ delegation law. 94/94 bare-exit.
   join, so S2b must either introduce a sorted sprite pass across formations +
   foes + player, or accept figures always drawing over rock. That is a design
   fork for Mac, not an implementation detail.
-- **S2c — crystals as real light**: the term enters `bandF` in
+### S2c — the crystals are real light: SHIPPED 2026-07-24
+
+Mac's design lock, honoured literally: the crystals light the rock, they are
+not bright sprites.
+
+**The light is baked, not walked.** The shading runs per PIXEL and a cavern
+carries ~25 crystals, so asking every pixel to visit every crystal was never
+affordable. The light bakes ONCE onto the composite's own grid
+(`buildCrystalLight`) and `field.lightAt` samples it bilinearly -- the exact
+shape `hfAt` already has, for exactly the same reason. Squared falloff over
+`LIGHT_R = 72` world units, summed and clamped, so overlapping crystals pool
+without blowing out. No occlusion term: shadow casting is a different order
+of work, and the radius is short enough that bleed into a neighbouring space
+stays rare.
+
+**It enters the ONE luminance sum.** `bandF += lightAt(wx, wy) * LIGHT_BANDS`
+lands beside the material layer, BEFORE the single cel snap -- so a lit pool
+falls on the ramp's own steps instead of floating above them the way a
+blended overlay would. Authored directly in 9-band units, so it deliberately
+does NOT take `BAND_SCALE` (which exists to rescale TEX deltas tuned against
+a 5-band ramp). A cavern with no crystals bakes an all-zero field and the
+term costs one multiply.
+
+Gate: eight more asserts (29 total), **the light field's reality asserted
+first** -- lit cell count and peak, not merely "a function returned" --
+plus the no-crystals-is-dark case, the clamp, the falloff bound, the
+bilinear sampler, and three source ties. Proven red against two distinct
+breaks: the term removed from the shader, and the bake neutered. 95/95.
+
+- **S2c (superseded) — crystals as real light**: the term enters `bandF` in
   `cavernSurface`, the single luminance sum where everything that changes
   brightness is added in band units BEFORE the one cel snap.
 

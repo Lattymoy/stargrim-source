@@ -39,6 +39,32 @@ export function createCavernField() {
       F.GH = comp.GH;
     },
 
+    // the crystal light field ([[Cavern Prop Arc]] S2c), same grid, same
+    // bilinear read as the heightfield -- set by setLight, zero until then so
+    // a cavern without crystals costs one multiply.
+    light: null,
+
+    setLight(l) {
+      F.light = l;
+    },
+
+    lightAt(wx, wy) {
+      if (!F.light) return 0;
+      const fx = (wx - F.WXMIN) / CELL,
+        fy = (wy - F.WYMIN) / CELL;
+      if (fx < 0 || fx >= F.GW - 1 || fy < 0 || fy >= F.GH - 1) return 0;
+      const gx = fx | 0,
+        gy = fy | 0,
+        tx = fx - gx,
+        ty = fy - gy;
+      const L = F.light;
+      const a = L[gy * F.GW + gx],
+        b = L[gy * F.GW + gx + 1],
+        c = L[(gy + 1) * F.GW + gx],
+        d = L[(gy + 1) * F.GW + gx + 1];
+      return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+    },
+
     // the heightfield, read bilinearly. Off the grid the answer is ROCK -- which is what
     // closes the view beyond the play space, and why a mouth painted on solid wall works.
     hfAt(wx, wy) {
