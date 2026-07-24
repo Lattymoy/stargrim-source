@@ -109,6 +109,29 @@ B restores today's driving / flight feel; S+ runs 25% over. On-Foot climbs
 gentler -- the walker's 54 is the combat-tuned form. Absolutes at S+: buggy
 187.5, ship 293.75, walker 70.2.
 
+### Weapon Damage (LOCKED, Mac, 2026-07-24)
+
+Percent of current damage. Currents: greatsword 32, heavybolt 26.
+
+| Grade | Damage |
+| --- | --- |
+| E | 90 |
+| D | 95 |
+| C | 100 |
+| B | 107 |
+| A | 115 |
+| S | 125 |
+| S+ | 140 |
+
+C restores current; the top runs hotter than the speed curves -- damage is the
+grind's payoff. S+: greatsword 44.8, heavybolt 36.4.
+
+### Workshop weapon enhancement: +0 to +15 (Mac, 2026-07-24 -- track locked, values OPEN)
+
+On top of its grade, a morph weapon can be **upgraded at the WORKSHOP up to
++15**. Per-plus value, what it costs, and whether a plus touches anything beyond
+Damage: open, tuning in progress (QH).
+
 ## Module roles (Mac's brief)
 
 | Module | Role | As built today |
@@ -194,11 +217,14 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
   Ticks, crew-weapon Range.
 - **QB. Crew Speed's "now":** the vessel stroll (2.8 cells/s) or the cavern
   on-foot speed (32 u/s) if crew deploy? Both pinned above.
-- **QC. Per-grade steps for the percent stats:** Armor + Shield LOCKED, Speeds
-  LOCKED (above). Still open: the weapon Damage curve.
+- **QC. RESOLVED: all percent curves locked** (Armor, Shield, Speeds, weapon
+  Damage -- see Locked curves).
 - **QD. RESOLVED: Shield defined and curve locked** -- see Locked curves. Percent
   of the armor-graded max; non-regen; rolls with the morph; morph stats apply
   where the morph fights (surface arena today).
+- **QH. The +15 enhancement values:** what each plus adds (proposal pending),
+  the refining-material cost per plus, and whether pluses touch Range or Damage
+  only.
 - **QE. Crew weapon rolls:** rolled when -- at hire, as loot? One weapon per crew?
 - **QF. Crew in caverns:** do they run alongside the player (squad size?), or
   garrison / defend elsewhere?
