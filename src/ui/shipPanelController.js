@@ -194,25 +194,28 @@ export class ShipPanelController {
     o.buildGhost = this.buildGhost;
     o.removeHint = this.removeHint;
     // ── THE PORTRAITS ARE THE CREW (2026-07-24, Mac) ────────────────────────
-    // Three silent defects lived here: the key was `img` while shipPanel reads
-    // `entry.portrait` (so the real-portrait branch was unreachable), the value
-    // was always null, and `k.callsign` never existed on a crew record at all
-    // -- vesselCrew spawns positional records with no link to a starfarer, so
-    // every stored slot's label rendered as an empty string.
+    // The original defect was real: shipPanel's painter reads `entry.portrait`
+    // and this wrote `img: null`, so the real-portrait branch was unreachable
+    // and every slot drew the generic silhouette.
     //
-    // The link is by index into the roster: the people walking your ship ARE
-    // your starfarers. Fewer starfarers than seats degrades to a silhouette,
-    // which is exactly what the slot painter already draws for a missing image.
-    const sfs = (this._game && this._game.crew && this._game.crew.starfarers) || [];
-    o.portraits = this.crew.map((k, i) => {
-      const sf = sfs[i] || null;
-      return {
-        placed: !k.stored,
-        moduleName: k.stored ? null : MODULES[this.ship[k.home].type].name,
-        callsign: (sf && (sf.callsign || sf.name)) || '',
-        portrait: crewPortrait(sf),
-      };
-    });
+    // THE FIRST FIX WAS WRONG and is corrected here. It read faces AND
+    // callsigns from game.crew.starfarers[i] -- but that roster holds ONE
+    // starfarer (the pick from the stargaze screen), while this.crew holds one
+    // record per work-seat. So seat 0 got a face and every other seat got
+    // null, and worse, it overwrote the numeric callsign the constructor
+    // assigns ('01', '02', ...) with an empty string on every seat but the
+    // first. It broke working labels to add faces that could not exist.
+    //
+    // A ship crew member is CREW, not a starfarer: identified by callsign, not
+    // recruited. So the callsign is the record's own, and the face is
+    // generated from that same callsign -- deterministic, distinct per seat,
+    // and true to what the person actually is.
+    o.portraits = this.crew.map((k) => ({
+      placed: !k.stored,
+      moduleName: k.stored ? null : MODULES[this.ship[k.home].type].name,
+      callsign: k.callsign,
+      portrait: crewPortrait({ id: 'crew:' + k.callsign }),
+    }));
 
     renderShipPanel(ctx, W, H, cfg, this.ship, o);
     // the hangar view draws over the grid in the same chrome, and hands back its hit rects

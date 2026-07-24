@@ -47,6 +47,25 @@ function keyOf(sf) {
 }
 
 /**
+ * appearanceFor reads `.seed` and NOTHING ELSE -- a subject carrying only an
+ * id falls through to seed 0, which is why the first cut of the ship panel's
+ * portraits rendered four identical faces for four crew. Anything without a
+ * seed gets one hashed from its stable key, so a subject identified by name
+ * or callsign still looks like an individual.
+ */
+function seededSubject(sf) {
+  if (sf && sf.seed !== undefined && sf.seed !== null) return sf;
+  const key = keyOf(sf);
+  if (key === null) return sf;
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return { ...sf, seed: h >>> 0 };
+}
+
+/**
  * The portrait for a starfarer, rendered once and cached.
  * @param {object} sf a starfarer (carries seed / id)
  * @returns {HTMLCanvasElement|null} null when there is nothing to draw, which
@@ -63,7 +82,7 @@ export function crewPortrait(sf) {
   c.height = H;
   // the recipe is stargazeScene's, deliberately: one figure, one appearance,
   // captured before the next setPalette overwrites the live palette
-  setPalette(appearanceFor(sf));
+  setPalette(appearanceFor(seededSubject(sf)));
   rigInit({ canvas: c, originX: W / 2, originY: H - 6 });
   rigSetState({ facing: 1, mode: 'idle', af: 0 });
   drawRiggedIdle(createDefaultPose());

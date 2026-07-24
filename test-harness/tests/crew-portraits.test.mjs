@@ -47,27 +47,45 @@ const boot = read('src/game/startRuntime.js');
 // ── 1. the key the painter actually reads ───────────────────────────────────
 ok('the panel reads entry.portrait, and the controller supplies THAT key', () => {
   const reads = /entry\.portrait/.test(shipV);
-  const writes = /portrait: crewPortrait\(sf\)/.test(shipC);
+  const writes = /portrait: crewPortrait\(/.test(shipC);
   return reads && writes;
 });
 
 ok('the dead `img:` key is gone from the portrait payload', () => !/\bimg: null\b/.test(shipC));
 
-// ── 2. the crew are linked to real starfarers ───────────────────────────────
-ok('the ship crew link to the roster, so a portrait has someone to be', () =>
-  /this\._game\.crew\.starfarers/.test(shipC),
+// ── 2. ship crew are CREW, not starfarers ───────────────────────────────────
+// The first fix read faces AND callsigns from game.crew.starfarers[i]. That
+// roster holds ONE starfarer (the stargaze pick) while this.crew holds one
+// record per work-seat -- so seat 0 got a face, every other seat got null, and
+// the numeric callsign the constructor assigns ('01', '02', ...) was
+// overwritten with an empty string. It broke working labels to add faces that
+// could not exist.
+ok(
+  'the callsign is the crew record OWN, restored after the regression',
+  () => /callsign: k\.callsign/.test(shipC) && !/sf\.callsign \|\| sf\.name/.test(shipC),
 );
 
-ok('the callsign comes from the starfarer, never the positional record', () => {
-  // k.callsign never existed on a vesselCrew record; sf.callsign does
-  return /sf\.callsign \|\| sf\.name/.test(shipC) && !/callsign: k\.callsign/.test(shipC);
-});
+ok(
+  'the ship panel does NOT read the starfarer roster for seat faces',
+  () => !/crew\.starfarers/.test(shipC),
+);
 
-ok('a seat with no starfarer degrades to the silhouette, never throws', () => {
-  // sfs[i] || null, and crewPortrait returns null for a null subject
+ok('every seat gets a face, keyed on its own callsign', () =>
+  /portrait: crewPortrait\(\{ id: 'crew:' \+ k\.callsign \}\)/.test(shipC),
+);
+
+ok('a null subject still degrades to the silhouette, never throws', () =>
+  /if \(!key \|\| typeof document === 'undefined'\) return null;/.test(gen),
+);
+
+// ── the seed law: identical faces were the SECOND regression ────────────────
+ok('a subject without a seed gets one hashed from its key', () => {
+  // appearanceFor reads .seed and nothing else, so an id-only subject fell
+  // through to seed 0 and all four crew rendered the SAME face. Caught by a
+  // live probe (four canvases, one distinct signature), not by reading.
   return (
-    /sfs\[i\] \|\| null/.test(shipC) &&
-    /if \(!key \|\| typeof document === 'undefined'\) return null;/.test(gen)
+    /function seededSubject/.test(gen) &&
+    /setPalette\(appearanceFor\(seededSubject\(sf\)\)\)/.test(gen)
   );
 });
 
