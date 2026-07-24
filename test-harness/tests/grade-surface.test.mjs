@@ -3,7 +3,7 @@
 // and top speeds, and the equipped weapon's grade + the persistent plus scale
 // every strike. The assertions run the REAL seams: the pure loadout contract,
 // the V-stamping in surfaceWorld, and the game-state E start.
-import { morphLoadout, drainPool, weaponDmgMulFor } from '../../src/morph/loadout.js';
+import { morphLoadout, drainPool, weaponDmgMulFor, regenShield, SHIELD_REGEN_S } from '../../src/morph/loadout.js';
 import { morphMaxHealth, morphShieldCharge, morphSpeedMul } from '../../src/grade/ladder.js';
 import { V } from '../../src/space/surfaceView.js';
 import { hydratePlayerMorph } from '../../src/space/surfaceWorld.js';
@@ -97,6 +97,17 @@ ok('a NEW GAME mounts the E start: the authored starter, 100 pool, no barrier, E
     game.weapons.heavybolt === 'E' &&
     game.weaponPlus === 0
   );
+});
+
+// ── the barrier climbs out of combat (Mac, 2026-07-24) ──
+ok('regenShield climbs at max/SHIELD_REGEN_S and clamps at max', () => {
+  const half = regenShield(0, 200, SHIELD_REGEN_S / 2);
+  return half === 100 && regenShield(199, 200, 10) === 200 && regenShield(50, 0, 10) === 0;
+});
+ok('a drained barrier walks back to full in SHIELD_REGEN_S of frames', () => {
+  let sh = 0;
+  for (let i = 0; i < 60 * SHIELD_REGEN_S; i++) sh = regenShield(sh, 150, 1 / 60);
+  return Math.abs(sh - 150) < 1e-6;
 });
 
 t.done();

@@ -59,7 +59,7 @@ import {
 import { clearZoneCaches, confineToArena, setDryTest, zonesNear } from './encounterZones.js';
 import { GAS_CRUISE } from './surfaceAtmo.js';
 import { morphSpeedMul } from '../grade/ladder.js';
-import { drainPool, weaponDmgMulFor } from '../morph/loadout.js';
+import { drainPool, weaponDmgMulFor, regenShield } from '../morph/loadout.js';
 
 // ── THE GRADED INTAKE (Grade Arc S3) ── every hit on the mounted machine
 // drains the BARRIER first, then the pool. The barrier never refills here:
@@ -279,6 +279,12 @@ export function updateMorph(dt, joy) {
   if (V.hitstopT > 0) V.hitstopT -= V.dtReal;
   dt = V.hitstopT > 0 ? V.dtReal * 0.08 : V.dtReal;
   V.dtScene = dt;
+  // ── THE BARRIER CLIMBS OUT OF COMBAT (Mac, 2026-07-24) ── anytime no
+  // fight is sealed, the shield refills steadily to max; inside a seal it
+  // never does. Supersedes the S3 per-mount-only reading.
+  if (!V.arena && V.arenaPlayerShield < V.arenaPlayerShieldMax) {
+    V.arenaPlayerShield = regenShield(V.arenaPlayerShield, V.arenaPlayerShieldMax, dt);
+  }
   if (V.arrivalT != null) joy = { x: 0, y: 0 }; // arrival descent is automated; ignore control
   const jx = (joy && joy.x) || 0,
     jy = (joy && joy.y) || 0;

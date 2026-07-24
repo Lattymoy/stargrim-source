@@ -75,10 +75,11 @@ Three classes: **Melee, Pistol, Rifle.**
 the surface `arenaPlayerHP` 100 (`surfaceWorld.js:715`). **Shield** is an
 additive, non-regenerating barrier on top, sized as a percent **of the
 armor-graded max health**; it rolls with the morph and an E roll grants nothing.
-**Granularity (S3 build reading, flagged for Mac):** the barrier belongs to the
-MOUNT EVENT -- landing with a machine, or swapping into one mid-run, grants its
-full pool and full barrier; encounters refill the POOL only (the existing
-every-encounter law), and the barrier never refills between those events.
+**Granularity (LOCKED, Mac, 2026-07-24 -- supersedes the S3 per-mount
+reading and the earlier non-regen line):** the barrier **refills anytime out
+of combat**, a steady climb back to max (empty-to-full in ~5s, feel-tunable),
+and never refills inside a sealed fight. Mounting still grants full pool +
+full barrier; encounters refill the POOL only.
 The cavern on-foot pool (100, `cavernSim.js`) is separate and untouched by morph
 stats -- these apply wherever the morph itself takes damage (the surface arena
 today).

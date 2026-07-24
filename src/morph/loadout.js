@@ -6,11 +6,10 @@
 // stamp these onto V). Nothing here touches scene state, so the gate can
 // exercise the whole contract headless.
 //
-// The barrier's granularity (Grade Arc S3): the shield ROLLS WITH THE MORPH,
-// so the charge belongs to the MACHINE MOUNT — mounting a machine grants its
-// full pool and full barrier; encounters refill the pool (the existing
-// every-encounter-starts-at-full law) but NEVER the barrier. Non-regen means
-// per-machine, not per-encounter.
+// The barrier's law (Mac, 2026-07-24, supersedes the S3 per-mount reading):
+// the shield REFILLS ANYTIME OUT OF COMBAT — a steady climb back to max while
+// no fight is sealed — and never refills inside one. Mounting a machine still
+// grants its full pool and full barrier; encounters refill the pool only.
 // ─────────────────────────────────────────────────────────────
 
 import { morphMaxHealth, morphShieldCharge, weaponDamageMul } from '../grade/ladder.js';
@@ -43,4 +42,18 @@ export function weaponDmgMulFor(game, weaponId) {
   const grade = (game && game.weapons && game.weapons[weaponId]) || 'E';
   const plus = (game && game.weaponPlus) | 0;
   return weaponDamageMul(grade, plus);
+}
+
+// Empty-to-full seconds for the out-of-combat shield refill. Feel, tunable.
+export const SHIELD_REGEN_S = 5;
+
+/**
+ * The out-of-combat barrier climb: one frame's worth of refill toward max.
+ * Pure — the caller decides WHEN (only while no combat is sealed).
+ */
+export function regenShield(shield, max, dt, seconds = SHIELD_REGEN_S) {
+  const m = Math.max(0, max | 0);
+  if (m <= 0) return 0;
+  const rate = m / Math.max(0.001, seconds);
+  return Math.min(m, Math.max(0, shield) + rate * Math.max(0, dt));
 }
