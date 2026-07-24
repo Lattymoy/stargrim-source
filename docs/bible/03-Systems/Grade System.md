@@ -129,8 +129,12 @@ grind's payoff. S+: greatsword 44.8, heavybolt 36.4.
 ### Workshop weapon enhancement: +0 to +15 (Mac, 2026-07-24 -- track locked, values OPEN)
 
 On top of its grade, a morph weapon can be **upgraded at the WORKSHOP up to
-+15**. Per-plus value, what it costs, and whether a plus touches anything beyond
-Damage: open, tuning in progress (QH).
++15**. **LOCKED (Mac): each plus adds +2 percentage points** of the weapon's
+current-base damage, additive with the grade -- final = base x (grade% + 2 x
+plus) / 100. Pluses touch **Damage only**; Range stays pure grade. A maxed E
+(120%) lands between B and A: the forge carries a bad roll partway, a found S
+still beats a forged E. Ceiling S+ +15 = 170% (greatsword 54.4, heavybolt 44.2).
+**Material cost per plus: waits for the refining design.**
 
 ## Module roles (Mac's brief)
 
@@ -222,14 +226,13 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
 - **QD. RESOLVED: Shield defined and curve locked** -- see Locked curves. Percent
   of the armor-graded max; non-regen; rolls with the morph; morph stats apply
   where the morph fights (surface arena today).
-- **QH. The +15 enhancement values:** what each plus adds (proposal pending),
-  the refining-material cost per plus, and whether pluses touch Range or Damage
-  only.
+- **QH. HALF-RESOLVED: +2 points per plus LOCKED, Damage only.** Standing: the
+  refining-material cost per plus (waits for the refining design).
 - **QE. Crew weapon rolls:** rolled when -- at hire, as loot? One weapon per crew?
 - **QF. Crew in caverns:** do they run alongside the player (squad size?), or
   garrison / defend elsewhere?
-- **QG. Morph On-Foot pin check:** the walker form's 54 u/s is the read above --
-  confirm it is not the dismounted person (32 u/s), who is not a morph.
+- **QG. RESOLVED implicitly:** the locked speed table keys On-Foot to the
+  walker's 54.
 
 **Still open from the first pass:**
 
