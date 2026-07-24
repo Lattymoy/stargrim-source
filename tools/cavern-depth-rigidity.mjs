@@ -1,0 +1,83 @@
+// CAVERN DEPTH RIGIDITY (2026-07-24, Mac: "when moving up and down is when this happens").
+//
+// The measurement that isolated the cavern's remaining distortion to a single band.
+// Run against `vite preview` on the built site:  node tools/cavern-depth-rigidity.mjs
+//
+// METHOD. Step the camera by EXACTLY one lo row of depth (1/(T_CT*ZVL) = 3.448 world units)
+// or one lo column across (1/ZVL = 2.069). Either is a single pixel of camera movement, and
+// both MUST be a perfectly uniform shift of the whole frame. Measure the terrain only --
+// excluding the HUD and the centre band where the player stands, because neither scrolls and
+// both otherwise dominate the number (they inflated every earlier reading of mine).
+//
+// WHAT IT REPORTED, at 412x915 dpr 2.35, cavern 42:
+//   noise floor (no movement)        0.000%
+//   three columns ACROSS             0.000%   <- horizontal is perfect
+//   one row IN DEPTH                 3.171%   <- vertical is not
+//   ...with all shading removed      1.406%   <- so ~45% of it is geometry, ~55% shading
+//   ...with the column cache off     3.112%   <- the cache is not hiding anything
+//
+// AND THE KEY RESULT -- measure the best shift PER SCREEN BAND. Every band shifts by exactly
+// 12 device px, so the motion IS a uniform translation. But the residual is ZERO in every
+// band except three straddling the HORIZON:
+//   far bands      0.00%  0.00%  0.00%
+//   horizon bands  2.82%  9.56%  14.29%
+//   near bands     0.00%  0.00%
+// So the defect is LOCAL to the horizon, not a global renderer property.
+//
+// RULED OUT by measurement, do not re-walk: the depth-sample lattice phase (STEP = Q/2 makes
+// the lattices commensurate and measured WORSE, twice: 3.171 -> 4.568, and 1.406 -> 1.801 with
+// shading removed); `| 0` truncation vs Math.floor on the slab top (byte-identical, 1.406%
+// both); starting the silhouette chain at BH instead of HL (far worse, 13.4% -- HL is
+// load-bearing for the layout, so the fix is not simply moving it).
+//
+// THE LEAD. `let sil = HL` starts each column's silhouette chain at a FIXED SCREEN ROW while
+// the world translates under it, so the slab that meets the horizon has its extent clipped by
+// a constant and its height changes by a pixel as the camera moves in depth -- and slabH sets
+// the in-slab falloff gradient, so that band re-shades. That matches where the residual is
+// exactly. Naively moving the chain start is wrong; the fix is to make the FIRST slab's
+// gradient use its true unclipped extent while still clipping what is DRAWN.
+import { chromium } from 'playwright';
+
+const QY = 3.4482758620689653; // one lo row of depth
+const QX = 1 / 0.48333333333333334; // one lo column across
+
+const b = await chromium.launch({ args: ['--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2.35 });
+await p.goto('http://127.0.0.1:5200/stargrim-source/?cavern=42', {
+  waitUntil: 'load',
+  timeout: 30000,
+});
+await p.waitForFunction('!!window.__runtime', { timeout: 20000 });
+await p.waitForTimeout(4500);
+
+const base = await p.evaluate(() => {
+  const s = window.__runtime.active._w.sim;
+  s.player.vx = 0;
+  s.player.vy = 0;
+  return { x: s.player.x, y: s.player.y };
+});
+const put = (o) =>
+  p.evaluate((v) => {
+    const s = window.__runtime.active._w.sim;
+    s.player.x = v.x;
+    s.player.y = v.y;
+    s.camX = v.x;
+    s.camY = v.y;
+    s.player.vx = 0;
+    s.player.vy = 0;
+  }, o);
+
+for (const [tag, to] of [
+  ['still', base],
+  ['x', { x: base.x + QX * 3, y: base.y }],
+  ['y', { x: base.x, y: base.y + QY }],
+]) {
+  await put(base);
+  await p.waitForTimeout(160);
+  await p.screenshot({ path: `/tmp/rig-${tag}-0.png` });
+  await put(to);
+  await p.waitForTimeout(160);
+  await p.screenshot({ path: `/tmp/rig-${tag}-1.png` });
+}
+console.log('frames in /tmp/rig-*.png — compare with the per-band analysis described above');
+await b.close();

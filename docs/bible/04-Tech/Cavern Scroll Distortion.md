@@ -234,3 +234,63 @@ jitters relative to the camera even though the sample lattice itself is
 world-fixed. That would disturb the near-camera rows specifically, and the
 observed bands are mid-to-lower screen. That is the next thing to measure --
 not to assume.
+
+---
+
+# NARROWED TO THE HORIZON BAND (2026-07-24)
+
+Mac: *"Terrain. Not props."* With the axis (vertical) and the subject (terrain)
+both fixed by him, the measurement finally isolates it. Tool:
+`tools/cavern-depth-rigidity.mjs`.
+
+## The controlled measurement
+
+Step the camera by exactly ONE lo pixel -- one row of depth (3.448 world units)
+or one column across (2.069). Either must be a perfectly uniform shift. Measure
+TERRAIN only: the HUD and the player band do not scroll and were inflating every
+earlier reading of mine.
+
+| | residual |
+|---|---|
+| noise floor, no movement | **0.000%** |
+| three columns ACROSS | **0.000%** |
+| one row IN DEPTH | **3.171%** |
+| in depth, all shading removed | 1.406% |
+| in depth, column cache disabled | 3.112% |
+
+Horizontal is perfect. Vertical is not, ~45% of it geometry and ~55% shading,
+and the cache is not hiding anything.
+
+## Where it lives -- the result that matters
+
+Measure the best shift PER SCREEN BAND. **Every band shifts by exactly 12 device
+px**, so the motion IS a uniform translation -- there is no perspective error.
+But the residual is **zero in every band except three straddling the HORIZON**:
+
+| band | residual |
+|---|---|
+| far x3 | 0.00% 0.00% 0.00% |
+| **horizon x3** | **2.82% 9.56% 14.29%** |
+| near x2 | 0.00% 0.00% |
+
+The defect is LOCAL to the horizon, not a property of the renderer at large.
+
+## Ruled out by measurement (do not re-walk)
+
+- **The depth-sample lattice phase.** `STEP` = 2.0 against a 3.448-unit row is
+  1.724 samples per row, so making them commensurate looked certain. Measured
+  WORSE, twice: 3.171 -> 4.568, and 1.406 -> 1.801 with shading removed.
+- **`| 0` truncation vs `Math.floor`** on the slab top: byte-identical, 1.406%
+  both ways.
+- **Starting the silhouette chain at `BH`** instead of `HL`: far worse (13.4%).
+  `HL` is load-bearing for the layout.
+
+## The lead
+
+`let sil = HL` starts each column's silhouette chain at a FIXED SCREEN ROW while
+the world translates under it. The slab that meets the horizon therefore has its
+extent clipped by a constant, so its height changes by a pixel as the camera
+moves in depth -- and `slabH` sets the in-slab falloff gradient, so that band
+re-shades. That is exactly where the residual sits. The fix is NOT to move the
+chain start (measured, worse): it is to give the first slab its true unclipped
+extent for the GRADIENT while still clipping what is DRAWN.
