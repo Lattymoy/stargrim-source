@@ -80,9 +80,6 @@ export function startRuntime(canvas, opts = {}) {
       : DESIGNS[(Math.imul(game.rootSeed >>> 0, 2654435761) >>> 0) % DESIGNS.length],
   );
 
-  // the dev handle, same spirit as ?newgame: audits and playtests probe the LIVE tree
-  // through it, because a persistence layer proven only headlessly has never been proven
-  if (typeof window !== 'undefined') /** @type {any} */ (window).__game = game;
   const runtime = new Runtime(canvas, game);
   // autosave when the tab hides or closes: the cheapest moment that still catches a quit
   if (typeof window !== 'undefined')
@@ -132,6 +129,8 @@ export function startRuntime(canvas, opts = {}) {
   );
   runtime.start();
 
+  // the dev handles, same spirit as ?newgame: audits and playtests probe the LIVE tree and
+  // drive real scene paths through these. Audit #5's browser end-to-end runs on them.
   window['__runtime'] = runtime;
   window['__game'] = game;
 

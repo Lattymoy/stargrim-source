@@ -74,3 +74,20 @@ for (const bay of Object.values(COCKPIT_BAYS)) {
 
 assert.equal(signatures.size, 4, 'all four bay glyphs are visually distinct');
 console.log('cockpit bay icons: 4 glyphs, mobile/desktop pixel scale, deferred contracts — OK');
+
+// ── the center medallion DISPATCHES (regression: d59e1a93 dropped it and embark died) ────
+import { CockpitHud } from '../../src/ui/cockpitHudController.js';
+import { createGameState } from '../../src/game/gameState.js';
+
+{
+  const hud = new CockpitHud(createGameState(0x1234));
+  let got = null;
+  hud._press = { id: 'MENU', x: 0, y: 0, moved: 0 };
+  hud.pointerUp({ hudAction: (id) => (got = id) });
+  assert.equal(got, 'bay:menu', 'a MENU tap must reach the scene as bay:menu');
+  hud._press = { id: 'FACTIONS', x: 0, y: 0, moved: 0 };
+  let leaked = null;
+  hud.pointerUp({ hudAction: (id) => (leaked = id) });
+  assert.equal(leaked, null, 'deferred bays still swallow their taps');
+}
+console.log('cockpit-bay-icons: center-dispatch asserts passed');

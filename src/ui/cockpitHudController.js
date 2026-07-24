@@ -277,8 +277,16 @@ export class CockpitHud {
           if (!wasOpen) this._ship.close(); // SHIP and CARGO panels are mutually exclusive
           return;
         }
+        // THE CENTER MEDALLION IS THE CONTEXTUAL ACTION -- EMBARK / WARP / DOCK. The
+        // 2026-07-23 bay-icons rework (d59e1a93) rebuilt the bar's hit ids and dispatched
+        // only 'visor', so the medallion tap was claimed and DROPPED: embark died silently,
+        // no error anywhere. The scene's hudAction('bay:menu') was waiting the whole time.
+        if (p.id === 'MENU') {
+          if (scene && scene.hudAction) scene.hudAction('bay:menu');
+          return;
+        }
         // Design-only bays: claim the tap so the world cannot pan through the bar,
-        // but do not dispatch a hidden MAP/LOG action before their systems exist.
+        // but do not dispatch a hidden action before their systems exist.
         if (isDeferredCockpitBay(p.id)) return;
         if (scene && scene.hudAction && p.id === 'VISOR') {
           scene.hudAction('visor'); // descend/retract — sound rides the transition in render
