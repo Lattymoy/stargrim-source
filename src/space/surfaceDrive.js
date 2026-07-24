@@ -58,6 +58,18 @@ import {
 } from './combatCore.js';
 import { clearZoneCaches, confineToArena, setDryTest, zonesNear } from './encounterZones.js';
 import { GAS_CRUISE } from './surfaceAtmo.js';
+import { morphSpeedMul } from '../grade/ladder.js';
+import { drainPool, weaponDmgMulFor } from '../morph/loadout.js';
+
+// ── THE GRADED INTAKE (Grade Arc S3) ── every hit on the mounted machine
+// drains the BARRIER first, then the pool. The barrier never refills here:
+// it belongs to the machine mount (setPlayerMorph grants it, nothing else).
+function hitPlayerMorph(dmg) {
+  const r = drainPool(V.arenaPlayerShield, V.arenaPlayerHP, dmg);
+  V.arenaPlayerShield = r.shield;
+  V.arenaPlayerHP = r.hp;
+}
+
 import { gridEnsure } from './terrainCache.js';
 import {
   WATER_DRAG,
@@ -375,8 +387,12 @@ export function updateMorph(dt, joy) {
   const shipLock = buggy.morphS > 0.5;
   // the WALKER's three come from src/morph/drive.js now -- the dungeon drives on the same
   // module, so the same machine cannot handle differently depending on the scene it stands in
+  // The grade multiplies TOP SPEED per form (Grade Arc S3): drive/flight share
+  // one curve (E 85% .. S+ 125%), the walker's climbs gentler. ACCEL and FRIC
+  // stay the machine's own -- the grade buys ceiling, not handling.
+  const speedMul = morphSpeedMul(V.morphGrade, shipLock ? 'flight' : walker ? 'foot' : 'drive');
   const ACCEL = shipLock ? 430 : walker ? WALKER_DRIVE.ACCEL : 280,
-    MAX = shipLock ? 235 : walker ? WALKER_DRIVE.MAX : 150,
+    MAX = (shipLock ? 235 : walker ? WALKER_DRIVE.MAX : 150) * speedMul,
     FRIC = shipLock ? 1.4 : walker ? WALKER_DRIVE.FRIC : 2.6;
   // liquid contact: lava (grounded only) + deep water drag the rover and cut its grip
   //    (proto 2175-2201). lavaUnder samples the molten field + river-lava at the rover;
@@ -804,7 +820,7 @@ export function updateMorph(dt, joy) {
       setCombatActive(true); // pre-warm the enemy audio bus as the fight seals
       startCombatMusic(); // the driving combat loop takes over...
       stopMusic(); // ...and the calm surface music yields to it
-      V.arenaPlayerHP = 100; // every encounter starts at full
+      V.arenaPlayerHP = V.arenaPlayerHPMax; // every encounter starts at full (the POOL only -- the barrier never refills)
       V.camShakeAmp = Math.min(4, V.camShakeAmp + 2.2); // the seal SLAMS in
       // spawn the wave on a ring inside the wall. The wave splits MELEE (slammers that walk
       // in, root, and crash a growing-circle SLAM at your spot) and RANGED Lancers (STATIONARY
@@ -845,7 +861,7 @@ export function updateMorph(dt, joy) {
         enemies.length = 0;
         V.playerAtk = null;
         V.comboActive = false;
-        V.arenaPlayerHP = 100;
+        V.arenaPlayerHP = V.arenaPlayerHPMax;
       }
       return;
     }
@@ -1040,7 +1056,7 @@ export function updateMorph(dt, joy) {
             }
             const sd = Math.hypot(e.slamX - buggy.x, e.slamY - buggy.y);
             if (sd < SLAM_R && V.smashFlash <= 0) {
-              V.arenaPlayerHP = Math.max(0, V.arenaPlayerHP - 18); // a big bite -- it's a SLAM
+              hitPlayerMorph(18); // a big bite -- it's a SLAM (barrier first)
               const kd = Math.max(5, sd);
               buggy.vx += ((buggy.x - e.slamX) / kd) * 175; // shoved back by the impact
               buggy.vy += ((buggy.y - e.slamY) / kd) * 175;
@@ -1229,7 +1245,15 @@ export function updateMorph(dt, joy) {
       // resolve strikes whose contact instant crossed this frame (the instants sit on the
       // animation impact frames). every fired step is a blade strike (greatsword only here).
       const fired = strikesInWindow(V.PLAYER_COMBO, V.comboPrevT, V.comboT);
-      for (const w of fired) {
+      const wpnMul = weaponDmgMulFor(
+        { weapons: V.weaponGrades, weaponPlus: V.weaponPlus },
+        V.playerWeapon,
+      );
+      for (const raw of fired) {
+        // ONE wrap scales every consumer of the step -- the blade strike, the
+        // slug bolt, the mortar shell, and the damage floater all read w.dmg
+        // (Grade Arc S3: damage = base x (grade% + 2 x plus) / 100).
+        const w = { ...raw, dmg: Math.round(raw.dmg * wpnMul) };
         if (w.gun) {
           // ── HEAVY BOLT shot frame (the damage instant IS the muzzle frame). The mortar LOBS a
           //    ballistic shell; the SLUG fires a flat bolt. ──
@@ -1435,14 +1459,19 @@ export function updateMorph(dt, joy) {
     const pTarget = {
       x: buggy.x,
       y: buggy.y,
-      hp: V.arenaPlayerHP,
+      // the adapter carries the COMBINED pool (barrier + hp) so a bolt's
+      // subtraction inside updateBolts is re-routed shield-first below
+      hp: V.arenaPlayerShield + V.arenaPlayerHP,
       vx: buggy.vx,
       vy: buggy.vy,
       hitT: 0,
       dead: V.arenaPlayerHP <= 0,
     };
     const eBoltRes = updateBolts(enemyBolts, dt, [pTarget], null);
-    V.arenaPlayerHP = Math.max(0, pTarget.hp);
+    {
+      const taken = V.arenaPlayerShield + V.arenaPlayerHP - Math.max(0, pTarget.hp);
+      if (taken > 0) hitPlayerMorph(taken);
+    }
     buggy.vx = pTarget.vx;
     buggy.vy = pTarget.vy;
     for (const { bolt: bo } of eBoltRes.impacts) {
@@ -1916,7 +1945,7 @@ export function resetMorphState() {
   setCombatActive(false); // landing reset -- ensure no combat audio carries over
   stopCombatMusic(); // and no combat music carries over from a prior surface visit
   enemies.length = 0;
-  V.arenaPlayerHP = 100;
+  V.arenaPlayerHP = V.arenaPlayerHPMax;
   V.defeatT = 0;
   V.defeatFlash = 0;
   V.slamFlash = 0;

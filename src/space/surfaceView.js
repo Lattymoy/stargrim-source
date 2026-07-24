@@ -87,6 +87,14 @@ export const V = {
   wantSmash: false, // set when the SMASH button is tapped, consumed in the update
   PLAYER_COMBO: null, // the live combo string; boot-assigned to GREATSWORD_COMBO by surfaceWorld
   playerWeapon: 'greatsword', // 'greatsword' | 'heavybolt' -- equipped combat weapon
+  // ── THE GRADE LOADOUT (Grade Arc S3, 2026-07-24) ── stamped by
+  // setPlayerMorph / hydratePlayerMorph from the equipped spec + game state.
+  morphGrade: 'E', // the mounted machine's grade; drives pool, barrier, speeds
+  arenaPlayerHPMax: 100, // the armor curve over the base 100
+  arenaPlayerShield: 0, // the live barrier -- drains first, NEVER refills mid-machine
+  arenaPlayerShieldMax: 0, // the barrier the mount granted
+  weaponGrades: null, // game.weapons: per-weapon grades ({ greatsword, heavybolt })
+  weaponPlus: 0, // the persistent player-side forge level (+0..+15)
   fieldGrid: null,
   surf: null, // active surface FX palette (set in createSurface)
 };

@@ -54,6 +54,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | game-state.test.mjs | SPINE |
 | grade-ladder.test.mjs | GRADE |
 | grade-records.test.mjs | GRADE |
+| grade-surface.test.mjs | GRADE |
 | graphics-settings.test.mjs | SURFACE |
 | hangar-panel.test.mjs | VESSEL |
 | inventory-grid.test.mjs | ECONOMY |

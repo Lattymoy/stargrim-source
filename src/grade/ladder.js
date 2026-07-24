@@ -108,6 +108,22 @@ export function weaponDamageMul(grade, plus = 0) {
   return ((WEAPON_DMG_PCT[grade] ?? 100) + PLUS_DMG_PTS * p) / 100;
 }
 
+/** The morph's max health: the armor curve over the base pool (surface 100). */
+export function morphMaxHealth(grade, base = 100) {
+  return Math.round((base * (MORPH_ARMOR_PCT[grade] ?? 100)) / 100);
+}
+
+/** The morph's shield barrier charge: the shield curve over the graded max. */
+export function morphShieldCharge(grade, maxHp) {
+  return Math.round(((maxHp | 0) * (MORPH_SHIELD_PCT[grade] ?? 0)) / 100);
+}
+
+/** The speed multiplier for a form: drive/flight share a curve, foot is gentler. */
+export function morphSpeedMul(grade, form) {
+  const table = form === 'foot' ? MORPH_ONFOOT_PCT : MORPH_DRIVE_FLIGHT_PCT;
+  return (table[grade] ?? 100) / 100;
+}
+
 // ── Crew ─────────────────────────────────────────────────────
 // Proficiency and Hitpoints are the grade's integer value (gradeValue: 1..7).
 // Speed: percent of the cavern foot speed 112 u/s.

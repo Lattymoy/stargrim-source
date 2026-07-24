@@ -49,6 +49,9 @@ import { startingShip } from '../vessel/moduleModel.js';
  * @property {object} crew    persistent crew roster (from starfarer/roster)
  * @property {Object<string,{claimed:(string|number)[],looted:(string|number)[],wrecks:object[]}>} surfaces
  *   per-body verdicts (Persistence Arc S2): claimed/looted site keys + dynamic wrecks, keyed galaxy/system/body
+ * @property {{greatsword: string, heavybolt: string}} weapons
+ *   per-weapon grades on the seven-tier ladder (Grade Arc S3); the E start seeds both at 'E'
+ * @property {number} weaponPlus the persistent forge level (+0..+15), player-side, carries across weapons
  * @property {{slots: object[], equipped: number}} morphs
  *   what the player owns, bounded by the hangar (src/game/morphRoster.js). Seeded with
  *   starterSpec() in slot 0, equipped, since 2026-07-23: the starter IS a morph. An
@@ -118,6 +121,11 @@ export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
     // exactly as it always has while now being a real spec that can be stored, swapped and
     // flown off like any other.
     morphs: createRoster(starterSpec()),
+    // ── THE E START (Grade Arc S3) ── the issued arsenal begins at the
+    // ladder's floor; the forge plus is the PLAYER's persistent value and
+    // carries across every morph weapon found (Grade System, locked).
+    weapons: { greatsword: 'E', heavybolt: 'E' },
+    weaponPlus: 0,
     // PER-BODY SURFACE VERDICTS (Persistence Arc S2): what the player DID on each surface --
     // claimed sites, looted sites, and the machines they left behind -- keyed by
     // galaxy/system/body. Loaded into the live module Sets on surface entry, stored back on

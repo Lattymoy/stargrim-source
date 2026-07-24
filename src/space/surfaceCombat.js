@@ -841,9 +841,19 @@ export function drawCombatOverlays(P) {
       V.gctx.fillRect(pad - 3, barTop - 3, barW + 6, barH + 6);
       V.gctx.fillStyle = '#23303c';
       V.gctx.fillRect(pad, barTop, barW, barH);
-      const hpK = Math.max(0, V.arenaPlayerHP / 100);
+      const hpK = Math.max(0, V.arenaPlayerHP / Math.max(1, V.arenaPlayerHPMax));
       V.gctx.fillStyle = hpK > 0.3 ? '#5ad27a' : '#ff5a4a';
       V.gctx.fillRect(pad, barTop, barW * hpK, barH);
+      // ── THE BARRIER (Grade Arc S3) ── a thin cyan sliver riding the pool
+      // bar's top edge: drains first, never refills on this machine, absent
+      // entirely on an E roll -- so its very presence reads as grade.
+      if (V.arenaPlayerShieldMax > 0) {
+        const shK = Math.max(0, V.arenaPlayerShield / V.arenaPlayerShieldMax);
+        V.gctx.fillStyle = '#1c3340';
+        V.gctx.fillRect(pad, barTop - 4, barW, 3);
+        V.gctx.fillStyle = '#5ac8d2';
+        V.gctx.fillRect(pad, barTop - 4, barW * shK, 3);
+      }
       V.gctx.fillStyle = '#cfe3ee';
       V.gctx.font = '11px monospace';
       V.gctx.fillText('HP', pad, barTop + barH + 14);

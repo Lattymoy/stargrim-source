@@ -36,6 +36,7 @@ import { depositsNear, DEPOSIT_CELL } from './encounterZones.js';
 import { figurePalette, buildFigure } from '../ui/figure.js';
 
 import { equippedSpec } from '../game/morphRoster.js';
+import { morphLoadout } from '../morph/loadout.js';
 
 import { GAS_RAMPS } from './celestial/palette.js';
 
@@ -713,7 +714,7 @@ function commitExtractionWave() {
   setCombatActive(true);
   startCombatMusic();
   stopMusic();
-  V.arenaPlayerHP = V.arenaPlayerHP > 0 ? V.arenaPlayerHP : 100;
+  V.arenaPlayerHP = V.arenaPlayerHP > 0 ? V.arenaPlayerHP : V.arenaPlayerHPMax;
   V.camShakeAmp = Math.min(4, V.camShakeAmp + 2.2);
   enemies.length = 0;
   for (let i = 0; i < n; i++) {
@@ -2152,6 +2153,16 @@ function setPlayerMorph(spec) {
   // then renderMorph consumed `roverFaces = null` on re-entry.
   roverFaces = null;
   buggy.susp = wheelOffsets().map(() => 0);
+  // ── THE GRADE LOADOUT (Grade Arc S3) ── the machine mount grants its own
+  // pool and its own barrier: full on mounting, the barrier NEVER refills
+  // while this machine is worn (encounters refill the POOL only -- the
+  // every-encounter-starts-at-full law lives in surfaceDrive).
+  const lo = morphLoadout(playerSpec);
+  V.morphGrade = lo.grade;
+  V.arenaPlayerHPMax = lo.hpMax;
+  V.arenaPlayerHP = lo.hpMax;
+  V.arenaPlayerShieldMax = lo.shieldMax;
+  V.arenaPlayerShield = lo.shieldMax;
   return playerSpec;
 }
 
@@ -2173,6 +2184,11 @@ function getPlayerMorph() {
 // the same rule -- the world decides what the world is rendering.
 function hydratePlayerMorph(game) {
   const spec = game && game.morphs ? equippedSpec(game.morphs) : null;
+  // The weapon side of the loadout rides game state: per-weapon grades + the
+  // persistent forge plus (Grade Arc S3). Stamped here, the one seam every
+  // surface entry crosses.
+  V.weaponGrades = (game && game.weapons) || null;
+  V.weaponPlus = (game && game.weaponPlus) | 0;
   // setPlayerMorph already invalidates geometry and suspension together; passing null is the
   // honest answer for a roster with nothing equipped, and restores the issued hero.
   return setPlayerMorph(spec);
@@ -4121,7 +4137,15 @@ export function createSurface(biome, variant, arrival = true) {
 
 // HUD snapshot for the surface UI: in-combat flag + smash charge + equipped weapon.
 function getCombatHud() {
-  return { inCombat: !!V.arena, hp: V.arenaPlayerHP, smash: V.smashMeter, weapon: V.playerWeapon };
+  return {
+    inCombat: !!V.arena,
+    hp: V.arenaPlayerHP,
+    hpMax: V.arenaPlayerHPMax,
+    shield: V.arenaPlayerShield,
+    shieldMax: V.arenaPlayerShieldMax,
+    smash: V.smashMeter,
+    weapon: V.playerWeapon,
+  };
 }
 
 // ── CAPTURE PLACEMENT (test/visual harness only) ─────────────────────────────

@@ -53,6 +53,20 @@ combat revisit), crafting (named future block).
 
 ## Log
 
+- **S3 SHIPPED 2026-07-24.** The curves go live on the surface. New pure seam
+  `src/morph/loadout.js` (morphLoadout / drainPool / weaponDmgMulFor) between
+  the ladder and the scene. setPlayerMorph stamps grade + pool + barrier
+  (full on mounting -- the barrier is PER-MACHINE, encounters refill the pool
+  only); hydratePlayerMorph stamps the weapon grades + the persistent plus
+  from game state; every intake (slam, lancer bolts via the combined-pool
+  adapter) drains shield-first through one helper; top speed multiplies per
+  form at the one MAX resolution; every fired strike scales once at the bind
+  (blade, slug, mortar, floater all read the wrapped step). gameState gains
+  `weapons` (E-start) + `weaponPlus` 0; the HUD pool bar reads the graded max
+  with a cyan barrier sliver whose presence itself reads as grade. Gate
+  `grade-surface.test.mjs` (10 assertions over the REAL seams incl. a full
+  game-tree mount), red-proven against an inverted intake and a form mix-up.
+  97/97 fast.
 - **S2 SHIPPED 2026-07-24.** Grade records on entities. Starfarers: S+ joins
   GRADES (weights sourced from the ladder -- C 34, S+ 1), the wage walk rides
   all seven rungs (S recalibrates 75 -> 65, the one seeded-price shift), the
