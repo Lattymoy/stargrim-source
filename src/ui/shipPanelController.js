@@ -11,7 +11,14 @@
 
 import { renderShipPanel } from './shipPanel.js';
 import { MODULES, moduleAt, placeValid, removeValid } from '../vessel/moduleModel.js';
-import { initCrew, stepCrew, stepCarry, crewAt, placeCrew, storeCrew } from './vesselCrew.js';
+import {
+  syncCrewToRoster,
+  stepCrew,
+  stepCarry,
+  crewAt,
+  placeCrew,
+  storeCrew,
+} from './vesselCrew.js';
 import { crewPortrait } from './crewPortrait.js';
 import { renderHangarPanel } from './hangarPanel.js';
 import { renderWorkshopPanel } from './workshopPanel.js';
@@ -42,11 +49,9 @@ export class ShipPanelController {
     // The bare-[] fallback keeps headless construction (tests) working.
     this.ship = (game && game.ship && game.ship.modules) || [];
     this._game = game || null; // the hangar view reads the roster off it (S6)
-    this.crew = initCrew(this.ship);
-    this.crew.forEach((k, i) => {
-      storeCrew(k);
-      k.callsign = String(i + 1).padStart(2, '0');
-    });
+    // THE CREW ARE THE STARFARERS (Unification Arc S1): figures reconcile
+    // against the roster, seats restored from each record's own `seat`.
+    this.crew = syncCrewToRoster([], this.ship, this._roster());
 
     this._open = false; // target state (toggled by the SHIP bay)
     this._progress = 0; // eased 0..1 open amount
@@ -213,9 +218,22 @@ export class ShipPanelController {
     return this._open || this._progress > 0.001;
   }
 
+  /** The living roster this panel draws its people from. */
+  _roster() {
+    return (this._game && this._game.crew && this._game.crew.starfarers) || [];
+  }
+
+  /** Re-reconcile figures with the roster (hires, deaths and injuries land here). */
+  syncCrew() {
+    this.crew = syncCrewToRoster(this.crew, this.ship, this._roster());
+    if (this.carry >= this.crew.length) this.carry = -1;
+    return this.crew;
+  }
+
   open() {
     if (this._open) return;
     this._open = true;
+    this.syncCrew();
     playUiOpen();
   }
   close() {
@@ -289,12 +307,18 @@ export class ShipPanelController {
     // recruited. So the callsign is the record's own, and the face is
     // generated from that same callsign -- deterministic, distinct per seat,
     // and true to what the person actually is.
-    o.portraits = this.crew.map((k) => ({
-      placed: !k.stored,
-      moduleName: k.stored ? null : MODULES[this.ship[k.home].type].name,
-      callsign: k.callsign,
-      portrait: crewPortrait(k.callsign),
-    }));
+    o.portraits = this.crew.map((k) => {
+      const sf = this._recordOf(k);
+      return {
+        placed: !k.stored,
+        moduleName: k.stored ? null : MODULES[this.ship[k.home].type].name,
+        callsign: k.callsign,
+        // the RECORD is the person now: the portrait keys off it, and an
+        // injured hand reads as injured wherever they are standing
+        injured: !!(sf && sf.injured),
+        portrait: crewPortrait(sf || k.callsign),
+      };
+    });
 
     renderShipPanel(ctx, W, H, cfg, this.ship, o);
     if (this.workshop && this.tab === 'CREW') {
@@ -379,6 +403,25 @@ export class ShipPanelController {
     const taken = this.crew.some((k, j) => j !== this.carry && !k.stored && k.home === mi);
     return taken ? -1 : mi;
   }
+  /** The starfarer record behind a figure. */
+  _recordOf(k) {
+    return this._roster().find((sf) => sf && sf.id === k.sfId) || null;
+  }
+
+  /** Seat a figure at a module AND stamp the record that owns the seat. */
+  _seat(k, modIdx) {
+    placeCrew(k, this.ship, modIdx);
+    const sf = this._recordOf(k);
+    if (sf) sf.seat = this.ship[modIdx] ? this.ship[modIdx].type : null;
+  }
+
+  /** Return a figure to the strip and clear its record's seat. */
+  _unseat(k) {
+    storeCrew(k);
+    const sf = this._recordOf(k);
+    if (sf) sf.seat = null;
+  }
+
   _pickUp(i, c) {
     this.carry = i;
     this.carryPt = { col: c.col, row: c.row };
@@ -622,7 +665,8 @@ export class ShipPanelController {
           this.ship.splice(idx, 1);
           for (const k of this.crew) {
             if (k.stored) continue;
-            if (k.home === idx) storeCrew(k);
+            if (k.home === idx)
+              this._unseat(k); // the post is gone; so is the seat
             else if (k.home > idx) k.home -= 1;
           }
           playUiConfirm();
@@ -663,10 +707,10 @@ export class ShipPanelController {
     }
     if (this.carry >= 0) {
       if (this.dropMod >= 0) {
-        placeCrew(this.crew[this.carry], this.ship, this.dropMod);
+        this._seat(this.crew[this.carry], this.dropMod);
         playUiTap();
       } else if (this._inStrip(bx, by)) {
-        storeCrew(this.crew[this.carry]);
+        this._unseat(this.crew[this.carry]);
         playUiTap();
       }
       this.carry = -1;

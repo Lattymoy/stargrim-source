@@ -47,6 +47,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | collapse-audio.test.mjs | AUDIO |
 | combat-core.test.mjs | COMBAT |
 | combat-drops.test.mjs | COMBAT |
+| crew-unification.test.mjs | CREW |
 | crew-portraits.test.mjs | UI |
 | dead-code.test.mjs | META |
 | cosmos-spine.test.mjs | SPACE |

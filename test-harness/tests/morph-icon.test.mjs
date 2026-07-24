@@ -67,13 +67,17 @@ t.ok('an empty roster degrades to the old stub shape rather than throwing', () =
 });
 
 // ── the deck-walk rides the post (Mac: keep it, wire it) ─────────────────────────────────
-import { spawnCrew, placeCrew, storeCrew, stepCrew } from '../../src/ui/vesselCrew.js';
+import { makeCrewFigure, placeCrew, storeCrew, stepCrew } from '../../src/ui/vesselCrew.js';
 import { startingShip } from '../../src/vessel/moduleModel.js';
 
 t.ok('a PLACED hangar worker patrols the two consoles; moving off clears the patrol', () => {
   const ship = startingShip();
   ship.push({ type: 'hangar', col: 0, row: 2, w: 6, h: 6 });
-  const k = spawnCrew(ship, 0);
+  // Re-anchored (Unification Arc S1): a figure belongs to a RECORD and takes
+  // its post through placeCrew -- the per-seat spawner retired with the
+  // two-population model.
+  const k = makeCrewFigure({ id: 'sf_test', name: 'Test' });
+  placeCrew(k, ship, 0);
   storeCrew(k);
   placeCrew(k, ship, 4);
   const hasPatrol = Array.isArray(k.stations) && k.stations.length === 2;

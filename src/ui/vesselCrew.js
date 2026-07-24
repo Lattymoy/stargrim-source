@@ -28,48 +28,60 @@ const SPEED = 2.8; // cells / sec (walking) — lower = slower stroll
 const GAIT = SPEED * 1.78; // leg-swing rate, locked to SPEED so the feet don't slide
 const TILT_ST = Math.sin(0.92); // matches renderRoverSprite's camera tilt (for the carry pivot)
 
-// spawn a crew member standing at a module's work cell, working
-export function spawnCrew(ship, modIdx) {
-  const m = ship[modIdx];
-  const wc = workCell(m);
-  const pose = MODULES[m.type].pose; // null for structural
-  const k = {
-    cc: wc.col + 0.5, // fractional cell position (centre)
-    cr: wc.row,
-    heading: -Math.PI / 2, // face right
+// ── THE CREW ARE THE STARFARERS (Figure/Record Unification Arc S1, Mac) ────
+// The panel used to spawn an ANONYMOUS figure per work seat, so the population
+// that occupied seats had no Proficiency and the population that had
+// Proficiency never occupied a seat -- which is why the stationed-hand
+// multiplier could never be more than decoration. One population now: a figure
+// exists for each living recruited starfarer, and a module is worked only if
+// somebody is actually standing at it.
+//
+// THE SEAT IS THE MODULE TYPE, not its index. Graded modules build once, so
+// the type is unique, and it survives the re-indexing that removing a module
+// already does to every figure's `home`.
+
+/** A stored figure for one starfarer. Geometry arrives when it is placed. */
+export function makeCrewFigure(sf) {
+  return {
+    sfId: sf.id,
+    callsign: sf.name || String(sf.id || '').slice(-2),
+    cc: 0,
+    cr: 0,
+    heading: -Math.PI / 2,
     phase: Math.random() * 6,
-    pose, // work pose to play at the station (decoupled from module index)
-    home: modIdx, // module this crew is assigned to (for returning after a routine)
+    pose: null,
+    home: -1,
     path: null,
-    pi: 0, // index into path
-    state: pose ? 'work' : 'idle',
+    pi: 0,
+    state: 'idle',
+    stored: true,
+    stations: null,
   };
-  // HANGAR: the tech works a console on each side of the deck and walks between
-  // them (set up the two stations + start at the left one).
-  if (m.type === 'hangar') {
-    const fr = m.row + m.h - 1;
-    k.stations = [
-      { col: m.col + 1.3, row: fr },
-      { col: m.col + 3.7, row: fr },
-    ];
-    k.si = 0;
-    k.dwell = 2 + Math.random() * 2;
-    k.cc = k.stations[0].col + 0.5;
-    k.cr = fr;
-    k.heading = 0; // back-on while working a console
-  }
-  return k;
 }
 
-// one crew at each non-structural module
-export function initCrew(ship) {
-  const crew = [];
-  ship.forEach((m, i) => {
-    // a crew spawns for any module with a work seat (a pose); seatless modules —
-    // structural pieces and capacity-only modules like STORAGE — get none.
-    if (MODULES[m.type].pose) crew.push(spawnCrew(ship, i));
-  });
-  return crew;
+/**
+ * Reconcile the figures with the roster: one per LIVING starfarer, seats
+ * restored from each record's own `seat`. Called on construction and on every
+ * open, so hiring, death and injury all land without a bespoke event.
+ * @returns {Array} the reconciled crew array (a new array, same figure objects)
+ */
+export function syncCrewToRoster(crew, ship, starfarers) {
+  const live = (starfarers || []).filter((sf) => sf && sf.alive);
+  const byId = new Map((crew || []).map((k) => [k.sfId, k]));
+  const out = [];
+  for (const sf of live) {
+    const k = byId.get(sf.id) || makeCrewFigure(sf);
+    k.callsign = sf.name || k.callsign;
+    // the record owns the seat; the figure follows it
+    const idx = sf.seat ? ship.findIndex((m) => m && m.type === sf.seat) : -1;
+    if (idx >= 0 && MODULES[ship[idx].type] && MODULES[ship[idx].type].pose) {
+      if (k.home !== idx || k.stored) placeCrew(k, ship, idx);
+    } else if (!k.stored) {
+      storeCrew(k);
+    }
+    out.push(k);
+  }
+  return out;
 }
 
 // step crew along their paths; carryIdx is skipped (positioned by the drag)
@@ -194,7 +206,7 @@ export function placeCrew(k, ship, modIdx) {
   k.pi = 0;
   k.stored = false;
   // THE HANGAR DECK-WALK COMES WITH THE POST (Mac 2026-07-23: keep it, wire it). The
-  // two-console patrol was set only by spawnCrew, and no reachable path spawns a hangar
+  // two-console patrol used to be set only at spawn, and no reachable path spawned a hangar
   // worker -- the starting strip has no hangar and BUILD spawns nobody -- so the routine was
   // decoration for a path that could not occur. A PLACED worker now gets the same patrol.
   // The ELSE clears it, because these fields ride the crew member, not the module: moving a

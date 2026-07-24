@@ -53,21 +53,25 @@ ok('the panel reads entry.portrait, and the controller supplies THAT key', () =>
 
 ok('the dead `img:` key is gone from the portrait payload', () => !/\bimg: null\b/.test(shipC));
 
-// ── 2. ship crew are CREW, not starfarers ───────────────────────────────────
-// The first fix read faces AND callsigns from game.crew.starfarers[i]. That
-// roster holds ONE starfarer (the stargaze pick) while this.crew holds one
-// record per work-seat -- so seat 0 got a face, every other seat got null, and
-// the numeric callsign the constructor assigns ('01', '02', ...) was
-// overwritten with an empty string. It broke working labels to add faces that
-// could not exist.
+// ── 2. THE SHIP CREW ARE THE STARFARERS (Mac, 2026-07-24) ───────────────────
+// SUPERSEDED LAW, deliberately inverted. This section used to assert the
+// opposite -- that the panel must NOT read the roster -- because an early fix
+// mapped starfarers[i] onto seat i, which broke callsigns and gave faces to
+// seats that had no person. That fix was wrong in its WIRING, and the guard
+// written against it hardened the wrong model: two populations, one holding
+// the seats and the other holding the Proficiency, so the stationed-hand
+// multiplier could never be more than decoration.
+// Mac's ruling (Figure/Record Unification Arc): there is ONE population. A
+// figure exists per living recruited starfarer, the record owns its `seat`,
+// and the portrait keys off the record rather than a synthetic callsign.
 ok(
-  'the callsign is the crew record OWN, restored after the regression',
-  () => /callsign: k\.callsign/.test(shipC) && !/sf\.callsign \|\| sf\.name/.test(shipC),
+  'a figure belongs to a RECORD: the panel reconciles against the roster',
+  () => /crew\.starfarers/.test(shipC) && /syncCrewToRoster/.test(shipC),
 );
 
 ok(
-  'the ship panel does NOT read the starfarer roster for seat faces',
-  () => !/crew\.starfarers/.test(shipC),
+  'the portrait keys off the starfarer record, falling back to the callsign',
+  () => /crewPortrait\(sf \|\| k\.callsign\)/.test(shipC),
 );
 
 ok('a null subject degrades to the silhouette, never throws', () =>
@@ -123,7 +127,16 @@ ok('the pick is keyed by callsign, the prototype rule', () => {
   return /function poolPick\(key\)/.test(gen) && /16777619/.test(gen) && /16777619/.test(proto);
 });
 
-ok('the ship panel asks by callsign', () => /portrait: crewPortrait\(k\.callsign\)/.test(shipC));
+// Superseded with the section above: the panel asks by RECORD now, and
+// crewPortrait's own key ladder (callsign -> id -> seed) still resolves a
+// figure that has no record behind it yet.
+ok('the ship panel asks by record, and the key ladder still covers a bare figure', () => {
+  return (
+    /crewPortrait\(sf \|\| k\.callsign\)/.test(shipC) &&
+    /sf\.callsign != null/.test(gen) &&
+    /sf\.id != null/.test(gen)
+  );
+});
 
 ok('the loader is runtime, never a Vite glob (node tests import the consumers)', () => {
   return !/import\.meta\.glob/.test(gen) && /fetch\(base \+ '\/index\.json'\)/.test(gen);

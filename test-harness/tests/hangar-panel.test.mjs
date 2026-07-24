@@ -14,12 +14,18 @@ import { createGameState } from '../../src/game/gameState.js';
 import { placeCrew } from '../../src/ui/vesselCrew.js';
 import { claim, HANGAR_SLOT_MAX, HANGAR_BASE_SLOTS } from '../../src/game/morphRoster.js';
 import { generateMorphSpec } from '../../src/morph/morphgen.js';
+import { generate } from '../../src/starfarer/generator.js';
 
 const t = harness('hangar-panel');
 
+// Re-anchored (Figure/Record Unification Arc S1): the crew ARE the starfarers,
+// so a bay is manned by seating a real recruited record -- a ship with an empty
+// roster has nobody to station, which is the point of the law.
 const rig = () => {
   const g = createGameState(0x1234);
   g.ship.modules.push({ type: 'hangar', col: 0, row: 2, w: 6, h: 6 });
+  g.crew.starfarers.push(generate(4242));
+  g.crew.activeId = g.crew.starfarers[0].id;
   const c = new ShipPanelController(g);
   return { g, c, hi: c.ship.findIndex((m) => m.type === 'hangar') };
 };
