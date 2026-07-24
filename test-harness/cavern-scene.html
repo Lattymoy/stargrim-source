@@ -36,12 +36,16 @@
       window.__scene = sc; // probe handles: the smoke test drives the scene directly
       window.__game = game;
       sc.enter(game, ctx, 270, 480);
+      // ?live keeps the loop running so a probe can DRIVE the scene (walk, then measure
+      // frame-to-frame). The smoke test's 40-frame settle is unchanged without it.
+      const live = new URLSearchParams(location.search).has('live');
       let frames = 0;
       function loop() {
         sc.update(16.7, game);
         sc.render(ctx, 270, 480, game);
-        if (++frames < 40) requestAnimationFrame(loop);
-        else window.__sceneReady = true;
+        frames++;
+        if (frames >= 40) window.__sceneReady = true;
+        if (live || frames < 40) requestAnimationFrame(loop);
       }
       loop();
     </script>

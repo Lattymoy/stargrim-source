@@ -100,13 +100,11 @@ export class CavernScene extends Scene {
     // and the readout that replaces the dead hazard meter -- scale in pips, CLEARED when the
     // ledger says this one is done, so a revisit reads as a revisit.
     this._title = cavernTitle(spec.seed, spec.biome);
-    const chambers = (spec.instances || []).length;
-    const bodyId = String((game.location && game.location.bodyId) || 'body');
-    const done = game.caverns ? isCleared(game.caverns, bodyId, spec.seed) : false;
-    this._readout = {
-      level: Math.max(1, Math.min(5, Math.round(chambers / 6))),
-      label: done ? 'CLEARED' : `${chambers} CHAMBERS`,
-    };
+    // the scale is fixed for the visit; the CLEARED half is read live at draw time, because
+    // markCleared fires DURING the visit (the moment the last zone falls) and a readout
+    // computed once at entry would still say "N CHAMBERS" over a cleared cavern until you
+    // left and came back. Caught by audit, on my own feature, the same day it shipped.
+    this._chambers = (spec.instances || []).length;
     const station = spec.biome && spec.biome.type === 'STATION';
     const comp = bakeComposite(spec.instances, spec.connectors, FLOOR, station);
     const fallback = { x: spec.instances[0].x, y: spec.instances[0].y };
@@ -348,6 +346,21 @@ export class CavernScene extends Scene {
     this._w = null;
   }
 
+  /** Scale in pips, and CLEARED the instant the ledger says so (read live, not cached). */
+  _cavernReadout() {
+    const spec = (this._game && this._game.cavern) || null;
+    if (!spec) return { level: 0, label: 'UNSURVEYED' };
+    const bodyId = String((this._game.location && this._game.location.bodyId) || 'body');
+    const done = this._game.caverns
+      ? isCleared(this._game.caverns, bodyId, spec.seed >>> 0)
+      : false;
+    const n = this._chambers || 0;
+    return {
+      level: Math.max(1, Math.min(5, Math.round(n / 6))),
+      label: done ? 'CLEARED' : `${n} CHAMBERS`,
+    };
+  }
+
   _renderHud(ctx, W, H) {
     const portrait = W < H;
     const cfg = portrait ? SURFACE_HUD_CFG.mobile : SURFACE_HUD_CFG.desktop;
@@ -361,7 +374,7 @@ export class CavernScene extends Scene {
       type: `${biome.typeName || 'CAVERN'} — ${this._title ? this._title.designation : 'UNDERGROUND'}`,
       // the right meter was a dead SAFE/0-pip hazard down here. It now reads the cavern's
       // own scale, and says CLEARED once the ledger says so.
-      readout: this._readout || { level: 0, label: 'UNSURVEYED' },
+      readout: this._cavernReadout(),
     });
     if (this._touchId !== null) {
       const d = this._dpr || 1;

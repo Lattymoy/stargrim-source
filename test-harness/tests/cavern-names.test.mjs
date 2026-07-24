@@ -98,4 +98,19 @@ t.ok('the dead SAFE/0-pip hazard is gone: the cavern readout is scale + CLEARED'
   );
 });
 
+// AUDIT 2026-07-23, on my own feature the day it shipped: the readout was computed ONCE at
+// enter(), but markCleared fires DURING the visit -- so a cavern cleared in front of you kept
+// reading "N CHAMBERS" until you left and came back.
+t.ok('the CLEARED half of the readout is read live, not cached at entry', () => {
+  const sc = stripCode(readFileSync('src/dungeon/cavernScene.js', 'utf8'));
+  const fn = sc.indexOf('_cavernReadout()');
+  const call = sc.indexOf('readout: this._cavernReadout()');
+  return (
+    fn > -1 &&
+    call > -1 &&
+    sc.slice(fn, fn + 420).includes('isCleared(') &&
+    !sc.includes('this._readout =')
+  );
+});
+
 t.done();
