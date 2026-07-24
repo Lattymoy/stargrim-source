@@ -389,9 +389,9 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
 - **QE. RESOLVED (Mac, 2026-07-24): crew weapons roll at generation** (the
   shipped On-Foot model), **Melee joins the pool** alongside Rifle and Pistol
   (equal thirds unless Mac reweights), and the roll is **not swappable** -- the
-  weapon is fixed to that crew member for life. Standing sliver: the weapon's
-  own grade (its Ticks / Range / Damage tier) -- rolled on the crew weight
-  table too?
+  weapon is fixed to that crew member for life.  The weapon's own grade rolls
+  independently at generation on the crew weight table (ENGINE-weighted),
+  untied to the wielder's grade (LOCKED, Mac).
 - **QF. RESOLVED (Mac): caverns are crew-only** -- see the locked section. The
   morph never enters; you pilot one crew member on foot.
 - **QG. RESOLVED implicitly:** the locked speed table keys On-Foot to the
