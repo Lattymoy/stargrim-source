@@ -78,36 +78,98 @@ Structural pieces (CORRIDOR, LIFT): whether they grade is OPEN (Q14).
 - Crew slotted with high **Proficiency** grant increased bonuses to the module
   they are stationed on.
 
+## Base values (E grade) -- Mac, 2026-07-24
+
+The E grade is the floor every element starts at. "Current" pinned from live code.
+
+### Morphs
+
+| Stat | E base (Mac) | Current in code | E absolute |
+| --- | --- | --- | --- |
+| Armor | 100% | damage taken as-is (no armor stat exists) | unchanged |
+| Shield | 0% | no shield exists | none |
+| Driving Speed | 15% less than current | buggy MAX 150 u/s (`surfaceDrive.js:379`) | 127.5 |
+| Flight Speed | 15% less than current | ship MAX 235 u/s (same line) | 199.75 |
+| On-Foot Speed | current | walker `WALKER_DRIVE.MAX` 54 u/s (`drive.js:200`) | 54 |
+
+All five stats ride every morph (the machine morphs between the three forms), which
+settles old Q3.
+
+### Weapons (morph-mount)
+
+Range is a **circle** (radius).
+
+| Stat | E base (Mac) | Current (`items.js`) | E absolute |
+| --- | --- | --- | --- |
+| Damage | 10% less than current | greatsword 32 / heavybolt 26 | 28.8 / 23.4 |
+| Range | current | greatsword 36 / heavybolt 95 (world px) | unchanged |
+
+### Crew
+
+| Stat | Scale | E base (Mac) | Notes |
+| --- | --- | --- | --- |
+| Proficiency | 1-5 | E = 1 | affects the stationed module's extra stat performance |
+| Hitpoints | 1-5 | E = 1 | hits taken on foot until death / injury |
+| Speed | -- | 5% less than now | which "now" is OPEN (QB): vessel stroll 2.8 cells/s (`vesselCrew.js:27`) or the on-foot 32 u/s (`drive.js:22`) if crew deploy |
+
+### Crew weapons
+
+**Random rolled.** Classes: Melee, Pistol, Rifle. Balance target: cavern gameplay
+between enemies and player (crew fight in the caverns -- settles old Q12).
+
+| Stat | Scale | E base (Mac) |
+| --- | --- | --- |
+| Damage | -- | TBD |
+| Ticks | 1-5 | how many shots in a combo |
+| Range | 1-5 | circle radius; base is current |
+
 ## Open questions (Mac's rulings pending)
 
-1. **Grade values:** per-stat numeric tables for each grade, or one universal
-   multiplier curve every stat shares?
-2. **ENGINE's find-chance:** "higher tier grades" of what -- found morphs, weapons,
+Answered 2026-07-24: old Q1 half (bases locked; per-grade steps below), Q3 (all
+five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns).
+
+**New, raised by the bases:**
+
+- **QA. The 1-5 scales vs the seven-tier ladder:** Proficiency, Hitpoints, Ticks
+  and crew-weapon Range run 1-5 with E = 1. Seven grades, five values -- do S and
+  S+ exist for these (values 6-7?), do two grades share a value, or do these cap
+  at 5?
+- **QB. Crew Speed's "now":** the vessel stroll (2.8 cells/s) or the cavern
+  on-foot speed (32 u/s) if crew deploy? Both pinned above.
+- **QC. Per-grade steps for the percent stats:** E bases are locked; what does
+  each grade above E add (linear per step? values per grade)?
+- **QD. Shield mechanics:** none exists today. A layer absorbed before Armor?
+  Regenerating? Applies on the surface, in caverns, both?
+- **QE. Crew weapon rolls:** rolled when -- at hire, as loot? One weapon per crew?
+- **QF. Crew in caverns:** do they run alongside the player (squad size?), or
+  garrison / defend elsewhere?
+- **QG. Morph On-Foot pin check:** the walker form's 54 u/s is the read above --
+  confirm it is not the dismounted person (32 u/s), who is not a morph.
+
+**Still open from the first pass:**
+
+1. **ENGINE's find-chance:** higher tiers of what -- found morphs, weapons,
    materials, all drops?
-3. **Morph speed trio:** Driving / Flight / On-Foot as three stats every morph
-   carries, or one each mapped to the three forms (buggy / ship / bot)?
-4. **Morph Storage stat:** today it scales the CRITICAL wreck spill. Graded too,
+2. **Morph Storage stat:** today it scales the CRITICAL wreck spill. Graded too,
    kept ungraded, or retired?
-5. **Crew Proficiency vs aptitudes:** does one Proficiency grade replace the
-   Piloting / Engineering / Gunnery / Wayfaring set, or is Proficiency per
+3. **Proficiency vs aptitudes:** its module-bonus role is confirmed; does it
+   replace the Piloting / Engineering / Gunnery / Wayfaring set, or sit per
    aptitude?
-6. **Hitpoints vs the blood-mark spiral:** does HP replace the permadeath
-   blood-mark model, and with MEDBAY gone, where does healing / treatment live?
-7. **GUNNERY "Store and Remove":** of what, exactly?
-8. **HANGAR capacity:** derived from the one module's grade now (E..S+ curve up
-   to 6), or still per-installed-hangar count? And generally -- may modules still
-   be built in multiples?
-9. **QUARTERS:** does its grade curve set the crew cap up to 10? Where do crew
+4. **Death / injury vs the blood-mark spiral:** Hitpoints names both outcomes --
+   does the blood-mark model carry the injury side, and with MEDBAY gone, where
+   does treatment live?
+5. **GUNNERY "Store and Remove":** of what, exactly?
+6. **HANGAR capacity:** from the one module's grade (E..S+ curve to 6), or still
+   per-installed count? May modules be built in multiples at all?
+7. **QUARTERS:** does its grade curve set the crew cap up to 10? Where do crew
    come from (hiring)?
-10. **GALLEY economy:** crew cost and maintenance paid in what (glint?), on what
-    cadence?
-11. **Ticks (crew weapons):** define the unit -- attack interval / cooldown?
-12. **Crew combat:** crew weapons imply crew fight somewhere. Where?
-13. **TRAINING** (bible-designed, never built): struck from the catalogue?
-14. **CORRIDOR / LIFT:** graded ("all modules start at E") or exempt as
+8. **GALLEY economy:** crew cost and maintenance paid in what (glint?), on what
+   cadence?
+9. **TRAINING** (bible-designed, never built): struck from the catalogue?
+10. **CORRIDOR / LIFT:** graded ("all modules start at E") or exempt as
     structural?
-15. **Upgrade path:** are module upgrades themselves done at the WORKSHOP, and
-    what do upgrades cost (refined materials)?
+11. **Upgrade path:** module upgrades done at the WORKSHOP, costing refined
+    materials?
 
 ## Pointers
 
