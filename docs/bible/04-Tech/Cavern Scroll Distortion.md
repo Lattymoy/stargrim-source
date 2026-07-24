@@ -15,10 +15,14 @@ Measured in the real game at `?cavern=7`, viewport 390x700, dpr 2:
 | pair | residual after best-fit integer shift |
 |---|---|
 | stationary | 88 px (0.01%) -- the scene is still when you are |
-| moving | **445,912 px (43.04%)** |
+| moving | large, but see the correction below |
 
-A controlled single-lo-block camera step still left **3.13%** of pixels failing
-at the BEST integer shift. The bug is real, large, and reproducible.
+**The first moving figure (43.04%) is RETIRED and should not be quoted.** The
+search window for the best-fit shift saturated at its own limit, so it was
+measuring a bad alignment rather than the artifact. Re-measured with a window
+wide enough never to saturate, the honest before/after is **4.96% -> 2.60%**
+(see the fix below). The bug was real and the stationary/moving contrast held;
+only the magnitude was wrong.
 
 The probe is `tools/cavern-scroll-probe.mjs`.
 
@@ -92,6 +96,17 @@ rows on a phone, 600 on a laptop, against the 568 design point). Fixed per
 device, so no player sees it change. The HUD keeps its on-screen size for free
 -- `hudScale = H / VIRTUAL_H` was already written for a buffer that is not
 VIRTUAL_H. Gallery: `public/visual-changes/integer-presentation/`.
+
+**HYSTERESIS, and it is not optional (found by audit, on this fix).** `k` is a
+ROUNDED ratio, so device heights exist where one pixel flips it: at 710 css px
+on a dpr-2 phone the buffer would jump 709 -> 473, a third of the framing. The
+**iPhone 14 sits 8 css px from such a threshold**, and a mobile URL bar hiding
+moves the viewport far more than that -- the world would have visibly leaped
+while the player did nothing, which is worse than the shimmer this fixed. So a
+chosen `k` is KEPT while it still frames sanely (0.72-1.4x the design height)
+and only recomputed when it does not: a rotate falls out of that band, a URL bar
+never does. Verified live -- sweeping a viewport 844 -> 780 -> 844 moves the
+buffer smoothly 633 -> 585 -> 633 with `k` fixed at 4.
 
 **Not changed:** `fullRes` scenes (map/galaxy) still take the raw viewport, so
 they keep whatever ratio the device gives. They are not pixel-art-critical in

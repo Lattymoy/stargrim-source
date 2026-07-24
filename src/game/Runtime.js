@@ -77,13 +77,27 @@ export const RUNTIME_TUNING = {
  * sub-pixel short of the viewport where k cannot divide the device height; the black page
  * behind absorbs it.
  *
+ * HYSTERESIS on k, and it is not optional. k is a ROUNDED ratio, so there are device
+ * heights where one pixel flips it -- at 710 css px on a dpr-2 phone the buffer would jump
+ * 709 -> 473, a third of the framing, on a 1px change. The iPhone 14 sits EIGHT css px from
+ * such a threshold, and a mobile URL bar hiding moves the viewport far more than that: the
+ * world would visibly leap while the player did nothing. So once a k is chosen it is KEPT
+ * while it still yields a sane buffer, and only recomputed when it does not -- a rotate
+ * changes the height enough to fall out of the band, a URL bar never does.
+ *
+ * @param {number} [prevK] the k currently in use, if any
  * @returns {{W:number,H:number,cssW:number,cssH:number,k:number}}
  */
-export function integerPresentation(vw, vh, dpr = 1) {
+export function integerPresentation(vw, vh, dpr = 1, prevK = 0) {
   const d = dpr > 0 ? dpr : 1;
   const devH = Math.max(1, Math.round(vh * d));
   const devW = Math.max(1, Math.round(vw * d));
-  const k = Math.max(1, Math.round(devH / RUNTIME_TUNING.VIRTUAL_H));
+  const VH = RUNTIME_TUNING.VIRTUAL_H;
+  let k = Math.max(1, Math.round(devH / VH));
+  if (prevK >= 1) {
+    const held = devH / prevK;
+    if (held >= VH * 0.72 && held <= VH * 1.4) k = prevK; // the old scale still frames sanely
+  }
   // FLOOR, not round: rounding up makes W * k exceed the device width and the canvas is
   // then presented larger than the viewport it sits in (caught by the gate on a 2.625-dpr
   // profile, where 1082/4 rounded to 271 and presented 412.95 css px into 412).
@@ -366,7 +380,8 @@ export class Runtime {
       // viewport (the remainder k cannot divide), which the black page behind it absorbs.
       // The HUD keeps its on-screen size for free -- `hudScale = H / VIRTUAL_H` was
       // already written for a buffer that is not VIRTUAL_H.
-      const g = integerPresentation(vw, vh, window.devicePixelRatio || 1);
+      const g = integerPresentation(vw, vh, window.devicePixelRatio || 1, this._presK || 0);
+      this._presK = g.k;
       this.H = g.H;
       this.W = g.W;
       this.canvas.width = this.W;
