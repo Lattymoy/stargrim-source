@@ -371,7 +371,8 @@ reintroduced.
 ## Refining (LIVE, Grade Arc S6)
 
 Each raw material has a **refined** counterpart (`mat2r` .. `mint50r`,
-registered items) produced at the WORKSHOP: tier gated by the room's grade,
+registered items; ids + "Refined <name>" display names LOCKED as-is, Mac,
+2026-07-24) produced at the WORKSHOP: tier gated by the room's grade,
 ratio 5:1 through A, 4:1 at S, 3:1 at S+, all-or-nothing through the
 CARGO-capped hold. Refined stock is what the weapon forge spends
 ([[Grade System]]).
