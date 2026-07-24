@@ -1,11 +1,11 @@
 # Starfarers (Stargrim)
 
-**Status:** DESIGN, started 2026-05-30. The character layer: who the player IS
-and who they recruit. Adapted from the vestige-gps **survivor system**
-(`core/survivorGenerator.js`) - the procedural-character + grades + personalities
-+ marks + permadeath-blood-mark model proven there - reshaped for Stargrim's
-solo-start, ship-crewed, exposure-survival loop. This doc is the spine the
-port builds against.
+**Status:** DESIGN, started 2026-05-30; **reconciled to the [[Grade System]]
+2026-07-24** -- three stats (Proficiency / Hitpoints / Speed) on the 1-7 ladder,
+the seven-tier grade table, the injury model. The character layer: who the
+player IS and who they recruit. Adapted from the vestige-gps **survivor system**
+(`core/survivorGenerator.js`); the six-stat / aptitude / blood-mark shapes it
+arrived with are retired below.
 
 **Built so far:** the generator / roster / data (`src/starfarer/`) — procedural
 records with grade, personality, the six stats (hlth/tol/pilot/gun/eng/way),
@@ -26,6 +26,7 @@ recruitment, equipment.
 > Starfarer look is no longer the per-character procedural `appearanceFor` system.
 > Per [[Morph Design]] Q8, a Starfarer is represented two ways, neither
 > per-character-procedural:
+>
 > - **In-world: the VOXEL figure** — one cohesive BLACK figure (rendered AMBER in
 >   the ship UI), shown on foot (the morph swap/ejection windows) — the same figure
 >   for every Starfarer.
@@ -80,9 +81,9 @@ and piloting are now **crew jobs**:
 
 - The **ship** owns the combat + traverse **hardware** - weapon damage, hull,
   thrust, range. An unarmed ship does no damage no matter who sits at the gun.
-- The **starfarer** (via aptitudes) governs how well the crew **operates** that
-  hardware - how sharply you fly it, how well you run the weapon, how fast you
-  repair it, how far you see.
+- The **starfarer** (via Proficiency) governs how well the crew **operates**
+  that hardware - the stationed hand's Proficiency is the multiplier on their
+  module's effect.
 - **Gear** owns on-foot defense + the environmental threshold (below).
 
 Person + machine, both required. A great Gunner on an unarmed ship is wasted; a
@@ -91,41 +92,32 @@ matters: **you cannot crew four stations alone.**
 
 ---
 
-## Stats (CANON shape, PROPOSED numbers)
+## Stats (reconciled to [[Grade System]], 2026-07-24)
 
-Six numbers, read as "two about the body, four about the job." Grade sets the
-base across all six; personality offsets them; marks bend them; blood marks
-penalize them. (Same pipeline as vestige, just six keys instead of four.)
+**Three stats, all grade-driven on the 1-7 ladder** (E=1 .. S+=7), one value per
+grade. Personality and marks may still offset them (mark table pending re-fit).
+The six-stat model below this line and the aptitude set are RETIRED.
 
-### Universal (every starfarer, seat-independent)
+| Stat            | Scale                     | Governs                                                                                                                |
+| --------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **Proficiency** | 1-7                       | the stationed module's bonus: x1.1 per point above 1 on percent modules, +1 step at P5+ on integer modules, P1 nothing |
+| **Hitpoints**   | 1-7                       | hits taken on foot until death / injury -- one foe hit costs exactly 1                                                 |
+| **Speed**       | curve in [[Grade System]] | on-foot pace, 95..125% of the cavern 112 u/s                                                                           |
 
-| Stat | Domain | Notes |
-|---|---|---|
-| **HLTH** | on-foot HP + the death brackets | **No regen** (CANON). The permadeath spine runs through it. |
-| **TOLERANCE** | exposure bleed-rate past gear's environmental wall | The expedition-survival stat. See Exposure below. |
+**Retired with the six-stat model:** HLTH (Hitpoints replace it), TOLERANCE and
+the exposure design (below, kept as historical prose until Mac revisits
+survival pressure), and all four aptitudes -- Piloting's map reveal moved to the
+SENSORS module as fog-of-war, Engineering's warp discount became the REACTOR's
+free-jump grade, Gunnery and Wayfaring wait on the space-combat revisit.
 
-### Aptitudes (one per ship seat; **assigned, not innate**)
-
-A starfarer carries a profile across all four; you **slot them into a seat** and
-the matching aptitude drives that station. The same person is a great Gunner and
-a mediocre Engineer depending on their numbers - flexible people, not locked
-classes.
-
-| Aptitude | Seat | Governs (PROPOSED) |
-|---|---|---|
-| **Piloting** | Pilot | warp route-web visibility — fog-of-war reveal ([[Warp & Travel]]) |
-| **Gunnery** | Gunner | how well ship weapons are run (not their damage) |
-| **Engineering** | Engineer | repair rate / power / overheat tolerance |
-| **Wayfaring** | Wayfarer | nav / scan / **detection** (the dropped STLH idea, relocated from foot to ship) |
-
-**Removed from vestige:** META (rations) - no food/water consumption (CANON).
-STLH-as-on-foot-stealth - detection leaves the surface and returns as **Wayfaring**
-on the ship. On-foot threat is now **combat + exposure**, no sneak layer (a
-deliberate consequence of dropping STLH, not a side effect).
+**Crew weapons (LOCKED):** each starfarer rolls a weapon at generation --
+**Melee, Pistol or Rifle** (equal thirds), never swappable, plus the weapon's
+own grade rolled independently on the recruit weight table. Damage / Ticks /
+Range ride the weapon's grade ([[Grade System]] cavern balance).
 
 ---
 
-## Exposure: the on-ground survival pressure (CANON model, PROPOSED numbers)
+## Exposure: the on-ground survival pressure (RETIRED 2026-07-24 with TOLERANCE; kept as historical prose)
 
 There is no hunger/thirst. The pressure on a planet surface is **temperature /
 exposure**, set by where the world sits in its star's ecosystem band
@@ -150,18 +142,14 @@ meaning, gear is the existing defense lane, TOLERANCE is the new stat slot.
 
 ---
 
-## Grades (PROPOSED, port from vestige)
+## Grades (LOCKED, reconciled 2026-07-24)
 
-Grades set base stats (now across six), born-mark count, and unique-mark chance.
-The vestige weighted roll (S 3% ... C 35% ... E 8%) stays - but it is the
-**recruit spread**: who you find out in the universe is graded by that table.
-Your **starting starfarer is hand-placed**, not rolled (the player "chooses from
-a selection of starfarers" - a curated handful, not a random S-or-E pull).
-
-Grade base values, born-mark counts, and unique chances port from vestige's
-`GRADES` table; whether the six stats share one base per grade (as vestige's four
-did) or split universal-vs-aptitude bases is **OPEN** (tune once aptitudes have
-consumers).
+Seven tiers: **E, D, C, B, A, S, S+.** The recruit spread at stations is
+**E 8 / D 20 / C 34 / B 22 / A 12 / S 3 / S+ 1** (%), weighted upward by the
+vessel's ENGINE grade. Wages scale by grade (the shipped 15..100 band). The
+starting starfarer stays hand-placed, not rolled. Born-mark counts and
+unique-mark chances still port from the vestige `GRADES` table; base-stat
+spreads are superseded by the three-stat model above.
 
 ---
 
@@ -204,22 +192,22 @@ a crewed ship / party - an **expansion** of the source, not just a port.
 
 ---
 
-## Permadeath + blood marks (CANON, kept whole)
+## Death and injury (reconciled 2026-07-24 -- replaces the blood-mark spiral)
 
-The vestige **blood-mark permadeath spiral** ports intact - it IS the
-hardcore-survival spine and aligns 1:1 with no-regen:
+The vestige blood-mark death roll is SUPERSEDED by the [[Grade System]] injury
+model:
 
-- On death, roll an HLTH-gated tier: sprained / broken / amputated / permadeath
-  (HLTH-based table from vestige `rollDeathBloodMark`).
-- A blood mark disables a random existing mark and tanks HLTH; one blood-mark
-  slot. **Dying with a blood mark already = permadeath.**
-- Lower HLTH -> worse next-death bracket -> the spiral. HLTH-boosting grades/
-  marks are literal life insurance.
+- At **0 Hitpoints**, a random roll: **injury or death**, weighted toward
+  injury by the crew member's grade (survive-as-injured E 50% -> S+ 90%).
+- **Injuries heal after 3 systems visited** (the wage clock -- healing takes
+  travel). No treatment room exists; healing is passive.
+- Injured crew are **fully usable**; the injury is the exposure: an injured
+  crew member reaching 0 Hitpoints **dies permanently, no roll.**
 
-**Solo sharpens it (CANON consequence).** With a single starfarer, your first
-death is the whole run, early. A roster is the buffer you earn - **recruiting
-allies IS your resilience.** Early game is knife's-edge; that difficulty arc
-falls straight out of the model and is leaned into, not smoothed.
+**Solo still sharpens it (CANON consequence).** With a single starfarer, your
+first bad roll can be the whole run. A roster is the buffer you earn --
+**recruiting allies IS your resilience.** The knife's-edge early game falls
+straight out of the model and is leaned into, not smoothed.
 
 ---
 
@@ -244,10 +232,11 @@ the seeded RNG. Pure-functioned into `src/starfarer/`, harness-tested like
 table (six-stat span + aptitude marks), `getSquadBonuses` (kept, data-only).
 
 **Leaves behind:**
+
 - **Rations / META** - no consumption pressure.
 - **STLH-as-stealth** - detection moves to Wayfaring on the ship.
 - **Appearance gen** - Stargrim has the crew rig (`src/crew-rig.mjs` + `src/sprite/`);
-  only the trait *fields* map onto it, not vestige's renderer.
+  only the trait _fields_ map onto it, not vestige's renderer.
 - **Per-starfarer equipment + backpack** - deferred; tangled with the
   ground-combat gear ([[Combat Prototype]]) AND the ship-as-shared-cargo question.
 - **Phaser texture / CONFIG coupling** - pure-functioned out, like the rest of
@@ -260,10 +249,10 @@ table (six-stat span + aptitude marks), `getSquadBonuses` (kept, data-only).
 Same discipline as the ship + celestial work: design -> build -> tune -> lock -> next.
 
 1. **Pure core port.** [SHIPPED 2026-05-30] `src/starfarer/` (`data.js` + `generator.js`
-   + `index.js`) - grades, personalities, marks, blood marks, death spiral,
-   `getComputedStats` over the six stats. Vestige coupling stripped. Harness
-   `test-harness/tests/starfarer.test.mjs` (in `test:fast`), incl. a 10k idempotency
-   stress. Deep-audited: fixed sanitize dedupe + cap + squad-disable consistency.
+   - `index.js`) - grades, personalities, marks, blood marks, death spiral,
+     `getComputedStats` over the six stats. Vestige coupling stripped. Harness
+     `test-harness/tests/starfarer.test.mjs` (in `test:fast`), incl. a 10k idempotency
+     stress. Deep-audited: fixed sanitize dedupe + cap + squad-disable consistency.
 2. **Roster operations.** [SHIPPED 2026-05-30] `src/starfarer/roster.js` - roll
    starter candidates (the "choose from a selection" set), `createRoster`, active/
    deploy tracking + switching (solo: one deployed, `deployed` flag synced to
@@ -291,11 +280,9 @@ Same discipline as the ship + celestial work: design -> build -> tune -> lock ->
 ## Open decisions (OPEN)
 
 - **Empty-seat behavior** - the solo-difficulty knob (penalty / off / autopilot).
-- **Exposure numbers** - suit rating bands, bleed rate, TOLERANCE curve.
-- **Mark table** - final list across six stats; fate of the combat-utility
-  flag-marks (re-point to aptitude vs drop).
-- **Grade stat shape** - one base per grade across six, or universal-vs-aptitude
-  split bases.
-- **Recruitment economy** - where allies come from and what they cost.
-- **Per-starfarer equipment** - on-foot gear vs ship-shared cargo.
-- **Party-on-surface** - deferred; additive when it lands.
+- **Exposure's fate** - TOLERANCE retired with the six-stat model; whether the
+  gear-wall / bleed pressure returns in another shape is Mac's future call.
+- **Mark table** - re-fit to the three stats; fate of the combat-utility
+  flag-marks.
+- **Party-on-surface** - deferred; additive when it lands. (Recruitment economy
+  is CLOSED: stations, wages, hire fees, GALLEY relief -- see [[Grade System]].)

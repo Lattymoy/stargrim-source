@@ -22,8 +22,8 @@ the old prototype paths.
 
 ## Where it fits (the third pillar)
 
-The pitch ([[Dashboard]] / [[Game Vision]]) is *"surface runs are the game, the
-morph is how you play them, the **hub** is where they begin and end."* This is
+The pitch ([[Dashboard]] / [[Game Vision]]) is _"surface runs are the game, the
+morph is how you play them, the **hub** is where they begin and end."_ This is
 that hub. It closes the loop between the systems already built:
 
 - **Exterior** — the orbiting mothership in the flight view (built).
@@ -31,12 +31,12 @@ that hub. It closes the loop between the systems already built:
 - **Crew** — the [[Starfarers]] roster lives and works here; one deploys.
 - **Morph** — launches from a bay here for a surface run, returns here.
 
-It also unblocks two stalled threads. The Starfarer **aptitudes**
-(Piloting / Gunnery / Engineering / Wayfaring) are flagged "blocked on consumers"
-— **modules are the consumers**: a crew member assigned to a module is the
-aptitude→system wiring finally landing. And the [[Inventory]] "ship hold =
-persistent shared stash" becomes a **physical module** (the cargo hold) you can
-see and walk to.
+It also unblocks two stalled threads. The aptitude set was RETIRED by the
+[[Grade System]] (2026-07-24): crew carry one **Proficiency** stat, and a
+stationed crew member's Proficiency is what boosts a module -- the
+crew-to-module wiring finally has its consumer. And the [[Inventory]] "ship
+hold = persistent shared stash" becomes a **physical module** (the cargo hold)
+you can see and walk to, capped by the CARGO grade.
 
 **CANON (Mac, 2026-06-14):** the managed ship is **decoupled** from the small
 orbiting vessel sprite (indistinguishable at that scale), giving full creative
@@ -70,53 +70,58 @@ silhouette is the union of them, outlined with a hull skin. You start small and
 
 ---
 
-> **2026-07-24:** a grade rework is briefed and OPEN -- every module graded E..S+
-> with a real mechanical role, MEDBAY becomes WORKSHOP, caps 10 crew / 6 morphs.
-> See [[Grade System]]. Nothing below is reconciled to it yet.
+> **2026-07-24 (reconciled):** the [[Grade System]] is LOCKED and is the law for
+> module roles, grades and caps. The catalog below is rewritten to it; the
+> value curves live in [[Grade System]].
 
-## Module catalog (design first; locking one-by-one)
+## Module catalog (reconciled to [[Grade System]], 2026-07-24)
 
-**LOCKED so far:** COMMAND, REACTOR, HANGAR, CARGO — full specs under *Module specs —
-locked one-by-one* below; the rest are stubs pending design. Two functional lanes plus
-the structural pieces. The **work pose** is the
-[[NPC Figures]] pose an assigned crew member plays — all already exist. Default
-`base` size is the starter footprint; upgrades grow it.
+Ten graded modules plus two exempt structural pieces. **Every graded module
+builds ONCE**; it starts at grade **E** and upgrades along the seven-tier ladder
+(E, D, C, B, A, S, S+) -- the grade is the only growth path. A stationed crew
+member's Proficiency boosts the module ([[Grade System]] holds the bonus rule
+and every curve). The **work pose** is the [[NPC Figures]] pose an assigned
+crew member plays.
 
-### Ship systems (← Starfarer aptitudes)
+### Ship systems
 
-| Module | Role | Aptitude | Base | Work pose |
-| --- | --- | --- | --- | --- |
-| **COMMAND** | helm — fly the ship | Piloting | 3×4 (LOCKED) | console (`tinker`) |
-| **ENGINE** | propulsion (carries the nozzles) | Engineering | 2×2 | `fixing` |
-| **REACTOR** | warp power core — Engineering sets the warp cost | Engineering | 4×4 (LOCKED) | `fixing` |
-| **GUNNERY** | weapons control | Gunnery | 2×2 | `shoot` |
-| **SENSORS** | scan the system, find bodies/POIs | Wayfaring | 2×2 | console (`tinker`) |
+| Module      | Role (grade-driven)                                                       | Base         | Work pose          |
+| ----------- | ------------------------------------------------------------------------- | ------------ | ------------------ |
+| **COMMAND** | solar-system flight speed -- DEFERRED until in-system flight exists       | 3x4 (LOCKED) | console (`tinker`) |
+| **ENGINE**  | weights the grade rolls of world drops (weapons, morphs) and station crew | 2x2          | `fixing`           |
+| **REACTOR** | free-jump chance (a warp consumes no core), 0..50%                        | 4x4 (LOCKED) | `fixing`           |
+| **GUNNERY** | store and remove -- DEFERRED until the space-combat revisit               | 2x2          | `shoot`            |
+| **SENSORS** | fog-of-war hop radius on the galaxy map, 1 hop .. whole galaxy            | 2x2          | console (`tinker`) |
 
 ### Life + run support
 
-| Module | Role | Base | Work pose |
-| --- | --- | --- | --- |
-| **QUARTERS** | bunks; off-duty crew rest here | 2×2 | `sit` / `lay` |
-| **GALLEY** | mess; food | 2×2 | `cooking` |
-| **MEDBAY** | heal injured crew; treat the blood-mark spiral ([[Starfarers]]) | 2×2 | `fixing` |
-| **TRAINING** | drill room; crew grow aptitudes over time | 2×2 | (training pose — a candidate new pose) |
-| **CARGO** | vessel storage capacity — the ship-hold stash made physical ([[Inventory]]); **no seat**, **build multiple** to expand | 2×2 | — (no operator) |
-| **HANGAR** | the morph-fleet bay — 6 bots in two crane rows, Engineering sets capacity (max 6); **LAUNCH a surface run** (hub→runs hinge) | 6×6 (LOCKED) | console (`tinker`) |
+| Module                    | Role (grade-driven)                                              | Base         | Work pose          |
+| ------------------------- | ---------------------------------------------------------------- | ------------ | ------------------ |
+| **QUARTERS**              | crew cap, 2..10                                                  | 2x2          | `sit` / `lay`      |
+| **GALLEY**                | discounts all crew glint costs (wages + hire fees), 0..40%       | 2x2          | `cooking`          |
+| **WORKSHOP** (was MEDBAY) | refining, weapon upgrading (+0..+15, ceiling by grade), crafting | 2x2          | `fixing`           |
+| **CARGO**                 | distinct-slot cap on the hold, 8..32                             | 2x2          | -- (no operator)   |
+| **HANGAR**                | morph slots, 1..6; **LAUNCH a surface run** (hub -> runs hinge)  | 6x6 (LOCKED) | console (`tinker`) |
 
-### Structural
+TRAINING is STRUCK (2026-07-24): never built, and its purpose died with the
+aptitude set. Crew healing needs no room -- injuries heal passively over travel
+([[Starfarers]]).
 
-| Piece | Role |
-| --- | --- |
-| **CORRIDOR** | a plain walkable room — connects modules |
-| **LIFT** | a vertical shaft; how crew change decks/rows (the connectivity) |
+### Structural (exempt: no grade, cosmetic, multiples allowed)
+
+| Piece        | Role                                                            |
+| ------------ | --------------------------------------------------------------- |
+| **CORRIDOR** | a plain walkable room -- connects modules                       |
+| **LIFT**     | a vertical shaft; how crew change decks/rows (the connectivity) |
 
 **Module schema (in `vessel.js`):** catalog `{ name, base, color, pose, lane }`;
-a placed module is `{ type, col, row, w, h }`. The aptitude→system wiring is laid
-in by `lane`/`pose` now; nothing reads it for gameplay yet.
+a placed module is `{ type, col, row, w, h }`. The schema needs a `grade` field
+(per the [[Grade System]]); `lane`/`pose` stay presentational.
 
-**OPEN:** whether each type has a fixed set of upgrade sizes or free sizing,
-whether duplicates stack a bonus, the TRAINING pose, the exact starter loadout
-(the two middle modules), and adjacency/door rules.
+**OPEN:** whether a grade upgrade grows the footprint (fixed sizes or free
+sizing), the exact starter loadout (the two middle modules), and adjacency/door
+rules. Duplicates are settled: graded modules build once, structural pieces
+stack freely.
 
 ---
 
@@ -132,11 +137,10 @@ UI-interface refresh pass before moving to the next.
   starter loadout is still OPEN.)
 - **Starfarer slots:** 1.
 - **Required for traversal:** YES — no pilot in the COMMAND slot, no flight.
-- **Aptitude:** Piloting only (Wayfaring removed from COMMAND).
-- **Function:** the pilot's **Piloting** stat extends how far out the **branching
-  warp pathways** on the map are visible — more lookahead into the route tree
-  ahead. (Piloting **NO LONGER** sets ship speed; that earlier role is retired,
-  2026-06-16.)
+- **Function (reconciled 2026-07-24):** solar-system flight speed by grade --
+  **DEFERRED** until in-system flight exists ([[Grade System]]). The old
+  Piloting-reveals-the-map role moved to **SENSORS** as the fog-of-war hop
+  radius; the aptitude itself is retired.
 - **Travel between systems** is **WARP**, which is the REACTOR's job — costed in
   **Warp Cores** and modulated by the REACTOR Starfarer's **Engineering** (see the
   REACTOR section below). This supersedes the old speed/fuel framing.
@@ -161,17 +165,17 @@ UI-interface refresh pass before moving to the next.
   REACTOR as well; the exact starter loadout stays OPEN.)
 - **Starfarer slots:** 1.
 - **Required for traversal:** YES.
-- **Aptitude:** Engineering.
-- **Function — WARP:** the REACTOR powers **warp** between systems. Each warp
-  **consumes Warp Cores**, and the REACTOR Starfarer's **Engineering** sets that
-  cost — higher Engineering → cheaper warp (fewer cores per jump).
+- **Function — WARP (reconciled 2026-07-24):** the REACTOR powers **warp**
+  between systems. A jump costs one core flat; the REACTOR's **grade** is the
+  chance a jump **consumes no core** (0..50%, [[Grade System]]), boosted by the
+  stationed hand's Proficiency. Engineering is retired with the aptitude set.
 - **Warp Cores:** a consumable resource. Sources are a **mix** — rare **found**
   drops plus dependable **crafting** and **buying** (precious to spend, never
   impossible to get); the full economy + the whole travel model live in
   [[Warp & Travel]].
 - **Split from COMMAND:** Piloting (COMMAND) governs how far out the **branching
-  warp pathways** are visible — where you *can* go; REACTOR (Engineering + Warp
-  Cores) is the *cost* of actually warping there. Piloting no longer touches ship
+  warp pathways** are visible — where you _can_ go; REACTOR (Engineering + Warp
+  Cores) is the _cost_ of actually warping there. Piloting no longer touches ship
   speed.
 - **Interior (LOCKED 2026-06-16):** `rReactor` (`src/ui/shipRooms.js`) — a large
   searing plasma core (corona + hot centre, pulsing) wrapped in a heavy segmented
@@ -188,14 +192,10 @@ UI-interface refresh pass before moving to the next.
 - **Size:** 6×6. (Replaces the old 3×3 MORPH BAY in the catalog above.)
 - **Starfarer slots:** 1.
 - **Required:** YES.
-- **Aptitude:** Engineering.
 - **Function — morph storage:** the HANGAR stores the player's **morph fleet**.
-  Engineering sets the **capacity** — **max 6** stored morphs. (The render currently
-  shows the full bay. The **ENG aptitude exists** ([[Starfarers]] / `data.js`,
-  Engineer seat), but nothing reads it onto a manned seat yet — the
-  seat→Starfarer→stat read is unbuilt, so no module consumes an aptitude. **Wiring
-  the live count is DEFERRED until the module-design pass is done** (Mac's call
-  2026-06-16); then map ENG → count.)
+  The **HANGAR's grade sets the capacity** — 1..6 slots per the [[Grade System]]
+  curve (supersedes the old ENG-aptitude plan and the per-installed-count model,
+  2026-07-24). A stationed crew member's Proficiency can add a step at P5+.
 - **Interior (LOCKED 2026-06-16):** `rHangar` (`src/ui/shipRooms.js`) — six bots
   hang **holstered from two overhead crane rails** (three per row), front-facing,
   each drawn as the **actual walker sprite** (`buildWalker`, `m:1`) rendered in the
@@ -249,9 +249,9 @@ These hold for every module interior, not just one:
   `stepCrew`).
 - **One amber CRT for everything.** Crew figures (`drawCrewFigure`) and stored morphs
   (`crtMorphSprite`) render on the **same amber phosphor** — voxel sprite + bloom halo
-  + scanlines. `crtMorphSprite` is **generic over a form's faces** (`amberize` the
-  morph palette + the crew `crtPost`, cropped + cached), so future morph shapes drop
-  straight into the HANGAR.
+  - scanlines. `crtMorphSprite` is **generic over a form's faces** (`amberize` the
+    morph palette + the crew `crtPost`, cropped + cached), so future morph shapes drop
+    straight into the HANGAR.
 
 ---
 
@@ -278,7 +278,7 @@ the ship grid with real movement instead of a teleport.
 
 Not being built until designed: power/heat economy gating operation, food/morale,
 incidents (fires, hull breaches, boarders), repair loops, and any module that
-*produces* a resource. The whole first build is the **build + crew-movement**
+_produces_ a resource. The whole first build is the **build + crew-movement**
 problem with **zero economy** — a living ship you assemble and crew, not a sim
 you balance yet.
 
@@ -318,13 +318,13 @@ the resource sim.
 
 ## In-game surface — the SHIP panel
 
-The editor (npc-editor VESSEL mode) is the *workshop*. In the game, the managed
+The editor (npc-editor VESSEL mode) is the _workshop_. In the game, the managed
 ship surfaces through the **cockpit HUD's SHIP bay** (`LAYOUT.right`) as an
 **expandable menu** that grows up out of the bar's top edge into a luminous amber
 console panel — the same theme as the HUD (shared `PALETTE` from
 `src/ui/cockpitHud.js`: warm `#1c1409`→`#0c0904` material, `#ffc463` lit edge,
 `#f7b34d`/`#ffd584` amber, bracket corners, glow). Inside, the ship renders as an **amber schematic** — module rooms + a glowing
-hull outline, **no engine/exhaust**, 
+hull outline, **no engine/exhaust**,
 Each room also carries a **detailed side-view interior** (`src/ui/shipRooms.js`): distinctive equipment per type — a pulsing reactor core, an engine turbine, a captain's console + viewport, bunks, a cannon + shells, a sweeping radar scope, a galley range with steam, a med bed with a vitals trace, a CARGO shelf rack, a HANGAR of holstered morphs — everything animated off a shared clock so the ship reads as alive. A depth pass adds **energy coursing around the hull** (a bright wave travelling the outline), **ambient dust**, **equipment light-pools** cast on the decks, amber-monochrome with intensity tiers (systems brightest, support mid, structural
 dim) instead of the editor's per-type colours. Pure renderer in
 `src/ui/shipPanel.js` (`renderShipPanel`), reusing the [[Vessel Management]]
@@ -391,16 +391,14 @@ bake pipeline + the "add a portrait" workflow are specced in [[Crew Portraits]].
   dragging the figure back; deployed portraits name their module).
 - **Module interiors — locking one-by-one (2026-06-16):** COMMAND (3×4), REACTOR
   (4×4), HANGAR (6×6 — the morph fleet in two crane bays + side consoles), CARGO (2×2
-  — the no-seat capacity module) are **locked** (see *Module specs* + *Cross-cutting*
+  — the no-seat capacity module) are **locked** (see _Module specs_ + _Cross-cutting_
   above). Remaining types keep placeholder interiors.
-- **Open:** slice 4 (polish), the rest of the module catalog (locking one-by-one), and
-  the deferred sim. **Stat consumers are unbuilt** — no module yet reads an assigned
-  Starfarer's aptitude, so HANGAR capacity (ENG) and REACTOR warp cost are designed but
-  not live; wiring is **deferred until the module pass is done**. The figure/Starfarer
-  relationship (which record the crew here come from, how appearance/aptitude flow in)
-  ties into the [[Starfarers]] "appearance not persisted" gap and the [[NPC Figures]]
-  runtime-wiring open item.
-
+- **Open:** slice 4 (polish) and the deferred sim. **Grade consumers are
+  unbuilt** — no module yet carries a `grade` field or reads a stationed hand's
+  Proficiency; every role and curve is designed ([[Grade System]]) but not live.
+  The figure/Starfarer relationship (which record the crew here come from, how
+  appearance flows in) ties into the [[Starfarers]] "appearance not persisted"
+  gap and the [[NPC Figures]] runtime-wiring open item.
 
 Both surfaces run the **same crew sim** (`src/ui/vesselCrew.js` — `spawnCrew` / `stepCrew` / `crewAt` / `placeCrew` / `storeCrew` / `assignCrew` / `drawCrewFigure`): one source, no duplicate logic. The crew are the actual voxel figures (buildFigure + renderRoverSprite), play each station's work pose, and show the green drop-target highlight while carried — the npc-editor **walks** them to a module, the SHIP panel **deploys/stores** them from the roster.
 
@@ -423,8 +421,8 @@ deferred at Mac's word -- no module anywhere has a price yet.
 
 **Crew and the built hangar:** placing a module in BUILD spawns NO worker
 (`initCrew` runs once, at construction), so manning a new hangar means
-stationing one of the starting four. **Mac 2026-07-23: DEFERRED** -- *"we
-haven't gotten this far."* The trade-off stands as the behaviour until crew
+stationing one of the starting four. **Mac 2026-07-23: DEFERRED** -- _"we
+haven't gotten this far."_ The trade-off stands as the behaviour until crew
 hiring exists.
 
 **The deck-walk, RESOLVED 2026-07-23 (Mac: keep it, wire it):** `placeCrew` now
