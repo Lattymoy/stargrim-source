@@ -1,6 +1,7 @@
 # Weapons (Stargrim)
 
-**Status:** LOCKED (2026-06-16). The weapon system — what a weapon IS, how it
+**Status:** LOCKED (2026-06-16); **power axis reconciled to the [[Grade System]]
+2026-07-24** -- the rarity dial below is SUPERSEDED by the grade. The weapon system — what a weapon IS, how it
 scales, and where its variety comes from. Combat FEEL is owned by [[Ground Combat]]
 (the as-built Smash/Grow strings in `combatCore.js`); this doc owns the
 weapon-as-asset layer on top. Supersedes the weapon framing in [[Inventory]] (the
@@ -32,7 +33,9 @@ identity and is **never rolled**.
 
 New types are added by hand, one at a time. Small roster by design.
 
-**As-built (2026-06-19):** both types are live combat weapons. Their 3-key strings
+**As-built (2026-07-24):** both types are live GRADED combat weapons -- the
+equipped grade + plus scale every fired strike on the surface (Grade Arc S3);
+gameState carries the E-start arsenal. Their 3-key strings
 run in `combatCore.js` (`GREATSWORD_COMBO` / `HEAVYBOLT_COMBO`), and each is a
 `kind:'weapon'` item in `src/inventory/items.js` that lives in the ship's CARGO and
 equips via the cockpit CARGO panel's **WEAPON slot** ([[Inventory]]); the equipped
@@ -55,10 +58,14 @@ alongside its attack string.
 
 On top of its type, each dropped weapon rolls:
 
-- **Rarity — the single power dial.** Rarity maps directly to the planet's
-  danger-derived loot tier: a world's danger gates the rarity band that can drop.
-  Rarity IS the power, applied as a **flat per-tier value**. There is **no rolled
-  stat range** — one clean power axis.
+- **The GRADE is the single power dial (reconciled 2026-07-24).** A weapon's
+  grade (E..S+) sets its damage on the locked curve (90..140% of base,
+  [[Grade System]]) and the Workshop plus (+0..+15, player-persistent) rides on
+  top. Drops ROLL their grade on the recruit weight table, ENGINE-weighted --
+  the "no rolled stat range" law survives as no rolled stats WITHIN a grade:
+  one grade, one flat power, still one clean axis. How a planet's
+  danger-derived loot tier interacts with the grade band is OPEN (QO,
+  [[Grade System]]).
 - **Modifier(s) — from the type's authored pool.** A modifier changes how part of
   the kit FUNCTIONS, not just a number — e.g. the Heavy Bolt's mortar rolling
   **cluster / incendiary / concussion**. Each modifier is a hand-built behavior in

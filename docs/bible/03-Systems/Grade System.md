@@ -76,9 +76,9 @@ the surface `arenaPlayerHP` 100 (`surfaceWorld.js:715`). **Shield** is an
 additive, non-regenerating barrier on top, sized as a percent **of the
 armor-graded max health**; it rolls with the morph and an E roll grants nothing.
 **Granularity (S3 build reading, flagged for Mac):** the barrier belongs to the
-MACHINE MOUNT -- mounting a machine grants its full pool and full barrier;
-encounters refill the POOL only (the existing every-encounter law), and the
-barrier never refills while that machine is worn.
+MOUNT EVENT -- landing with a machine, or swapping into one mid-run, grants its
+full pool and full barrier; encounters refill the POOL only (the existing
+every-encounter law), and the barrier never refills between those events.
 The cavern on-foot pool (100, `cavernSim.js`) is separate and untouched by morph
 stats -- these apply wherever the morph itself takes damage (the surface arena
 today).
@@ -494,7 +494,11 @@ five stats per morph), Q11 (Ticks = shots per combo), Q12 (crew fight in caverns
 12. **QM -- RESOLVED (Mac, 2026-07-24): ENGINE is a percent module.** Its
     grade sets the roll-weighting strength (S8); Proficiency multiplies it on
     the one shared rule. No third bucket.
-13. **QN -- RESOLVED and BROADENED (Mac, 2026-07-24): everything starts at E
+13. **QO (audit 2026-07-24b). Danger tier vs the grade band:** the Weapons
+    doc's old rarity dial gated drops by a planet's danger-derived loot tier.
+    With grade as the power axis, does danger CAP or SHIFT the grade band a
+    world can drop, or do the weights + ENGINE stand alone everywhere?
+14. **QN -- RESOLVED and BROADENED (Mac, 2026-07-24): everything starts at E
     on a new game.** Starter crew, their weapons, the starter morph, every
     starting module -- the ladder's floor, no exceptions. See The E start.
 
