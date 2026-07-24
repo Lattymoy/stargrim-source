@@ -9,7 +9,7 @@
 
 import { drawText, measureText, GLYPH_H } from './pixelText.js';
 import { PALETTE, CENTER_BY_CONTEXT } from './cockpitHud.js';
-import { COCKPIT_LAYOUT, drawCockpitBayIcon } from './cockpitBayIcons.js';
+import { COCKPIT_LAYOUT } from './cockpitBayIcons.js';
 
 export const LAYOUT = COCKPIT_LAYOUT;
 
@@ -120,13 +120,9 @@ function drawEdge(ctx, top, cfg, P, glow, maxR) {
 function drawWing(ctx, cfg, P, state, x0, x1, wingTop, bot, bays, glow, gp) {
   const n = bays.length;
   const w = (x1 - x0) / n;
-  const iconTop = wingTop + Math.max(4, Math.round(cfg.barH * 0.12));
-  const midY = (iconTop + bot) / 2;
-  const maxIconW = Math.floor(cfg.barH);
-  const maxIconH = Math.min(
-    Math.floor(cfg.barH * 0.56),
-    Math.max(10, Math.floor(bot - iconTop - 1)),
-  );
+  // the pre-icon vertical rhythm: labels sit off the wing top, centred in the band
+  const labTop = wingTop + Math.max(5, Math.round(cfg.barH * 0.16));
+  const midY = (labTop + bot) / 2;
   gp = gp || 1;
 
   for (let i = 0; i < n; i++) {
@@ -137,12 +133,12 @@ function drawWing(ctx, cfg, P, state, x0, x1, wingTop, bot, bays, glow, gp) {
 
     if (active) {
       const wa = 0.22 * Math.max(0.4, glow) * gp;
-      const g = ctx.createLinearGradient(0, iconTop, 0, bot);
+      const g = ctx.createLinearGradient(0, labTop, 0, bot);
       g.addColorStop(0, 'rgba(247,179,77,0)');
       g.addColorStop(0.55, 'rgba(247,179,77,' + (wa * 0.4).toFixed(3) + ')');
       g.addColorStop(1, 'rgba(247,179,77,' + wa.toFixed(3) + ')');
       ctx.fillStyle = g;
-      ctx.fillRect(bx0 + 1, iconTop, w - 2, bot - iconTop);
+      ctx.fillRect(bx0 + 1, labTop, w - 2, bot - labTop);
       ctx.save();
       ctx.strokeStyle = P.accent;
       ctx.globalAlpha = 0.32 * gp;
@@ -166,16 +162,17 @@ function drawWing(ctx, cfg, P, state, x0, x1, wingTop, bot, bays, glow, gp) {
       );
     }
 
-    drawCockpitBayIcon(
-      ctx,
-      bay.icon,
-      Math.round(cx),
-      Math.round(midY),
-      maxIconW,
-      maxIconH,
-      active ? P.labelActive : P.label,
-      active ? P.accent : P.edgeDim,
-    );
+    // NAMES, not icons (Mac 2026-07-23: "lets just go back to naming" after three icon
+    // passes). The pre-icon style verbatim: centred pixel text, active brightens. The bay
+    // MODEL (ids, deferred contracts, the MENU dispatch) is untouched -- only the paint.
+    const cap = GLYPH_H * cfg.labelScale;
+    drawText(ctx, bay.id, Math.round(cx), Math.round(midY - cap / 2), {
+      scale: cfg.labelScale,
+      color: active ? P.labelActive : P.label,
+      align: 'center',
+      baseline: 'top',
+      tracking: 1,
+    });
 
     if (active) {
       const uy = bot - 2;

@@ -21,3 +21,10 @@ these PNGs. Same 14x10 contract, same two-tone amber, no layout changes.
 The grids are data (`ICON_PIXELS`); any glyph Mac dislikes is a ten-line swap.
 Authored blind: the image viewer failed on these captures, so the craft is
 pixel-disciplined and measured, and the look call is entirely Mac's.
+
+## DECISION 2026-07-23: naming restored (Mac)
+
+Three icon passes declined; the bar paints bay NAMES again in the pre-icon
+style (`4-` / `5-naming-restored-*.png`). The pixel grids are deleted; the bay
+MODEL -- ids, deferred contracts, the MENU medallion dispatch that embark rides
+-- is untouched and gated in `cockpit-bays`.
