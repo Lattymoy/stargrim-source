@@ -70,16 +70,25 @@ function poolPick(key) {
 export function crewPortrait(sf) {
   if (!sf) return null;
   loadCrewPortraits();
+  // THE IDENTITY KEY IS THE STARFARER ID (2026-07-25, Mac). Crew ARE starfarers
+  // now -- syncCrewToRoster stamps sfId on every record and sets callsign from
+  // sf.name -- so the id is the one key that is stable across a rename, a
+  // reseat, and a save. It is also the key the STATION resolves to when it
+  // passes a starfarer record, so the same person shows the SAME face in both
+  // menus. Callsign is kept only as the fallback for a record with no
+  // starfarer behind it, which still wants a stable face of its own.
   const key =
     typeof sf === 'string' || typeof sf === 'number'
       ? sf
-      : sf.callsign != null
-        ? sf.callsign
+      : sf.sfId != null
+        ? sf.sfId
         : sf.id != null
           ? sf.id
-          : sf.seed != null
-            ? sf.seed
-            : null;
+          : sf.callsign != null
+            ? sf.callsign
+            : sf.seed != null
+              ? sf.seed
+              : null;
   return key == null ? null : poolPick(key);
 }
 

@@ -70,8 +70,10 @@ ok(
 );
 
 ok(
-  'the portrait keys off the starfarer record, falling back to the callsign',
-  () => /crewPortrait\(sf \|\| k\.callsign\)/.test(shipC),
+  'the portrait keys off the starfarer record, falling back to the crew record',
+  // 2026-07-25: the fallback is the crew RECORD, which carries sfId, so a seat
+  // without a resolved starfarer still keys on the same identity.
+  () => /crewPortrait\(sf \|\| k\)/.test(shipC),
 );
 
 ok('a null subject degrades to the silhouette, never throws', () =>
@@ -132,7 +134,10 @@ ok('the pick is keyed by callsign, the prototype rule', () => {
 // figure that has no record behind it yet.
 ok('the ship panel asks by record, and the key ladder still covers a bare figure', () => {
   return (
-    /crewPortrait\(sf \|\| k\.callsign\)/.test(shipC) &&
+    // 2026-07-25: the fallback is now the crew RECORD (which carries sfId),
+    // not a bare callsign string. The ladder still covers a figure with only a
+    // callsign -- that rung simply sits below the id rungs now.
+    /crewPortrait\(sf \|\| k\)/.test(shipC) &&
     /sf\.callsign != null/.test(gen) &&
     /sf\.id != null/.test(gen)
   );
@@ -155,6 +160,26 @@ ok('the prototype reads the same one copy of the art', () => {
   const proto = read('prototypes/ship-panel.html');
   return /\.\.\/public\/portrait-amber\/\*\.png/.test(proto);
 });
+
+// ── ONE PERSON, ONE FACE, BOTH MENUS (2026-07-25, Mac) ──────────────────────
+// Crew ARE starfarers since syncCrewToRoster: every record carries sfId, and
+// callsign is now sf.name. So sfId is the one key stable across a rename, a
+// reseat and a save -- and it is what the STATION already resolves to when it
+// passes a starfarer record. Keying the ship on callsign instead would give the
+// same person two different faces in the two menus.
+ok('sfId outranks callsign in the portrait key', () => {
+  const i = gen.indexOf('const key =');
+  const order = gen.slice(i, i + 320);
+  return order.indexOf('sfId') > -1 && order.indexOf('sfId') < order.indexOf('callsign');
+});
+
+ok('the ship passes the RECORD, never a bare callsign string', () =>
+  /portrait: crewPortrait\(sf \|\| k\)/.test(shipC),
+);
+
+ok('the station passes the starfarer, whose id is the same key', () =>
+  /portraitFor\(list\[i\]\)/.test(statC),
+);
 
 console.log(`crew-portraits: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

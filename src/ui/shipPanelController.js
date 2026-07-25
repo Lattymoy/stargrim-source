@@ -347,7 +347,10 @@ export class ShipPanelController {
         // the RECORD is the person now: the portrait keys off it, and an
         // injured hand reads as injured wherever they are standing
         injured: !!(sf && sf.injured),
-        portrait: crewPortrait(sf || k.callsign),
+        // the record first (its sfId is the stable identity, and the station
+        // resolves the same person to the same key); the crew record itself is
+        // the fallback, which carries sfId too
+        portrait: crewPortrait(sf || k),
       };
     });
 
