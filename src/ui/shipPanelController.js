@@ -592,6 +592,24 @@ export class ShipPanelController {
       return true;
     }
 
+    // A feature view OWNS every tap once open -- so the second half of a
+    // double-tap would be swallowed by it. Caught here, above both views:
+    // the card replaces the view the first tap opened.
+    if ((this.hangar || this.workshop) && this._tapAt.chip >= 1000) {
+      if (this._t - this._tapAt.t <= DOUBLE_TAP_S) {
+        const mi = this._tapAt.chip - 1000;
+        const m = this.ship[mi];
+        this.hangar = false;
+        this._hangarRects = null;
+        this.workshop = false;
+        this._workshopRects = null;
+        this._tapAt = { chip: -1, t: -1 };
+        if (m) this.openInfo(m.type);
+        return true;
+      }
+      this._tapAt = { chip: -1, t: -1 }; // the window closed; the view keeps its taps
+    }
+
     // WORKSHOP VIEW open: it owns every tap, exactly as the hangar's does.
     if (this.workshop) {
       const r = this._workshopRects;
@@ -639,13 +657,34 @@ export class ShipPanelController {
       // stationed worker's own cell still picks the worker up -- the room opens from its
       // floor, the person from their feet.
       const mi = moduleAt(this.ship, Math.floor(c.col), Math.floor(c.row));
-      if (mi >= 0 && this.ship[mi].type === 'hangar') {
-        this.openHangar();
-        return true;
-      }
-      if (mi >= 0 && this.ship[mi].type === 'workshop') {
-        this.openWorkshop();
-        return true;
+      if (mi >= 0) {
+        // ── DOUBLE-TAP A PLACED MODULE FOR ITS INFORMATION (Mac) ──────────
+        // The same gesture the palette chips use, on the ship itself. A
+        // module with a feature view (HANGAR, WORKSHOP) still OPENS on the
+        // first tap so nothing gains a 0.32s delay; the second tap closes
+        // that view again and shows the card instead.
+        const type = this.ship[mi].type;
+        const now = this._t;
+        const key = 1000 + mi; // grid taps share the chip memory, keyed apart
+        if (this._tapAt.chip === key && now - this._tapAt.t <= DOUBLE_TAP_S) {
+          this.hangar = false;
+          this._hangarRects = null;
+          this.workshop = false;
+          this._workshopRects = null;
+          this.openInfo(type);
+          this._tapAt = { chip: -1, t: -1 };
+          return true;
+        }
+        this._tapAt = { chip: key, t: now };
+        if (type === 'hangar') {
+          this.openHangar();
+          return true;
+        }
+        if (type === 'workshop') {
+          this.openWorkshop();
+          return true;
+        }
+        return true; // a placed module owns its tap even without a view
       }
     }
     this.drag = { x: bx, y: by, vx: this.view.x, vy: this.view.y, moved: false };

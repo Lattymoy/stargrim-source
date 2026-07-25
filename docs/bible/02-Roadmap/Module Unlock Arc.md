@@ -110,3 +110,25 @@ Ten modules fully climbed is ~730 raw: a campaign, not a checklist.
   companion leg proving two taps FAR APART are two purchases rather than a
   popup. Same class as the S2 displacement pin and the S3 injured-render leg:
   an assertion that could not see the thing it guarded.
+
+---
+
+## Double-tap extended to the ship itself (Mac, 2026-07-24)
+
+The gesture now works on PLACED modules on the grid, not just palette chips:
+double-tap any module to see its card (grade or LOCKED, next cost, installed
+and manned).
+
+The awkward case is a module that already owns its tap. HANGAR and WORKSHOP
+open their feature view on the FIRST tap, and once open that view owns every
+tap -- so the second half of a double would be swallowed. Deferring the view
+by the 0.32s window was the wrong trade: it would put a delay on the gesture
+players use constantly to pay for one they use rarely. Instead the double is
+caught ABOVE both views: the first tap opens the view with no delay at all,
+and the second closes it again and shows the card. Structural pieces and
+capacity-only modules, which have no view, simply show their card on the
+second tap.
+
+Gate at 32 assertions, both halves red-proven (the grid detection severed; the
+feature view swallowing the second tap again). `hangar-panel`'s source
+contract re-anchored, since the open now sits behind the double-tap check.

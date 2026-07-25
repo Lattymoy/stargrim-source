@@ -361,4 +361,59 @@ ok('a STRUCTURAL chip is never locked, graded or priced', () => {
   );
 });
 
+// ── DOUBLE-TAP ON THE SHIP ITSELF (Mac) ───────────────────────────────────
+// The grid rig supplies the console geometry the controller hit-tests with,
+// the same way the palette leg does, so these drive the REAL pointer path.
+const gridRig = (seed) => {
+  const g = rich(seed);
+  const c = new ShipPanelController(g);
+  c.open();
+  c._progress = 1;
+  c.tab = 'CREW';
+  c.opts.layout = {
+    palette: null,
+    panelTop: 0,
+    panelTopFull: 0,
+    baseX: 0,
+    baseY: 0,
+    cs: 10,
+    x0: 0,
+    w: 400,
+    cvY0: 0,
+    cvY1: 400,
+  };
+  return { g, c };
+};
+const cellOf = (c, type) => {
+  const m = c.ship.find((x) => x.type === type);
+  return { x: (m.col + 0.5) * 10, y: (m.row + 0.5) * 10 };
+};
+
+ok('double-tapping a PLACED module opens its card', () => {
+  const { c } = gridRig(40);
+  const p = cellOf(c, 'command');
+  c.pointerDown(p.x, p.y);
+  const afterFirst = c.info;
+  c.pointerDown(p.x, p.y);
+  return afterFirst === null && !!c.info && c.info.type === 'command' && c.info.grade === 'E';
+});
+
+ok('a single tap does NOT open the card (the gesture is the double)', () => {
+  const { c } = gridRig(41);
+  const p = cellOf(c, 'command');
+  c.pointerDown(p.x, p.y);
+  return c.info === null;
+});
+
+ok('a feature view still opens on the FIRST tap, and the second swaps it for the card', () => {
+  const { g, c } = gridRig(42);
+  c.upgradeType('hangar');
+  g.ship.modules.push({ type: 'hangar', col: 0, row: 0, w: 6, h: 6, grade: 'E' });
+  const p = cellOf(c, 'hangar');
+  c.pointerDown(p.x, p.y);
+  const opened = c.hangar === true; // no 0.32s delay on the useful gesture
+  c.pointerDown(p.x, p.y);
+  return opened && c.hangar === false && !!c.info && c.info.type === 'hangar';
+});
+
 t.done();

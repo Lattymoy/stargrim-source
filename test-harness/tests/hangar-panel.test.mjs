@@ -108,7 +108,11 @@ t.ok('while the view is open it owns every tap, ahead of strip and pickup', () =
   return hangarGate > -1 && strip > -1 && hangarGate < strip;
 });
 t.ok('the open is a tap on a hangar cell with no crew under the finger', () => {
-  const i = src.indexOf("this.ship[mi].type === 'hangar'");
+  // Re-anchored 2026-07-24: the grid tap now routes through a double-tap
+  // check first (a second tap opens the module's info card instead), so the
+  // hangar's open sits under `type === 'hangar'` rather than the old
+  // `this.ship[mi].type === 'hangar'` test.
+  const i = src.indexOf("if (type === 'hangar')");
   return i > -1 && src.slice(i, i + 120).includes('this.openHangar()');
 });
 t.ok(
