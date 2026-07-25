@@ -187,6 +187,15 @@ export function createCavernTerrain({ field, surface }) {
       // still breaks the moment a column is covered (sil <= 0), so the extra distance costs
       // only the samples it takes to hit the mass.
       const farEdge = camYs - 620;
+      // ── THE SEAM MUST TRAVEL WITH THE WORLD (DIAG 2026-07-25) ──────────────
+      // HL is a SCREEN row, so the handover between the per-row solve and the
+      // slab march is pinned to the display while the world translates past it.
+      // Measured: a 12-device-px band at the horizon that does not shift at all
+      // while the whole frame shifts 12. Anchor the seam to the march's own STEP
+      // lattice instead -- it then moves in the same quantised jumps the samples
+      // do, and no world point crosses the handover mid-translation.
+      const wySeam = Math.round(camYs / STEP) * STEP;
+      const seamRow = (HL + (wySeam - camYs) * T_CT * ZVL) | 0;
       const marchCols = (cx0, cx1) => {
         const t0 = performance.now();
         for (let sx = cx0; sx < cx1; sx++) {
@@ -208,7 +217,7 @@ export function createCavernTerrain({ field, surface }) {
           // shade that actual ground sample. The forward march can then start at the horizon.
           const depthScale = T_CT * ZVL;
           const heightScale = T_HS * ZVL;
-          for (let yy = Math.max(0, HL); yy < BH; yy++) {
+          for (let yy = Math.max(0, seamRow); yy < BH; yy++) {
             let wy = camYs + (yy - HL) / depthScale;
             for (let refine = 0; refine < 2; refine++) {
               const zGuess = field.elev(wx, wy);
@@ -222,7 +231,7 @@ export function createCavernTerrain({ field, surface }) {
             fb[idx + 2] = base[2];
             fb[idx + 3] = 255;
           }
-          let sil = HL;
+          let sil = seamRow;
           // THE DEPTH LATTICE IS WORLD-FIXED (Mac 2026-07-19: "still a lot of pixel movement
           // when moving around"). The column's x samples already are -- camXs moves in whole
           // 1/ZVL steps and the columns are spaced 1/ZVL apart -- but DEPTH started the walk

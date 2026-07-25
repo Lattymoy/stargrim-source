@@ -77,6 +77,26 @@
 // (see the RULED OUT entry above): the fix must make the first slab's gradient extent
 // INVARIANT under a depth step, not merely derived from a different world point.
 //
+// ── FOUND AND FIXED (2026-07-25) ─────────────────────────────────────────────
+// The band averages were HIDING it. A per-ROW profile showed the residual was not
+// spread across the horizon at all: it was a single contiguous block of 12 device
+// px at screen fraction 0.499 sitting at 76.4%, while the whole frame shifted by
+// exactly 12 device px. A band the width of the shift, not shifting -- the seam
+// was PINNED TO THE SCREEN by `let sil = HL`, and world content crossed it
+// mid-translation.
+//
+// Every earlier experiment moved the seam to a DIFFERENT SCREEN ROW, which is why
+// none of them helped: HL+12 and HL-12 are just as pinned as HL. The fix is to
+// anchor the seam to the march's own STEP lattice --
+//   wySeam  = Math.round(camYs / STEP) * STEP
+//   seamRow = (HL + (wySeam - camYs) * T_CT * ZVL) | 0
+// -- so it flips in phase with the samples instead of standing still. Its travel
+// is 0.58 lo rows, sub-row by design: the seam does not drift, it just stops
+// being still while the world moves.
+//
+// MEASURED: horizon band 5.54% -> 0.97%, and the 76.4% block is gone from the row
+// profile entirely. The near-band 9.07% is untouched, as expected -- see below.
+//
 // WHERE IT STANDS (2026-07-25). The residual is GEOMETRY, it FOLLOWS THE SEAM, and HL
 // is a local minimum -- so the next work is to make the two passes agree ACROSS the
 // handover rather than to move or retune it. The asymmetry to attack: the per-row solve

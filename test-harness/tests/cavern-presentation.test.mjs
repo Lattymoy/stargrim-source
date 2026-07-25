@@ -44,7 +44,11 @@ t.ok(
   () =>
     // the comment-banner locator went with the strip law (Gate Laws #1); the
     // code tokens below identify the block on their own
-    terrainSrc.includes('let sil = HL;') &&
+    // 2026-07-25: the chain now starts at seamRow, a WORLD-anchored row derived
+    // from HL, because a screen-pinned seam was the horizon distortion. The law
+    // is unchanged -- a silhouette chain above, real per-row samples below.
+    terrainSrc.includes('let sil = seamRow;') &&
+    terrainSrc.includes('const seamRow = (HL +') &&
     terrainSrc.includes('for (let refine = 0; refine < 2; refine++)'),
 );
 t.ok(
