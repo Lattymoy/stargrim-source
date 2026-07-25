@@ -1276,14 +1276,39 @@ function renderSurface(ctx, w, h, opts) {
   if (V.gasGiantMode) {
     // gas giant: no terrain. Paint the banded atmosphere, then the ship on top. Fixed-cost render,
     // so no terrain buffer is presented; the selected resolution remains untouched.
+    // INSTRUMENTED. This branch used to return before _pp was even read, so
+    // GAS/jovian reported 0.00 on every perf column and passed its budget by
+    // MEASURING NOTHING -- the failure class this repo has been bitten by twice
+    // before. The sky stands in for terrain (it is what this branch spends its
+    // time on) and the present is the blit, so the columns keep their meaning.
+    const _gp = __perf.on;
+    const _gnow = () => (window.performance ? window.performance.now() : Date.now());
+    const _gt0 = _gp ? _gnow() : 0;
     V.HORIZON = Math.round(V.BH * 0.62);
     computeSun(tod);
     renderGasSky(frameCtx, V.BW, V.BH); // gas-gradient sky + core glow backdrop (no terrain)
+    const _gtSky = _gp ? _gnow() : 0;
     renderArrivalAtmo(frameCtx, V.BW, V.BH); // the reused cloud deck IS the atmosphere -- all decks, no fade
+    const _gtAtmo = _gp ? _gnow() : 0;
     renderMorph();
+    const _gtMorph = _gp ? _gnow() : 0;
     present();
+    const _gtPresent = _gp ? _gnow() : 0;
     const _gms = (window.performance ? window.performance.now() : Date.now()) - _t0;
     renderEMA += (_gms - renderEMA) * 0.1;
+    if (_gp) {
+      const _k = 0.1;
+      __perf.terrain += (_gtSky - _gt0 - __perf.terrain) * _k; // the sky IS this branch's terrain
+      // _gms is a DURATION from _t0; _gtMorph is an absolute stamp. Subtracting one
+      // from the other read -2035ms. Both ends of a span must be the same kind.
+      __perf.blit += (_gtPresent - _gtMorph - __perf.blit) * _k; // the present
+      __perf.atmo += (_gtAtmo - _gtSky - __perf.atmo) * _k;
+      __perf.morph += (_gtMorph - _gtAtmo - __perf.morph) * _k;
+      __perf.total += (_gms - __perf.total) * _k;
+      __perf.rs = RS;
+      __perf.fps = dtEMA > 0 ? 1000 / dtEMA : 0;
+      __perf.n++;
+    }
     return;
   }
 
@@ -1318,8 +1343,14 @@ function renderSurface(ctx, w, h, opts) {
   renderWreckSites(V.nowT / 1000); // world props before the player's machine
   renderMorphDepartures(); // a machine flying itself off draws with the world props too
   renderMorph();
-  present(); // the world is complete; the HUD and modals draw on the canvas after this
   const _ptMorph = _pp ? _now() : 0;
+  present(); // the world is complete; the HUD and modals draw on the canvas after this
+  // THE PRESENT IS A BLIT AND MUST BE COUNTED AS ONE. It used to sit INSIDE the morph
+  // bucket, so S1's reported "composite blit costs 0.03-0.07ms" was measuring the
+  // terBuf -> frameBuf copy only, and the upscale to canvas was being charged to the
+  // machine. Instrumenting the gas branch is what exposed it: there the present stood
+  // alone and read 4.70ms.
+  const _ptPresent = _pp ? _now() : 0;
 
   // measure render cost (EMA), then step RS under the prototype's thresholds.
   const _renderMs = (window.performance ? window.performance.now() : Date.now()) - _t0;
@@ -1327,7 +1358,7 @@ function renderSurface(ctx, w, h, opts) {
   if (_pp) {
     const _k = 0.1; // same smoothing as renderEMA so the splits track the total
     __perf.terrain += (_ptTer - _tp0 - __perf.terrain) * _k;
-    __perf.blit += (_ptBlit - _ptTer - __perf.blit) * _k;
+    __perf.blit += (_ptBlit - _ptTer + (_ptPresent - _ptMorph) - __perf.blit) * _k; // copy + present
     __perf.atmo += (_ptAtmo - _ptBlit - __perf.atmo) * _k;
     __perf.morph += (_ptMorph - _ptAtmo - __perf.morph) * _k;
     __perf.total += (_renderMs - __perf.total) * _k;
