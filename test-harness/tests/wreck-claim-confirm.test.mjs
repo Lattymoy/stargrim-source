@@ -18,7 +18,8 @@ import { harness, stripCode } from '../lib/harness.mjs';
 import { SurfaceScene } from '../../src/space/surfaceScene.js';
 import { createGameState } from '../../src/game/gameState.js';
 import { claimOutcome, equippedSpec } from '../../src/game/morphRoster.js';
-import { hangarSlotsFor, upgradeModule } from '../../src/vessel/moduleEffects.js';
+import { hangarSlotsFor } from '../../src/vessel/moduleEffects.js';
+import { addStack } from '../../src/inventory/stacks.js';
 import { startingShip } from '../../src/vessel/moduleModel.js';
 import { wrecksNear, WRECK_CELL } from '../../src/space/wreckSites.js';
 import { starterSpec } from '../../src/morph/morphgen.js';
@@ -178,11 +179,15 @@ t.ok(
 // base and the HANGAR in the module catalog bought nothing. Capacity now derives from the
 // installed modules' GRADE (Grade Arc S5); the count model's last limb `hangarLevel` left
 // with the Vestige Retirement Arc S3 sweep, so these legs read the live seam.
-t.ok('a fresh vessel is the starting strip with no hangar: capacity 1', () => {
+t.ok('a fresh vessel is COMMAND ALONE, and holds exactly the starter morph', () => {
+  // Re-anchored (Module Unlock Arc, Mac): a run begins with COMMAND only --
+  // every other module sits LOCKED in the palette until its first upgrade
+  // buys it at E. The ship you fly is the ship you built.
   const g = createGameState(0x1234);
   return (
-    g.ship.modules.map((m) => m.type).join(',') === 'engine,reactor,quarters,command' &&
-    g.ship.modules.every((m) => m.type !== 'hangar') &&
+    g.ship.modules.map((m) => m.type).join(',') === 'command' &&
+    g.ship.unlocks.command === 'E' &&
+    Object.keys(g.ship.unlocks).length === 1 &&
     hangarSlotsFor(g.ship.modules) === 1
   );
 });
@@ -191,12 +196,17 @@ t.ok('a C-GRADE hangar turns the priced first claim into a free-slot claim', () 
   // Re-anchored (Grade Arc S5): capacity is the HANGAR's GRADE, and an E
   // hangar grants nothing over hangarless BY LAW -- the second slot arrives
   // at C. Install at the floor, climb the ladder, watch the claim go free.
+  // Re-anchored (Module Unlock Arc): the climb is BOUGHT now, through the
+  // panel's one upgrade door, and the placed module wears what the ledger buys.
   const g = createGameState(0x1234);
+  addStack(g.ship.cargo, 'mat2', 999);
   const before = claimOutcome(g.morphs, hangarSlotsFor(g.ship.modules));
+  const c = new ShipPanelController(g);
+  c.upgradeType('hangar'); // unlock at E
   g.ship.modules.push({ type: 'hangar', col: 0, row: 0, w: 6, h: 6, grade: 'E' });
   const capE = hangarSlotsFor(g.ship.modules);
-  upgradeModule(g.ship.modules, 'hangar'); // E -> D
-  upgradeModule(g.ship.modules, 'hangar'); // D -> C
+  c.upgradeType('hangar'); // E -> D
+  c.upgradeType('hangar'); // D -> C
   const capC = hangarSlotsFor(g.ship.modules);
   const after = claimOutcome(g.morphs, capC);
   return before.needsConfirm === true && capE === 1 && capC === 2 && after.needsConfirm === false;

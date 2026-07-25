@@ -42,8 +42,16 @@ const stubCtx = () => {
 const t = harness('crew-unification');
 const ok = t.ok;
 
+// A run now begins with COMMAND alone (Module Unlock Arc), so a rig that
+// exercises seats builds the posts it needs.
 const rig = (n = 2) => {
   const g = createGameState(0x1234);
+  g.ship.modules.push(
+    { type: 'engine', col: 3, row: 3, w: 2, h: 2, grade: 'E' },
+    { type: 'reactor', col: 5, row: 3, w: 2, h: 2, grade: 'E' },
+    { type: 'quarters', col: 7, row: 3, w: 2, h: 2, grade: 'E' },
+  );
+  Object.assign(g.ship.unlocks, { engine: 'E', reactor: 'E', quarters: 'E' });
   for (let i = 0; i < n; i++) g.crew.starfarers.push(generate(9000 + i));
   if (n) g.crew.activeId = g.crew.starfarers[0].id;
   return { g, c: new ShipPanelController(g) };
@@ -81,11 +89,16 @@ ok('the seat SURVIVES a rebuild: a fresh panel restores it from the record', () 
 
 ok('the seat is TYPE-keyed, so it survives module re-indexing', () => {
   const { g } = rig(1);
-  g.crew.starfarers[0].seat = 'command';
-  // drop the first module: every index shifts, the type does not
-  g.ship.modules.shift();
+  g.crew.starfarers[0].seat = 'quarters';
+  const before = g.ship.modules.findIndex((m) => m.type === 'quarters');
+  // remove a module BEFORE theirs: every later index shifts, the type does not
+  g.ship.modules.splice(
+    g.ship.modules.findIndex((m) => m.type === 'engine'),
+    1,
+  );
   const c = new ShipPanelController(g);
-  return c.ship[c.crew[0].home].type === 'command';
+  const after = c.ship.findIndex((m) => m.type === 'quarters');
+  return after !== before && c.ship[c.crew[0].home].type === 'quarters';
 });
 
 ok('a hire lands on the next sync; a death takes its figure with it', () => {

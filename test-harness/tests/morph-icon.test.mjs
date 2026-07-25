@@ -71,21 +71,24 @@ import { makeCrewFigure, placeCrew, storeCrew, stepCrew } from '../../src/ui/ves
 import { startingShip } from '../../src/vessel/moduleModel.js';
 
 t.ok('a PLACED hangar worker patrols the two consoles; moving off clears the patrol', () => {
+  // the starting vessel is COMMAND alone now (Module Unlock Arc), so the
+  // hangar's index is the one this leg walks to -- named, not counted
   const ship = startingShip();
   ship.push({ type: 'hangar', col: 0, row: 2, w: 6, h: 6 });
+  const hangarIdx = ship.findIndex((m) => m.type === 'hangar');
   // Re-anchored (Unification Arc S1): a figure belongs to a RECORD and takes
   // its post through placeCrew -- the per-seat spawner retired with the
   // two-population model.
   const k = makeCrewFigure({ id: 'sf_test', name: 'Test' });
   placeCrew(k, ship, 0);
   storeCrew(k);
-  placeCrew(k, ship, 4);
+  placeCrew(k, ship, hangarIdx);
   const hasPatrol = Array.isArray(k.stations) && k.stations.length === 2;
   stepCrew([k], (k.dwell || 0) + 0.1);
   const walks = k.state === 'walk' && k.si === 1;
   placeCrew(k, ship, 0);
   const cleared = k.stations === null;
-  placeCrew(k, ship, 4);
+  placeCrew(k, ship, hangarIdx);
   storeCrew(k);
   return hasPatrol && walks && cleared && k.stations === null;
 });

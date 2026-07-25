@@ -84,6 +84,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | morph-livery.test.mjs | MORPH |
 | morph-attack.test.mjs | MORPH |
 | morph-fold.test.mjs | MORPH |
+| module-unlock.test.mjs | VESSEL |
 | morph-icon.test.mjs | VESSEL |
 | morph-roster.test.mjs | MORPH |
 | morph-stats.test.mjs | MORPH |

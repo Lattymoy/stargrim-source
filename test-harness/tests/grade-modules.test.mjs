@@ -10,7 +10,7 @@ import {
   moduleGrade,
   stationedProf,
   canPlace,
-  upgradeModule,
+  nextUpgradeCost,
   hydrateModuleGrades,
   hangarSlotsFor,
   quartersCapFor,
@@ -27,6 +27,7 @@ import { holdAdd, holdSlotsUsed } from '../../src/inventory/hold.js';
 import { restoreGame, serializeGame } from '../../src/game/saveGame.js';
 import { createGameState } from '../../src/game/gameState.js';
 import { ShipPanelController } from '../../src/ui/shipPanelController.js';
+import { addStack } from '../../src/inventory/stacks.js';
 import { harness } from '../lib/harness.mjs';
 
 import { readFileSync } from 'node:fs';
@@ -112,13 +113,17 @@ ok('build-once: a graded type cannot be placed twice; structural can', () => {
   const m = ship(['reactor']);
   return !canPlace(m, 'reactor') && canPlace(m, 'sensors') && canPlace(m, 'corridor');
 });
-ok('upgradeModule climbs one rung and caps at S+', () => {
-  const m = ship(['sensors']);
-  const a = upgradeModule(m, 'sensors');
-  withGrade(m, 'sensors', 'S+');
-  const b = upgradeModule(m, 'sensors');
-  const c = upgradeModule(m, 'reactor');
-  return a.ok && a.grade === 'D' && !b.ok && b.reason === 'at-ceiling' && !c.ok;
+// Re-anchored (Module Unlock Arc): the climb-and-cap law moved to the ledger.
+// `nextUpgradeCost` answers what the next step is and prices it; at S+ there
+// is no next step, and a structural type never has one.
+ok('the cost ladder climbs one rung at a time and stops dead at S+', () => {
+  const a = nextUpgradeCost({ sensors: 'E' }, 'sensors');
+  const b = nextUpgradeCost({ sensors: 'S+' }, 'sensors');
+  const c = nextUpgradeCost({}, 'corridor');
+  const locked = nextUpgradeCost({}, 'sensors');
+  return (
+    a.grade === 'D' && a.id === 'mat2' && b === null && c === null && locked.grade === 'E'
+  );
 });
 ok('hydrateModuleGrades stamps the E floor onto legacy placements only', () => {
   const m = [
@@ -175,14 +180,30 @@ ok('the hold refuses a NEW slot past the cap and accepts topping a stack', () =>
 });
 
 // ── the FREE upgrade reaches the player (Mac, Q11: free for now) ──
-ok('the panel upgrades a placed module one rung, free, and refuses the cap', () => {
+// Re-anchored (Module Unlock Arc, Mac 2026-07-24): upgrades cost RAW
+// materials, and the FIRST purchase unlocks a locked type at E rather than
+// climbing a placed one. The ledger is the source of truth.
+ok('the panel unlocks a locked type at E, then climbs the ladder on raw', () => {
   const g = createGameState(0x77);
+  for (const id of ['mat2', 'iso14', 'fo26', 'dex38', 'mint50']) addStack(g.ship.cargo, id, 999);
   const c = new ShipPanelController(g);
-  const a = c.upgradeType('reactor');
-  let last = a;
+  const first = c.upgradeType('reactor');
+  let last = first;
   for (let i = 0; i < 12; i++) last = c.upgradeType('reactor');
-  const mod = g.ship.modules.find((m) => m.type === 'reactor');
-  return a.ok && a.grade === 'D' && mod.grade === 'S+' && last.ok === false && last.reason === 'at-ceiling';
+  return (
+    first.ok &&
+    first.grade === 'E' &&
+    first.unlocked === true &&
+    g.ship.unlocks.reactor === 'S+' &&
+    last.ok === false &&
+    last.reason === 'at-ceiling'
+  );
+});
+ok('an empty hold buys nothing, and takes nothing', () => {
+  const g = createGameState(0x79);
+  const c = new ShipPanelController(g);
+  const r = c.upgradeType('sensors');
+  return r.ok === false && r.reason === 'short-materials' && !g.ship.unlocks.sensors;
 });
 ok('an unplaced or structural type refuses', () => {
   const g = createGameState(0x78);

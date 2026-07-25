@@ -15,7 +15,7 @@ import {
 import { getItem } from '../../src/inventory/items.js';
 import { countStack, addStack } from '../../src/inventory/stacks.js';
 import { createGameState } from '../../src/game/gameState.js';
-import { upgradeModule, hydrateModuleGrades, findModule } from '../../src/vessel/moduleEffects.js';
+import { hydrateModuleGrades, findModule } from '../../src/vessel/moduleEffects.js';
 import { MODULES } from '../../src/vessel/moduleModel.js';
 import { ShipPanelController } from '../../src/ui/shipPanelController.js';
 import { WORKSHOP_PLUS_CEILING, PLUS_MAX } from '../../src/grade/ladder.js';

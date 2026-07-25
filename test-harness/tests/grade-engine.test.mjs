@@ -42,7 +42,7 @@ ok('the tilt is geometric by LADDER index and never zeros a rung', () => {
 });
 ok('the composed k stacks ENGINE and danger additively', () => {
   const g = createGameState(0x81);
-  g.ship.modules.find((m) => m.type === 'engine').grade = 'S+';
+  g.ship.modules.push({ type: 'engine', col: 3, row: 3, w: 2, h: 2, grade: 'S+' });
   g.progress.danger = 100; // the HUNTING band
   const k = rollShiftK(g);
   return (

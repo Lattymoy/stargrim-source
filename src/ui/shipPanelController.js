@@ -24,10 +24,12 @@ import { renderHangarPanel } from './hangarPanel.js';
 import { renderWorkshopPanel } from './workshopPanel.js';
 import { refineOnce, forgePlus } from '../inventory/refining.js';
 import { equip } from '../game/morphRoster.js';
+import { spendStack } from '../inventory/stacks.js';
 import {
   hangarSlotsFor,
   canPlace,
-  upgradeModule,
+  isUnlocked,
+  nextUpgradeCost,
   findModule,
   GRADED_TYPES,
 } from '../vessel/moduleEffects.js';
@@ -127,11 +129,40 @@ export class ShipPanelController {
    * 2026-07-24). Pure action, headlessly testable: refuses an unplaced or
    * structural type and the S+ cap with the error tone, climbs with confirm.
    */
+  /** The vessel's unlock ledger (which module types this run owns, and at what grade). */
+  _unlocks() {
+    const ship = this._game && this._game.ship;
+    if (!ship) return {};
+    if (!ship.unlocks) ship.unlocks = { command: 'E' };
+    return ship.unlocks;
+  }
+
+  /**
+   * THE ONE UPGRADE DOOR (Module Unlock Arc). A locked type's first purchase
+   * UNLOCKS it at E -- which makes its chip draggable, it does not place it;
+   * the player still chooses where it goes. Every step after climbs the
+   * ladder. Costs are RAW materials, spent from the hold.
+   * @returns {{ok: boolean, grade?: string, unlocked?: boolean, reason?: string}}
+   */
   upgradeType(type) {
-    const r = upgradeModule(this.ship, type);
-    if (r.ok) playUiConfirm();
-    else playUiError();
-    return r;
+    const unlocks = this._unlocks();
+    const cost = nextUpgradeCost(unlocks, type);
+    if (!cost) {
+      playUiError();
+      return { ok: false, reason: unlocks[type] ? 'at-ceiling' : 'not-upgradable' };
+    }
+    const hold = (this._game && this._game.ship && this._game.ship.cargo) || [];
+    if (!spendStack(hold, cost.id, cost.qty)) {
+      playUiError();
+      return { ok: false, reason: 'short-materials', grade: cost.grade };
+    }
+    const unlocking = !isUnlocked(unlocks, type);
+    unlocks[type] = cost.grade;
+    // a PLACED module wears the grade its ledger entry just bought
+    const m = findModule(this.ship, type);
+    if (m) m.grade = cost.grade;
+    playUiConfirm();
+    return { ok: true, grade: cost.grade, unlocked: unlocking };
   }
 
   workshopCrewed() {
@@ -563,7 +594,8 @@ export class ShipPanelController {
           const type = MODULE_KEYS[this.palettePending.chip];
           // BUILD ONCE (Grade Arc S5): a placed graded module cannot be
           // placed again -- its chip's job is now UPGRADE (a plain tap).
-          if (!canPlace(this.ship, type)) {
+          // a LOCKED chip cannot be dragged: buy it first (Module Unlock Arc)
+          if (!isUnlocked(this._unlocks(), type) || !canPlace(this.ship, type)) {
             playUiError();
           } else {
             const def = MODULES[type];
@@ -662,8 +694,10 @@ export class ShipPanelController {
       // A plain TAP (no drag) on a PLACED graded module's chip UPGRADES it --
       // free for now (Mac, Q11, 2026-07-24); the cost hook waits on his call.
       if (this.palettePending.chip >= 0) {
+        // A plain TAP buys the next step: the unlock when locked, the next
+        // rung when owned. Structural chips are never upgradable.
         const type = MODULE_KEYS[this.palettePending.chip];
-        if (GRADED_TYPES.includes(type) && findModule(this.ship, type)) this.upgradeType(type);
+        if (GRADED_TYPES.includes(type)) this.upgradeType(type);
       }
       this.palettePending = null;
       return;

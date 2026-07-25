@@ -16,7 +16,6 @@ import { dangerBand } from '../game/danger.js';
 import {
   LADDER,
   isGrade,
-  gradeIndex,
   QUARTERS_CREW_CAP,
   HANGAR_SLOTS,
   HANGARLESS_SLOTS,
@@ -96,25 +95,63 @@ export function rollShiftK(game) {
   return engineShiftK(mods, crew) + (DANGER_ROLL_SHIFT[band.id] ?? 0);
 }
 
+// ── THE UNLOCK LADDER (Module Unlock Arc, Mac 2026-07-24) ──────────────────
+// Every module is ALWAYS present in the palette. A locked chip carries no
+// grade; the FIRST upgrade unlocks it at E and makes it draggable, and the
+// ladder runs from there. Costs are RAW materials, never refined -- refined
+// feeds the weapon forge, raw feeds the ship, so the blade stays the prestige
+// sink (a full +15 is ~300 raw against ~73 for a module's whole climb).
+export const UNLOCK_GRADE = 'E';
+export const MODULE_UPGRADE_COST = Object.freeze({
+  E: Object.freeze({ id: 'mat2', qty: 8 }), // the unlock itself
+  D: Object.freeze({ id: 'mat2', qty: 10 }),
+  C: Object.freeze({ id: 'mat2', qty: 15 }),
+  B: Object.freeze({ id: 'iso14', qty: 12 }),
+  A: Object.freeze({ id: 'fo26', qty: 12 }),
+  S: Object.freeze({ id: 'dex38', qty: 12 }),
+  'S+': Object.freeze({ id: 'mint50', qty: 12 }),
+});
+
+/** Is this type unlocked (owned at some grade) on this vessel? */
+export function isUnlocked(unlocks, type) {
+  return !!(unlocks && isGrade(unlocks[type]));
+}
+
+/** The type's owned grade, or null while it is still locked. */
+export function unlockedGrade(unlocks, type) {
+  return isUnlocked(unlocks, type) ? unlocks[type] : null;
+}
+
+/**
+ * What the NEXT step costs: the unlock when locked, the next rung otherwise.
+ * @returns {{grade: string, id: string, qty: number}|null} null at the ceiling
+ */
+export function nextUpgradeCost(unlocks, type) {
+  if (!GRADED_TYPES.includes(type)) return null;
+  const g = unlockedGrade(unlocks, type);
+  // The locked branch is written out on purpose. `LADDER.indexOf(null)` is -1,
+  // so the fallthrough would land on LADDER[0] and happen to be right -- a
+  // coincidence, not a contract. Say what is meant.
+  const next = g === null ? UNLOCK_GRADE : LADDER[LADDER.indexOf(g) + 1];
+  if (!next) return null;
+  const c = MODULE_UPGRADE_COST[next];
+  return c ? { grade: next, id: c.id, qty: c.qty } : null;
+}
+
 export function canPlace(modules, type) {
   if (!GRADED_TYPES.includes(type)) return true; // structural: multiples fine
   return !findModule(modules, type);
 }
 
-/**
- * The upgrade action: one grade step up the ladder, S+ ceiling. Returns
- * { ok, grade, reason? } and mutates the placed module on success. The COST
- * is deliberately not here — it is an open design question (the WORKSHOP +
- * refined materials presumption, Q11) and lands with S6's workshop surface.
- */
-export function upgradeModule(modules, type) {
-  const m = findModule(modules, type);
-  if (!m || !GRADED_TYPES.includes(type)) return { ok: false, reason: 'no-module' };
-  const g = isGrade(m.grade) ? m.grade : 'E';
-  const gi = gradeIndex(g);
-  if (gi >= LADDER.length - 1) return { ok: false, reason: 'at-ceiling', grade: g };
-  m.grade = LADDER[gi + 1];
-  return { ok: true, grade: m.grade };
+export function hydrateUnlocks(unlocks, modules) {
+  const out = unlocks && typeof unlocks === 'object' ? unlocks : {};
+  for (const m of Array.isArray(modules) ? modules : []) {
+    if (m && GRADED_TYPES.includes(m.type) && !isGrade(out[m.type])) {
+      out[m.type] = isGrade(m.grade) ? m.grade : 'E';
+    }
+  }
+  if (!isGrade(out.command)) out.command = 'E'; // the run always owns COMMAND
+  return out;
 }
 
 /** Legacy saves: stamp the E floor onto any placed module missing its grade. */

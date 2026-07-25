@@ -101,6 +101,10 @@ export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
       // startingShip() had ZERO callers -- so the layout died with the session and nothing
       // outside the panel could read it. The hangar wire (morph slots) needs to.
       modules: startingShip(),
+      // THE UNLOCK LEDGER (Module Unlock Arc): every module is always in the
+      // palette; this records which types the vessel actually OWNS and at what
+      // grade. COMMAND is the only one a run begins with.
+      unlocks: { command: 'E' },
       paintSeed: null, // a paint seed, or null for the authored base coat
     },
     gates: createGateState(), // NEUTRON GATES: the return-valve network's placement + bookmark (see src/space/neutronGates.js)

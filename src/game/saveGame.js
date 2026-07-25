@@ -17,7 +17,7 @@ import { createGameState } from './gameState.js';
 import { gameClock } from '../space/gameClock.js';
 import { sanitizeStarfarer } from '../starfarer/generator.js';
 import { hydrateSpecGrade } from '../morph/morphgen.js';
-import { hydrateModuleGrades } from '../vessel/moduleEffects.js';
+import { hydrateModuleGrades, hydrateUnlocks } from '../vessel/moduleEffects.js';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'stargrim-save-v1';
@@ -57,7 +57,10 @@ export function restoreGame(json) {
     out.crew.starfarers.forEach(sanitizeStarfarer);
   if (out.morphs && Array.isArray(out.morphs.slots))
     out.morphs.slots.forEach((sp) => sp && hydrateSpecGrade(sp));
-  if (out.ship) hydrateModuleGrades(out.ship.modules); // placed modules gain the E floor (S5)
+  if (out.ship) {
+    hydrateModuleGrades(out.ship.modules); // placed modules gain the E floor (S5)
+    out.ship.unlocks = hydrateUnlocks(out.ship.unlocks, out.ship.modules);
+  }
   // The station BOOKS carry starfarer records too (the S8 pool freeze + the
   // dismissed `left`): they ride the same shape hydration as the crew, or a
   // shape change would rot every remembered recruit while the roster healed.
