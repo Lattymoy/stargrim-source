@@ -46,6 +46,15 @@ import { startCombatMusic, stopCombatMusic } from '../audio/combatMusic.js';
 import { playLootGlint, playLootCore } from '../audio/lootAudio.js';
 
 const MOUNT_RANGE = 18; // how close the figure must be to the parked morph to climb back in
+// THE PARKED MACHINE'S OWN SPRITE ([[Morph Resolution Coherence Arc]] S2a).
+// It used to re-blit the LIVE roverBuf/shadowBuf -- the machine you see while on foot
+// was literally the player's last raster, frozen in a shared buffer and rescaled at
+// blit time. That only works while the raster sits at a FIXED scale; the moment S2c
+// rasterises at ROVER_SCALE * ZVR it would double-scale, and the error would DRIFT as
+// the lens eased. Freezing into its own buffer removes the coupling now, byte-identically.
+let parkBuf = null,
+  parkShadowBuf = null,
+  parkFrozen = false;
 let figureBuf = null,
   FIG_PAL = null;
 const FIG_PX = 20; // on-foot figure blit height (locked with Mac)
@@ -1981,17 +1990,49 @@ function renderMorphDepartures() {
   }
 }
 
+// Copy the live sprite + its cast shadow into the parked machine's own buffers. A
+// COPY, deliberately: re-rasterising here would re-light the machine with the CURRENT
+// sun, and a parked machine's shading is frozen at the moment you stepped out.
+function freezeParkedSprite() {
+  if (!roverBuf || !shadowBuf) return false;
+  if (!parkBuf) {
+    parkBuf = document.createElement('canvas');
+    parkShadowBuf = document.createElement('canvas');
+  }
+  if (parkBuf.width !== roverBuf.width || parkBuf.height !== roverBuf.height) {
+    parkBuf.width = roverBuf.width;
+    parkBuf.height = roverBuf.height;
+  }
+  if (parkShadowBuf.width !== shadowBuf.width || parkShadowBuf.height !== shadowBuf.height) {
+    parkShadowBuf.width = shadowBuf.width;
+    parkShadowBuf.height = shadowBuf.height;
+  }
+  const pc = parkBuf.getContext('2d');
+  pc.clearRect(0, 0, parkBuf.width, parkBuf.height);
+  pc.drawImage(roverBuf, 0, 0);
+  const sc = parkShadowBuf.getContext('2d');
+  sc.clearRect(0, 0, parkShadowBuf.width, parkShadowBuf.height);
+  sc.drawImage(shadowBuf, 0, 0);
+  parkFrozen = true;
+  return true;
+}
+
 function renderParkedMorph() {
-  if (!roverBuf || !shadowBuf) return;
+  // FOUR paths put the pilot on foot -- exitMorph, forceDismount, the cavern exit and
+  // the capture hook -- and only the first two are dismounts that can freeze eagerly.
+  // The lazy freeze covers the other two: the first parked frame still has the machine
+  // in roverBuf, which is exactly what the old shared-buffer read relied on.
+  if (!parkFrozen && !freezeParkedSprite()) return;
+  if (!parkBuf || !parkShadowBuf) return;
   if (Math.abs(V.parkY - cam.y) > V.BH * 1.5 || Math.abs(V.parkX - cam.x) > V.BW * 1.5) return;
   let gzr = roverGroundH(V.parkX, V.parkY);
   if (tempAmt > 0 && gzr < WATER_FLOOR) gzr = WATER_FLOOR;
   const sgx = projX(V.parkX);
   const groundSY = projY(V.parkY, gzr);
   const relY = V.parkY - cam.y;
-  // cast shadow (shadowBuf already carries the ROVER_SCALE * ZV scale)
-  const sbw = shadowBuf.width,
-    sbh = shadowBuf.height;
+  // cast shadow (the frozen copy already carries the ROVER_SCALE * ZV scale)
+  const sbw = parkShadowBuf.width,
+    sbh = parkShadowBuf.height;
   const sox = sbw * 0.5,
     soy = sbh * 0.62;
   const hz = Math.hypot(SUN.dir[0], SUN.dir[1]) || 1e-4;
@@ -2000,7 +2041,7 @@ function renderParkedMorph() {
   if (shA > 0.012) {
     V.gctx.globalAlpha = shA;
     depthClipDraw(
-      shadowBuf,
+      parkShadowBuf,
       Math.round(sgx - sox),
       Math.round(groundSY + 1 - soy),
       sbw,
@@ -2011,13 +2052,13 @@ function renderParkedMorph() {
     V.gctx.globalAlpha = 1;
   }
   // body sprite at the rest blit the live render uses (sq = 0, no tilt / lift)
-  const baseW = roverBuf.width;
+  const baseW = parkBuf.width;
   depthClipDraw(
-    roverBuf,
+    parkBuf,
     Math.round(sgx - (baseW * V.ZVR) / 2),
     Math.round(groundSY - V.ROVER_ANCHOR * V.ZVR),
     Math.round(baseW * V.ZVR),
-    Math.round(roverBuf.height * V.ZVR),
+    Math.round(parkBuf.height * V.ZVR),
     relY,
     gzr,
     undefined,
@@ -2047,6 +2088,7 @@ function exitMorph() {
   // transform or mid ground<->ship morph (#5), so the frozen parked sprite is a clean rest pose
   if (buggy.air || buggy.morphS > 0.05 || Math.abs(buggy.morph - buggy.form) > 0.02) return false;
   V.onFoot = true;
+  freezeParkedSprite(); // the sprite freezes WITH the spot, not on the next draw
   V.parkX = buggy.x; // snapshot the morph's spot; it stays parked + visible while on foot
   V.parkY = buggy.y;
   V.parkHeading = buggy.heading;
@@ -2063,6 +2105,7 @@ function enterMorph() {
   // no teleport-to-you). Out of range, the tap is a no-op and you walk back to it.
   if (Math.hypot(buggy.x - V.parkX, buggy.y - V.parkY) > MOUNT_RANGE) return false;
   V.onFoot = false;
+  parkFrozen = false; // the machine is yours again; the next park freezes a fresh sprite
   // re-take the morph exactly where + how it was parked, matching the frozen parked sprite
   buggy.x = V.parkX;
   buggy.y = V.parkY;
@@ -2097,7 +2140,10 @@ function isGroundedWalker() {
 // than easing back toward whatever you were. If you were on foot, climb back into the machine
 // first (it is parked where you left it), because the walker is a form of the machine.
 function forceWalker() {
-  if (V.onFoot) V.onFoot = false; // re-take the parked machine; the walker is the machine's form
+  if (V.onFoot) {
+    V.onFoot = false; // re-take the parked machine; the walker is the machine's form
+    parkFrozen = false;
+  }
   buggy.form = 1; // walker target
   buggy.morph = 1; // transformation complete
   buggy.morphS = 0; // ground axis, not ship
@@ -2115,6 +2161,7 @@ function forceWalker() {
 function forceDismount() {
   if (V.onFoot) return false;
   V.onFoot = true;
+  freezeParkedSprite();
   V.parkX = buggy.x;
   V.parkY = buggy.y;
   V.parkHeading = buggy.heading;
@@ -2497,6 +2544,7 @@ function enterFoundMorph(site, spec) {
   setPlayerMorph(spec);
   claimedSites.add(site.key);
   V.onFoot = false;
+  parkFrozen = false; // claiming a found machine ends the parked session
 
   const heading = Number.isFinite(site.heading) ? site.heading : 0;
   const z = elevAt(site.x, site.y);

@@ -142,4 +142,48 @@ t.ok('rasterTerrain never mentions RS -- the render scale already carries it', (
   return !/\bRS\b/.test(m[0]);
 });
 
+// ── S2a: THE PARKED MACHINE OWNS ITS SPRITE ───────────────────────────────
+// It used to re-blit the LIVE roverBuf/shadowBuf, so the machine you see on foot was
+// the player's last raster held in a shared buffer and rescaled at blit time. That is
+// only valid while the raster sits at a FIXED scale -- the moment S2c rasterises at
+// ROVER_SCALE * ZVR it double-scales, and the error DRIFTS as the lens eases, which is
+// the worst shape of bug to find later.
+t.ok('the parked machine draws from its own buffers, never the live ones', () => {
+  const m = world.match(/function renderParkedMorph\(\)[\s\S]*?\n}/);
+  if (!m) return false;
+  const body = m[0];
+  return (
+    /parkBuf/.test(body) &&
+    /parkShadowBuf/.test(body) &&
+    !/\broverBuf\b/.test(body) &&
+    !/\bshadowBuf\b/.test(body)
+  );
+});
+
+// Four paths put the pilot on foot and only two are dismounts that can freeze eagerly,
+// so the lazy freeze is load-bearing, not belt-and-braces.
+// ANCHORED ON CODE, NOT COMMENTS. The first cut of this assertion matched the comment
+// beside the call -- and `world` is stripCode'd, so the comment is not there and the
+// law could never pass. Gate Law 1, committed by the person writing the gate.
+t.ok('the freeze is eager on BOTH real dismounts and lazy on the first parked frame', () => {
+  const eager = (fn) => {
+    const m = world.match(new RegExp(`function ${fn}\\(\\)[\\s\\S]*?\\n}`));
+    return !!m && /freezeParkedSprite\(\);/.test(m[0]);
+  };
+  return (
+    eager('exitMorph') &&
+    eager('forceDismount') &&
+    /if \(!parkFrozen && !freezeParkedSprite\(\)\) return;/.test(world)
+  );
+});
+
+// A frozen sprite that is never thawed would follow you into the NEXT machine.
+t.ok('every path back into a machine thaws the freeze', () => {
+  // minus one for the declaration, which is the same spelling. Counting it made the
+  // law unable to fire when a mount path dropped its thaw -- caught by break-proofing.
+  const thaws = (world.match(/parkFrozen = false/g) || []).length - 1;
+  const mounts = (world.match(/V\.onFoot = false/g) || []).length;
+  return thaws >= mounts;
+});
+
 t.done();

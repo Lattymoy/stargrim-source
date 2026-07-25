@@ -497,6 +497,23 @@ golden move at the end:
   while the raster is at a FIXED scale; the moment S2c rasterises at `ROVER_SCALE *
   ZVR` it double-scales, and the failure drifts as the lens eases. **Parity must not
   move.**
+- **S2a -- SHIPPED 2026-07-24.** The parked machine owns its sprite. It used to
+  re-blit the LIVE `roverBuf`/`shadowBuf`, so the machine you see on foot was the
+  player's last raster held in a shared buffer and rescaled at blit time -- valid
+  only while that raster sits at a FIXED scale, and a drifting error the moment S2c
+  rasterises at `ROVER_SCALE * ZVR`. Frozen by COPY, deliberately: re-rasterising
+  would re-light it with the CURRENT sun, and a parked machine's shading belongs to
+  the moment you stepped out. **PARITY 25/25** -- and the two FOOT scenarios added in
+  S1b exercise this path, so the decoupling is proven rather than assumed.
+  **FOUR paths put the pilot on foot** (`exitMorph`, `forceDismount`, the cavern
+  exit, the capture hook) and only two are dismounts that can freeze eagerly, so the
+  lazy freeze on the first parked frame is load-bearing: that frame still has the
+  machine in `roverBuf`, which is exactly what the old shared read relied on. Every
+  path back into a machine thaws, or a frozen sprite would follow you into the next
+  one. Three laws, three break classes red.
+  **Two of the gate's own assertions were wrong first, both caught by break-proofing:**
+  one anchored on a COMMENT, which `stripCode` removes, so it could never pass; the
+  other counted the declaration among the thaws, so it could never fire.
 - **S2b** -- the buffer sized from the LIVE PROJECTED EXTENT of the actual faces,
   anchor derived. Mandatory per the 129.2 x 85.2 overflow above, and it must gate
   against rolled specs in all three forms, not the starter. **Parity must not move.**
