@@ -154,6 +154,25 @@ export function hydrateUnlocks(unlocks, modules) {
   return out;
 }
 
+/**
+ * THE LEDGER IS THE TRUTH. Stamp every placed module with the grade its run
+ * OWNS, so the two representations can never drift apart (audit 2026-07-24k
+ * found a placement born at 'E' voiding upgrades bought before the drop).
+ * @returns {number} how many placements were corrected
+ */
+export function syncPlacedGrades(unlocks, modules) {
+  if (!Array.isArray(modules) || !unlocks) return 0;
+  let fixed = 0;
+  for (const m of modules) {
+    const owned = unlocks[m && m.type];
+    if (m && isGrade(owned) && m.grade !== owned) {
+      m.grade = owned;
+      fixed++;
+    }
+  }
+  return fixed;
+}
+
 /** Legacy saves: stamp the E floor onto any placed module missing its grade. */
 export function hydrateModuleGrades(modules) {
   if (!Array.isArray(modules)) return modules;

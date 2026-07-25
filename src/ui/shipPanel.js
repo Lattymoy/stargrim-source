@@ -717,17 +717,19 @@ function drawModuleInfo(ctx, L, info) {
     baseline: 'top',
     tracking: 1,
   });
-  const lines = [
-    info.grade ? 'GRADE ' + info.grade : 'LOCKED',
-    info.next
-      ? (info.grade ? 'NEXT ' + info.next.grade : 'UNLOCK') +
-        ': ' +
-        info.next.qty +
-        ' ' +
-        String(info.next.id).toUpperCase()
-      : 'AT THE CEILING',
-    info.placed ? (info.seated ? 'MANNED' : 'INSTALLED, UNMANNED') : 'NOT INSTALLED',
-  ];
+  const lines = info.structural
+    ? ['STRUCTURAL', 'ALWAYS AVAILABLE', 'NO SEAT, NO GRADE']
+    : [
+        info.grade ? 'GRADE ' + info.grade : 'LOCKED',
+        info.next
+          ? (info.grade ? 'NEXT ' + info.next.grade : 'UNLOCK') +
+            ': ' +
+            info.next.qty +
+            ' ' +
+            String(info.next.id).toUpperCase()
+          : 'AT THE CEILING',
+        info.placed ? (info.seated ? 'MANNED' : 'INSTALLED, UNMANNED') : 'NOT INSTALLED',
+      ];
   let ly = y + 8 + GLYPH_H * 2 + 6;
   for (const line of lines) {
     drawText(ctx, line, x + 8, ly, {

@@ -142,11 +142,16 @@ export class ShipPanelController {
   openInfo(type) {
     if (!MODULES[type]) return null;
     const unlocks = this._unlocks();
+    // STRUCTURAL pieces are never graded, never locked and never bought --
+    // saying "LOCKED / AT THE CEILING" about a corridor is nonsense (audit
+    // 2026-07-24k). The popup says what they actually are.
+    const structural = !GRADED_TYPES.includes(type);
     this.info = {
       type,
+      structural,
       name: MODULES[type].name,
-      grade: unlocks[type] || null,
-      next: nextUpgradeCost(unlocks, type),
+      grade: structural ? null : unlocks[type] || null,
+      next: structural ? null : nextUpgradeCost(unlocks, type),
       placed: !!findModule(this.ship, type),
       seated: !!(this._roster() || []).find((sf) => sf && sf.alive && sf.seat === type),
     };
@@ -806,8 +811,11 @@ export class ShipPanelController {
             type: this.buildDrag.type,
             col: this.buildGhost.col,
             row: this.buildGhost.row,
-            // THE E START (Grade Arc S5): built at the ladder's floor.
-            grade: 'E',
+            // THE LEDGER IS THE TRUTH (audit 2026-07-24k): a placed module
+            // wears the grade this run OWNS, not the ladder's floor. Stamping
+            // 'E' here silently voided every upgrade bought before the module
+            // was dropped -- you paid for C and got E.
+            grade: this._unlocks()[this.buildDrag.type] || 'E',
             w: this.buildDrag.w,
             h: this.buildDrag.h,
           });

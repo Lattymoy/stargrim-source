@@ -17,7 +17,7 @@ import { createGameState } from './gameState.js';
 import { gameClock } from '../space/gameClock.js';
 import { sanitizeStarfarer } from '../starfarer/generator.js';
 import { hydrateSpecGrade } from '../morph/morphgen.js';
-import { hydrateModuleGrades, hydrateUnlocks } from '../vessel/moduleEffects.js';
+import { hydrateModuleGrades, hydrateUnlocks, syncPlacedGrades } from '../vessel/moduleEffects.js';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'stargrim-save-v1';
@@ -60,6 +60,9 @@ export function restoreGame(json) {
   if (out.ship) {
     hydrateModuleGrades(out.ship.modules); // placed modules gain the E floor (S5)
     out.ship.unlocks = hydrateUnlocks(out.ship.unlocks, out.ship.modules);
+    // ...then the ledger stamps them back, so a save can never load a module
+    // wearing a different grade than the run owns.
+    syncPlacedGrades(out.ship.unlocks, out.ship.modules);
   }
   // The station BOOKS carry starfarer records too (the S8 pool freeze + the
   // dismissed `left`): they ride the same shape hydration as the crew, or a

@@ -13,6 +13,7 @@ import {
 import { startingShip } from '../../src/vessel/moduleModel.js';
 import { ShipPanelController } from '../../src/ui/shipPanelController.js';
 import { MODULES } from '../../src/vessel/moduleModel.js';
+import { moduleGrade, hangarSlotsFor, syncPlacedGrades } from '../../src/vessel/moduleEffects.js';
 import { createGameState } from '../../src/game/gameState.js';
 import { serializeGame, restoreGame } from '../../src/game/saveGame.js';
 import { addStack, countStack } from '../../src/inventory/stacks.js';
@@ -288,6 +289,76 @@ ok('any tap dismisses the popup rather than trapping the player', () => {
   c.openInfo('galley');
   c.pointerDown(5, 5);
   return c.info === null;
+});
+
+// ── AUDIT 2026-07-24k: the ledger is the truth ────────────────────────────
+ok('a module placed AFTER upgrades wears what the run PAID FOR, not the floor', () => {
+  const g = rich(30);
+  const c = new ShipPanelController(g);
+  c.upgradeType('hangar'); // E
+  c.upgradeType('hangar'); // D
+  c.upgradeType('hangar'); // C
+  c.ship.push({
+    type: 'hangar',
+    col: 0,
+    row: 0,
+    w: 6,
+    h: 6,
+    grade: c._unlocks()['hangar'] || 'E',
+  });
+  return moduleGrade(g.ship.modules, 'hangar') === 'C' && hangarSlotsFor(g.ship.modules) === 2;
+});
+
+ok('the placement site reads the LEDGER, not a hardcoded floor', () => {
+  const ctrlSrc = stripCode(
+    readFileSync(new URL('../../src/ui/shipPanelController.js', import.meta.url), 'utf8'),
+  );
+  return /grade: this\._unlocks\(\)\[this\.buildDrag\.type\] \|\| 'E'/.test(ctrlSrc);
+});
+
+ok('syncPlacedGrades drags any drifted placement back onto the ledger', () => {
+  const mods = [{ type: 'hangar', grade: 'E' }, { type: 'command', grade: 'E' }];
+  const fixed = syncPlacedGrades({ hangar: 'S', command: 'E' }, mods);
+  return fixed === 1 && mods[0].grade === 'S' && mods[1].grade === 'E';
+});
+
+ok('a save can never LOAD a module wearing a grade the run does not own', () => {
+  const g = rich(31);
+  const c = new ShipPanelController(g);
+  c.upgradeType('sensors');
+  c.upgradeType('sensors'); // owns D
+  g.ship.modules.push({ type: 'sensors', col: 0, row: 0, w: 2, h: 2, grade: 'E' }); // drifted
+  const back = restoreGame(serializeGame(g));
+  return back.ship.modules.find((m) => m.type === 'sensors').grade === 'D';
+});
+
+ok('removing a placed module KEEPS the purchase', () => {
+  const g = rich(32);
+  const c = new ShipPanelController(g);
+  c.upgradeType('sensors');
+  c.upgradeType('sensors');
+  c.ship.push({ type: 'sensors', col: 0, row: 0, w: 2, h: 2, grade: 'D' });
+  c.ship.splice(
+    c.ship.findIndex((m) => m.type === 'sensors'),
+    1,
+  );
+  return g.ship.unlocks.sensors === 'D';
+});
+
+ok('a STRUCTURAL chip is never locked, graded or priced', () => {
+  const g = rich(33);
+  const c = new ShipPanelController(g);
+  const info = c.openInfo('corridor');
+  const panel = stripCode(
+    readFileSync(new URL('../../src/ui/shipPanel.js', import.meta.url), 'utf8'),
+  );
+  return (
+    info.structural === true &&
+    info.grade === null &&
+    info.next === null &&
+    /info\.structural\s*\?/.test(panel) &&
+    c.openInfo('reactor').structural === false
+  );
 });
 
 t.done();

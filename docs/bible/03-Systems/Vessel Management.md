@@ -118,6 +118,13 @@ aptitude set. Crew healing needs no room -- injuries heal passively over travel
 a placed module is `{ type, col, row, w, h }`. The schema needs a `grade` field
 (per the [[Grade System]]); `lane`/`pose` stay presentational.
 
+**THE LEDGER IS THE TRUTH (audit 2026-07-24k).** `ship.unlocks` records what a
+run OWNS of each module type and at what grade; a placed module's own `grade`
+is a copy for the renderers and effects, kept in step by `syncPlacedGrades` and
+reconciled BOTH ways at the load door. Never write one without the other: a
+placement stamped from the ladder's floor instead of the ledger silently voided
+every upgrade bought before the module was dropped.
+
 **OPEN:** whether a grade upgrade grows the footprint (fixed sizes or free
 sizing) and adjacency/door rules. The starter loadout is AS-BUILT since S5:
 ENGINE, REACTOR, QUARTERS, COMMAND in a strip, all grade E. Duplicates are settled: graded modules build once, structural pieces
