@@ -46,6 +46,9 @@ const ok = t.ok;
 // exercises seats builds the posts it needs.
 const rig = (n = 2) => {
   const g = createGameState(0x1234);
+  // a run now SEEDS one crew member at COMMAND (S2); these legs own the roster
+  g.crew.starfarers.length = 0;
+  g.crew.activeId = null;
   g.ship.modules.push(
     { type: 'engine', col: 3, row: 3, w: 2, h: 2, grade: 'E' },
     { type: 'reactor', col: 5, row: 3, w: 2, h: 2, grade: 'E' },
@@ -306,6 +309,7 @@ ok('a placed hand labels its POST, a stored one its NAME', () => {
 
 ok('the QUARTERS cap counts LIVING crew: the bunks are the wall', () => {
   const g = createGameState(0x1234);
+  g.crew.starfarers.length = 0; // this leg counts its own bunks
   const st = new StationPanelController(g);
   const cap = quartersCapFor(g.ship.modules, g.crew.starfarers);
   for (let i = 0; i < cap; i++) g.crew.starfarers.push(generate(200 + i));

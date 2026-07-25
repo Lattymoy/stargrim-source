@@ -58,9 +58,13 @@ ok('an injury heals after exactly HEAL_SYSTEMS systems, not before', () => {
 });
 ok('the arrival seam heals: advanceTravel walks the clock past the wound', () => {
   const g = createGameState(0x71);
-  const sf = g.crew.starfarers[0] || generate(105);
-  if (!g.crew.starfarers.length) g.crew.starfarers.push(sf);
-  g.crew.activeId = sf.id;
+  // A run seeds one crew member (Module Unlock Arc S2); this leg heals THEM.
+  // RECORD IDENTITY IS NOT STABLE across a travel tick: settlePayroll is a
+  // pure slice transform, so every PAID record is replaced by a shallow clone
+  // and the caller assigns the new array back. Hold the ID, never the object.
+  const sfId = g.crew.starfarers[0].id;
+  const sf = g.crew.starfarers[0];
+  g.crew.activeId = sfId;
   g.progress.systemsVisited = 4;
   sf.lastPaidAt = 4; // keep the payroll quiet: this leg tests the HEAL clock
   g.ship.cargo.push({ id: 'glint', qty: 999 });
@@ -71,7 +75,7 @@ ok('the arrival seam heals: advanceTravel walks the clock past the wound', () =>
     g.location.systemSeed = 9000 + i;
     advanceTravel(g, prev);
   }
-  return !isInjured(sf);
+  return !isInjured(g.crew.starfarers.find((x) => x.id === sfId));
 });
 
 // ── the sim's verdict flow ──

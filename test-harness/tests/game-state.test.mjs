@@ -35,8 +35,12 @@ ok('fresh state has persistent fields (ship/crew/progress/location)', () => {
     Array.isArray(g.ship.cargo) &&
     g.crew &&
     Array.isArray(g.crew.starfarers) &&
-    g.crew.starfarers.length === 0 && // empty until StargazeScene seeds the picked starter
-    g.crew.activeId === null &&
+    // A run begins with ONE random crew member, already stationed at COMMAND
+    // (Module Unlock Arc S2, Mac) -- the roster is no longer empty at birth.
+    g.crew.starfarers.length === 1 &&
+    g.crew.starfarers[0].seat === 'command' &&
+    g.crew.starfarers[0].grade === 'E' && // THE E START floors the starter
+    g.crew.activeId === g.crew.starfarers[0].id &&
     g.progress &&
     typeof g.progress.discovered === 'object' &&
     g.location &&

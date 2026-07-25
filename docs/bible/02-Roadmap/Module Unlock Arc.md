@@ -53,7 +53,22 @@ Ten modules fully climbed is ~730 raw: a campaign, not a checklist.
   "simplifies" it into fragility, and the law was proven with a break that
   actually changes behaviour.
 
-- **S2 -- the new-game seed.** One RANDOM crew member on a new game, stationed
-  at COMMAND from the start.
+- **S2 SHIPPED 2026-07-24 -- the starting crew.** `createGameState` seeds ONE
+  random crew member through `rollStarterCandidates`, so THE E START's floor
+  applies to them and their weapon exactly as to any starter; they are the
+  active pilot and are **stationed at COMMAND** from the first frame, which
+  the ship panel picks up without being told (the record owns its seat).
+  Four suites re-anchored off the old empty-roster assumption. Gate at 14
+  assertions, red-proven twice. 110/110.
+
+  **A DESIGN PROPERTY worth knowing, found here:** `settlePayroll` is a pure
+  slice transform -- every PAID record is replaced by a shallow clone and the
+  caller assigns the new array back -- so **record identity is not stable
+  across a travel tick**. Nothing in the tree is broken by it (the ship panel
+  looks records up by id every frame, and `seat` copies through the clone),
+  but any future code that caches a record REFERENCE across travel will read a
+  stale object. Hold the id, never the object. Flagged for Mac rather than
+  changed: making the payroll mutate in place would trade the module's purity
+  for identity stability, and that is his call, not a silent refactor.
 - **S3 -- the chip surface.** Grade top-left; the chip icon shows the REAL
   module visual rather than a glyph; double-tap opens an information popup.

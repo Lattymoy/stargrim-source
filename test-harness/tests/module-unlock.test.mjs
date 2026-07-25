@@ -129,4 +129,36 @@ ok('a legacy save rebuilds its ledger from what is already placed', () => {
   return u.hangar === 'B' && u.command === 'E';
 });
 
+// ── S2: THE STARTING CREW ─────────────────────────────────────────────────
+ok('a run begins with ONE crew member, stationed at COMMAND', () => {
+  const g = createGameState(0xabc);
+  const sf = g.crew.starfarers[0];
+  return (
+    g.crew.starfarers.length === 1 &&
+    sf.seat === 'command' &&
+    g.crew.activeId === sf.id &&
+    sf.alive === true
+  );
+});
+
+ok('the starter is RANDOM per run, and floored at E by THE E START', () => {
+  const a = createGameState(0x111).crew.starfarers[0];
+  const b = createGameState(0x222).crew.starfarers[0];
+  return a.name !== b.name && a.grade === 'E' && a.weapon.grade === 'E';
+});
+
+ok('the panel stands them at COMMAND without being told', () => {
+  const g = createGameState(0xabc);
+  const c = new ShipPanelController(g);
+  return (
+    c.crew.length === 1 && !c.crew[0].stored && c.ship[c.crew[0].home].type === 'command'
+  );
+});
+
+ok('the seeded crew survives the save round trip, seat and all', () => {
+  const g = createGameState(0xabc);
+  const back = restoreGame(serializeGame(g));
+  return back.crew.starfarers.length === 1 && back.crew.starfarers[0].seat === 'command';
+});
+
 t.done();

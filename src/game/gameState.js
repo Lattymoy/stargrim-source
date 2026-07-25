@@ -33,6 +33,7 @@ import { createCavernState } from '../dungeon/cavernProgress.js';
 import { createRoster } from './morphRoster.js';
 import { starterSpec } from '../morph/morphgen.js';
 import { startingShip } from '../vessel/moduleModel.js';
+import { rollStarterCandidates } from '../starfarer/roster.js';
 
 /**
  * @typedef {object} GameState
@@ -74,6 +75,18 @@ import { startingShip } from '../vessel/moduleModel.js';
  * @param {number} [rootSeed]
  * @returns {GameState}
  */
+/**
+ * THE STARTING CREW (Module Unlock Arc S2, Mac): a run begins with ONE random
+ * crew member, already STATIONED at COMMAND -- the only module the vessel
+ * owns. They are rolled through rollStarterCandidates, so THE E START's floor
+ * applies to them and their weapon exactly as it does to any starter.
+ */
+function startingCrew(seed) {
+  const sf = rollStarterCandidates(seed, 1)[0];
+  sf.seat = 'command';
+  return { starfarers: [sf], activeId: sf.id };
+}
+
 export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
   const seed = rootSeed >>> 0;
   return {
@@ -112,7 +125,7 @@ export function createGameState(rootSeed = (Math.random() * 0xffffffff) >>> 0) {
     // they are if the session ends down there. Nothing about a cavern's CONTENT is stored;
     // that all derives from the planet's seed and the mouth's cell (see [[Cavern Integration Arc]]).
     caverns: createCavernState(),
-    crew: { starfarers: [], activeId: null }, // seeded by StargazeScene when the player picks
+    crew: startingCrew(seed),
     // MORPHS: what the player owns, bounded by the hangar. Starts EMPTY with nothing
     // equipped, which is the issued machine -- surfaceWorld's playerSpec is null until a
     // morph is claimed, and null there means buildRover's hand-built hero. See
