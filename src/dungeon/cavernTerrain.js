@@ -28,6 +28,22 @@ export let HORIZON = Math.round(RH / 2);
 // view size and upscales nearest -- one sample per PIX x PIX block, so the per-pixel grain
 // becomes a chunky mosaic. Sprites / telegraphs / UI stay at view res on top.
 export const PIX = 3;
+
+// ── THE GROUND LATTICE (2026-07-25, Mac: cavern prop jitter) ─────────────────
+// The raster is built at a SNAPPED camera and then blitted offset by the
+// fraction the snap discarded, so the ground moves smoothly rather than in
+// whole blocks. Anything standing ON that ground -- props, the figure, foes --
+// must snap to the SAME lattice, or it jumps 3px while the floor glides and
+// reads as a shiver. These are the one place that knows the offset, set by
+// render() each frame, so no renderer keeps its own copy to drift.
+let slideX = 0,
+  slideY = 0;
+export function groundSnapX(v) {
+  return Math.floor((v + slideX) / PIX) * PIX - slideX;
+}
+export function groundSnapY(v) {
+  return Math.floor((v + slideY) / PIX) * PIX - slideY;
+}
 export const ZVL = ZV / PIX;
 export let RWL = Math.round(RW / PIX),
   RHL = Math.round(RH / PIX),
@@ -358,6 +374,8 @@ export function createCavernTerrain({ field, surface }) {
       // buffer is what fills the right and bottom edges the slide exposes.
       const offX = (camX - camXd) * ZV,
         offY = (camY - camYd) * T_CT * ZV;
+      slideX = offX; // every ground-standing sprite snaps against this
+      slideY = offY;
       vctx.drawImage(loCanvas, 0, 0, BW, BH, -offX, -offY, BW * PIX, BH * PIX); // nearest upscale: the pixel grid
       return { camXd, camYd };
     },

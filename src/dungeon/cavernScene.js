@@ -359,9 +359,8 @@ export class CavernScene extends Scene {
 
     // the terrain returns the SNAPPED camera it rasterised at; the props need it
     // to snap in phase with the ground rather than against it (2026-07-25)
-    const snap = terrain.render(ctx, sim.camX + (sim.shakeX || 0), sim.camY, W, H);
-    if (snap)
-      rocks.setGroundPhase(sim.camX + (sim.shakeX || 0) - snap.camXd, sim.camY - snap.camYd);
+    // terrain first: it sets the ground lattice every sprite below snaps to
+    terrain.render(ctx, sim.camX + (sim.shakeX || 0), sim.camY, W, H);
     overlay.drawArena(ctx);
     // ── ONE PAINTER'S LIST ([[Cavern Prop Arc]] S2d) ──────────────────────
     // The cavern had no depth sort at all: foes drew in array order and the

@@ -11,7 +11,7 @@
 // Covered by the oracle's FOES frame -- one of each kind spawned into a frozen world -- which
 // is judged against the terrain frame as a control: the pixels that differ between them ARE
 // the bodies. If this stops drawing, that count collapses.
-import { PIX } from './cavernTerrain.js';
+import { PIX, groundSnapX, groundSnapY } from './cavernTerrain.js';
 import { PLAYER_HEIGHT_U } from './cavernPlayer.js';
 import { buildFigure } from '../ui/figure.js';
 import { renderRoverSprite } from '../morph/rover.js';
@@ -147,8 +147,8 @@ export function createFoeRender({ field, view }) {
     vctx.fillStyle = 'rgba(0,0,0,0.4)';
     vctx.beginPath();
     vctx.ellipse(
-      Math.floor(fx / PIX) * PIX,
-      Math.floor(shy / PIX) * PIX,
+      groundSnapX(fx),
+      groundSnapY(shy),
       4.6 * PIX * 0.5,
       2.0 * PIX * 0.5,
       0,
@@ -160,8 +160,8 @@ export function createFoeRender({ field, view }) {
     if (f.hitT > 0) vctx.filter = 'brightness(2.6) saturate(0.4)'; // the flinch flash
     vctx.drawImage(
       buf.c,
-      Math.floor((fx - (BUF_W * PIX) / 2) / PIX) * PIX,
-      Math.floor((fy - FIG_ANCHOR * PIX) / PIX) * PIX,
+      groundSnapX(fx - (BUF_W * PIX) / 2),
+      groundSnapY(fy - FIG_ANCHOR * PIX),
       BUF_W * PIX,
       BUF_H * PIX,
     );
@@ -281,8 +281,8 @@ export function createFoeRender({ field, view }) {
       // the volleys: bright rounds riding their lanes
       vctx.fillStyle = 'rgba(240, 200, 255, 1)';
       for (const s of R.shots) {
-        const sx = Math.floor(view.projX(s.x) / PIX) * PIX,
-          sy = Math.floor(view.projY(s.y, field.hfAt(s.x, s.y) + 4) / PIX) * PIX;
+        const sx = groundSnapX(view.projX(s.x)),
+          sy = groundSnapY(view.projY(s.y, field.hfAt(s.x, s.y) + 4));
         vctx.fillRect(sx - 1, sy - 1, 2, 2);
       }
     },

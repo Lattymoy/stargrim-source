@@ -13,7 +13,7 @@
 // thing in the frame that never got the magnification.
 import { renderRoverSprite } from '../morph/rover.js';
 import { buildFigure, figurePalette } from '../ui/figure.js';
-import { PIX } from './cavernTerrain.js';
+import { PIX, groundSnapX, groundSnapY } from './cavernTerrain.js';
 
 // the surface's own numbers (surfaceWorld sizeMorphBuffers): a 96x84 sprite whose contact row
 // sits at 27/42 of its height, and its slight zoom on the machine (ROVER_SCALE).
@@ -95,8 +95,8 @@ export function createPlayerRender({ field, view, combo = null }) {
       vctx.fillStyle = 'rgba(0,0,0,0.4)';
       vctx.beginPath();
       vctx.ellipse(
-        Math.floor(fx / PIX) * PIX,
-        Math.floor(fy / PIX) * PIX,
+        groundSnapX(fx),
+        groundSnapY(fy),
         // a figure's footprint, not the machine's: the surface uses FIG_PX*0.42 for the
         // on-foot shadow; scaled here to the blit, that is a small oval under two feet
         4.6 * PIX * 0.5,
@@ -118,8 +118,8 @@ export function createPlayerRender({ field, view, combo = null }) {
       vctx.imageSmoothingEnabled = false;
       vctx.drawImage(
         figBuf,
-        Math.floor((fx - (figBuf.width * PIX) / 2) / PIX) * PIX,
-        Math.floor((fy - FIG_ANCHOR * PIX) / PIX) * PIX,
+        groundSnapX(fx - (figBuf.width * PIX) / 2),
+        groundSnapY(fy - FIG_ANCHOR * PIX),
         figBuf.width * PIX,
         figBuf.height * PIX,
       );

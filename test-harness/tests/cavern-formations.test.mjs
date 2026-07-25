@@ -325,12 +325,34 @@ ok('the static rock is depth-sorted ONCE, not every frame', () =>
 // glided -- rock shivering against its own floor. Simulated across two lo
 // blocks of smooth camera travel, the old rule sat up to 1.5px off the
 // terrain's grid; snapping in phase sits exactly on it.
-ok('the prop snap is phased by the terrain slide, not absolute', () => {
+ok('the prop snap goes through the shared ground lattice, never an absolute floor', () => {
   return (
-    /const ox = phX \* ZV,/.test(render) &&
-    /Math\.floor\(\(sx - j\.originX \* s \+ ox\) \/ PIX\) \* PIX - ox/.test(render) &&
-    /Math\.floor\(\(sy - j\.originY \* s \+ oy\) \/ PIX\) \* PIX - oy/.test(render)
+    /j\.dx = groundSnapX\(/.test(render) &&
+    /j\.dy = groundSnapY\(/.test(render) &&
+    !/Math\.floor\([^)]*\/ PIX\) \* PIX/.test(render)
   );
+});
+
+ok('EVERY ground-standing sprite snaps through the same pair', () => {
+  // props, the figure, the foes, their shadows and the volleys -- one lattice,
+  // so none can drift from the floor or from each other. The law is the ABSENCE
+  // of the absolute form: one `Math.floor(v / PIX) * PIX` left in these files is
+  // the jitter coming back. An earlier cut only checked that groundSnap appeared
+  // SOMEWHERE and stayed green with a site regressed -- the probe-that-measures-
+  // nothing trap, caught by breaking it on purpose.
+  return [
+    'src/dungeon/cavernFormationRender.js',
+    'src/dungeon/cavernPlayer.js',
+    'src/dungeon/cavernBodies.js',
+  ].every((f) => {
+    const src = read(f);
+    return /groundSnap[XY]\(/.test(src) && !/Math\.floor\([^;]*\/ PIX\) \* PIX/.test(src);
+  });
+});
+
+ok('the lattice lives in the terrain, which owns the slide', () => {
+  const t = read('src/dungeon/cavernTerrain.js');
+  return /export function groundSnapX/.test(t) && /slideX = offX;/.test(t);
 });
 
 ok('a prop lands EXACTLY on the ground grid for any camera phase', () => {
@@ -349,10 +371,11 @@ ok('a prop lands EXACTLY on the ground grid for any camera phase', () => {
   return worst < 1e-9;
 });
 
-ok(
-  'the scene feeds the terrain slide to the props',
-  () => /rocks\.setGroundPhase\(/.test(scene) && /setGroundPhase\(dx, dy\)/.test(render),
-);
+ok('terrain renders BEFORE the sprites that snap to its lattice', () => {
+  const t = scene.indexOf('terrain.render(');
+  const j = scene.indexOf('rocks.jobs()');
+  return t > -1 && j > t;
+});
 
 console.log(`cavern-formations: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
