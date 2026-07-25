@@ -19,10 +19,18 @@
           connectors: [{ ai: 0, ap: 1, bi: 1, bp: 0 }],
           seed: 42326501,
           biome: {
+            // SIX STOPS. cavernBiomes.biomeForRolls always yields six (1,180 rolls
+            // sampled, shortest ramp 6) and formationPalette reads r[5], so this
+            // fixture's four-stop ramp made the scene throw on its FIRST render --
+            // ever since the Cavern Prop Arc landed. Nothing noticed, because this
+            // page is the only harness that boots the real CavernScene and it is
+            // not in test:fast.
             rgb: [
               [26, 22, 30],
+              [52, 44, 56],
               [70, 60, 74],
               [128, 116, 126],
+              [166, 154, 166],
               [196, 186, 196],
             ],
             treat: 'rock',

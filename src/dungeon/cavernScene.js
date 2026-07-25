@@ -47,6 +47,36 @@ import {
 
 const CLIMB_PAD = 26;
 
+// Gated per-pass render profiler for the CAVERN, mirroring surfaceWorld's __perf.
+// Off by default -> zero production cost (one branch per pass). Flip
+// window.__cperf.on = true to sample, then read window.__cperf for smoothed ms.
+//
+// It exists because the cavern had NO perf measurement of any kind: the
+// [[Cavern Prop Arc]] shipped formations, props and a horizon band into it and none
+// of them were ever measured, so there was no number for anything to be over. The
+// surface learned this lesson twice in one day -- GAS/jovian reported 0.00 on every
+// column and passed by measuring nothing, and the composite present was being
+// charged to the machine.
+//
+// props / foes / player are SEPARATED even though the scene draws them from ONE
+// depth-sorted painter's list, because "the cavern is slow" is not actionable and
+// "the props are slow" is. Separation costs a Set build per frame and is therefore
+// only done while sampling.
+const __cperf = {
+  on: false,
+  terrain: 0, // terrain.render -- the march, the bands, the far mass
+  arena: 0, // the arena ring overlay
+  decals: 0, // bodies.drawGround -- what lies ON the floor
+  props: 0, // formation jobs (the Cavern Prop Arc's output)
+  foes: 0, // foe body jobs
+  player: 0, // the player morph job
+  shots: 0, // volleys + floaters
+  hud: 0,
+  total: 0,
+  n: 0,
+};
+if (typeof window !== 'undefined') window['__cperf'] = __cperf;
+
 export class CavernScene extends Scene {
   constructor() {
     super('cavern');
@@ -359,9 +389,14 @@ export class CavernScene extends Scene {
 
     // the terrain returns the SNAPPED camera it rasterised at; the props need it
     // to snap in phase with the ground rather than against it (2026-07-25)
+    const _cp = __cperf.on;
+    const _cn = () => (window.performance ? window.performance.now() : Date.now());
+    const _c0 = _cp ? _cn() : 0;
     // terrain first: it sets the ground lattice every sprite below snaps to
     terrain.render(ctx, sim.camX + (sim.shakeX || 0), sim.camY, W, H);
+    const _cTer = _cp ? _cn() : 0;
     overlay.drawArena(ctx);
+    const _cArena = _cp ? _cn() : 0;
     // ── ONE PAINTER'S LIST ([[Cavern Prop Arc]] S2d) ──────────────────────
     // The cavern had no depth sort at all: foes drew in array order and the
     // player drew last, always on top, so a body could stand behind a column
@@ -371,10 +406,30 @@ export class CavernScene extends Scene {
     // y so nearer things paint later, then the volleys, which read as
     // tracers over the scene rather than objects inside it.
     bodies.drawGround(ctx);
-    const jobs = rocks.jobs().concat(bodies.jobs());
+    const _cDecals = _cp ? _cn() : 0;
+    const _rockJobs = rocks.jobs();
+    const jobs = _rockJobs.concat(bodies.jobs());
     if (sim.player) jobs.push({ y: sim.player.y, kind: 'player', draw: (v) => morph.draw(v) });
     jobs.sort((a, b) => a.y - b.y);
-    for (const j of jobs) j.draw(ctx);
+    let _cProps = 0,
+      _cFoes = 0,
+      _cPlayer = 0;
+    if (!_cp) {
+      for (const j of jobs) j.draw(ctx);
+    } else {
+      // Source membership, not j.kind -- kind is the FORMATION or FOE type and cannot
+      // tell props from bodies. Built only while sampling, so production pays nothing.
+      const _rset = new Set(_rockJobs);
+      for (const j of jobs) {
+        const _t = _cn();
+        j.draw(ctx);
+        const _d = _cn() - _t;
+        if (j.kind === 'player') _cPlayer += _d;
+        else if (_rset.has(j)) _cProps += _d;
+        else _cFoes += _d;
+      }
+    }
+    const _cJobs = _cp ? _cn() : 0;
     bodies.drawShots(ctx);
     if (sim.enc) {
       drawRing(ctx, this._ring, {
@@ -394,7 +449,22 @@ export class CavernScene extends Scene {
         overlay.projX(floater.x),
         overlay.projY(floater.y, field.hfAt(floater.x, floater.y)) - floater.z,
       );
+    const _cShots = _cp ? _cn() : 0;
     this._renderHud(ctx, W, H);
+    if (_cp) {
+      const _k = 0.1; // same smoothing the surface profiler uses
+      const _end = _cn();
+      __cperf.terrain += (_cTer - _c0 - __cperf.terrain) * _k;
+      __cperf.arena += (_cArena - _cTer - __cperf.arena) * _k;
+      __cperf.decals += (_cDecals - _cArena - __cperf.decals) * _k;
+      __cperf.props += (_cProps - __cperf.props) * _k;
+      __cperf.foes += (_cFoes - __cperf.foes) * _k;
+      __cperf.player += (_cPlayer - __cperf.player) * _k;
+      __cperf.shots += (_cShots - _cJobs - __cperf.shots) * _k;
+      __cperf.hud += (_end - _cShots - __cperf.hud) * _k;
+      __cperf.total += (_end - _c0 - __cperf.total) * _k;
+      __cperf.n++;
+    }
     void game;
   }
 

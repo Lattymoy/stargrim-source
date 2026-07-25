@@ -203,7 +203,11 @@ ok('one palette law, two doors: paletteForVariant delegates to paletteForRGB', (
 
 ok('ONE PAINTER LIST: rock, foes and the player sort together by world y', () => {
   // S2b's player-split was an honest half-measure; S2d merged the three.
-  const merged = /rocks\.jobs\(\)\.concat\(bodies\.jobs\(\)\)/.test(scene);
+  // the rock jobs are held in a local now, because the perf profiler buckets props
+  // apart from foes by SOURCE MEMBERSHIP -- j.kind is the formation or foe type and
+  // cannot tell them apart. The law is the merge, not the spelling of it.
+  const merged = /_rockJobs\.concat\(bodies\.jobs\(\)\)/.test(scene) &&
+    /const _rockJobs = rocks\.jobs\(\)/.test(scene);
   // the job contract is shared across all three sources: { y, kind, draw }
   const player =
     /jobs\.push\(\{ y: sim\.player\.y, kind: 'player', draw: \(v\) => morph\.draw\(v\) \}\)/.test(
