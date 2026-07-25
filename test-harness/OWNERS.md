@@ -43,6 +43,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | cavern-wall-joints.test.mjs | CAVERN |
 | celestial.test.mjs | SPACE |
 | cloud-motion.test.mjs | SURFACE |
+| hud-gestures-e2e.test.mjs | UI |
 | codex-materials.test.mjs | UI |
 | cockpit-bays.test.mjs | UI |
 | collapse-audio.test.mjs | AUDIO |

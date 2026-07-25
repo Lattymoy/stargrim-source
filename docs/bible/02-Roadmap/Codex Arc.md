@@ -58,3 +58,16 @@ the codex in the same commit, because there is only one copy of the fact.
   lands the tile is the seam to swap.
 
 - **S2+ -- the deferred sections**, on Mac's word: TUTORIALS and DISCOVERIES.
+
+---
+
+## The gesture bug (2026-07-24, Mac)
+
+"Double tap to open the popup isn't working for anything." It was not the
+codex: `DOUBLE_TAP_S` was 0.32s everywhere it was wired, and a measured sweep
+of the real HUD showed 350ms and slower silently doing nothing while a natural
+double-tap runs 300-500ms. Raised to 0.5s and covered by a new end-to-end
+suite that drives the cockpit HUD and pauses between taps like a hand -- the
+gates had all driven the panels directly with their own clocks, so they could
+only ever test the mechanism, never the feel. Full write-up:
+[[Codebase Audit 2026-07-24l]].

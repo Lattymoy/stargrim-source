@@ -12,7 +12,15 @@
 import { renderCodexPanel, codexEntry, CODEX_SECTIONS } from './codexPanel.js';
 import { playUiOpen, playUiTap, playUiError } from '../audio/uiAudio.js';
 
-const DOUBLE_TAP_S = 0.32;
+// How long after a tap a second one still counts as a DOUBLE tap.
+// MEASURED, not guessed (bug 2026-07-24, Mac: "double tap isn't working for
+// anything"): the first value here was 0.32s, and an end-to-end sweep of the
+// real HUD showed 150ms and 250ms opening the card while 350ms and slower
+// silently did NOTHING. A natural double-tap runs 300-500ms, so most real
+// attempts fell outside the window and the gesture looked broken everywhere it
+// was wired. 0.5s is the usual upper bound for double-tap recognition and
+// still leaves two deliberate taps distinct.
+const DOUBLE_TAP_S = 0.5;
 
 export class CodexPanelController {
   constructor(game) {
@@ -92,6 +100,16 @@ export class CodexPanelController {
       open: this.open,
       entry: this.entry,
     });
+  }
+
+  /**
+   * The panel family's shared interface. The codex resolves everything on the
+   * way DOWN, so there is nothing to settle here -- but it exists because the
+   * HUD forwards pointerUp to every live panel, and a missing method made that
+   * forwarding a defensive guard instead of a contract (bug 2026-07-24).
+   */
+  pointerUp() {
+    return false;
   }
 
   pointerDown(bx, by) {

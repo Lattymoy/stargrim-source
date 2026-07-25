@@ -325,5 +325,6 @@ export class CockpitHud {
     if (this._station.active) this._station.pointerUp(this._lastBx || 0);
     if (this._ship.active) this._ship.pointerUp();
     if (this._cargo.active) this._cargo.pointerUp();
+    if (this._codex.active) this._codex.pointerUp();
   }
 }

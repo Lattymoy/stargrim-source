@@ -26,8 +26,15 @@ import { refineOnce, forgePlus } from '../inventory/refining.js';
 import { equip } from '../game/morphRoster.js';
 import { spendStack } from '../inventory/stacks.js';
 
-// how long after a chip tap a second one still counts as a DOUBLE tap
-const DOUBLE_TAP_S = 0.32;
+// How long after a tap a second one still counts as a DOUBLE tap.
+// MEASURED, not guessed (bug 2026-07-24, Mac: "double tap isn't working for
+// anything"): the first value here was 0.32s, and an end-to-end sweep of the
+// real HUD showed 150ms and 250ms opening the card while 350ms and slower
+// silently did NOTHING. A natural double-tap runs 300-500ms, so most real
+// attempts fell outside the window and the gesture looked broken everywhere it
+// was wired. 0.5s is the usual upper bound for double-tap recognition and
+// still leaves two deliberate taps distinct.
+const DOUBLE_TAP_S = 0.5;
 import {
   hangarSlotsFor,
   canPlace,

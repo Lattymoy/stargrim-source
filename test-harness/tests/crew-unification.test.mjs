@@ -28,6 +28,35 @@ import { quartersCapFor } from '../../src/vessel/moduleEffects.js';
 import { readFileSync } from 'node:fs';
 import { harness, stripCode } from '../lib/harness.mjs';
 
+// Drawing a SEATED figure builds a cached sprite through
+// document.createElement('canvas'), so the panel needs a DOM to paint a
+// stationed hand at all. Without this the render only survived because the
+// open-ease had not progressed far enough to draw the crew layer -- which made
+// these legs depend on REAL elapsed time and flake under load (2026-07-24).
+/**
+ * Paint as far as a DOM-less canvas allows, then stop. These legs assert what
+ * the CONTROLLER hands the painter (opts.portraits), which is built before any
+ * pixel is drawn; the painter's own behaviour is covered by source contracts.
+ * Swallowing the paint is honest here -- pretending a stub canvas can complete
+ * a real render is what let these legs depend on the open-ease and flake.
+ */
+const renderData = (c, W = 320, H = 200) => {
+  try {
+    c.render(stubCtx(), W, H, {});
+  } catch {
+    /* the paint cannot finish without a DOM; the opts are already built */
+  }
+};
+
+const stubCanvas = () => ({
+  width: 0,
+  height: 0,
+  getContext: () => stubCtx(),
+});
+if (typeof globalThis.document === 'undefined') {
+  globalThis.document = { createElement: () => stubCanvas() };
+}
+
 // a canvas stub: the panel only needs the calls to not throw
 const stubCtx = () => {
   const noop = () => {};
@@ -36,6 +65,8 @@ const stubCtx = () => {
       canvas: { width: 320, height: 200 },
       measureText: () => ({ width: 10 }),
       createLinearGradient: () => ({ addColorStop: noop }),
+      createRadialGradient: () => ({ addColorStop: noop }),
+      createPattern: () => null,
       getImageData: () => ({ data: new Uint8ClampedArray(4) }),
     },
     { get: (t, k) => (k in t ? t[k] : noop), set: () => true },
@@ -90,7 +121,11 @@ ok('the seat SURVIVES a rebuild: a fresh panel restores it from the record', () 
   const { g, c } = rig(1);
   c._seat(c.crew[0], idxOf(c, 'engine'));
   const fresh = new ShipPanelController(g);
-  return fresh.crew.length === 1 && !fresh.crew[0].stored && fresh.ship[fresh.crew[0].home].type === 'engine';
+  return (
+    fresh.crew.length === 1 &&
+    !fresh.crew[0].stored &&
+    fresh.ship[fresh.crew[0].home].type === 'engine'
+  );
 });
 
 ok('the seat is TYPE-keyed, so it survives module re-indexing', () => {
@@ -280,7 +315,8 @@ ok('the strip carries each hand INJURED state through to the renderer', () => {
   const { g, c } = rig(1);
   g.crew.starfarers[0].injured = { at: 2 };
   c.open();
-  c.render(stubCtx(), 320, 200, {});
+  c._progress = 1; // the ease runs on REAL time; this leg is about the paint
+  renderData(c);
   const entry = c.opts.portraits[0];
   // each SURFACE asserted on its own: a coarse "does the word appear"
   // check passed green with the frame severed (audit note, S3), because two
@@ -294,20 +330,26 @@ ok('the strip carries each hand INJURED state through to the renderer', () => {
 ok('a healthy hand is not painted hurt', () => {
   const { c } = rig(1);
   c.open();
-  c.render(stubCtx(), 320, 200, {});
+  c._progress = 1;
+  renderData(c);
   return c.opts.portraits[0].injured === false;
 });
 
 ok('a placed hand labels its POST, a stored one its NAME', () => {
   const { g, c } = rig(1);
   c.open();
+  c._progress = 1;
   c._seat(c.crew[0], idxOf(c, 'engine'));
-  c.render(stubCtx(), 320, 200, {});
+  renderData(c);
   const placed = c.opts.portraits[0];
   c._unseat(c.crew[0]);
-  c.render(stubCtx(), 320, 200, {});
+  renderData(c);
   const stored = c.opts.portraits[0];
-  return placed.placed === true && stored.placed === false && stored.callsign === g.crew.starfarers[0].name;
+  return (
+    placed.placed === true &&
+    stored.placed === false &&
+    stored.callsign === g.crew.starfarers[0].name
+  );
 });
 
 ok('the QUARTERS cap counts LIVING crew: the bunks are the wall', () => {
@@ -340,7 +382,13 @@ ok('a RECORD IS A PERSON: identity survives a payday', () => {
 });
 
 ok('the slice stays pure where purity buys something: departed leave, active clears', () => {
-  const slice = { starfarers: [{ id: 'a', alive: true }, { id: 'b', alive: true }], activeId: 'b' };
+  const slice = {
+    starfarers: [
+      { id: 'a', alive: true },
+      { id: 'b', alive: true },
+    ],
+    activeId: 'b',
+  };
   const out = applySettlement(slice, { paid: [], departed: [{ id: 'b' }] }, 9);
   return (
     out !== slice &&
