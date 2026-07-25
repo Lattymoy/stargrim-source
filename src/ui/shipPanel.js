@@ -243,7 +243,7 @@ function drawCrewLayer(ctx, ship, opts, cx, cy, cs) {
 // it; drag a crew figure down here to store it. A deployed slot shows the module
 // it's manning. Portraits aren't authored yet, so each slot is a placeholder
 // head-and-shoulders silhouette. Host drives:
-//   opts.portraits     = [{ callsign, placed, moduleName }]  (index-aligned with crew)
+//   opts.portraits     = [{ callsign, placed, moduleName, injured }]  (index-aligned with crew)
 //   opts.portraitScroll = px        (clamped here; range handed back via layout)
 //   opts.storeHint     = bool       (a carried crew is hovering the strip)
 function drawPortraitStrip(ctx, L, opts, stripY, stripH) {
@@ -331,8 +331,11 @@ function drawPortraitSlot(ctx, ix, iy, iw, ih, entry) {
     ctx.fillStyle = 'rgba(20,14,5,0.85)';
     ctx.fillRect(ix, iy, iw, ih);
   }
-  ctx.strokeStyle = amber(placed ? 0.72 : 0.32);
-  ctx.lineWidth = placed ? 1.5 : 1;
+  // AN INJURED HAND READS AS INJURED wherever they stand (Unification S3):
+  // the frame burns the hurt red the cavern pips use, so the strip answers
+  // "who is hurt" at a glance -- the next zero is death for them, no roll.
+  ctx.strokeStyle = entry.injured ? 'rgba(255,90,74,0.85)' : amber(placed ? 0.72 : 0.32);
+  ctx.lineWidth = placed || entry.injured ? 1.5 : 1;
   ctx.strokeRect(ix + 0.5, iy + 0.5, iw - 1, ih - 1);
 
   const cx = ix + iw / 2;
@@ -373,7 +376,7 @@ function drawPortraitSlot(ctx, ix, iy, iw, ih, entry) {
     const lw = measureText(label, { scale: 1, tracking: 1 }).w;
     drawText(ctx, label, Math.round(cx - lw / 2), iy + ih + 2, {
       scale: 1,
-      color: amberB(placed ? 0.88 : 0.5),
+      color: entry.injured ? '#ff5a4a' : amberB(placed ? 0.88 : 0.5),
       align: 'left',
       baseline: 'top',
       tracking: 1,

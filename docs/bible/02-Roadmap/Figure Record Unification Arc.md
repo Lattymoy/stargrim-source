@@ -1,7 +1,7 @@
 # Figure/Record Unification Arc
 
-**Status:** IN PROGRESS (opened 2026-07-24). **Mac's ruling: option A --
-starfarers ARE the crew.**
+**Status:** COMPLETE (2026-07-24, S1-S3). **Mac's ruling: option A --
+starfarers ARE the crew.** Closed by [[Codebase Audit 2026-07-24i]].
 
 ## The contradiction this arc closes
 
@@ -65,6 +65,19 @@ module already performs on every figure's `home`.
   operator. Gate grew to 17 assertions, red-proven twice (the lookup severed
   back to the floor; a dead hand still counted). 108/108.
 
-- **S3 -- the surfaces and the laws.** `hangarCrewed`/`workshopCrewed` already
-  read figures, so they inherit the change; QUARTERS cap ties to roster size at
-  the hire door; the strip shows who is stationed where, injured included.
+- **S3 SHIPPED 2026-07-24 -- the surfaces. THE ARC IS COMPLETE.** The strip
+  now answers "who is hurt" at a glance: an injured hand's slot burns the same
+  hurt red the cavern pips use, across three surfaces (frame colour, frame
+  weight, label colour). This closes the unfinished wire audit i recorded --
+  the `injured` flag S1 populated had no reader. A placed hand labels its POST,
+  a stored one its NAME (the record's, not a synthetic callsign).
+  `hangarCrewed`/`workshopCrewed` inherited the model change for free, and the
+  QUARTERS cap needed nothing: it already counted LIVING crew (built S5,
+  threaded S2), so a death frees a bunk. Gate at 26 assertions. 108/108.
+
+  **A second coarse-probe caught, on the record.** The first injured leg
+  asserted `entry.injured` appeared in the renderer at all -- and severing the
+  frame left it GREEN, because two other uses kept the string alive. Each
+  surface is now asserted separately and each was red-proven on its own. Same
+  class as the S2 displacement pin: an assertion that cannot see the thing it
+  guards.

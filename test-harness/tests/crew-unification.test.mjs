@@ -20,7 +20,24 @@ import {
 import { gradeValue } from '../../src/grade/ladder.js';
 import { cargoSlotsFor } from '../../src/vessel/moduleEffects.js';
 import { sanitizeStarfarer } from '../../src/starfarer/generator.js';
-import { harness } from '../lib/harness.mjs';
+import { StationPanelController } from '../../src/ui/stationPanelController.js';
+import { quartersCapFor } from '../../src/vessel/moduleEffects.js';
+import { readFileSync } from 'node:fs';
+import { harness, stripCode } from '../lib/harness.mjs';
+
+// a canvas stub: the panel only needs the calls to not throw
+const stubCtx = () => {
+  const noop = () => {};
+  return new Proxy(
+    {
+      canvas: { width: 320, height: 200 },
+      measureText: () => ({ width: 10 }),
+      createLinearGradient: () => ({ addColorStop: noop }),
+      getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+    },
+    { get: (t, k) => (k in t ? t[k] : noop), set: () => true },
+  );
+};
 
 const t = harness('crew-unification');
 const ok = t.ok;
@@ -211,6 +228,54 @@ ok('the MEDBAY rename follows the RECORD: a legacy hand keeps their post', () =>
   sf.seat = 'medbay';
   sanitizeStarfarer(sf);
   return sf.seat === 'workshop';
+});
+
+// ── S3: THE SURFACES ──────────────────────────────────────────────────────
+const panelSrc = stripCode(
+  readFileSync(new URL('../../src/ui/shipPanel.js', import.meta.url), 'utf8'),
+);
+ok('the strip carries each hand INJURED state through to the renderer', () => {
+  const { g, c } = rig(1);
+  g.crew.starfarers[0].injured = { at: 2 };
+  c.open();
+  c.render(stubCtx(), 320, 200, {});
+  const entry = c.opts.portraits[0];
+  // each SURFACE asserted on its own: a coarse "does the word appear"
+  // check passed green with the frame severed (audit note, S3), because two
+  // other uses kept the string alive.
+  const frame = /strokeStyle = entry\.injured \?/.test(panelSrc);
+  const weight = /lineWidth = placed \|\| entry\.injured/.test(panelSrc);
+  const label = /color: entry\.injured \?/.test(panelSrc);
+  return entry.injured === true && frame && weight && label;
+});
+
+ok('a healthy hand is not painted hurt', () => {
+  const { c } = rig(1);
+  c.open();
+  c.render(stubCtx(), 320, 200, {});
+  return c.opts.portraits[0].injured === false;
+});
+
+ok('a placed hand labels its POST, a stored one its NAME', () => {
+  const { g, c } = rig(1);
+  c.open();
+  c._seat(c.crew[0], idxOf(c, 'engine'));
+  c.render(stubCtx(), 320, 200, {});
+  const placed = c.opts.portraits[0];
+  c._unseat(c.crew[0]);
+  c.render(stubCtx(), 320, 200, {});
+  const stored = c.opts.portraits[0];
+  return placed.placed === true && stored.placed === false && stored.callsign === g.crew.starfarers[0].name;
+});
+
+ok('the QUARTERS cap counts LIVING crew: the bunks are the wall', () => {
+  const g = createGameState(0x1234);
+  const st = new StationPanelController(g);
+  const cap = quartersCapFor(g.ship.modules, g.crew.starfarers);
+  for (let i = 0; i < cap; i++) g.crew.starfarers.push(generate(200 + i));
+  const full = st._underCap();
+  g.crew.starfarers[0].alive = false; // a death frees a bunk
+  return cap === 2 && full === false && st._underCap() === true;
 });
 
 t.done();
