@@ -80,8 +80,9 @@ Ten modules fully climbed is ~730 raw: a campaign, not a checklist.
   only consumer. It is a designed display helper (a deterministic crew-rig
   palette per starfarer seed) and the unification just made it newly
   meaningful -- a panel figure IS a person now, so it ought to LOOK like one.
-  It sits in the orphans KNOWN list pending Mac's word: wire it to the crew
-  figures, or delete it.
+  **DELETED 2026-07-24 on Mac's word** -- along with its orphans verdict, its
+  barrel export and a stale comment that still described the portrait as
+  coming from it. It is in git history if crew appearance is ever wanted.
 
 - **S3 SHIPPED 2026-07-24 -- the chip surface. THE ARC IS COMPLETE.** Each
   chip now draws the REAL room interior through `drawRoomInterior` -- the same

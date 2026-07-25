@@ -7,7 +7,8 @@
 // vestige-gps survivor system. See docs/bible/03-Systems/Starfarers.md.
 //
 // Piece 1: pure core (generation + stats + marks + blood-mark spiral + sanitize).
-// Deferred: stat->system wiring, appearance (crew rig), recruitment, equipment.
+// Deferred: stat->system wiring, recruitment, equipment. (Appearance deleted
+// 2026-07-24 with the stargaze screen that was its only consumer.)
 // ─────────────────────────────────────────────────────────────
 
 export { GRADES, DEFAULT_GRADE, PERSONALITIES } from './data.js';

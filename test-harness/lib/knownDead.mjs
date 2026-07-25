@@ -164,10 +164,6 @@ export const KNOWN_DEAD = {
     generateShip:
       'the module public entry, kept as the documented API: current consumers import the sub-exports directly, and the frames sibling retired around it',
   },
-  'src/starfarer/appearance.js': {
-    appearanceFor:
-      'TRUE ORPHAN: nothing anywhere references it -- deletion candidate for the next pass',
-  },
   'src/starfarer/roster.js': {
     isRunOver:
       'harness-facing API: exported so a gate can drive this system directly; no shipped consumer, surfaced 2026-07-24 when the scan stopped accepting gate references as alibis',

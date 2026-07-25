@@ -642,8 +642,8 @@ function portraitFor(sfOrId) {
   // 2026-07-24: setStationPortraits was exported and NEVER CALLED anywhere in
   // src, so this returned null for every starfarer and the station drew empty
   // recesses forever. A host-supplied set still wins when one is wired; with
-  // none, the portrait is GENERATED from the starfarer's own appearance, which
-  // is the same image the ship panel shows for the same person.
+  // none, the portrait is DERIVED from the starfarer's own id/seed, which is
+  // the same image the ship panel shows for the same person.
   if (!_portraits) return crewPortrait(sfOrId);
   const id = sfOrId && typeof sfOrId === 'object' ? sfOrId.id : sfOrId;
   let h = 2166136261;

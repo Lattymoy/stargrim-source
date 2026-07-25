@@ -24,18 +24,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(dirname(here));
 
 const KNOWN = {
-  'src/starfarer/appearance.js':
-    'Stranded 2026-07-24 when Mac retired the stargaze screen, which was its only ' +
-    'consumer. NOT deleted: it is a designed display-layer helper (a deterministic ' +
-    'crew-rig palette per starfarer seed), and the Figure/Record Unification just made ' +
-    'it newly meaningful -- a ship-panel figure IS a person now, so it ought to LOOK ' +
-    'like them, which is exactly what this derives. Parked pending Mac\'s word on ' +
-    'wiring it to the crew figures; delete it instead if he would rather not.',
-  // src/vessel/extractorModel.js WAS here, described as BUILD-TIME ONLY. It is not
-  // unreachable: tools/extractor-spritebake.mjs imports it, and tools/ is now a root of
-  // the walk (see below). The reasoning in that entry was sound -- no voxel maths ships
-  // to the browser -- but a written excuse and a missing root are different fixes for
-  // the same red, and only one of them keeps working when the next model lands.
   'src/dungeon/openCave.js':
     'Cavern open-carve, built 2026-07-21 for Mac\'s review ("caverns should be like open ' +
     'caves"). Deliberately NOT wired: replacing the room graph touches cavernLayout, the ' +
