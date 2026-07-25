@@ -13,11 +13,16 @@ import {
 import { CockpitHud } from '../../src/ui/cockpitHudController.js';
 import { createGameState } from '../../src/game/gameState.js';
 
-// the model: four bays, two live, two deferred, MENU at the center
+// the model: four bays, THREE live, one deferred, MENU at the center.
+// CODEX went live with the Codex Arc S1 (its MATERIALS section), leaving
+// DOSSIER as the last design-only bay.
 assert.deepEqual(Object.keys(COCKPIT_BAYS), ['DOSSIER', 'CARGO', 'SHIP', 'CODEX']);
 assert.equal(COCKPIT_LAYOUT.center, 'MENU');
-assert.equal(isDeferredCockpitBay('DOSSIER') && isDeferredCockpitBay('CODEX'), true);
-assert.equal(isDeferredCockpitBay('CARGO') || isDeferredCockpitBay('SHIP'), false);
+assert.equal(isDeferredCockpitBay('DOSSIER'), true);
+assert.equal(
+  isDeferredCockpitBay('CARGO') || isDeferredCockpitBay('SHIP') || isDeferredCockpitBay('CODEX'),
+  false,
+);
 
 // the bar paints NAMES: bay.id through drawText, and no icon drawer exists anywhere
 const bar = stripCode(readFileSync('src/ui/cockpitHudBar.js', 'utf8'));

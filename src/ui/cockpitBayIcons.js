@@ -21,7 +21,7 @@ export const COCKPIT_BAYS = Object.freeze({
   DOSSIER: bay('DOSSIER', true),
   CARGO: bay('CARGO', false),
   SHIP: bay('SHIP', false),
-  CODEX: bay('CODEX', true),
+  CODEX: bay('CODEX', false), // LIVE since Codex Arc S1 (materials)
 });
 
 export const COCKPIT_LAYOUT = Object.freeze({

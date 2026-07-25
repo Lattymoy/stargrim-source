@@ -11,9 +11,9 @@
 //     active?: ''|'DOSSIER'|'CARGO'|'SHIP'|'CODEX'|'MENU',
 //     dest?: { open, name, distance } | null }   // the destination popup
 //
-// CARGO and SHIP own live panels here. DOSSIER and CODEX are visual bays
-// only until their systems land: their taps are claimed by the HUD but dispatch
-// no scene action. Bay identity comes from cockpitBayIcons.js, never from text.
+// CARGO, SHIP and CODEX own live panels here. DOSSIER is a visual bay only
+// until its system lands: its tap is claimed by the HUD but dispatches no
+// scene action. Bay identity comes from cockpitBayIcons.js, never from text.
 // ─────────────────────────────────────────────────────────────
 
 import {
@@ -27,6 +27,7 @@ import { renderDescendPanel } from './descendPanel.js';
 import { StationPanelController } from './stationPanelController.js';
 import { ShipPanelController } from './shipPanelController.js';
 import { CargoPanelController } from './cargoPanelController.js';
+import { CodexPanelController } from './codexPanelController.js';
 import { getSchematicBundle } from '../space/map/schematicRender.js';
 import { GLYPH_H } from './pixelText.js';
 import { playUiOpen, playUiClose } from '../audio/uiAudio.js';
@@ -51,6 +52,7 @@ export class CockpitHud {
     this._descendPan = { x: 0, y: 0, field: null }; // schematic drag-to-pan state + field rect
     this._ship = new ShipPanelController(game); // the in-game SHIP menu (panel + BUILD)
     this._cargo = new CargoPanelController(game); // the CARGO panel (weapon swap)
+    this._codex = new CodexPanelController(game); // the CODEX panel (Codex Arc S1)
     this._station = new StationPanelController(game); // the docked-station panel
   }
 
@@ -138,7 +140,14 @@ export class CockpitHud {
     // the SHIP menu (expandable panel) renders over the scene, beneath the bar
     this._ship.render(ctx, W, H, cfg);
     this._cargo.render(ctx, W, H, cfg);
-    const active = this._cargo.active ? 'CARGO' : this._ship.active ? 'SHIP' : st.active || '';
+    this._codex.render(ctx, W, H, cfg);
+    const active = this._cargo.active
+      ? 'CARGO'
+      : this._ship.active
+        ? 'SHIP'
+        : this._codex.active
+          ? 'CODEX'
+          : st.active || '';
     renderCockpitHud(ctx, W, H, cfg, {
       active,
       context: st.context || 'other',
@@ -231,6 +240,10 @@ export class CockpitHud {
       this._cargo.pointerDown(bx, by);
       return true;
     }
+    if (this._codex.active) {
+      this._codex.pointerDown(bx, by);
+      return true;
+    }
     return false;
   }
 
@@ -268,13 +281,28 @@ export class CockpitHud {
         if (p.id === 'SHIP') {
           const wasOpen = this._ship.active;
           this._ship.toggle();
-          if (!wasOpen) this._cargo.close(); // SHIP and CARGO panels are mutually exclusive
+          if (!wasOpen) {
+            this._cargo.close(); // SHIP, CARGO and CODEX panels are mutually exclusive
+            this._codex.close();
+          }
           return;
         }
         if (p.id === 'CARGO') {
           const wasOpen = this._cargo.active;
           this._cargo.toggle();
-          if (!wasOpen) this._ship.close(); // SHIP and CARGO panels are mutually exclusive
+          if (!wasOpen) {
+            this._ship.close(); // SHIP and CARGO panels are mutually exclusive
+            this._codex.close();
+          }
+          return;
+        }
+        if (p.id === 'CODEX') {
+          const wasOpen = this._codex.active;
+          this._codex.toggle();
+          if (!wasOpen) {
+            this._ship.close();
+            this._cargo.close();
+          }
           return;
         }
         // THE CENTER MEDALLION IS THE CONTEXTUAL ACTION -- EMBARK / WARP / DOCK. The
