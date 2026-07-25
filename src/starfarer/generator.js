@@ -220,6 +220,10 @@ export function kill(survivor, deathContext) {
   if (!survivor) return;
   survivor.alive = false;
   survivor.deployed = false;
+  // The dead vacate their post (audit 2026-07-24j). Harmless while it lasts --
+  // every effect filters on `alive` -- but a corpse holding a seat is a lie any
+  // future consumer would read as truth.
+  survivor.seat = null;
   survivor.diedAt = Date.now();
   if (deathContext) {
     survivor.deathCause = deathContext.cause || 'unknown';

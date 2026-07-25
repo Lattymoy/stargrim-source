@@ -78,12 +78,21 @@ export function syncCrewToRoster(crew, ship, starfarers) {
     // A save carrying two records on one post, or a hand on a module that has
     // since been removed or renamed, resolves HERE rather than silently
     // picking a winner deep inside an effect lookup.
-    const idx = sf.seat && hasSeat(sf.seat) ? ship.findIndex((m) => m && m.type === sf.seat) : -1;
-    if (idx >= 0 && !claimed.has(sf.seat)) {
+    // A MISSING post is not an IMPOSSIBLE one (audit 2026-07-24j). If the
+    // module simply is not there -- not built yet, or this panel was built
+    // before the layout loaded -- the record KEEPS its intent and the figure
+    // just does not stand anywhere; a stale seat leaks no bonus, because every
+    // effect floors out when its module is absent. Only a claim that cannot
+    // ever be honoured is cleared: a seatless type, or a post another hand
+    // already holds. Reconciling is not a licence to destroy state.
+    const impossible = !!sf.seat && !hasSeat(sf.seat);
+    const idx = sf.seat && !impossible ? ship.findIndex((m) => m && m.type === sf.seat) : -1;
+    const taken = !!sf.seat && claimed.has(sf.seat);
+    if (idx >= 0 && !taken) {
       claimed.add(sf.seat);
       if (k.home !== idx || k.stored) placeCrew(k, ship, idx);
     } else {
-      sf.seat = null; // the claim did not survive: the record loses it too
+      if (impossible || taken) sf.seat = null; // the claim can never be honoured
       if (!k.stored) storeCrew(k);
     }
     out.push(k);

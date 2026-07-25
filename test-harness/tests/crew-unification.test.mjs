@@ -19,7 +19,7 @@ import {
 } from '../../src/vessel/moduleEffects.js';
 import { gradeValue } from '../../src/grade/ladder.js';
 import { cargoSlotsFor } from '../../src/vessel/moduleEffects.js';
-import { sanitizeStarfarer } from '../../src/starfarer/generator.js';
+import { sanitizeStarfarer, kill } from '../../src/starfarer/generator.js';
 import { StationPanelController } from '../../src/ui/stationPanelController.js';
 import { quartersCapFor } from '../../src/vessel/moduleEffects.js';
 import { readFileSync } from 'node:fs';
@@ -214,6 +214,29 @@ ok('a corrupt save with TWO records on one post resolves at the reconcile', () =
     g.crew.starfarers.filter((sf) => sf.seat === 'engine').length === 1 &&
     c.crew.filter((k) => !k.stored).length === 1
   );
+});
+
+ok('the DEAD vacate their post: kill clears the seat', () => {
+  const sf = generate(555);
+  sf.seat = 'reactor';
+  kill(sf, { cause: 'audit' });
+  return sf.seat === null && sf.alive === false;
+});
+
+// ── AUDIT 2026-07-24j: reconciling is not a licence to destroy state ──────
+ok('a MISSING post keeps the record intent, and resumes when the module is built', () => {
+  const { g } = rig(1);
+  g.crew.starfarers[0].seat = 'hangar'; // not built yet
+  new ShipPanelController(g);
+  const kept = g.crew.starfarers[0].seat === 'hangar';
+  g.ship.modules.push({ type: 'hangar', col: 0, row: 2, w: 6, h: 6, grade: 'E' });
+  const c = new ShipPanelController(g);
+  return kept && !c.crew[0].stored && c.ship[c.crew[0].home].type === 'hangar';
+});
+
+ok('a stale seat with no module leaks NO bonus', () => {
+  const crew = [{ alive: true, seat: 'galley', prof: 7 }];
+  return galleyDiscountFor([], crew) === 0 && hangarSlotsFor([], crew) === 1;
 });
 
 ok('a seat pointing at a SEATLESS type is dropped, not honoured', () => {

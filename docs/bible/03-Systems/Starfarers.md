@@ -212,21 +212,31 @@ straight out of the model and is leaned into, not smoothed.
 
 ---
 
-## Solo seam: empty seats (CANON intent, OPEN behavior)
+## Solo seam: empty seats (ANSWERED 2026-07-24)
 
-One starfarer fills one seat; the other three run **unmanned / degraded**.
-Recruiting lights them up. **OPEN:** exactly what an empty seat does (ship runs at
-a penalty? stations simply off? an autopilot floor?). This is the solo-difficulty
-knob and it needs the ship-interior systems to exist - correctly deferred until
-then, so the curve is fit to real use, not guessed.
+One starfarer fills one seat; every other post runs **unmanned**. Recruiting
+lights them up -- the ship gets no wider, it gets better staffed.
+
+**The old OPEN is closed** by the [[Grade System]] and the
+[[Figure Record Unification Arc]], and the answer is the third option that was on the table:
+**an unmanned post is not a penalty, it is the FLOOR.** A module always
+delivers its grade at Proficiency 1; a stationed hand multiplies the percent
+modules (x1.0 .. x1.6) and adds a whole GRADE STEP to the integer ones at P5+.
+So solo play is never punished into unplayability -- it simply never collects
+the crew bonus, which is exactly the difficulty knob the seam was reaching
+for, fitted to a built system rather than guessed.
+
+The record owns its seat (`starfarer.seat`, keyed by module TYPE), and two
+invariants hold by construction: **no seat, no operator** (capacity-only
+modules refuse a hand) and **one hand per post**.
 
 ---
 
 ## What ports, adapts, leaves behind
 
 **Ports (pure logic, decision-free):** the generator skeleton - grades,
-personalities, marks, blood marks, the death-roll spiral, `getComputedStats`,
-the seeded RNG. Pure-functioned into `src/starfarer/`, harness-tested like
+personalities, the seeded RNG. (Marks, blood marks, the death-roll spiral and
+`getComputedStats` were RETIRED 2026-07-24, [[Vestige Retirement Arc]].) Pure-functioned into `src/starfarer/`, harness-tested like
 `src/space/` (mirror vestige's tests + a `sanitizeSpec` idempotency stress).
 
 **Adapts:** the stat list (four -> six, new domains), grade base shape, the mark
@@ -264,8 +274,8 @@ Same discipline as the ship + celestial work: design -> build -> tune -> lock ->
    starter-select + recruitment + permadeath sit on.
 3. **Stat -> system wiring.** DONE where the model kept the stat: the three
    Grade System stats are fully live (Grade Arc S1-S8). What remains rides
-   parked systems only: the exposure hook (Mac's future call) and the seat
-   Proficiency read (parked for the figure/record unification arc).
+   parked systems only: the exposure hook (Mac's future call). The seat
+   Proficiency read went LIVE 2026-07-24 ([[Figure Record Unification Arc]]).
    Aptitudes were RETIRED in the 2026-07-24 reconciliation.
 4. **Appearance.** Map the trait fields onto the crew rig.
 5. **Recruitment economy.** BUILT (stations: seeded books, hire fees under
