@@ -20,8 +20,8 @@ export default defineConfig({
         surfaceFlight: resolve(__dirname, 'prototypes/surface-flight.html'),
         vesselCinematic: resolve(__dirname, 'prototypes/vessel-cinematic.html'),
         cloudLab: resolve(__dirname, 'prototypes/cloud-lab.html'),
-        stationLab: resolve(__dirname, 'prototypes/station-lab.html'),
-        stationMenu: resolve(__dirname, 'prototypes/station-menu.html'),
+        // station-lab NOT built (2026-07-25): written against the RETIRED starfarer model (STAT_KEYS + sf.baseStats). The live model is the Grade System THREE stats. Kept as a reference; porting is a design call.
+        // station-menu NOT built (2026-07-25): same retired stat model as station-lab. Kept as a reference; porting is a design call.
         extractorLab: resolve(__dirname, 'prototypes/extractor-lab.html'),
         soundLab: resolve(__dirname, 'prototypes/sound-lab.html'),
         vesselDriveLab: resolve(__dirname, 'prototypes/vessel-drive-lab.html'),
@@ -55,7 +55,7 @@ export default defineConfig({
         seamDemo: resolve(__dirname, 'prototypes/seam-demo.html'),
         dungeonAssembler: resolve(__dirname, 'prototypes/dungeon-assembler.html'),
         blockBuilder: resolve(__dirname, 'prototypes/block-builder.html'),
-        layoutBuilder: resolve(__dirname, 'prototypes/layout-builder.html'),
+        // layout-builder NOT built (2026-07-25): cavernTerrain no longer exports RH / RHL / BH / T_CT / T_HS. Kept as a reference; porting is a design call.
         buildingBuilder: resolve(__dirname, 'prototypes/building-builder.html'),
         // roadBuilder + cityBuilder UNREGISTERED 2026-07-23. e809e96e shelved settlements at
         // Mac's word and deleted src/space/roadModels.js, but left these two importing it, so
@@ -83,14 +83,14 @@ export default defineConfig({
         titleFontSpecimen: resolve(__dirname, 'prototypes/title-font.html'),
         headerFontSpecimen: resolve(__dirname, 'prototypes/header-font.html'),
         cockpitHud: resolve(__dirname, 'prototypes/cockpit-hud.html'),
-        hud: resolve(__dirname, 'prototypes/hud.html'),
+        // hud NOT built (2026-07-25): calls initCrew(ship); vesselCrew replaced it with syncCrewToRoster (crew ARE starfarers now). Kept as a reference; porting is a design call.
         systemSchematic: resolve(__dirname, 'prototypes/system-schematic.html'),
         galaxyOverworld: resolve(__dirname, 'prototypes/galaxy-overworld.html'),
         vesselEditor: resolve(__dirname, 'prototypes/vessel-editor.html'),
         combatVesselEditor: resolve(__dirname, 'prototypes/combat-vessel-editor.html'),
         compactVesselEditor: resolve(__dirname, 'prototypes/compact-vessel-editor.html'),
-        npcEditor: resolve(__dirname, 'prototypes/npc-editor.html'),
-        shipPanel: resolve(__dirname, 'prototypes/ship-panel.html'),
+        // npc-editor NOT built (2026-07-25): same initCrew removal as hud. Kept as a reference; porting is a design call.
+        // ship-panel NOT built (2026-07-25): same initCrew removal as hud; already broken at RUNTIME, so this loses nothing that worked. Kept as a reference; porting is a design call.
         cargoPanel: resolve(__dirname, 'prototypes/cargo-panel.html'),
         logPanel: resolve(__dirname, 'prototypes/log-panel.html'),
         vessel: resolve(__dirname, 'prototypes/vessel.html'),
