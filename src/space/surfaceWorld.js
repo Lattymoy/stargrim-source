@@ -1477,7 +1477,6 @@ const ROVER_SCALE = 1.15; // slight zoom on the machine (Mac's call)
 let roverBuf = null,
   shadowBuf = null,
   flameBuf = null,
-  tiltBuf = null,
   shCtx = null,
   flCtx = null,
   RC = null,
@@ -1750,9 +1749,6 @@ function sizeMorphBuffers() {
   flameBuf.width = 28;
   flameBuf.height = 34;
   flCtx = flameBuf.getContext('2d');
-  tiltBuf = document.createElement('canvas'); // rotated-ship compositing buffer (proto 468-470)
-  tiltBuf.width = 120;
-  tiltBuf.height = 120;
   V.ROVER_ANCHOR = Math.round(roverBuf.height * (27 / 42));
   ROVER_ANCHOR_FLOOR = V.ROVER_ANCHOR;
   RC = makePalette('ALLIANCE');
@@ -3623,13 +3619,25 @@ function renderMorph() {
     // buffer -- but the scale becomes ROVER_SCALE * ZVR in S2c, where the widest
     // procedural ship at the walker lens reaches 129.2 x 85.2 and would otherwise lose
     // its wingtips on some seeds, in one form, during one transient.
-    ensureMorphBuffer(liveFaces, ROVER_SCALE);
+    // S2c: rasterise at the LIVE render scale with the squash and the ship's lean
+    // baked in, so the sprite is BUILT at its final size and every pixel it writes is
+    // a whole pixel of the world buffer. It used to rasterise at a fixed ROVER_SCALE
+    // into a 96x84 buffer and then be resampled 96 -> 120 at blit time, which
+    // duplicated some source pixels and dropped others -- and the pattern churned
+    // frame to frame while the lens eased.
+    const sqR = buggy.sq;
+    const rScaleX = ROVER_SCALE * (1 - sqR * 0.5) * V.ZVR,
+      rScaleY = ROVER_SCALE * (1 + sqR) * V.ZVR;
+    ensureMorphBuffer(liveFaces, Math.max(rScaleX, rScaleY));
     renderRoverSprite(roverBuf, liveFaces, RC, {
       heading: buggy.heading,
       pitch: mPitch,
       roll: mRoll,
       susp: isWalker ? null : buggy.susp,
-      scale: ROVER_SCALE,
+      scale: ROVER_SCALE * V.ZVR,
+      scaleX: rScaleX,
+      scaleY: rScaleY,
+      tilt: isShip ? buggy.bankS * 0.22 : 0, // the lean is now BAKED, see the blit below
       sun: (SUN.az * 180) / Math.PI,
       bands: 4,
       anchorY: V.ROVER_ANCHOR,
@@ -3680,39 +3688,21 @@ function renderMorph() {
   }
   // enemies behind the player draw first (depth); the wall + front enemies come after (proto 4296-4298)
   if (V.arena) drawCombatEnemies(true);
-  // ── whole-ship tilt: banking rotates the ENTIRE sprite into the turn (screen-space); the 3D
-  //    roll dips the wings, this leans the whole machine (proto 4302-4321) ──
+  // ── whole-ship tilt: banking rotates the ENTIRE sprite into the turn (screen-space);
+  //    the 3D roll dips the wings, this leans the whole machine (proto 4302-4321).
+  //    BAKED AT RASTER TIME since S2c -- see the renderRoverSprite call above. Kept
+  //    here because the flame/exhaust rig downstream still needs the angle. ──
   const shipTilt = isShip ? buggy.bankS * 0.22 : 0; // subtle lean
-  const baseW = roverBuf.width,
-    baseH = roverBuf.height;
-  let blitBuf = roverBuf,
-    padX = 0,
-    padY = 0;
-  if (Math.abs(shipTilt) > 0.015) {
-    const rb = tiltBuf;
-    rb.width = rb.width; // clear
-    const rc2 = rb.getContext('2d');
-    rc2.imageSmoothingEnabled = false;
-    rc2.save();
-    rc2.translate(rb.width / 2, rb.height / 2);
-    rc2.rotate(shipTilt);
-    rc2.drawImage(roverBuf, -baseW / 2, -baseH / 2);
-    rc2.restore();
-    blitBuf = rb;
-    padX = (rb.width - baseW) / 2; // pure margins: the ship's own pixels do not move
-    padY = (rb.height - baseH) / 2;
-  }
-  // landing squash: on touchdown buggy.sq goes negative, compressing the sprite
-  // (wider + shorter) and easing back to 0 — the base stays planted via the anchor
-  const sq = buggy.sq;
-  const sx2 = (1 - sq * 0.5) * V.ZVR,
-    sy2 = (1 + sq) * V.ZVR;
-  const w2 = blitBuf.width * sx2,
-    h2 = blitBuf.height * sy2;
-  // anchor from the ORIGINAL sprite dims; the pads are margins scaled the same way, so the hull
-  // holds an identical screen position whether the tilt buffer is in use or not
-  const destX = Math.round(sgx - (baseW * sx2) / 2 - padX * sx2);
-  const destY = Math.round(groundSY - V.ROVER_ANCHOR * sy2 - padY * sy2 - atkLiftPx);
+  // S2c: ONE-TO-ONE. The squash and the ship's lean are baked into the raster now, so
+  // there is nothing left to scale or rotate at blit time. tiltBuf is gone with the
+  // rotation -- a nearest rotation at an arbitrary angle gives irregular pixel shapes
+  // whatever the scale, so the old comment claiming "the ship's own pixels do not move"
+  // was only ever true of the margins.
+  const blitBuf = roverBuf;
+  const w2 = blitBuf.width,
+    h2 = blitBuf.height;
+  const destX = Math.round(sgx - blitBuf.width / 2);
+  const destY = Math.round(groundSY - V.ROVER_ANCHOR - atkLiftPx);
   // occlude against the ground footprint (gzr); over a liquid occlude against the surface and
   // hard-clip at it so the submerged part is hidden — the bobbing sea line over water, the lava
   // surface line (gzr) when sunk into lava (proto 4337-4344)

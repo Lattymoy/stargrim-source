@@ -186,4 +186,23 @@ t.ok('every path back into a machine thaws the freeze', () => {
   return thaws >= mounts;
 });
 
+// ── S2c: THE BLIT IS ONE-TO-ONE ───────────────────────────────────────────
+// The player morph rasterises at the LIVE render scale with the squash and the ship's
+// lean baked in, so nothing is scaled or rotated at blit time. Any of these coming
+// back means the sprite is being resampled again -- 96 -> 120 at ZV 1.25 duplicated
+// some source pixels and dropped others, and the pattern churned while the lens eased.
+t.ok('the player blit is 1:1 -- no resample at draw time', () => {
+  const m = world.match(/const blitBuf = roverBuf;[\s\S]*?depthClipDraw\(blitBuf[^;]*;/);
+  if (!m) return false;
+  return /const w2 = blitBuf\.width,\s*\n?\s*h2 = blitBuf\.height;/.test(m[0]);
+});
+
+t.ok('the squash and the lean are baked at raster time', () =>
+  /scaleX: rScaleX,/.test(world) && /scaleY: rScaleY,/.test(world) && /tilt: isShip \?/.test(world),
+);
+
+// A nearest rotation at an arbitrary angle gives irregular pixel shapes whatever the
+// scale, so the rotation buffer cannot come back.
+t.ok('tiltBuf is retired -- no raster is rotated', () => !/tiltBuf/.test(world));
+
 t.done();

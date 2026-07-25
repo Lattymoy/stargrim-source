@@ -543,7 +543,24 @@ golden move at the end:
   sixth assert now holds the allocation itself, but the division of labour is the
   lesson: a pure-function gate proves the rule, and only a rendered frame proves the
   wiring.
-- **S2c** -- the switch to `ROVER_SCALE * ZVR` with squash and lean baked (the
+- **S2c -- SHIPPED 2026-07-24, on Mac's eye.** The player morph rasterises at the
+  LIVE render scale with the landing squash and the ship's lean BAKED IN, and the blit
+  is 1:1. It used to rasterise at a fixed `ROVER_SCALE` into a 96 x 84 buffer and then
+  be resampled 96 -> 120 at ZV 1.25, duplicating some source pixels and dropping
+  others -- and the pattern churned frame to frame while the lens eased. `tiltBuf` is
+  RETIRED with the rotation it existed for: a nearest rotation at an arbitrary angle
+  gives irregular pixel shapes whatever the scale, so the old comment claiming *"the
+  ship's own pixels do not move"* was only ever true of the margins.
+  Gallery at `public/visual-changes/morph-raster-direct/`, shown BEFORE any golden was
+  touched, per the lesson recorded at S1. Mac's verdict: **yes**. Ink at RS 2 goes
+  232 -> 312 px at the same on-screen size -- more of the machine survives instead of
+  being dropped by the resample. Grid law still 0 odd runs; framing drift 0.0054
+  against the 0.01 tolerance.
+  **23 of 25 scenarios moved -- every group** (only GAS/jovian and VERDANT+arrival held,
+  the two frames without a machine in them), so this is the arc's one `--update all`
+  and the harness rightly refused the bare `--update` until the group was named.
+  `perf-budgets`: ALL GROUPS INSIDE BUDGET. Three laws, two break classes red.
+- **S2c (superseded description)** -- the switch to `ROVER_SCALE * ZVR` with squash and lean baked (the
   foundation for that shipped and is proven inert), `tiltBuf` retired. **This one
   moves pixels at RS 1 too**, so it gets a gallery and Mac's eye BEFORE any
   re-baseline.
