@@ -32,6 +32,12 @@
 //     5% of camera rows here (camYs/STEP lands on exact integers and floating point delivers
 //     57.99999999999999) -- a real defect, just not this one.
 //   - `| 0` truncation vs Math.floor on the slab top: byte-identical, 1.406% both.
+//   - giving the FIRST slab a world-derived gradient bound (project one STEP nearer,
+//     use that for slabH, keep the DRAW clipped at HL). This is the lead below, and
+//     it is WRONG: measured 5.54% -> 13.09% on the horizon band, a controlled A/B on
+//     the same seed and viewport (2026-07-25). The extra sample makes the first slab's
+//     gradient depend on a second world point, so the band re-shades twice over rather
+//     than once. Do not re-walk it in this form.
 //   - starting the silhouette chain at BH instead of HL: far worse, 13.4%. HL is load-bearing
 //     for the layout, so the fix is not simply moving it.
 //
@@ -39,8 +45,13 @@
 // the world translates under it, so the slab that meets the horizon has its extent clipped by
 // a constant and its height changes by a pixel as the camera moves in depth -- and slabH sets
 // the in-slab falloff gradient, so that band re-shades. That matches where the residual is
-// exactly. Naively moving the chain start is wrong; the fix is to make the FIRST slab's
-// gradient use its true unclipped extent while still clipping what is DRAWN.
+// exactly. Naively moving the chain start is wrong -- and so is the obvious repair
+// (see the RULED OUT entry above): the fix must make the first slab's gradient extent
+// INVARIANT under a depth step, not merely derived from a different world point.
+//
+// STILL OPEN (2026-07-25). A second, SEPARATE residual sits in the near band at 9.07%,
+// present identically with and without the horizon experiment, so it is its own defect
+// and not a side effect of the horizon one.
 import { chromium } from 'playwright';
 
 const QY = 3.4482758620689653; // one lo row of depth
