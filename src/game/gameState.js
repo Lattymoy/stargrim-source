@@ -70,7 +70,7 @@ import { rollStarterCandidates } from '../starfarer/roster.js';
  * Create a fresh game state for a new run. Deterministic from `rootSeed`:
  * the same root yields the same starting ship and universe.
  * Ship spec comes from its real generator; the crew starts EMPTY and is seeded
- * by StargazeScene when the player picks their starter (rolled deterministically
+ * seeded at creation with ONE random starter (rolled deterministically
  * from `rootSeed`). Location is a bare universe address (a scene descends it).
  * @param {number} [rootSeed]
  * @returns {GameState}

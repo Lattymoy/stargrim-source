@@ -3,7 +3,7 @@
 //
 // generator.js deliberately defers appearance ("appearance (crew rig) —
 // deferred"). This derives a deterministic crew-rig palette from a
-// starfarer's seed so the stargaze pick (and any portrait) can render a
+// starfarer's seed so the roster (and any portrait) can render a
 // distinct look per starfarer without committing a schema. Same seed ->
 // same palette. When appearance is promoted onto the generated record,
 // this folds into the generator and the record carries `appearance`.

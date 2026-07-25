@@ -24,6 +24,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(dirname(here));
 
 const KNOWN = {
+  'src/starfarer/appearance.js':
+    'Stranded 2026-07-24 when Mac retired the stargaze screen, which was its only ' +
+    'consumer. NOT deleted: it is a designed display-layer helper (a deterministic ' +
+    'crew-rig palette per starfarer seed), and the Figure/Record Unification just made ' +
+    'it newly meaningful -- a ship-panel figure IS a person now, so it ought to LOOK ' +
+    'like them, which is exactly what this derives. Parked pending Mac\'s word on ' +
+    'wiring it to the crew figures; delete it instead if he would rather not.',
   // src/vessel/extractorModel.js WAS here, described as BUILD-TIME ONLY. It is not
   // unreachable: tools/extractor-spritebake.mjs imports it, and tools/ is now a root of
   // the walk (see below). The reasoning in that entry was sound -- no voxel maths ships

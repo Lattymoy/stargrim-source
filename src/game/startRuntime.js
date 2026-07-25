@@ -19,7 +19,6 @@ import { clearCrewPortraits } from '../ui/crewPortrait.js';
 import { gameClock } from '../space/gameClock.js';
 import { cavernDebugSeed, createCavernDebugGame } from './cavernDebug.js';
 import { selectDesign, DESIGNS } from '../vessel/vessel.js';
-import { StargazeScene } from './stargazeScene.js';
 import { MapScene } from '../space/map/mapScene.js';
 // The in-system view is FlightScene — the ORIGINAL forward-perspective scene
 // IN-SYSTEM VIEW = the top-down VesselScene (Mac's call, reverted from the
@@ -99,7 +98,6 @@ export function startRuntime(canvas, opts = {}) {
     window.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') saveToStorage(game);
     });
-  runtime.register(new StargazeScene());
   runtime.register(new MapScene());
   runtime.register(new VesselScene()); // key 'flight' — the top-down in-system view
   runtime.register(new SurfaceScene()); // key 'surface' — the ground you land on (Surface Integration Arc)

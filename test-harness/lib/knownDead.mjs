@@ -76,6 +76,10 @@ export const KNOWN_DEAD = {
     damageToState:
       'harness-facing API: exported so a gate can drive this system directly; no shipped consumer, surfaced 2026-07-24 when the scan stopped accepting gate references as alibis',
   },
+  'src/rig/customize.js': {
+    setPalette:
+      'harness-facing API: exported so a gate can drive this system directly; no shipped consumer, surfaced 2026-07-24 when the scan stopped accepting gate references as alibis',
+  },
   'src/rig/draw.js': {
     solveElbow:
       'crew-rig API surface, ruled AS A CLASS 2026-07-22: no piecemeal churn on the #2 monolith before its own stage',
@@ -159,6 +163,10 @@ export const KNOWN_DEAD = {
   'src/sprite/ship/index.js': {
     generateShip:
       'the module public entry, kept as the documented API: current consumers import the sub-exports directly, and the frames sibling retired around it',
+  },
+  'src/starfarer/appearance.js': {
+    appearanceFor:
+      'TRUE ORPHAN: nothing anywhere references it -- deletion candidate for the next pass',
   },
   'src/starfarer/roster.js': {
     isRunOver:

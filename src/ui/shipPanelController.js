@@ -328,7 +328,7 @@ export class ShipPanelController {
     //
     // THE FIRST FIX WAS WRONG and is corrected here. It read faces AND
     // callsigns from game.crew.starfarers[i] -- but that roster holds ONE
-    // starfarer (the pick from the stargaze screen), while this.crew holds one
+    // starfarer (the seeded starter), while this.crew holds one
     // record per work-seat. So seat 0 got a face and every other seat got
     // null, and worse, it overwrote the numeric callsign the constructor
     // assigns ('01', '02', ...) with an empty string on every seat but the

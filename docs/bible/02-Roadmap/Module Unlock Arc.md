@@ -70,5 +70,18 @@ Ten modules fully climbed is ~730 raw: a campaign, not a checklist.
   stale object. Hold the id, never the object. Flagged for Mac rather than
   changed: making the payroll mutate in place would trade the module's purity
   for identity stability, and that is his call, not a silent refactor.
+- **STARGAZE RETIRED 2026-07-24 (Mac: "Stargaze is old. Remove").** The
+  new-game "pick your starter from three" screen is gone -- `stargazeScene.js`
+  deleted, its registration and import removed, and three stale comments that
+  still described it corrected. It was already UNREACHABLE: registered on the
+  runtime but never the target of a `goto`, since the runtime opens on 'map'
+  or 'flight'. A run's starter is the seeded random crew member (S2).
+  Casualty, parked not deleted: `src/starfarer/appearance.js` was stargaze's
+  only consumer. It is a designed display helper (a deterministic crew-rig
+  palette per starfarer seed) and the unification just made it newly
+  meaningful -- a panel figure IS a person now, so it ought to LOOK like one.
+  It sits in the orphans KNOWN list pending Mac's word: wire it to the crew
+  figures, or delete it.
+
 - **S3 -- the chip surface.** Grade top-left; the chip icon shows the REAL
   module visual rather than a glyph; double-tap opens an information popup.
