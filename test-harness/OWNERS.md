@@ -99,6 +99,7 @@ test-harness/tests/*.test.mjs, so a new suite without an owner fails red.
 | placement-cost.test.mjs | SURFACE |
 | player-morph.test.mjs | MORPH |
 | precommit-hook.test.mjs | META |
+| morph-buffer-fit.test.mjs | MORPH |
 | morph-resolution.test.mjs | MORPH |
 | render-features.test.mjs | META |
 | prototype-hygiene.test.mjs | META |

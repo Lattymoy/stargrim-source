@@ -52,6 +52,7 @@ const MOUNT_RANGE = 18; // how close the figure must be to the parked morph to c
 // blit time. That only works while the raster sits at a FIXED scale; the moment S2c
 // rasterises at ROVER_SCALE * ZVR it would double-scale, and the error would DRIFT as
 // the lens eased. Freezing into its own buffer removes the coupling now, byte-identically.
+let ROVER_ANCHOR_FLOOR = 54; // the authored origin depth; the buffer grows above it, never below
 let parkBuf = null,
   parkShadowBuf = null,
   parkFrozen = false;
@@ -1662,10 +1663,85 @@ function wheelOffsets() {
   }
   return out;
 }
+// THE AUTHORED FLOOR. 96 x 84 with the origin 54 down is what every frame in the
+// golden was built against, so the buffer GROWS from here and never shrinks: a
+// smaller buffer would change `baseW / 2` inside the blit's Math.round and shift the
+// sprite a sub-pixel for no reason at all. Growth is symmetric in x (the rasteriser
+// centres on bw/2) and downward-from-the-anchor in y, so the model origin lands on
+// exactly the same screen point at any size.
+const ROVER_BUF_W = 96,
+  ROVER_BUF_H = 84;
+
+// A conservative bound on the sprite's projected extent, in model units. rasterTerrain
+// aside, renderRoverSprite projects sx = rx * SC and sy = (ry*ct - rz*st) * SC with a
+// FIXED tilt, and heading only rotates x/y -- so the horizontal radius bounds |rx| and
+// |ry| at every heading, and no pose can exceed this. Cheap, and computed once per
+// faces rebuild rather than per frame.
+const MORPH_TILT_C = Math.cos(0.92),
+  MORPH_TILT_S = Math.sin(0.92);
+function morphBound(faces) {
+  let rh = 0,
+    zTop = 0,
+    zBot = 0;
+  for (const f of faces)
+    for (const p of f.p) {
+      const r = Math.hypot(p[0], p[1]);
+      if (r > rh) rh = r;
+      if (p[2] > zTop) zTop = p[2];
+      if (p[2] < zBot) zBot = p[2];
+    }
+  return {
+    halfW: rh,
+    above: rh * MORPH_TILT_C + zTop * MORPH_TILT_S,
+    below: rh * MORPH_TILT_C - zBot * MORPH_TILT_S,
+  };
+}
+
+// Grow-only sizing. PURE, and exported, so the containment property can be gated
+// headlessly across rolled specs in all three forms instead of hoping the one machine
+// in the golden is representative -- which is exactly the assumption that let the
+// on-foot figure ship broken.
+function morphBufferSize(bound, sc) {
+  const halfW = bound.halfW * sc,
+    above = bound.above * sc,
+    below = bound.below * sc;
+  // +2 for the contour ink the post-pass writes OUTSIDE the silhouette
+  const anchor = Math.max(ROVER_ANCHOR_FLOOR, Math.ceil(above) + 2);
+  return {
+    w: Math.max(ROVER_BUF_W, 2 * (Math.ceil(halfW) + 2)),
+    h: Math.max(ROVER_BUF_H, anchor + Math.ceil(below) + 2),
+    anchor,
+  };
+}
+
+// Resize the live buffer if the sprite has outgrown it. A resize CLEARS the canvas,
+// which is harmless: renderRoverSprite writes every pixel of its target, alpha 0
+// included. Quantised so an eased scale does not reallocate every frame.
+function ensureMorphBuffer(faces, sc) {
+  if (!roverBuf || !faces || !faces.length) return;
+  const want = morphBufferSize(morphBound(faces), sc);
+  // COMPARE UNQUANTISED, ALLOCATE QUANTISED. Quantising the comparison instead grew an
+  // 84-tall buffer to ceil(84/8)*8 = 88 on the very first frame, every frame, for no
+  // reason -- and the blit scales by the buffer's height, so every scenario at RS 2 and
+  // all three COMBAT frames moved. The buffer must be left ALONE unless the sprite
+  // genuinely does not fit.
+  if (want.w > roverBuf.width || want.h > roverBuf.height) {
+    roverBuf.width = Math.max(roverBuf.width, Math.ceil(want.w / 8) * 8);
+    roverBuf.height = Math.max(roverBuf.height, Math.ceil(want.h / 8) * 8);
+    // THE ANCHOR ONLY MOVES WHEN GROWTH FORCES IT. It is a SEMANTIC point -- where the
+    // machine meets the ground -- not a property of the bounding box, and the blit
+    // rounds `groundSY - anchor * sy2`, so recomputing it every frame shifts the sprite
+    // a sub-pixel whenever the silhouette changes. Raising a greatsword is a silhouette
+    // change. Measured: reassigning it unconditionally moved all three COMBAT scenarios
+    // and every scenario above RS 1, for no visible reason whatsoever.
+    V.ROVER_ANCHOR = want.anchor;
+  }
+}
+
 function sizeMorphBuffers() {
   roverBuf = document.createElement('canvas');
-  roverBuf.width = 96;
-  roverBuf.height = 84;
+  roverBuf.width = ROVER_BUF_W;
+  roverBuf.height = ROVER_BUF_H;
   shadowBuf = document.createElement('canvas');
   shadowBuf.width = 168;
   shadowBuf.height = 126;
@@ -1678,6 +1754,7 @@ function sizeMorphBuffers() {
   tiltBuf.width = 120;
   tiltBuf.height = 120;
   V.ROVER_ANCHOR = Math.round(roverBuf.height * (27 / 42));
+  ROVER_ANCHOR_FLOOR = V.ROVER_ANCHOR;
   RC = makePalette('ALLIANCE');
   // the issued hero unless a morph has been claimed, in which case the same procedural
   // path every wreck buggy now uses
@@ -3541,6 +3618,12 @@ function renderMorph() {
   const mPitch = buggy.pitchOut * postureK + morphPitch + shipPitch;
   const mRoll = buggy.rollOut * postureK * (1 - 0.8 * buggy.morphS) + shipRoll;
   {
+    // The buffer must CONTAIN the sprite before it is drawn into. At ROVER_SCALE this
+    // never grows -- 200 rolled specs x three forms peak at 58.5 x 37.4 in a 96 x 84
+    // buffer -- but the scale becomes ROVER_SCALE * ZVR in S2c, where the widest
+    // procedural ship at the walker lens reaches 129.2 x 85.2 and would otherwise lose
+    // its wingtips on some seeds, in one form, during one transient.
+    ensureMorphBuffer(liveFaces, ROVER_SCALE);
     renderRoverSprite(roverBuf, liveFaces, RC, {
       heading: buggy.heading,
       pitch: mPitch,
@@ -4246,6 +4329,8 @@ function __placeForCapture(x, y, opts = {}) {
 }
 
 export { __placeForCapture };
+// exported for the headless containment gate, not for the runtime
+export { morphBound, morphBufferSize };
 
 export {
   elevAt,

@@ -517,6 +517,32 @@ golden move at the end:
 - **S2b** -- the buffer sized from the LIVE PROJECTED EXTENT of the actual faces,
   anchor derived. Mandatory per the 129.2 x 85.2 overflow above, and it must gate
   against rolled specs in all three forms, not the starter. **Parity must not move.**
+- **S2b -- SHIPPED 2026-07-24.** The buffer is sized from the live faces, GROW-ONLY
+  from the authored 96 x 84 / anchor 54 floor. Growing only matters in S2c -- at
+  today's `ROVER_SCALE` every one of 360 checked morphs still fits the floor exactly,
+  which is *why* **PARITY HELD 25/25**. `morphBound` is a deliberately conservative
+  cylinder bound computed from the faces, and the anchor moves ONLY when growth forces
+  it, because it is a semantic point (where the machine meets the ground) rather than a
+  property of the bounding box.
+  New gate `morph-buffer-fit` (6 asserts, OWNERS: MORPH) runs **HEADLESS over 363
+  cases** -- the starter plus 120 rolled specs, each in buggy / walker / ship -- and
+  projects with the rasteriser's own arithmetic rather than a copy of the sizing rule,
+  so a bug in the rule cannot hide behind a matching bug in the check. It asserts
+  nothing throws, the bound never underestimates the real extent at any of 48 headings,
+  and **the sized buffer contains the sprite at the worst live scale S2c will use**.
+  **Three wrong diagnoses before the real one, all recorded because the order matters.**
+  Parity moved on every RS 2 scenario and all three COMBAT frames. I first blamed the
+  anchor being recomputed per frame -- pinned it to growth, hashes IDENTICAL, wrong. I
+  then had the probe say the buffer computed to exactly 96 x 84 with no growth at all,
+  which seemed to exonerate the change entirely. Stashing it gave 25/25, so it WAS the
+  change. The cause was `Math.ceil(84 / 8) * 8 = 88`: **the 8px quantisation was applied
+  to the COMPARISON, not just the allocation**, so the buffer grew four pixels on the
+  first frame and every frame after, and the blit scales by the buffer's height.
+  **The headless gate could not see it** -- it tests the sizing RULE in isolation and
+  says nothing about how `ensureMorphBuffer` uses it. Only the golden caught it. A
+  sixth assert now holds the allocation itself, but the division of labour is the
+  lesson: a pure-function gate proves the rule, and only a rendered frame proves the
+  wiring.
 - **S2c** -- the switch to `ROVER_SCALE * ZVR` with squash and lean baked (the
   foundation for that shipped and is proven inert), `tiltBuf` retired. **This one
   moves pixels at RS 1 too**, so it gets a gallery and Mac's eye BEFORE any
