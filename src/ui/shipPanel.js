@@ -15,6 +15,20 @@ import { PALETTE } from './cockpitHud.js';
 import { MODULES, occupancy, hasCell, GRID_COLS, GRID_ROWS } from '../vessel/moduleModel.js';
 import { drawText, measureText, GLYPH_H } from './pixelText.js';
 import { drawRoomInterior } from './shipRooms.js';
+// the ten graded types, mirrored for the palette's LOCKED read (moduleEffects
+// owns the list; importing it here would drag vessel logic into the painter)
+const GRADED_TYPES_UI = [
+  'command',
+  'engine',
+  'reactor',
+  'gunnery',
+  'sensors',
+  'quarters',
+  'galley',
+  'workshop',
+  'cargo',
+  'hangar',
+];
 import { drawCrewFigure, drawCarriedFigure } from './vesselCrew.js';
 import {
   clamp01,
@@ -488,23 +502,48 @@ function drawBuildPalette(ctx, L, opts, bandY, bandH) {
     // a PLACED graded module's chip changes job (Grade Arc S5): its grade
     // letter fills the face and a plain tap UPGRADES it -- free for now
     // (Mac, Q11); structural chips keep stacking.
-    const placedM = opts.placedByType ? opts.placedByType[types[i]] : null;
+    // ── THE CHIP WEARS THE MODULE (Module Unlock Arc S3, Mac) ──────────────
+    // The face draws the REAL room interior, the same renderer the ship grid
+    // uses, so a chip looks like the thing it builds instead of a letter. The
+    // GRADE sits top-left. A LOCKED type is drawn dark and unlit with its
+    // unlock price, because it is not yet yours.
+    const type = types[i];
+    const owned = opts.unlocks ? opts.unlocks[type] : null;
+    const locked = GRADED_TYPES_UI.includes(type) && !owned;
     ctx.fillStyle = amberB(0.1 * tier + 0.04);
     ctx.fillRect(ix, top, chipW, chipH);
-    ctx.strokeStyle = amberB(0.6 * tier + 0.2);
+    ctx.save();
+    ctx.globalAlpha = locked ? 0.22 : 1;
+    drawRoomInterior(ctx, type, ix, top, chipW, chipH, opts.t || 0);
+    ctx.restore();
+    ctx.strokeStyle = locked ? 'rgba(150,108,58,0.35)' : amberB(0.6 * tier + 0.2);
     ctx.lineWidth = 1;
     ctx.strokeRect(ix + 0.5, top + 0.5, chipW - 1, chipH - 1);
-    if (placedM) {
-      drawText(ctx, String(placedM.grade || 'E'), ix + chipW / 2, top + chipH / 2 - GLYPH_H / 2, {
-        scale: 2,
-        align: 'center',
-        color: amberB(0.9),
-      });
-      drawText(ctx, 'UP', ix + chipW / 2, top + chipH - GLYPH_H - 3, {
+    if (owned) {
+      // the grade, top-left, over its own plate so the room art cannot eat it
+      const gw = measureText(String(owned), { scale: 1, tracking: 1 }).w;
+      ctx.fillStyle = 'rgba(12,8,3,0.78)';
+      ctx.fillRect(ix + 1, top + 1, gw + 5, GLYPH_H + 4);
+      drawText(ctx, String(owned), ix + 3, top + 3, {
         scale: 1,
-        align: 'center',
-        color: amber(0.5),
+        color: amberB(0.95),
+        align: 'left',
+        baseline: 'top',
+        tracking: 1,
       });
+    } else if (locked) {
+      const cost = opts.nextCost ? opts.nextCost[type] : null;
+      if (cost) {
+        const label = cost.qty + ' ' + String(cost.id).toUpperCase();
+        const lw = measureText(label, { scale: 1, tracking: 1 }).w;
+        drawText(ctx, label, Math.round(ix + chipW / 2 - lw / 2), top + chipH / 2 - GLYPH_H / 2, {
+          scale: 1,
+          color: amber(0.66),
+          align: 'left',
+          baseline: 'top',
+          tracking: 1,
+        });
+      }
     }
     drawText(ctx, def.name, ix + chipW / 2, top + chipH + 2, {
       scale: 1,
@@ -647,8 +686,57 @@ export function renderShipPanel(ctx, W, H, cfg, ship, opts = {}) {
     if (tab === 'BUILD') drawBuildPalette(ctx, L, opts, schemY1, stripH);
     else drawPortraitStrip(ctx, L, opts, schemY1, stripH);
   }
+  // the info popup is an OVERLAY, drawn last over whatever the panel shows --
+  // never a replacement for the strip beneath it
+  if (opts.info) drawModuleInfo(ctx, L, opts.info);
 
   drawTabToggle(ctx, L, opts, tab);
 
   endConsolePanel(ctx, L);
+}
+
+// ── THE MODULE INFO POPUP (Module Unlock Arc S3) ─────────────────────────────
+// Opened by DOUBLE-tapping a chip. Says what the module is, what this run owns
+// of it, what the next step costs, and whether anybody is working it. Any tap
+// dismisses it, so it never traps the player.
+function drawModuleInfo(ctx, L, info) {
+  const w = Math.min(190, L.w - 24),
+    h = 92;
+  const x = Math.round(L.x + (L.w - w) / 2),
+    y = Math.round(L.y + (L.h - h) / 2);
+  ctx.fillStyle = 'rgba(8,5,2,0.93)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = amberB(0.7);
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+  drawText(ctx, info.name, x + 8, y + 8, {
+    scale: 2,
+    color: amberB(0.95),
+    align: 'left',
+    baseline: 'top',
+    tracking: 1,
+  });
+  const lines = [
+    info.grade ? 'GRADE ' + info.grade : 'LOCKED',
+    info.next
+      ? (info.grade ? 'NEXT ' + info.next.grade : 'UNLOCK') +
+        ': ' +
+        info.next.qty +
+        ' ' +
+        String(info.next.id).toUpperCase()
+      : 'AT THE CEILING',
+    info.placed ? (info.seated ? 'MANNED' : 'INSTALLED, UNMANNED') : 'NOT INSTALLED',
+  ];
+  let ly = y + 8 + GLYPH_H * 2 + 6;
+  for (const line of lines) {
+    drawText(ctx, line, x + 8, ly, {
+      scale: 1,
+      color: amber(0.72),
+      align: 'left',
+      baseline: 'top',
+      tracking: 1,
+    });
+    ly += GLYPH_H + 4;
+  }
 }

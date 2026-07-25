@@ -25,6 +25,9 @@ import { renderWorkshopPanel } from './workshopPanel.js';
 import { refineOnce, forgePlus } from '../inventory/refining.js';
 import { equip } from '../game/morphRoster.js';
 import { spendStack } from '../inventory/stacks.js';
+
+// how long after a chip tap a second one still counts as a DOUBLE tap
+const DOUBLE_TAP_S = 0.32;
 import {
   hangarSlotsFor,
   canPlace,
@@ -113,6 +116,12 @@ export class ShipPanelController {
     // ── WORKSHOP VIEW (S6): the second feature panel, the hangar's sibling.
     this.workshop = false;
     this._workshopRects = null;
+    // ── THE INFO POPUP (Module Unlock Arc S3, Mac) ── a DOUBLE tap on a chip
+    // opens it; a single tap still buys the next step. `_tapAt` remembers the
+    // last chip and when, so the second tap is recognised without swallowing
+    // the first one's purchase.
+    this.info = null;
+    this._tapAt = { chip: -1, t: -1 };
   }
 
   // A crew member STATIONED at any hangar module. The gate on every hangar action: an
@@ -129,6 +138,28 @@ export class ShipPanelController {
    * 2026-07-24). Pure action, headlessly testable: refuses an unplaced or
    * structural type and the S+ cap with the error tone, climbs with confirm.
    */
+  /** Open the module information popup (double tap). */
+  openInfo(type) {
+    if (!MODULES[type]) return null;
+    const unlocks = this._unlocks();
+    this.info = {
+      type,
+      name: MODULES[type].name,
+      grade: unlocks[type] || null,
+      next: nextUpgradeCost(unlocks, type),
+      placed: !!findModule(this.ship, type),
+      seated: !!(this._roster() || []).find((sf) => sf && sf.alive && sf.seat === type),
+    };
+    playUiOpen();
+    return this.info;
+  }
+
+  closeInfo() {
+    if (!this.info) return;
+    this.info = null;
+    playUiTap();
+  }
+
   /** The vessel's unlock ledger (which module types this run owns, and at what grade). */
   _unlocks() {
     const ship = this._game && this._game.ship;
@@ -181,6 +212,12 @@ export class ShipPanelController {
     if (!this.workshop) return;
     this.workshop = false;
     this._workshopRects = null;
+    // ── THE INFO POPUP (Module Unlock Arc S3, Mac) ── a DOUBLE tap on a chip
+    // opens it; a single tap still buys the next step. `_tapAt` remembers the
+    // last chip and when, so the second tap is recognised without swallowing
+    // the first one's purchase.
+    this.info = null;
+    this._tapAt = { chip: -1, t: -1 };
     playUiTap();
   }
 
@@ -220,6 +257,12 @@ export class ShipPanelController {
     // ── WORKSHOP VIEW (S6): the second feature panel, the hangar's sibling.
     this.workshop = false;
     this._workshopRects = null;
+    // ── THE INFO POPUP (Module Unlock Arc S3, Mac) ── a DOUBLE tap on a chip
+    // opens it; a single tap still buys the next step. `_tapAt` remembers the
+    // last chip and when, so the second tap is recognised without swallowing
+    // the first one's purchase.
+    this.info = null;
+    this._tapAt = { chip: -1, t: -1 };
     playUiClose();
   }
 
@@ -275,6 +318,12 @@ export class ShipPanelController {
     // ── WORKSHOP VIEW (S6): the second feature panel, the hangar's sibling.
     this.workshop = false;
     this._workshopRects = null;
+    // ── THE INFO POPUP (Module Unlock Arc S3, Mac) ── a DOUBLE tap on a chip
+    // opens it; a single tap still buys the next step. `_tapAt` remembers the
+    // last chip and when, so the second tap is recognised without swallowing
+    // the first one's purchase.
+    this.info = null;
+    this._tapAt = { chip: -1, t: -1 };
     playUiClose();
   }
   toggle() {
@@ -315,9 +364,16 @@ export class ShipPanelController {
     // the palette needs to know which graded modules stand PLACED so a chip
     // can wear its grade and switch to the UPGRADE job (Grade Arc S5)
     o.placedByType = {};
+    // the palette reads the LEDGER (what this run owns) and the live price of
+    // each next step, so a locked chip can show what it would cost
+    o.unlocks = this._unlocks();
+    o.info = this.info;
+    o.nextCost = {};
     for (const t of GRADED_TYPES) {
       const m = findModule(this.ship, t);
       if (m) o.placedByType[t] = m;
+      const c = nextUpgradeCost(o.unlocks, t);
+      if (c) o.nextCost[t] = c;
     }
     o.buildGhost = this.buildGhost;
     o.removeHint = this.removeHint;
@@ -483,6 +539,13 @@ export class ShipPanelController {
   pointerDown(bx, by) {
     this._pt = { x: bx, y: by };
     if (!this.active) return false;
+
+    // The INFO popup owns the frame while it is up: ANY tap dismisses it,
+    // above even the tab toggle, so it can never trap the player.
+    if (this.info) {
+      this.closeInfo();
+      return true;
+    }
 
     // subtab toggle (either mode)
     const tg = this._tabAt(bx, by);
@@ -697,10 +760,19 @@ export class ShipPanelController {
       // A plain TAP (no drag) on a PLACED graded module's chip UPGRADES it --
       // free for now (Mac, Q11, 2026-07-24); the cost hook waits on his call.
       if (this.palettePending.chip >= 0) {
-        // A plain TAP buys the next step: the unlock when locked, the next
-        // rung when owned. Structural chips are never upgradable.
-        const type = MODULE_KEYS[this.palettePending.chip];
-        if (GRADED_TYPES.includes(type)) this.upgradeType(type);
+        const chip = this.palettePending.chip;
+        const type = MODULE_KEYS[chip];
+        const now = this._t;
+        const isDouble = this._tapAt.chip === chip && now - this._tapAt.t <= DOUBLE_TAP_S;
+        if (isDouble) {
+          this.openInfo(type);
+          this._tapAt = { chip: -1, t: -1 }; // a third tap starts fresh
+        } else {
+          // A plain TAP buys the next step: the unlock when locked, the next
+          // rung when owned. Structural chips are never upgradable.
+          if (GRADED_TYPES.includes(type)) this.upgradeType(type);
+          this._tapAt = { chip, t: now };
+        }
       }
       this.palettePending = null;
       return;

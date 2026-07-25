@@ -1,6 +1,6 @@
 # Module Unlock Arc
 
-**Status:** IN PROGRESS (opened 2026-07-24). All of it is Mac's brief.
+**Status:** COMPLETE (2026-07-24, S1-S3). All of it is Mac's brief.
 
 ## The shape
 
@@ -83,5 +83,29 @@ Ten modules fully climbed is ~730 raw: a campaign, not a checklist.
   It sits in the orphans KNOWN list pending Mac's word: wire it to the crew
   figures, or delete it.
 
-- **S3 -- the chip surface.** Grade top-left; the chip icon shows the REAL
-  module visual rather than a glyph; double-tap opens an information popup.
+- **S3 SHIPPED 2026-07-24 -- the chip surface. THE ARC IS COMPLETE.** Each
+  chip now draws the REAL room interior through `drawRoomInterior` -- the same
+  renderer the ship grid uses -- so a chip looks like the thing it builds
+  instead of a letter. The GRADE sits top-left on its own plate so the room art
+  cannot eat it; a LOCKED chip is drawn dark and unlit with its unlock price on
+  the face. The painter is fed the ledger and the live price of every next step.
+  **DOUBLE-TAP opens an information popup** (name, owned grade or LOCKED, the
+  next step's cost, and whether the module is installed and manned); a single
+  tap still buys, and the double-tap window is 0.32s. Any tap dismisses the
+  popup, checked above even the tab toggle so it can never trap the player.
+  Gate at 23 assertions. 110/110.
+
+  **A REGRESSION I caused and caught, on the record.** The popup's draw call
+  first landed BETWEEN an `if` and its `else`, hijacking the strip's branch --
+  so the popup REPLACED the portrait strip instead of overlaying it, and the
+  strip drew on the BUILD tab where the palette belongs. Fixed by making the
+  popup a true overlay drawn last, and both halves are now gate-proven
+  (the paint exists; the if/else pairing is intact), each red-proven.
+
+  **And a third coarse probe caught.** The first double-tap leg called
+  `openInfo` directly, so severing the double-tap DETECTION left it green. The
+  leg now drives the real pointer path -- `_paletteChip`, the pending tap, the
+  window -- by supplying the palette geometry the controller reads, plus a
+  companion leg proving two taps FAR APART are two purchases rather than a
+  popup. Same class as the S2 displacement pin and the S3 injured-render leg:
+  an assertion that could not see the thing it guarded.

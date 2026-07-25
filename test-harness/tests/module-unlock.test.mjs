@@ -12,11 +12,28 @@ import {
 } from '../../src/vessel/moduleEffects.js';
 import { startingShip } from '../../src/vessel/moduleModel.js';
 import { ShipPanelController } from '../../src/ui/shipPanelController.js';
+import { MODULES } from '../../src/vessel/moduleModel.js';
 import { createGameState } from '../../src/game/gameState.js';
 import { serializeGame, restoreGame } from '../../src/game/saveGame.js';
 import { addStack, countStack } from '../../src/inventory/stacks.js';
 import { LADDER } from '../../src/grade/ladder.js';
-import { harness } from '../lib/harness.mjs';
+import { readFileSync } from 'node:fs';
+import { harness, stripCode } from '../lib/harness.mjs';
+
+const stubCtx = () => {
+  const noop = () => {};
+  return new Proxy(
+    {
+      canvas: { width: 320, height: 200 },
+      measureText: () => ({ width: 10 }),
+      createLinearGradient: () => ({ addColorStop: noop }),
+      createRadialGradient: () => ({ addColorStop: noop }),
+      createPattern: () => null,
+      getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+    },
+    { get: (t, k) => (k in t ? t[k] : noop), set: () => true },
+  );
+};
 
 const t = harness('module-unlock');
 const ok = t.ok;
@@ -159,6 +176,118 @@ ok('the seeded crew survives the save round trip, seat and all', () => {
   const g = createGameState(0xabc);
   const back = restoreGame(serializeGame(g));
   return back.crew.starfarers.length === 1 && back.crew.starfarers[0].seat === 'command';
+});
+
+// ── S3: THE CHIP SURFACE ──────────────────────────────────────────────────
+const panelSrc = stripCode(
+  readFileSync(new URL('../../src/ui/shipPanel.js', import.meta.url), 'utf8'),
+);
+ok('the popup is PAINTED, and as an overlay -- never replacing the strip', () => {
+  // Regression guard (S3): the popup line first landed BETWEEN an if and its
+  // else, so it hijacked the strip's branch -- the crew vanished behind it.
+  const call = /if \(opts\.info\) drawModuleInfo\(ctx, L, opts\.info\);/.test(panelSrc);
+  const strip = /if \(tab === 'BUILD'\) drawBuildPalette\([^)]*\);\s*else drawPortraitStrip\(/.test(
+    panelSrc,
+  );
+  return call && strip && /function drawModuleInfo\(/.test(panelSrc);
+});
+
+ok('the chip draws the REAL room interior, not a letter', () => {
+  return (
+    /drawRoomInterior\(ctx, type, ix, top, chipW, chipH/.test(panelSrc) &&
+    !/String\(placedM\.grade/.test(panelSrc)
+  );
+});
+
+ok('the grade sits TOP-LEFT on its own plate; a locked chip shows its price', () => {
+  return (
+    /drawText\(ctx, String\(owned\), ix \+ 3, top \+ 3/.test(panelSrc) &&
+    /cost\.qty \+ ' ' \+ String\(cost\.id\)/.test(panelSrc)
+  );
+});
+
+ok('the painter is fed the ledger and the live price of every next step', () => {
+  const g = rich(20);
+  const c = new ShipPanelController(g);
+  c.open();
+  c.tab = 'BUILD';
+  c.render(stubCtx(), 320, 200, {});
+  return c.opts.unlocks.command === 'E' && c.opts.nextCost.hangar.qty === 8;
+});
+
+ok('the TAP PATH itself: two quick chip taps open the popup, one buys', () => {
+  // The controller reads the palette's geometry off opts.layout, so the rig
+  // supplies it directly. This drives the REAL pointer path -- _paletteChip,
+  // the pending tap, the double-tap window -- rather than calling openInfo.
+  const g = rich(24);
+  const c = new ShipPanelController(g);
+  c.open();
+  c.tab = 'BUILD';
+  c._progress = 1;
+  const chipIdx = Object.keys(MODULES).indexOf('hangar');
+  const pl = { x: 0, y: 0, w: 400, h: 40, padX: 0, pitch: 20, chipW: 18, scroll: 0, count: 20 };
+  c.opts.layout = { palette: pl, panelTop: 0, panelTopFull: 0 };
+  const cx = chipIdx * pl.pitch + pl.chipW / 2;
+  const tap = () => {
+    c.pointerDown(cx, 10);
+    c.pointerUp();
+  };
+  tap(); // the first tap BUYS the unlock
+  const bought = c._unlocks().hangar === 'E';
+  const noPopupYet = c.info === null;
+  tap(); // the second, inside the window, OPENS the popup
+  return bought && noPopupYet && !!c.info && c.info.type === 'hangar';
+});
+
+ok('two taps FAR APART are two purchases, not a popup', () => {
+  const g = rich(25);
+  const c = new ShipPanelController(g);
+  c.open();
+  c.tab = 'BUILD';
+  c._progress = 1;
+  const chipIdx = Object.keys(MODULES).indexOf('hangar');
+  const pl = { x: 0, y: 0, w: 400, h: 40, padX: 0, pitch: 20, chipW: 18, scroll: 0, count: 20 };
+  c.opts.layout = { palette: pl, panelTop: 0, panelTopFull: 0 };
+  const cx = chipIdx * pl.pitch + pl.chipW / 2;
+  c.pointerDown(cx, 10);
+  c.pointerUp();
+  c._t += 5; // well past the double-tap window
+  c.pointerDown(cx, 10);
+  c.pointerUp();
+  return c.info === null && c._unlocks().hangar === 'D';
+});
+
+ok('DOUBLE tap opens the info popup; a single tap still buys', () => {
+  const g = rich(21);
+  const c = new ShipPanelController(g);
+  const info = c.openInfo('reactor');
+  return (
+    info.name === 'REACTOR' &&
+    info.grade === null &&
+    info.next.grade === 'E' &&
+    info.placed === false &&
+    c.info === info
+  );
+});
+
+ok('the popup reports what this run owns and whether anybody works it', () => {
+  const g = rich(22);
+  const c = new ShipPanelController(g);
+  c.upgradeType('command'); // E -> D on the owned COMMAND
+  const info = c.openInfo('command');
+  return (
+    info.grade === 'D' && info.placed === true && info.seated === true && info.next.grade === 'C'
+  );
+});
+
+ok('any tap dismisses the popup rather than trapping the player', () => {
+  const g = rich(23);
+  const c = new ShipPanelController(g);
+  c.open();
+  c.render(stubCtx(), 320, 200, {});
+  c.openInfo('galley');
+  c.pointerDown(5, 5);
+  return c.info === null;
 });
 
 t.done();
