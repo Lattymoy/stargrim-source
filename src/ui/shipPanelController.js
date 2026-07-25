@@ -10,7 +10,7 @@
 // directly against the layout renderShipPanel hands back.
 
 import { renderShipPanel } from './shipPanel.js';
-import { MODULES, moduleAt, placeValid, removeValid } from '../vessel/moduleModel.js';
+import { MODULES, hasSeat, moduleAt, placeValid, removeValid } from '../vessel/moduleModel.js';
 import {
   syncCrewToRoster,
   stepCrew,
@@ -399,7 +399,11 @@ export class ShipPanelController {
     const mi = moduleAt(this.ship, Math.floor(c.col), Math.floor(c.row));
     if (mi < 0) return -1;
     const m = this.ship[mi];
-    if (m.type === 'lift' || m.type === 'corridor') return -1;
+    // NO SEAT, NO OPERATOR: a module with no work pose is capacity-only, so
+    // it cannot be manned -- and must not earn a stationed-hand bonus by
+    // accepting one (audit 2026-07-24i: CARGO was taking a P5+ grade step
+    // from a hand at a post that does not exist).
+    if (!hasSeat(m.type)) return -1;
     const taken = this.crew.some((k, j) => j !== this.carry && !k.stored && k.home === mi);
     return taken ? -1 : mi;
   }
@@ -408,11 +412,22 @@ export class ShipPanelController {
     return this._roster().find((sf) => sf && sf.id === k.sfId) || null;
   }
 
-  /** Seat a figure at a module AND stamp the record that owns the seat. */
+  /**
+   * Seat a figure at a module AND stamp the record that owns the seat.
+   * ONE HAND PER POST is enforced here, not just at the drop target: whoever
+   * held this post is relieved first, so the invariant is true however the
+   * seat was taken.
+   */
   _seat(k, modIdx) {
+    const m = this.ship[modIdx];
+    if (!m || !hasSeat(m.type)) return false;
+    for (const other of this.crew) {
+      if (other !== k && !other.stored && other.home === modIdx) this._unseat(other);
+    }
     placeCrew(k, this.ship, modIdx);
     const sf = this._recordOf(k);
-    if (sf) sf.seat = this.ship[modIdx] ? this.ship[modIdx].type : null;
+    if (sf) sf.seat = m.type;
+    return true;
   }
 
   /** Return a figure to the strip and clear its record's seat. */

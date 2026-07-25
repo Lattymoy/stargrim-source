@@ -18,6 +18,8 @@ import {
   rollShiftK,
 } from '../../src/vessel/moduleEffects.js';
 import { gradeValue } from '../../src/grade/ladder.js';
+import { cargoSlotsFor } from '../../src/vessel/moduleEffects.js';
+import { sanitizeStarfarer } from '../../src/starfarer/generator.js';
 import { harness } from '../lib/harness.mjs';
 
 const t = harness('crew-unification');
@@ -162,6 +164,53 @@ ok('rollShiftK feeds the roster through without the caller lifting a finger', ()
   g.crew.starfarers[0].prof = 7;
   g.crew.starfarers[0].seat = 'engine';
   return rollShiftK(g) > bare;
+});
+
+// ── AUDIT 2026-07-24i: the three invariants the unification needed ────────
+ok('NO SEAT, NO OPERATOR: a seatless module refuses a hand and earns no step', () => {
+  const { g, c } = rig(1);
+  g.ship.modules.push({ type: 'cargo', col: 0, row: 6, w: 2, h: 2, grade: 'C' });
+  const ci = c.ship.findIndex((m) => m.type === 'cargo');
+  const refused = c._seat(c.crew[0], ci) === false;
+  // and the drop target refuses it too, so the UI cannot offer what the model forbids
+  const noTarget = c._dropTarget({ col: c.ship[ci].col + 0.5, row: c.ship[ci].row + 0.5 }) === -1;
+  return refused && noTarget && cargoSlotsFor(g.ship.modules, g.crew.starfarers) === 12;
+});
+
+ok('ONE HAND PER POST: seating a second relieves the first', () => {
+  const { g, c } = rig(2);
+  const ri = idxOf(c, 'reactor');
+  c._seat(c.crew[0], ri);
+  c._seat(c.crew[1], ri);
+  return (
+    g.crew.starfarers.filter((sf) => sf.seat === 'reactor').length === 1 &&
+    g.crew.starfarers[0].seat === null &&
+    c.crew.filter((k) => !k.stored).length === 1
+  );
+});
+
+ok('a corrupt save with TWO records on one post resolves at the reconcile', () => {
+  const { g } = rig(2);
+  g.crew.starfarers.forEach((sf) => (sf.seat = 'engine'));
+  const c = new ShipPanelController(g);
+  return (
+    g.crew.starfarers.filter((sf) => sf.seat === 'engine').length === 1 &&
+    c.crew.filter((k) => !k.stored).length === 1
+  );
+});
+
+ok('a seat pointing at a SEATLESS type is dropped, not honoured', () => {
+  const { g } = rig(1);
+  g.crew.starfarers[0].seat = 'cargo';
+  const c = new ShipPanelController(g);
+  return g.crew.starfarers[0].seat === null && c.crew[0].stored === true;
+});
+
+ok('the MEDBAY rename follows the RECORD: a legacy hand keeps their post', () => {
+  const sf = generate(321);
+  sf.seat = 'medbay';
+  sanitizeStarfarer(sf);
+  return sf.seat === 'workshop';
 });
 
 t.done();

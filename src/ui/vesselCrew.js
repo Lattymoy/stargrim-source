@@ -9,7 +9,7 @@
 // coords; rendering takes a screen position + scale the host computes from its
 // own cell↔pixel mapping. So both surfaces drive the same functions.
 
-import { MODULES, occupancy, hasCell, workCell, findPath } from '../vessel/moduleModel.js';
+import { MODULES, hasSeat, occupancy, hasCell, workCell, findPath } from '../vessel/moduleModel.js';
 import { buildFigure, FIGURE_H } from './figure.js';
 import { renderRoverSprite } from '../morph/rover.js';
 
@@ -69,15 +69,22 @@ export function syncCrewToRoster(crew, ship, starfarers) {
   const live = (starfarers || []).filter((sf) => sf && sf.alive);
   const byId = new Map((crew || []).map((k) => [k.sfId, k]));
   const out = [];
+  const claimed = new Set(); // ONE HAND PER POST, enforced here so it holds
   for (const sf of live) {
     const k = byId.get(sf.id) || makeCrewFigure(sf);
     k.callsign = sf.name || k.callsign;
-    // the record owns the seat; the figure follows it
-    const idx = sf.seat ? ship.findIndex((m) => m && m.type === sf.seat) : -1;
-    if (idx >= 0 && MODULES[ship[idx].type] && MODULES[ship[idx].type].pose) {
+    // The record owns the seat; the figure follows it -- but only if the post
+    // is real (a seatless module has no station to stand at) and still free.
+    // A save carrying two records on one post, or a hand on a module that has
+    // since been removed or renamed, resolves HERE rather than silently
+    // picking a winner deep inside an effect lookup.
+    const idx = sf.seat && hasSeat(sf.seat) ? ship.findIndex((m) => m && m.type === sf.seat) : -1;
+    if (idx >= 0 && !claimed.has(sf.seat)) {
+      claimed.add(sf.seat);
       if (k.home !== idx || k.stored) placeCrew(k, ship, idx);
-    } else if (!k.stored) {
-      storeCrew(k);
+    } else {
+      sf.seat = null; // the claim did not survive: the record loses it too
+      if (!k.stored) storeCrew(k);
     }
     out.push(k);
   }

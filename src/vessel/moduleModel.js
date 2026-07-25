@@ -59,6 +59,16 @@ export const MODULES = {
   lift: { name: 'LIFT', base: 1, color: '#8a9ab0', pose: null, lane: 'structural' },
 };
 
+/**
+ * Does this module type have a WORK SEAT? The pose IS the seat: a module with
+ * no work pose is capacity-only ("no seat, no operator" -- [[Vessel
+ * Management]]), so nobody can be stationed there and it earns no
+ * stationed-hand bonus. Structural pieces are seatless for the same reason.
+ */
+export function hasSeat(type) {
+  return !!(MODULES[type] && MODULES[type].pose);
+}
+
 // ── HANGAR -> MORPH SLOTS ─────────────────────────────────────────────────────────────────
 // Capacity is the HANGAR module's GRADE, resolved by moduleEffects.hangarSlotsFor
 // (Grade Arc S5). The old COUNT model (one slot per installed hangar) is retired: its

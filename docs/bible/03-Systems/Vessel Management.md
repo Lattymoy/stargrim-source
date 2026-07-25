@@ -215,9 +215,10 @@ UI-interface refresh pass before moving to the next.
 
 - **Size:** 2×2.
 - **Starfarer slots:** None — **no seat, no operator** (the first capacity-only
-  module). Crew now spawn per **work seat** (`MODULES[type].pose` is truthy), not per
-  lane, so a seatless functional module gets no crew (`vesselCrew.initCrew`). Behaves
-  identically for every existing module (all non-structural ones have a pose).
+  module). The seat test is single-homed in `moduleModel.hasSeat` (the work pose IS
+  the seat), and since the [[Figure Record Unification Arc]] it is ENFORCED both ways:
+  a seatless module refuses a hand at the drop target AND at the model door, so it can
+  never earn a stationed-hand bonus by accepting an operator it has no post for.
 - **Required:** No. **Build multiple** to expand vessel storage — more CARGO = more
   capacity.
 - **Function:** the ship-hold stash made physical ([[Inventory]]); each module adds
@@ -238,10 +239,14 @@ These hold for every module interior, not just one:
   UP to open, driven by how close a **walking** crew is to that corner (shut
   otherwise; stationed/idle crew don't trigger it). Generic, so any module gets them;
   walkable modules (corridor, CARGO) rely on this for pass-through.
-- **Crew spawn per seat.** A crew spawns for any module with a **work pose**
-  (`MODULES[type].pose` truthy), not per lane (`vesselCrew.initCrew`) — seatless
-  functional modules (CARGO) and structural pieces get none. (Behaviour-identical for
-  every existing crewed module; all non-structural ones have a pose.)
+- **The crew ARE the starfarers** (Mac, 2026-07-24,
+  [[Figure Record Unification Arc]]). A figure exists per LIVING recruited starfarer — not per work seat — and it
+  starts STORED: a module is worked only if somebody is actually standing at it. The
+  RECORD owns its seat, keyed by module **type** (graded modules build once, so the
+  type is unique and survives module re-indexing), and `syncCrewToRoster` reconciles
+  figures against the roster on construction and every open, so hires, deaths and
+  injuries all land without a bespoke event. Two invariants hold by construction:
+  **no seat, no operator** and **one hand per post**.
 - **Console interaction is back-on; walking is profile.** An operator working a
   console faces **back-on** (`heading: 0`); while walking it faces **left/right**
   (profile). The HANGAR tech runs a **two-station patrol** — works one console

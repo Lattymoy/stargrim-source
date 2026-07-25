@@ -270,6 +270,11 @@ export function sanitizeStarfarer(survivor) {
   if (typeof survivor.alive !== 'boolean') survivor.alive = true;
   if (typeof survivor.deployed !== 'boolean') survivor.deployed = false;
   if (!('seat' in survivor)) survivor.seat = null;
+  if (survivor.seat === 'medbay') survivor.seat = 'workshop';
+  // The MEDBAY -> WORKSHOP rename (Grade Arc S6) converted the module at the
+  // load door but left a record's seat string pointing at the old name, so a
+  // stationed hand silently lost their post -- and their Proficiency -- on
+  // the next reconcile. The seat follows the rename here (audit 2026-07-24i).
   if (!survivor.id) survivor.id = `sf_${(survivor.seed | 0) >>> 0}`;
 
   // Personality — must be a known one. Flavor only since the marks retirement
