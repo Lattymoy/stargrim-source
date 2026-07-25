@@ -50,6 +50,16 @@
 //     foreground start): 22.74% and it SPREAD into the band below (0.25 -> 9.27).
 //     So the seam is genuinely involved and HL is load-bearing -- but the defect is
 //     not simply that the seam exists in the wrong place.
+//   - the VISUAL_CEILING_RISE discontinuity (visualZ jumps 36 the instant a sample
+//     crosses ROCK, and that boundary IS the ceiling silhouette): set to 0, the band
+//     is 5.67% -- unchanged. Not it. (Band 3 did improve 0.70 -> 0.02, so the rise
+//     costs a little rigidity further out, but it is not the horizon defect.)
+//   - raising the seam 12 lo rows, so the per-row solve owns MORE rows and the slab
+//     march owns fewer: the horizon band nearly CLEARS, 5.54 -> 0.57 -- but the band
+//     above it rises 0.70 -> 8.33. THE RESIDUAL FOLLOWS THE SEAM. Combined with the
+//     +12 result (22.74, spreading below) this makes HL a local MINIMUM, which is why
+//     it is load-bearing: the defect is the HANDOVER ITSELF, not where it sits, and
+//     relocating it only moves the damage. (2026-07-25)
 //   - starting the silhouette chain at BH instead of HL: far worse, 13.4%. HL is load-bearing
 //     for the layout, so the fix is not simply moving it.
 //
@@ -66,6 +76,15 @@
 // exactly. Naively moving the chain start is wrong -- and so is the obvious repair
 // (see the RULED OUT entry above): the fix must make the first slab's gradient extent
 // INVARIANT under a depth step, not merely derived from a different world point.
+//
+// WHERE IT STANDS (2026-07-25). The residual is GEOMETRY, it FOLLOWS THE SEAM, and HL
+// is a local minimum -- so the next work is to make the two passes agree ACROSS the
+// handover rather than to move or retune it. The asymmetry to attack: the per-row solve
+// gives every row its own world point, while the march paints a whole slab's rows from
+// ONE sample, and near the horizon a slab is only a few rows tall, so a one-row
+// quantisation of the slab's extent reassigns pixels between samples. Note the march's
+// per-row height term (h) is already correct for a WALL FACE -- so naively per-row
+// solving inside the march is wrong, and that is the trap in this direction.
 //
 // STILL OPEN (2026-07-25). A second, SEPARATE residual sits in the near band at 9.07%,
 // present identically with and without the horizon experiment, so it is its own defect
