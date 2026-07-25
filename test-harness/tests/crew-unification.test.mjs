@@ -9,6 +9,9 @@ import { ShipPanelController } from '../../src/ui/shipPanelController.js';
 import { syncCrewToRoster, makeCrewFigure } from '../../src/ui/vesselCrew.js';
 import { createGameState } from '../../src/game/gameState.js';
 import { generate } from '../../src/starfarer/generator.js';
+import { applySettlement } from '../../src/starfarer/wages.js';
+import { advanceTravel } from '../../src/game/travelClock.js';
+import { addStack } from '../../src/inventory/stacks.js';
 import {
   stationedProf,
   galleyDiscountFor,
@@ -316,6 +319,35 @@ ok('the QUARTERS cap counts LIVING crew: the bunks are the wall', () => {
   const full = st._underCap();
   g.crew.starfarers[0].alive = false; // a death frees a bunk
   return cap === 2 && full === false && st._underCap() === true;
+});
+
+// ── RESIDUALS RESOLVED (Mac, 2026-07-24) ──────────────────────────────────
+ok('a RECORD IS A PERSON: identity survives a payday', () => {
+  const g = createGameState(0x71);
+  const sf = g.crew.starfarers[0];
+  addStack(g.ship.cargo, 'glint', 999);
+  g.progress.systemsVisited = 4;
+  sf.lastPaidAt = 4;
+  sf.seat = 'command';
+  const prev = g.location.systemSeed;
+  g.location.systemSeed = 9999;
+  advanceTravel(g, prev);
+  return (
+    g.crew.starfarers[0] === sf && // the SAME object, not a stamped clone
+    sf.lastPaidAt === 5 &&
+    sf.seat === 'command'
+  );
+});
+
+ok('the slice stays pure where purity buys something: departed leave, active clears', () => {
+  const slice = { starfarers: [{ id: 'a', alive: true }, { id: 'b', alive: true }], activeId: 'b' };
+  const out = applySettlement(slice, { paid: [], departed: [{ id: 'b' }] }, 9);
+  return (
+    out !== slice &&
+    out.starfarers !== slice.starfarers &&
+    out.starfarers.length === 1 &&
+    out.activeId === null
+  );
 });
 
 t.done();

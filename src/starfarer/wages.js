@@ -104,14 +104,25 @@ export function settlePayroll(starfarers, systemsVisited, glintAvailable, discou
 
 /**
  * Apply a settlement to the roster slice: stamp the paid, remove the departed.
- * Returns a NEW slice; the input is untouched.
+ * Returns a NEW SLICE (a new array, a new wrapper) -- but the RECORDS inside
+ * it are the same objects.
+ *
+ * RECORD IDENTITY IS STABLE, deliberately (Unification residual, 2026-07-24).
+ * This used to replace every paid record with a shallow clone, which made a
+ * starfarer a different object after every payday. Since the [[Figure Record
+ * Unification Arc]] a record IS a person -- it owns a seat, an injury and a
+ * post -- and anything holding one across a travel tick would have been
+ * reading a corpse of the old object. The slice stays pure where purity buys
+ * something (the array and the activeId); the person does not get swapped out
+ * from under the game to stamp a pay date on them.
  */
 export function applySettlement(slice, settlement, systemsVisited) {
   const paidIds = new Set(settlement.paid.map((s) => s.id));
   const goneIds = new Set(settlement.departed.map((s) => s.id));
-  const starfarers = (slice.starfarers || [])
-    .filter((s) => !goneIds.has(s.id))
-    .map((s) => (paidIds.has(s.id) ? { ...s, lastPaidAt: systemsVisited } : s));
+  const starfarers = (slice.starfarers || []).filter((s) => !goneIds.has(s.id));
+  for (const s of starfarers) {
+    if (paidIds.has(s.id)) s.lastPaidAt = systemsVisited;
+  }
   // an active starfarer who walked out cannot stay active
   let activeId = slice.activeId;
   if (activeId != null && goneIds.has(activeId)) activeId = null;

@@ -1,6 +1,6 @@
 # Figure/Record Unification Arc
 
-**Status:** COMPLETE (2026-07-24, S1-S3). **Mac's ruling: option A --
+**Status:** COMPLETE (2026-07-24, S1-S3 + residuals). **Mac's ruling: option A --
 starfarers ARE the crew.** Closed by [[Codebase Audit 2026-07-24i]].
 
 ## The contradiction this arc closes
@@ -81,3 +81,30 @@ module already performs on every figure's `home`.
   surface is now asserted separately and each was red-proven on its own. Same
   class as the S2 displacement pin: an assertion that cannot see the thing it
   guards.
+
+---
+
+## Residuals resolved (Mac, 2026-07-24)
+
+Two loose ends the arc left, both closed rather than documented around:
+
+1. **A record is a person, so its identity holds.** `applySettlement` replaced
+   every PAID record with a shallow clone, so a starfarer became a different
+   object after each payday. Harmless while a record was just a bag of stats;
+   not harmless once it owns a seat, an injury and a post -- anything holding
+   one across a travel tick was reading the corpse of the old object. The
+   settlement now stamps the pay date IN PLACE. The slice stays pure where
+   purity buys something (a new array, the cleared activeId when the active
+   member walks out); the person is not swapped out to write a date on them.
+   Red-proven by restoring the clone.
+2. **The stargaze card's MARKS row could never populate.** Marks retired in
+   the [[Vestige Retirement Arc]], so the row rendered an em dash forever. It
+   now carries what a starter actually brings: their rolled weapon class and
+   the wage they will want. The scene's header comments still promised the six
+   stats and `getComputedStats`; both corrected.
+
+**Still open for Mac:** the stargaze screen itself. A run now SEEDS one random crew
+member (Module Unlock Arc S2) while stargaze still rolls three candidates to
+pick from -- so the two paths would hand the player two people. Either stargaze
+retires (random start, straight into the galaxy) or it becomes the way that one
+crew member is chosen. Not guessed.

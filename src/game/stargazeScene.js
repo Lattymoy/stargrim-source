@@ -4,13 +4,14 @@
 // The first scene of a new run: roll a selection of starter candidates
 // (the existing rollStarterCandidates — "choose from a selection of
 // starfarers"), show each with their generated identity (grade, personality,
-// the six stats, marks) and a distinct look (crew-rig + appearanceFor), and
+// the three Grade stats + their weapon) and a distinct look, and
 // let the player pick. The choice seeds the persistent roster via the existing
 // createRoster, then transitions into the galaxy map.
 //
 // Wire-as-is: this touches NO starfarer/roster internals. Appearance stays a
 // display-layer helper keyed off the seed (appearanceFor); stats come straight
-// from getComputedStats. Promoting appearance onto the record + a richer pick
+// off the record (the six-stat pipeline and getComputedStats retired
+// 2026-07-24, [[Vestige Retirement Arc]]). Promoting appearance onto the record + a richer pick
 // UI are "later" — this just closes the loop so a new game actually starts you
 // as someone you chose. See docs/bible/03-Systems/Starfarers.md, [[Shell Arc]].
 //
@@ -123,13 +124,18 @@ export class StargazeScene extends Scene {
             .join('   '),
         );
       }
-      const marks = (c.marks || []).map((m) => (m.label || m.id).replace(/_/g, ' '));
+      // The old MARKS row died with the vestige model (marks retired by Mac,
+      // [[Vestige Retirement Arc]] S2) and could only ever render an em dash.
+      // The line now carries what a starter actually brings: the weapon they
+      // were rolled with and the wage they will want.
       this._view.push({
         name: c.name,
         sub: `Grade ${c.grade} · ${c.personality.label}`,
         gender: String(c.gender),
         statLines,
-        marks: marks.length ? marks.join(', ') : '—',
+        note:
+          ((c.weapon && c.weapon.cls) || 'unarmed').toUpperCase() +
+          ` · ${c.wageGlint || 0} glint / ${c.payEvery || 1} sys`,
       });
     }
     this._layout(W);
@@ -210,7 +216,7 @@ export class StargazeScene extends Scene {
     ty += 4;
     ctx.fillStyle = '#bea078';
     ctx.font = '10px ui-monospace, monospace';
-    ctx.fillText(fitText(ctx, v.marks, maxW), tx, ty);
+    ctx.fillText(fitText(ctx, v.note, maxW), tx, ty);
   }
 
   pointerDown(id, clientX, clientY) {
