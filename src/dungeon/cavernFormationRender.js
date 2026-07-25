@@ -25,7 +25,7 @@
 //    declared PLAYER_HEIGHT_U. Nothing here is a typed constant that could
 //    drift from the renderer -- the yardstick error of 2026-07-24 was exactly
 //    that kind of typed constant.
-import { PIX } from './cavernTerrain.js';
+import { PIX, ZV, T_CT } from './cavernTerrain.js';
 import { PLAYER_HEIGHT_U } from './cavernPlayer.js';
 import { SPRITES } from './cavernBodies.js';
 import { buildFigure } from '../ui/figure.js';
@@ -140,6 +140,18 @@ export function createFormationRender({ field, view, formations, biome }) {
   // built once and REUSED, and a frame only writes two numbers into each.
   let prepared = null; // the reusable job list, sorted by world y
   let preparedKey = '';
+  // ── THE PROPS SNAP IN PHASE WITH THE GROUND, NOT WITH THE SCREEN ───────────
+  // (2026-07-25, Mac: "cavern prop jitter on character movement".) The terrain
+  // rasterises at a SNAPPED camera and then slides the whole image by the
+  // fraction the snap discarded, so the ground moves smoothly -- 0.79px every
+  // frame. The props were flooring to an ABSOLUTE PIX lattice, so they jumped a
+  // whole 3px at a time while the ground glided under them: rock that shivers
+  // against its own floor. Snapping to the terrain's own lattice instead --
+  // offset by the same discarded fraction -- puts every prop on the pixel grid
+  // it is standing on. Same lesson as the horizon seam: phase with the world,
+  // never with the display.
+  let phX = 0,
+    phY = 0;
 
   function prepare(R, s) {
     const { cellW, cellH, originX, originY, angles, variants, kinds } = R.man;
@@ -201,10 +213,18 @@ export function createFormationRender({ field, view, formations, biome }) {
         const j = prepared[i];
         const sx = view.projX(j.wx);
         const sy = view.projY(j.wy, j.z);
-        j.dx = Math.floor((sx - j.originX * s) / PIX) * PIX;
-        j.dy = Math.floor((sy - j.originY * s) / PIX) * PIX;
+        const ox = phX * ZV,
+          oy = phY * T_CT * ZV; // the terrain's own sub-pixel slide
+        j.dx = Math.floor((sx - j.originX * s + ox) / PIX) * PIX - ox;
+        j.dy = Math.floor((sy - j.originY * s + oy) / PIX) * PIX - oy;
       }
       return prepared;
+    },
+
+    /** the fraction the terrain's camera snap discarded, in world units */
+    setGroundPhase(dx, dy) {
+      phX = dx;
+      phY = dy;
     },
 
     /** draw them all, in their own fixed depth order */

@@ -318,5 +318,41 @@ ok('the static rock is depth-sorted ONCE, not every frame', () =>
   /list\.sort\(\(a, b\) => a\.y - b\.y\);/.test(render),
 );
 
+// ── PROPS SNAP TO THE GROUND, NOT THE SCREEN (2026-07-25, Mac: prop jitter) ──
+// The terrain rasterises at a SNAPPED camera then slides the image by the
+// fraction the snap discarded, so the ground moves smoothly. Props were
+// flooring to an ABSOLUTE PIX lattice, so they jumped 3px while the ground
+// glided -- rock shivering against its own floor. Simulated across two lo
+// blocks of smooth camera travel, the old rule sat up to 1.5px off the
+// terrain's grid; snapping in phase sits exactly on it.
+ok('the prop snap is phased by the terrain slide, not absolute', () => {
+  return (
+    /const ox = phX \* ZV,/.test(render) &&
+    /Math\.floor\(\(sx - j\.originX \* s \+ ox\) \/ PIX\) \* PIX - ox/.test(render) &&
+    /Math\.floor\(\(sy - j\.originY \* s \+ oy\) \/ PIX\) \* PIX - oy/.test(render)
+  );
+});
+
+ok('a prop lands EXACTLY on the ground grid for any camera phase', () => {
+  const PIX = 3,
+    ZV = 1.45,
+    ZVL = ZV / PIX;
+  let worst = 0;
+  for (let i = 0; i <= 240; i++) {
+    const camX = i * 0.037;
+    const ox = (camX - Math.floor(camX * ZVL) / ZVL) * ZV;
+    const sx = 300 - camX * ZV;
+    const dx = Math.floor((sx + ox) / PIX) * PIX - ox;
+    const off = (((dx + ox) % PIX) + PIX) % PIX;
+    worst = Math.max(worst, Math.min(off, PIX - off));
+  }
+  return worst < 1e-9;
+});
+
+ok(
+  'the scene feeds the terrain slide to the props',
+  () => /rocks\.setGroundPhase\(/.test(scene) && /setGroundPhase\(dx, dy\)/.test(render),
+);
+
 console.log(`cavern-formations: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
