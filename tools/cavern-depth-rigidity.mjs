@@ -38,8 +38,26 @@
 //     the same seed and viewport (2026-07-25). The extra sample makes the first slab's
 //     gradient depend on a second world point, so the band re-shades twice over rather
 //     than once. Do not re-walk it in this form.
+//   - THE FALLOFF ITSELF. Setting f = 1 (no in-slab gradient at all) leaves the
+//     horizon band at 5.67% against a 5.54% baseline -- UNCHANGED. This refutes the
+//     standing lead below: the horizon residual is GEOMETRY, not shading, and no
+//     amount of gradient work will move it. Measure this first before believing any
+//     shading theory (2026-07-25).
+//   - snapping the FOREGROUND solve onto the march's own STEP lattice, so both sides
+//     of the seam sample the same world points: 5.38%, unchanged. The two passes
+//     disagreeing about which world point a row is was a good theory and is not it.
+//   - moving the foreground/march SEAM down 12 lo rows (both the clip and the
+//     foreground start): 22.74% and it SPREAD into the band below (0.25 -> 9.27).
+//     So the seam is genuinely involved and HL is load-bearing -- but the defect is
+//     not simply that the seam exists in the wrong place.
 //   - starting the silhouette chain at BH instead of HL: far worse, 13.4%. HL is load-bearing
 //     for the layout, so the fix is not simply moving it.
+//
+// THE LEAD BELOW IS REFUTED (2026-07-25) -- see the falloff entry above. It is kept
+// because the observation about slabH is still TRUE, it simply is not the cause of the
+// measured residual. What survives: the seam is involved (moving it is much worse), the
+// residual is geometry, and the near-band 9.07% is a SEPARATE defect that no experiment
+// here moved by even 0.2%.
 //
 // THE LEAD. `let sil = HL` starts each column's silhouette chain at a FIXED SCREEN ROW while
 // the world translates under it, so the slab that meets the horizon has its extent clipped by
