@@ -138,6 +138,36 @@ ok('a husk floater names its salvage, not just SALVAGED', () => {
 // floater -- CLAIMED, SALVAGED, the cargo tally, the new salvage line -- drew
 // the literal string "undefined". Both halves of the report were this one key:
 // the loot popup was firing, it just could not say anything.
+// REPO-WIDE, not just surfaceWorld: the seam scanner in [[Codebase Audit
+// 2026-07-24h]] found a SECOND misspelling in surfaceDrive.js (the extractor's
+// damage number) that a surfaceWorld-only assert could never have seen. The
+// required shape is derived from makeFloater -- the factory that already gets
+// this right, and that the cavern uses -- so the gate cannot drift from it.
+ok('EVERY floater literal in src carries the factory shape', () => {
+  const fl = read('src/space/combatFloaters.js');
+  const factory = /export function makeFloater[\s\S]*?return \{([^}]*)\};/.exec(fl);
+  if (!factory) return false;
+  const required = factory[1]
+    .split(',')
+    .map((p) => p.split(':')[0].trim())
+    .filter((k) => k && k !== 'big'); // big is optional, defaulted in the factory
+  const sources = ['src/space/surfaceWorld.js', 'src/space/surfaceDrive.js'].map(read);
+  for (const src of sources) {
+    for (const m of src.matchAll(/floaters\.push\(\{([\s\S]{0,600}?)\n\s*\}\)/g)) {
+      const written = new Set(
+        [...m[1].matchAll(/(?:^\s*|[,{]\s*)([A-Za-z_$][\w$]*)\s*[:,]/gm)].map((k) => k[1]),
+      );
+      for (const k of required) if (!written.has(k)) return false;
+    }
+  }
+  return true;
+});
+
+ok('no floater anywhere writes the dead `txt` key', () => {
+  const sources = ['src/space/surfaceWorld.js', 'src/space/surfaceDrive.js'].map(read);
+  return sources.every((src) => !/\btxt:/.test(src));
+});
+
 ok('every floater source writes the key drawFloater reads', () => {
   const fl = read('src/space/combatFloaters.js');
   const m = /f\.(text|txt)/.exec(fl);

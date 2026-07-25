@@ -1049,7 +1049,12 @@ export function updateMorph(dt, joy) {
                   vy: -34,
                   life: 0.7,
                   age: 0,
-                  txt: '14',
+                  // `text`, not `txt` -- drawFloater reads f.text. Found by the
+                  // seam scanner in [[Codebase Audit 2026-07-24h]], the SECOND
+                  // instance of the same key mismatch: the extractor's damage
+                  // number has been drawing "undefined" over the machine while
+                  // the player's own slam number twenty lines below reads fine.
+                  text: '14',
                   c: '247,179,77',
                 });
                 if (exTgt.hp <= 0) {
